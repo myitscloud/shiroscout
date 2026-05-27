@@ -230,8 +230,7 @@ export interface AppConfig {
   textMuted?: string;
   textPrimary?: string;
   textSecondary?: string;
-}}
-
+}
 /** Load app config from disk. Returns defaults if file doesn't exist yet. */
 export async function loadConfig(): Promise<AppConfig> {
   return invoke<AppConfig>("load_config");
@@ -282,7 +281,8 @@ export async function exportLogs(
   logs: LogEntry[],
   format: string,
   path: string
-): Promise<string> {  return invoke<string>("export_logs", { logs, format, path });
+): Promise<string> {
+  return invoke<string>("export_logs", { logs, format, path });
 }
 
 // ─── Convenience: run a fix and auto-record it ────────────────
