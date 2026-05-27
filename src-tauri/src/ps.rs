@@ -22,17 +22,17 @@ pub struct PsError {
     pub command: String,
 }
 
+/// Options for PowerShell execution.
+/// `run_as` and `elevated` have been removed — they were dead code (issue #11).
 #[derive(Debug, Deserialize)]
 pub struct PsOptions {
     pub target:       Option<String>,
     pub timeout_secs: Option<u64>,
-    pub run_as:       Option<String>,
-    pub elevated:     Option<bool>,
 }
 
 impl Default for PsOptions {
     fn default() -> Self {
-        Self { target: None, timeout_secs: Some(60), run_as: None, elevated: None }
+        Self { target: None, timeout_secs: Some(60) }
     }
 }
 

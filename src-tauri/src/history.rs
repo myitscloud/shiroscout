@@ -23,7 +23,7 @@ fn db_path() -> PathBuf {
     // FIX: use `dirs` crate instead of `dirs_next`
     let base = dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("ShiroScout").join("history.db")
+    base.join("shiroscout").join("history.db")
 }
 
 pub fn init_db() -> SqlResult<Connection> {
