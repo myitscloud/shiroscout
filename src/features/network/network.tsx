@@ -1,25 +1,25 @@
-import { useState, useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
-import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
+import { runPs } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type ToolStatus = "idle" | "running" | "done" | "error";
 
 interface AdapterInfo {
-  name:       string;
-  status:     "Up" | "Down" | "Disconnected";
-  ipv4:       string;
-  subnet:     string;
-  gateway:    string;
-  dns:        string[];
-  mac:        string;
-  speed:      string;
-  dhcp:       boolean;
+  dhcp: boolean;
+  dns: string[];
+  gateway: string;
+  ipv4: string;
+  mac: string;
+  name: string;
+  speed: string;
+  status: "Up" | "Down" | "Disconnected";
+  subnet: string;
 }
 
 interface ToolResult {
-  name:   string;
+  name: string;
   output: string[];
   status: ToolStatus;
 }
@@ -27,50 +27,77 @@ interface ToolResult {
 // ─── Mock adapter data ────────────────────────────────────────
 const ADAPTERS: AdapterInfo[] = [
   {
-    name:    "Ethernet",
-    status:  "Up",
-    ipv4:    "192.168.1.42",
-    subnet:  "255.255.255.0 (/24)",
+    name: "Ethernet",
+    status: "Up",
+    ipv4: "192.168.1.42",
+    subnet: "255.255.255.0 (/24)",
     gateway: "192.168.1.1",
-    dns:     ["192.168.1.10", "8.8.8.8"],
-    mac:     "A4:C3:F0:11:22:33",
-    speed:   "1 Gbps",
-    dhcp:    true,
+    dns: ["192.168.1.10", "8.8.8.8"],
+    mac: "A4:C3:F0:11:22:33",
+    speed: "1 Gbps",
+    dhcp: true,
   },
   {
-    name:    "Wi-Fi",
-    status:  "Disconnected",
-    ipv4:    "—",
-    subnet:  "—",
+    name: "Wi-Fi",
+    status: "Disconnected",
+    ipv4: "—",
+    subnet: "—",
     gateway: "—",
-    dns:     [],
-    mac:     "B2:D1:44:55:66:77",
-    speed:   "—",
-    dhcp:    false,
+    dns: [],
+    mac: "B2:D1:44:55:66:77",
+    speed: "—",
+    dhcp: false,
   },
 ];
 
+// ─── Gateway parsing ──────────────────────────────────────────
+// Validates a single IPv4 address (no CIDR suffix, no commas)
+const IPV4_REGEX = /^(\d{1,3}\.){3}\d{1,3}$/;
+
 // ─── Shared components ────────────────────────────────────────
-function Card({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
+function Card({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style?: React.CSSProperties;
+}) {
   return (
-    <div style={{
-      background: ss.bgSurface, border: `1px solid ${ss.border}`,
-      borderRadius: 8, padding: 14, ...style,
-    }}>
+    <div
+      style={{
+        background: ss.bgSurface,
+        border: `1px solid ${ss.border}`,
+        borderRadius: 8,
+        padding: 14,
+        ...style,
+      }}
+    >
       {children}
     </div>
   );
 }
 
-function CardTitle({ children, color }: { children: React.ReactNode; color?: string }) {
+function CardTitle({
+  children,
+  color,
+}: {
+  children: React.ReactNode;
+  color?: string;
+}) {
   return (
-    <div style={{
-      fontSize: 11, fontWeight: 600,
-      color: color ?? ss.textSecondary,
-      marginBottom: 10, textTransform: "uppercase",
-      letterSpacing: ".06em", display: "flex",
-      alignItems: "center", gap: 6,
-    }}>
+    <div
+      style={{
+        fontSize: 11,
+        fontWeight: 600,
+        color: color ?? ss.textSecondary,
+        marginBottom: 10,
+        textTransform: "uppercase",
+        letterSpacing: ".06em",
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+      }}
+    >
       {children}
     </div>
   );
@@ -78,76 +105,157 @@ function CardTitle({ children, color }: { children: React.ReactNode; color?: str
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
-    <div style={{
-      display: "flex", justifyContent: "space-between",
-      alignItems: "center", padding: "4px 0",
-      borderBottom: `1px solid ${ss.borderSubtle}`,
-    }}>
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        padding: "4px 0",
+        borderBottom: `1px solid ${ss.borderSubtle}`,
+      }}
+    >
       <span style={{ fontSize: 11, color: ss.textSecondary }}>{label}</span>
-      <span style={{ fontFamily: ss.fontMono, fontSize: 11, color: ss.textPrimary }}>{value || "—"}</span>
+      <span
+        style={{ fontFamily: ss.fontMono, fontSize: 11, color: ss.textPrimary }}
+      >
+        {value || "—"}
+      </span>
     </div>
   );
 }
 
 function StatusDot({ status }: { status: "Up" | "Down" | "Disconnected" }) {
-  const color = status === "Up" ? ss.ledGreen : status === "Down" ? ss.ledRed : ss.ledGrey;
+  const color =
+    status === "Up" ? ss.ledGreen : status === "Down" ? ss.ledRed : ss.ledGrey;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-      <div style={{ width: 7, height: 7, borderRadius: "50%", background: color, flexShrink: 0,
-        boxShadow: status === "Up" ? `0 0 5px ${ss.ledGreenGlow}` : "none" }} />
-      <span style={{ fontFamily: ss.fontMono, fontSize: 11, color }}>{status}</span>
+      <div
+        style={{
+          width: 7,
+          height: 7,
+          borderRadius: "50%",
+          background: color,
+          flexShrink: 0,
+          boxShadow: status === "Up" ? `0 0 5px ${ss.ledGreenGlow}` : "none",
+        }}
+      />
+      <span style={{ fontFamily: ss.fontMono, fontSize: 11, color }}>
+        {status}
+      </span>
     </span>
   );
 }
 
 // ─── Tool button ──────────────────────────────────────────────
 function ToolBtn({
-  label, cmd, status, onRun, variant = "default",
+  label,
+  cmd,
+  status,
+  onRun,
+  variant = "default",
+  disabled: disabledProp = false,
 }: {
-  label: string; cmd: string; status: ToolStatus;
+  label: string;
+  cmd: string;
+  status: ToolStatus;
   onRun: (label: string, cmd: string) => void;
   variant?: "default" | "success" | "warning";
+  disabled?: boolean;
 }) {
   const [hov, setHov] = useState(false);
   const isRunning = status === "running";
-  const isDone    = status === "done";
+  const isDone = status === "done";
+  const isDisabled = disabledProp || isRunning;
 
   const hoverMap = {
-    default: { bg: ss.bgActive,    color: ss.textPrimary, border: "#444c56" },
-    success: { bg: ss.badgeOkBg,   color: ss.badgeOk,     border: "rgba(63,185,80,.35)" },
-    warning: { bg: ss.badgeWarnBg, color: ss.badgeWarn,   border: "rgba(210,153,34,.35)" },
+    default: { bg: ss.bgActive, color: ss.textPrimary, border: "#444c56" },
+    success: {
+      bg: ss.badgeOkBg,
+      color: ss.badgeOk,
+      border: "rgba(63,185,80,.35)",
+    },
+    warning: {
+      bg: ss.badgeWarnBg,
+      color: ss.badgeWarn,
+      border: "rgba(210,153,34,.35)",
+    },
   };
   const hc = hoverMap[variant];
 
   return (
     <button
-      disabled={isRunning}
-      onClick={() => !isRunning && onRun(label, cmd)}
+      disabled={isDisabled}
+      onClick={() => !isDisabled && onRun(label, cmd)}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
-        display: "flex", alignItems: "center", gap: 7,
-        width: "100%", padding: "7px 9px", marginBottom: 5,
-        background: isRunning ? ss.bgActive : isDone ? ss.badgeOkBg : hov ? hc.bg : ss.bgRaised,
-        border: `1px solid ${isRunning ? ss.accentBlueBorder : isDone ? "rgba(63,185,80,.35)" : hov ? hc.border : ss.border}`,
-        borderRadius: 6, fontSize: 11,
-        cursor: isRunning ? "wait" : "pointer",
-        color: isRunning ? ss.accentBlue : isDone ? ss.badgeOk : hov ? hc.color : ss.textSecondary,
-        transition: "all .12s", fontFamily: ss.fontUI,
+        display: "flex",
+        alignItems: "center",
+        gap: 7,
+        width: "100%",
+        padding: "7px 9px",
+        marginBottom: 5,
+        background: isRunning
+          ? ss.bgActive
+          : isDone
+            ? ss.badgeOkBg
+            : hov && !isDisabled
+              ? hc.bg
+              : ss.bgRaised,
+        border: `1px solid ${isRunning ? ss.accentBlueBorder : isDone ? "rgba(63,185,80,.35)" : hov && !isDisabled ? hc.border : ss.border}`,
+        borderRadius: 6,
+        fontSize: 11,
+        cursor: isRunning ? "wait" : isDisabled ? "not-allowed" : "pointer",
+        color: isRunning
+          ? ss.accentBlue
+          : isDone
+            ? ss.badgeOk
+            : isDisabled
+              ? ss.textMuted
+              : hov
+                ? hc.color
+                : ss.textSecondary,
+        opacity: disabledProp ? 0.5 : 1,
+        transition: "all .12s",
+        fontFamily: ss.fontUI,
       }}
     >
       {isRunning ? (
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2.5"
-          style={{ animation: "ss-spin .8s linear infinite", flexShrink: 0 }}>
-          <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9"/><polyline points="21 3 21 9 15 9"/>
+        <svg
+          fill="none"
+          height="11"
+          stroke={ss.accentBlue}
+          strokeWidth="2.5"
+          style={{ animation: "ss-spin .8s linear infinite", flexShrink: 0 }}
+          viewBox="0 0 24 24"
+          width="11"
+        >
+          <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
+          <polyline points="21 3 21 9 15 9" />
         </svg>
       ) : isDone ? (
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={ss.badgeOk} strokeWidth="2.5" style={{ flexShrink: 0 }}>
-          <polyline points="20 6 9 17 4 12"/>
+        <svg
+          fill="none"
+          height="11"
+          stroke={ss.badgeOk}
+          strokeWidth="2.5"
+          style={{ flexShrink: 0 }}
+          viewBox="0 0 24 24"
+          width="11"
+        >
+          <polyline points="20 6 9 17 4 12" />
         </svg>
       ) : (
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0 }}>
-          <polygon points="5 3 19 12 5 21 5 3"/>
+        <svg
+          fill="none"
+          height="11"
+          stroke="currentColor"
+          strokeWidth="2"
+          style={{ flexShrink: 0 }}
+          viewBox="0 0 24 24"
+          width="11"
+        >
+          <polygon points="5 3 19 12 5 21 5 3" />
         </svg>
       )}
       {label}
@@ -158,10 +266,19 @@ function ToolBtn({
 // ─── Main Network page ────────────────────────────────────────
 export default function Network() {
   const { pcName, addLog } = useEnvironment();
-  const [tools,      setTools]      = useState<Record<string, ToolResult>>({});
-  const [adapters,   setAdapters]   = useState<AdapterInfo[]>(ADAPTERS);
+  const [tools, setTools] = useState<Record<string, ToolResult>>({});
+  const [adapters, setAdapters] = useState<AdapterInfo[]>(ADAPTERS);
   const [pingTarget, setPingTarget] = useState("8.8.8.8");
-  const [dnsTarget,  setDnsTarget]  = useState("google.com");
+  const [dnsTarget, setDnsTarget] = useState("google.com");
+
+  // Derive the active gateway from the first Up adapter that has one.
+  // The gateway field may contain comma-joined IPs from Invoke-Command
+  // (e.g. "192.168.1.1,10.0.0.1") — take only the first valid IPv4.
+  const rawGateway =
+    adapters.find((a) => a.status === "Up" && a.gateway && a.gateway !== "—")
+      ?.gateway ?? "";
+  const firstGateway = rawGateway.split(",")[0].trim();
+  const activeGateway = IPV4_REGEX.test(firstGateway) ? firstGateway : null;
 
   useEffect(() => {
     async function load() {
@@ -182,67 +299,115 @@ export default function Network() {
           }
         } | ConvertTo-Json -Compress`;
         const r = await runPs(ps, undefined, 15);
-        if (!r.success || !r.stdout) return;
+        if (!(r.success && r.stdout)) {
+          return;
+        }
         const raw = JSON.parse(r.stdout.trim());
-        const arr: Array<{ name: string; status: string; ipv4: string; subnet: string; gateway: string; dns: string; mac: string; speed: string; dhcp: boolean }> = Array.isArray(raw) ? raw : [raw];
-        setAdapters(arr.map((a) => ({
-          name:    a.name,
-          status:  (a.status as "Up" | "Down" | "Disconnected") || "Disconnected",
-          ipv4:    a.ipv4 || "—",
-          subnet:  a.subnet ? `/${a.subnet}` : "—",
-          gateway: a.gateway || "—",
-          dns:     a.dns ? a.dns.split(",").filter(Boolean) : [],
-          mac:     a.mac || "—",
-          speed:   a.speed || "—",
-          dhcp:    a.dhcp,
-        })));
-      } catch { /* keep mock */ }
+        const arr: Array<{
+          name: string;
+          status: string;
+          ipv4: string;
+          subnet: string;
+          gateway: string;
+          dns: string;
+          mac: string;
+          speed: string;
+          dhcp: boolean;
+        }> = Array.isArray(raw) ? raw : [raw];
+        setAdapters(
+          arr.map((a) => ({
+            name: a.name,
+            status:
+              (a.status as "Up" | "Down" | "Disconnected") || "Disconnected",
+            ipv4: a.ipv4 || "—",
+            subnet: a.subnet ? `/${a.subnet}` : "—",
+            gateway: a.gateway || "—",
+            dns: a.dns ? a.dns.split(",").filter(Boolean) : [],
+            mac: a.mac || "—",
+            speed: a.speed || "—",
+            dhcp: a.dhcp,
+          }))
+        );
+      } catch {
+        /* keep mock */
+      }
     }
     load();
-  }, [pcName]);
-
-  const setToolStatus = useCallback((name: string, status: ToolStatus, output?: string[]) => {
-    setTools((prev) => ({
-      ...prev,
-      [name]: { name, status, output: output ?? prev[name]?.output ?? [] },
-    }));
   }, []);
 
-  const runTool = useCallback(async (label: string, cmd: string) => {
-    setToolStatus(label, "running");
-    addLog("log-info", `[NET] ${label}: ${cmd.substring(0, 55)}…`);
-    try {
-      const result = await runPs(cmd, undefined, 30);
-      const output = result.stdout ? result.stdout.split("\n").filter(Boolean).slice(0, 20) : [];
-      if (!result.success) throw new Error(result.stderr?.split("\n")[0] || "Command failed");
-      setToolStatus(label, "done", output.length ? output : ["Command completed."]);
-      addLog("log-ok", `[OK] ${label} completed`);
-      setTimeout(() => setToolStatus(label, "idle"), 8000);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setToolStatus(label, "error", [`Error: ${msg}`]);
-      addLog("log-err", `[ERR] ${label}: ${msg}`);
-      setTimeout(() => setToolStatus(label, "idle"), 8000);
-    }
-  }, [addLog, pingTarget, dnsTarget, setToolStatus]);
+  const setToolStatus = useCallback(
+    (name: string, status: ToolStatus, output?: string[]) => {
+      setTools((prev) => ({
+        ...prev,
+        [name]: { name, status, output: output ?? prev[name]?.output ?? [] },
+      }));
+    },
+    []
+  );
+
+  const runTool = useCallback(
+    async (label: string, cmd: string) => {
+      setToolStatus(label, "running");
+      addLog("log-info", `[NET] ${label}: ${cmd.slice(0, 55)}…`);
+      try {
+        const result = await runPs(cmd, undefined, 30);
+        const output = result.stdout
+          ? result.stdout.split("\n").filter(Boolean).slice(0, 20)
+          : [];
+        if (!result.success) {
+          throw new Error(result.stderr?.split("\n")[0] || "Command failed");
+        }
+        setToolStatus(
+          label,
+          "done",
+          output.length ? output : ["Command completed."]
+        );
+        addLog("log-ok", `[OK] ${label} completed`);
+        setTimeout(() => setToolStatus(label, "idle"), 8000);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setToolStatus(label, "error", [`Error: ${msg}`]);
+        addLog("log-err", `[ERR] ${label}: ${msg}`);
+        setTimeout(() => setToolStatus(label, "idle"), 8000);
+      }
+    },
+    [addLog, setToolStatus]
+  );
 
   function ToolOutput({ name }: { name: string }) {
     const result = tools[name];
-    if (!result?.output?.length || result.status === "idle") return null;
+    if (!result?.output?.length || result.status === "idle") {
+      return null;
+    }
     return (
-      <div style={{
-        background: "#090c10", border: `1px solid #1f2937`,
-        borderRadius: 5, padding: "8px 10px",
-        fontFamily: ss.fontMono, fontSize: 10,
-        maxHeight: 90, overflowY: "auto", marginTop: 6,
-      }}>
+      <div
+        style={{
+          background: "#090c10",
+          border: "1px solid #1f2937",
+          borderRadius: 5,
+          padding: "8px 10px",
+          fontFamily: ss.fontMono,
+          fontSize: 10,
+          maxHeight: 90,
+          overflowY: "auto",
+          marginTop: 6,
+        }}
+      >
         {result.output.map((line, i) => (
-          <div key={i} style={{
-            color: line.includes("Successfully") || line.includes("Reply") || line.includes("received")
-              ? ss.ledGreen : line.includes("error") || line.includes("failed")
-              ? ss.ledRed : "#6e7681",
-            lineHeight: 1.6,
-          }}>
+          <div
+            key={i}
+            style={{
+              color:
+                line.includes("Successfully") ||
+                line.includes("Reply") ||
+                line.includes("received")
+                  ? ss.ledGreen
+                  : line.includes("error") || line.includes("failed")
+                    ? ss.ledRed
+                    : "#6e7681",
+              lineHeight: 1.6,
+            }}
+          >
             {line}
           </div>
         ))}
@@ -252,15 +417,41 @@ export default function Network() {
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
-      <style>{`@keyframes ss-spin { to { transform: rotate(360deg) } }`}</style>
+      <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
 
       {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: 14,
+        }}
+      >
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600 }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2">
-              <circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/>
-              <line x1="12" y1="8" x2="12" y2="14"/><line x1="12" y1="14" x2="5" y2="16"/><line x1="12" y1="14" x2="19" y2="16"/>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 15,
+              fontWeight: 600,
+            }}
+          >
+            <svg
+              fill="none"
+              height="18"
+              stroke={ss.accentBlue}
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="18"
+            >
+              <circle cx="12" cy="5" r="3" />
+              <circle cx="5" cy="19" r="3" />
+              <circle cx="19" cy="19" r="3" />
+              <line x1="12" x2="12" y1="8" y2="14" />
+              <line x1="12" x2="5" y1="14" y2="16" />
+              <line x1="12" x2="19" y1="14" y2="16" />
             </svg>
             Network
           </div>
@@ -271,55 +462,116 @@ export default function Network() {
       </div>
 
       {/* Adapters */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: 12,
+          marginBottom: 14,
+        }}
+      >
         {adapters.map((adapter) => (
           <Card key={adapter.name}>
-            <CardTitle color={adapter.status === "Up" ? ss.ledGreen : ss.textMuted}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M5 12.55a11 11 0 0114.08 0"/><path d="M1.42 9a16 16 0 0121.16 0"/>
-                <path d="M8.53 16.11a6 6 0 016.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>
+            <CardTitle
+              color={adapter.status === "Up" ? ss.ledGreen : ss.textMuted}
+            >
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <path d="M5 12.55a11 11 0 0114.08 0" />
+                <path d="M1.42 9a16 16 0 0121.16 0" />
+                <path d="M8.53 16.11a6 6 0 016.95 0" />
+                <line x1="12" x2="12.01" y1="20" y2="20" />
               </svg>
               {adapter.name}
               <StatusDot status={adapter.status} />
             </CardTitle>
-            <InfoRow label="IPv4 Address"   value={adapter.ipv4} />
-            <InfoRow label="Subnet"         value={adapter.subnet} />
-            <InfoRow label="Gateway"        value={adapter.gateway} />
-            <InfoRow label="DNS Servers"    value={adapter.dns.join(", ") || "—"} />
-            <InfoRow label="MAC Address"    value={adapter.mac} />
-            <InfoRow label="Speed"          value={adapter.speed} />
-            <InfoRow label="DHCP"           value={adapter.dhcp ? "Enabled" : "Static"} />
+            <InfoRow label="IPv4 Address" value={adapter.ipv4} />
+            <InfoRow label="Subnet" value={adapter.subnet} />
+            <InfoRow label="Gateway" value={adapter.gateway} />
+            <InfoRow
+              label="DNS Servers"
+              value={adapter.dns.join(", ") || "—"}
+            />
+            <InfoRow label="MAC Address" value={adapter.mac} />
+            <InfoRow label="Speed" value={adapter.speed} />
+            <InfoRow label="DHCP" value={adapter.dhcp ? "Enabled" : "Static"} />
           </Card>
         ))}
       </div>
 
       {/* Tools grid */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
-
+      <div
+        style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}
+      >
         {/* Ping tools */}
         <Card>
           <CardTitle color={ss.accentBlue}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="12"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <polyline points="12 6 12 12 16 14" />
             </svg>
             Ping & Connectivity
           </CardTitle>
-          <ToolBtn label="Ping Gateway"  cmd={`Test-Connection 192.168.1.1 -Count 4`} status={tools["Ping Gateway"]?.status ?? "idle"}  onRun={runTool} variant="success" />
+          <ToolBtn
+            cmd={
+              activeGateway ? `Test-Connection ${activeGateway} -Count 4` : ""
+            }
+            disabled={activeGateway === null}
+            label="Ping Gateway"
+            onRun={runTool}
+            status={tools["Ping Gateway"]?.status ?? "idle"}
+            variant="success"
+          />
           <div style={{ display: "flex", gap: 6, marginBottom: 5 }}>
             <input
-              value={pingTarget}
               onChange={(e) => setPingTarget(e.target.value)}
               placeholder="IP or hostname"
               style={{
-                flex: 1, background: ss.bgRaised, border: `1px solid ${ss.border}`,
-                borderRadius: 5, padding: "5px 8px", fontSize: 11,
-                color: ss.textPrimary, fontFamily: ss.fontMono, outline: "none",
+                flex: 1,
+                background: ss.bgRaised,
+                border: `1px solid ${ss.border}`,
+                borderRadius: 5,
+                padding: "5px 8px",
+                fontSize: 11,
+                color: ss.textPrimary,
+                fontFamily: ss.fontMono,
+                outline: "none",
               }}
+              value={pingTarget}
             />
           </div>
-          <ToolBtn label="Ping Target"   cmd={`Test-Connection ${pingTarget} -Count 4`} status={tools["Ping Target"]?.status ?? "idle"}  onRun={runTool} variant="success" />
-          <ToolBtn label="Traceroute"    cmd={`Test-NetConnection google.com -TraceRoute`} status={tools["Traceroute"]?.status ?? "idle"} onRun={runTool} />
-          <ToolBtn label="Netstat"       cmd={`netstat -ano | Select-Object -First 20`} status={tools["Netstat"]?.status ?? "idle"}        onRun={runTool} />
+          <ToolBtn
+            cmd={`Test-Connection ${pingTarget} -Count 4`}
+            label="Ping Target"
+            onRun={runTool}
+            status={tools["Ping Target"]?.status ?? "idle"}
+            variant="success"
+          />
+          <ToolBtn
+            cmd={"Test-NetConnection google.com -TraceRoute"}
+            label="Traceroute"
+            onRun={runTool}
+            status={tools.Traceroute?.status ?? "idle"}
+          />
+          <ToolBtn
+            cmd={"netstat -ano | Select-Object -First 20"}
+            label="Netstat"
+            onRun={runTool}
+            status={tools.Netstat?.status ?? "idle"}
+          />
           <ToolOutput name="Ping Gateway" />
           <ToolOutput name="Ping Target" />
           <ToolOutput name="Traceroute" />
@@ -329,25 +581,51 @@ export default function Network() {
         {/* DNS tools */}
         <Card>
           <CardTitle color={ss.badgePurple}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="12"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" x2="16.65" y1="21" y2="16.65" />
             </svg>
             DNS Tools
           </CardTitle>
           <div style={{ display: "flex", gap: 6, marginBottom: 5 }}>
             <input
-              value={dnsTarget}
               onChange={(e) => setDnsTarget(e.target.value)}
               placeholder="Domain to resolve"
               style={{
-                flex: 1, background: ss.bgRaised, border: `1px solid ${ss.border}`,
-                borderRadius: 5, padding: "5px 8px", fontSize: 11,
-                color: ss.textPrimary, fontFamily: ss.fontMono, outline: "none",
+                flex: 1,
+                background: ss.bgRaised,
+                border: `1px solid ${ss.border}`,
+                borderRadius: 5,
+                padding: "5px 8px",
+                fontSize: 11,
+                color: ss.textPrimary,
+                fontFamily: ss.fontMono,
+                outline: "none",
               }}
+              value={dnsTarget}
             />
           </div>
-          <ToolBtn label="DNS Lookup"  cmd={`Resolve-DnsName ${dnsTarget}`} status={tools["DNS Lookup"]?.status ?? "idle"}  onRun={runTool} variant="success" />
-          <ToolBtn label="Flush DNS"   cmd={`Clear-DnsClientCache; ipconfig /flushdns`} status={tools["Flush DNS"]?.status ?? "idle"} onRun={runTool} variant="success" />
+          <ToolBtn
+            cmd={`Resolve-DnsName ${dnsTarget}`}
+            label="DNS Lookup"
+            onRun={runTool}
+            status={tools["DNS Lookup"]?.status ?? "idle"}
+            variant="success"
+          />
+          <ToolBtn
+            cmd={"Clear-DnsClientCache; ipconfig /flushdns"}
+            label="Flush DNS"
+            onRun={runTool}
+            status={tools["Flush DNS"]?.status ?? "idle"}
+            variant="success"
+          />
           <ToolOutput name="DNS Lookup" />
           <ToolOutput name="Flush DNS" />
         </Card>
@@ -355,16 +633,52 @@ export default function Network() {
         {/* Repair tools */}
         <Card>
           <CardTitle color={ss.ledYellow}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="12"
+            >
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             </svg>
             Network Repair
           </CardTitle>
-          <ToolBtn label="Reset TCP/IP"  cmd="netsh int ip reset"                         status={tools["Reset TCP/IP"]?.status  ?? "idle"} onRun={runTool} variant="warning" />
-          <ToolBtn label="Reset Winsock" cmd="netsh winsock reset catalog"                 status={tools["Reset Winsock"]?.status ?? "idle"} onRun={runTool} variant="warning" />
-          <ToolBtn label="Release IP"    cmd="ipconfig /release"                           status={tools["Release IP"]?.status    ?? "idle"} onRun={runTool} />
-          <ToolBtn label="Renew IP"      cmd="ipconfig /renew"                             status={tools["Renew IP"]?.status      ?? "idle"} onRun={runTool} variant="success" />
-          <ToolBtn label="Restart NIC"   cmd="Get-NetAdapter | Where Status -eq 'Up' | Restart-NetAdapter -Confirm:$false" status={tools["Restart NIC"]?.status ?? "idle"} onRun={runTool} variant="warning" />
+          <ToolBtn
+            cmd="netsh int ip reset"
+            label="Reset TCP/IP"
+            onRun={runTool}
+            status={tools["Reset TCP/IP"]?.status ?? "idle"}
+            variant="warning"
+          />
+          <ToolBtn
+            cmd="netsh winsock reset catalog"
+            label="Reset Winsock"
+            onRun={runTool}
+            status={tools["Reset Winsock"]?.status ?? "idle"}
+            variant="warning"
+          />
+          <ToolBtn
+            cmd="ipconfig /release"
+            label="Release IP"
+            onRun={runTool}
+            status={tools["Release IP"]?.status ?? "idle"}
+          />
+          <ToolBtn
+            cmd="ipconfig /renew"
+            label="Renew IP"
+            onRun={runTool}
+            status={tools["Renew IP"]?.status ?? "idle"}
+            variant="success"
+          />
+          <ToolBtn
+            cmd="Get-NetAdapter | Where Status -eq 'Up' | Restart-NetAdapter -Confirm:$false"
+            label="Restart NIC"
+            onRun={runTool}
+            status={tools["Restart NIC"]?.status ?? "idle"}
+            variant="warning"
+          />
           <ToolOutput name="Reset TCP/IP" />
           <ToolOutput name="Reset Winsock" />
           <ToolOutput name="Release IP" />
