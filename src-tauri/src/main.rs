@@ -260,6 +260,14 @@ async fn delete_api_key(provider_id: String) -> Result<(), String> {
 //  LOG EXPORT
 // ═══════════════════════════════════════════════════════════════
 
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+     .replace('<', "&lt;")
+     .replace('>', "&gt;")
+     .replace('"', "&quot;")
+     .replace('\'', "&#39;")
+}
+
 #[tauri::command]
 async fn export_logs(
     logs:   Vec<LogEntry>,
@@ -329,6 +337,44 @@ async fn export_logs(
                 .to_string_lossy()
                 .to_string();
             tokio::fs::write(&file_path, content).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        "JSON" => {
+            let json = serde_json::to_string_pretty(&logs).map_err(|e| e.to_string())?;
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.json", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, json).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        "HTML" => {
+            let mut html = String::from(
+                "<!DOCTYPE html><html><head><meta charset='utf-8'>\
+                <title>ShiroScout Export</title>\
+                <style>body{font-family:monospace;font-size:13px}table{border-collapse:collapse;width:100%}\
+                th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}\
+                th{background:#f0f0f0}.Error{color:#c00}.Warning{color:#a60}</style>\
+                </head><body><h2>ShiroScout Log Export</h2>\
+                <table><thead><tr><th>Timestamp</th><th>Level</th><th>Source</th><th>Event ID</th><th>Message</th></tr></thead><tbody>"
+            );
+            for entry in &logs {
+                html.push_str(&format!(
+                    "<tr class='{}'><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    html_escape(&entry.level),
+                    html_escape(&entry.timestamp),
+                    html_escape(&entry.level),
+                    html_escape(&entry.source),
+                    entry.event_id.map(|i| i.to_string()).unwrap_or_default(),
+                    html_escape(&entry.message),
+                ));
+            }
+            html.push_str("</tbody></table></body></html>");
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.html", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, html).await.map_err(|e| e.to_string())?;
             Ok(file_path)
         }
         _ => Err(format!("Unsupported format: {}", format)),
