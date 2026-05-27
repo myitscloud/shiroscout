@@ -16,6 +16,7 @@ use tauri::{Manager, State};
 
 // ─── Log entry (used by export_logs) ─────────────────────────
 #[derive(Debug, serde::Deserialize, serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct LogEntry {
     pub timestamp: String,
     pub level:     String,
