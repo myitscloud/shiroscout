@@ -1,17 +1,251 @@
-// Prevents additional console window on Windows in release, DO NOT REMOVE!!
+// src-tauri/src/main.rs
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-// Learn more about Tauri commands at https://tauri.app/v1/guides/features/command
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
+mod ps;
+mod environment;
+mod history;
+mod llm;
+
+use ps::{PsOptions, PsResult};
+use environment::{EnvironmentResult};
+use history::{FixRecord, record_fix, get_all_history, get_machine_history, get_similar_fixes, clear_history};
+use llm::{LlmRequest, LlmResponse, ProviderConfig, SharedRegistry, new_registry};
+
+use std::sync::Mutex;
+use tauri::State;
+
+// ─── App state ────────────────────────────────────────────────
+struct AppState {
+    llm_registry:   SharedRegistry,
+    current_target: Mutex<String>,
 }
 
+// ═══════════════════════════════════════════════════════════════
+//  POWERSHELL COMMANDS
+// ═══════════════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn run_ps(
+    cmd:          String,
+    target:       Option<String>,
+    timeout_secs: Option<u64>,
+) -> Result<PsResult, String> {
+    let opts = PsOptions {
+        target,
+        timeout_secs: Some(timeout_secs.unwrap_or(60)),
+        run_as:   None,
+        elevated: None,
+    };
+    ps::run_ps(&cmd, opts)
+        .await
+        .map_err(|e| e.message)
+}
+
+#[tauri::command]
+async fn get_local_hostname() -> String {
+    ps::get_local_hostname().await
+}
+
+#[tauri::command]
+async fn ping_host(host: String) -> u64 {
+    ps::ping_host(&host).await.unwrap_or(0)
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  ENVIRONMENT DETECTION
+// ═══════════════════════════════════════════════════════════════
+
+// FIX: detect_environment returns EnvironmentResult directly (not Result<>)
+// so no .map_err() or .or_else() needed — just await and return.
+#[tauri::command]
+async fn run_environment_detection(
+    target:       Option<String>,
+    is_localhost: bool,
+) -> EnvironmentResult {
+    let target_ref = target.as_deref();
+    environment::detect_environment(target_ref, is_localhost).await
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  FIX HISTORY DATABASE
+// ═══════════════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn save_fix_record(record: FixRecord) -> Result<i64, String> {
+    record_fix(&record).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_fix_history(limit: Option<usize>) -> Result<Vec<FixRecord>, String> {
+    get_all_history(limit.unwrap_or(100)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_machine_fix_history(
+    machine: String,
+    limit:   Option<usize>,
+) -> Result<Vec<FixRecord>, String> {
+    get_machine_history(&machine, limit.unwrap_or(50)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_similar_fix_context(
+    issue_keywords: String,
+    event_ids:      Vec<i32>,
+    limit:          Option<usize>,
+) -> Result<String, String> {
+    let records = get_similar_fixes(&issue_keywords, &event_ids, limit.unwrap_or(10))
+        .map_err(|e| e.to_string())?;
+    Ok(history::format_as_context(&records))
+}
+
+#[tauri::command]
+async fn clear_fix_history() -> Result<usize, String> {
+    clear_history().map_err(|e| e.to_string())
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  LLM / AI COMMANDS
+// ═══════════════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn update_llm_providers(
+    configs:   Vec<ProviderConfig>,
+    active_id: String,
+    state:     State<'_, AppState>,
+) -> Result<(), String> {
+    let mut registry = state.llm_registry.write().await;
+    registry.update(configs, active_id);
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_provider_models(config: ProviderConfig) -> Result<Vec<String>, String> {
+    let provider = llm::build_provider(config);
+    provider.list_models().await
+}
+
+#[tauri::command]
+async fn llm_complete(
+    request: LlmRequest,
+    state:   State<'_, AppState>,
+) -> Result<LlmResponse, String> {
+    let registry = state.llm_registry.read().await;
+    let provider = registry
+        .get_active_provider()
+        .ok_or_else(|| "No active LLM provider configured. Go to Settings → AI Provider.".to_string())?;
+    provider.complete(&request).await
+}
+
+#[tauri::command]
+async fn ai_analyze_logs(
+    machine:  String,
+    log_data: String,
+    state:    State<'_, AppState>,
+) -> Result<LlmResponse, String> {
+    let past_context = get_similar_fix_context(
+        log_data.chars().take(100).collect::<String>(),
+        vec![],
+        Some(5),
+    ).await.unwrap_or_default();
+
+    let system_prompt = format!(
+        r#"You are ShiroAI, an expert Windows sysadmin AI embedded in ShiroScout.
+Analyze Windows event logs and respond with a JSON array:
+{{
+  "findings": [
+    {{
+      "title":      "Issue title",
+      "summary":    "What is wrong and why",
+      "level":      "L1|L2|L3|L4",
+      "confidence": 95,
+      "command":    "Exact-PS -Command",
+      "event_ids":  [1234]
+    }}
+  ]
+}}
+Levels: L1=safe auto-fix, L2=needs approval, L3=high impact, L4=critical/destructive.
+Machine: {}
+{}"#,
+        machine, past_context
+    );
+
+    let request = LlmRequest {
+        messages: vec![llm::LlmMessage {
+            role:    "user".to_string(),
+            content: format!("Analyze these Windows event logs:\n\n{}", log_data),
+        }],
+        max_tokens:  Some(2000),
+        temperature: Some(0.3),
+        system:      Some(system_prompt),
+    };
+
+    let registry = state.llm_registry.read().await;
+    let provider = registry
+        .get_active_provider()
+        .ok_or_else(|| "No LLM provider configured".to_string())?;
+    provider.complete(&request).await
+}
+
+// ─── API key management ───────────────────────────────────────
+
+#[tauri::command]
+async fn save_api_key(provider_id: String, api_key: String) -> Result<(), String> {
+    let entry = keyring::Entry::new("shiroscout", &provider_id)
+        .map_err(|e| e.to_string())?;
+    entry.set_password(&api_key).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn load_api_key(provider_id: String) -> Result<String, String> {
+    let entry = keyring::Entry::new("shiroscout", &provider_id)
+        .map_err(|e| e.to_string())?;
+    // Return empty string if not found rather than error
+    Ok(entry.get_password().unwrap_or_default())
+}
+
+// FIX: delete_credential → delete_password for keyring v2
+#[tauri::command]
+async fn delete_api_key(provider_id: String) -> Result<(), String> {
+    let entry = keyring::Entry::new("shiroscout", &provider_id)
+        .map_err(|e| e.to_string())?;
+    entry.delete_password().map_err(|e| e.to_string())
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  APP ENTRY POINT
+// ═══════════════════════════════════════════════════════════════
+
 fn main() {
+    if let Err(e) = history::init_db() {
+        eprintln!("Warning: Could not initialize fix history DB: {}", e);
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
-        .plugin(tauri_plugin_process::init())
-        .invoke_handler(tauri::generate_handler![greet])
+        .plugin(tauri_plugin_opener::init())
+        .manage(AppState {
+            llm_registry:   new_registry(),
+            current_target: Mutex::new(String::new()),
+        })
+        .invoke_handler(tauri::generate_handler![
+            run_ps,
+            get_local_hostname,
+            ping_host,
+            run_environment_detection,
+            save_fix_record,
+            get_fix_history,
+            get_machine_fix_history,
+            get_similar_fix_context,
+            clear_fix_history,
+            update_llm_providers,
+            get_provider_models,
+            llm_complete,
+            ai_analyze_logs,
+            save_api_key,
+            load_api_key,
+            delete_api_key,
+        ])
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .expect("error while running ShiroScout");
 }

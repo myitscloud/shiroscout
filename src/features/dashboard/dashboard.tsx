@@ -1,7 +1,122 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
+
+// ─── Types ────────────────────────────────────────────────────
+interface MachineStats {
+  totalRAM:    number;
+  usedRAM:     number;
+  diskTotalGB: number;
+  diskUsedGB:  number;
+  uptimeDays:  number;
+  uptimeHours: number;
+  lastBoot:    string;
+  osCaption:   string;
+  loggedUser:  string;
+  lastLogon:   string;
+  ipAddress:   string;
+  serialNum:   string;
+  manufacturer: string;
+  model:       string;
+}
+
+interface Issue {
+  label:   string;
+  badge:   string;
+  variant: "ok" | "warn" | "err" | "info" | "purple";
+}
+
+// ─── PowerShell scripts ───────────────────────────────────────
+const STATS_PS = `
+$os  = Get-CimInstance Win32_OperatingSystem
+$tR  = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
+$uR  = [math]::Round(($os.TotalVisibleMemorySize - $os.FreePhysicalMemory) / 1MB, 1)
+$d   = Get-PSDrive C -ErrorAction SilentlyContinue
+$dT  = if ($d) { [math]::Round(($d.Used + $d.Free) / 1GB) } else { 0 }
+$dU  = if ($d) { [math]::Round($d.Used / 1GB) } else { 0 }
+$up  = (Get-Date) - $os.LastBootUpTime
+$cs  = Get-CimInstance Win32_ComputerSystem
+$bio = Get-CimInstance Win32_BIOS
+$ip  = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -ne '127.0.0.1' -and $_.PrefixOrigin -ne 'WellKnown' } | Select-Object -First 1).IPAddress
+$un  = $cs.UserName -replace '.*\\\\',''
+$lu  = Get-LocalUser $un -EA 0
+$ll  = if ($lu -and $lu.LastLogon) { $lu.LastLogon.ToString('MMM dd HH:mm') } else { '' }
+[PSCustomObject]@{
+  totalRAM    = $tR
+  usedRAM     = $uR
+  diskTotalGB = $dT
+  diskUsedGB  = $dU
+  uptimeDays  = $up.Days
+  uptimeHours = $up.Hours
+  lastBoot    = $os.LastBootUpTime.ToString('MMM dd HH:mm')
+  osCaption   = ($os.Caption -replace 'Microsoft Windows ','Windows ')
+  loggedUser  = ($cs.UserName -replace '.*\\\\','')
+  lastLogon   = $ll
+  ipAddress   = if ($ip) { $ip } else { '' }
+  serialNum   = $bio.SerialNumber
+  manufacturer = $cs.Manufacturer
+  model       = $cs.Model
+} | ConvertTo-Json -Compress
+`.trim();
+
+const ISSUES_PS = `
+$issues = @()
+$spl = Get-Service Spooler -EA 0
+if ($spl -and $spl.Status -ne 'Running') {
+  $issues += [PSCustomObject]@{ label='Print Spooler stopped'; badge='Error'; variant='err' }
+}
+$d = Get-PSDrive C -EA 0
+if ($d) {
+  $pct = [math]::Round($d.Used / ($d.Used + $d.Free) * 100)
+  if ($pct -gt 90) { $issues += [PSCustomObject]@{ label="High disk usage C: ($pct%)"; badge='Critical'; variant='err' } }
+  elseif ($pct -gt 75) { $issues += [PSCustomObject]@{ label="High disk usage C: ($pct%)"; badge='Warning'; variant='warn' } }
+}
+if (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired') {
+  $issues += [PSCustomObject]@{ label='Windows Update: reboot required'; badge='Pending'; variant='warn' }
+}
+try {
+  $fail = (Get-WinEvent -LogName Security -MaxEvents 500 -EA 0 |
+    Where-Object { $_.Id -eq 4625 -and $_.TimeCreated -gt (Get-Date).AddHours(-24) } |
+    Measure-Object).Count
+  if ($fail -ge 3) { $issues += [PSCustomObject]@{ label="Security: $fail failed logons (24h)"; badge='Alert'; variant='err' } }
+  elseif ($fail -gt 0) { $issues += [PSCustomObject]@{ label="Security: $fail failed logon(s) (24h)"; badge='Note'; variant='warn' } }
+} catch {}
+try {
+  $def = Get-MpComputerStatus -EA Stop
+  $age = [math]::Round(((Get-Date) - $def.AntivirusSignatureLastUpdated).TotalDays)
+  if ($age -gt 7) { $issues += [PSCustomObject]@{ label="Defender signatures $age days old"; badge='Outdated'; variant='err' } }
+  elseif ($age -gt 3) { $issues += [PSCustomObject]@{ label="Defender signatures $age days old"; badge='Stale'; variant='warn' } }
+  else { $issues += [PSCustomObject]@{ label='Defender definitions'; badge='Current'; variant='ok' } }
+} catch { $issues += [PSCustomObject]@{ label='Defender status unknown'; badge='Unknown'; variant='info' } }
+try {
+  $evts = Get-WinEvent -FilterHashtable @{ LogName='Application','System'; Level=1,2; StartTime=(Get-Date).AddHours(-4) } -MaxEvents 100 -EA 0
+  if ($evts) {
+    $cnt  = ($evts | Measure-Object).Count
+    $crit = ($evts | Where-Object { $_.Level -eq 1 } | Measure-Object).Count
+    $lbl  = if ($crit -gt 0) { "$cnt events ($crit critical) in last 4h" } else { "$cnt errors in last 4h" }
+    $var  = if ($crit -gt 0) { 'err' } else { 'warn' }
+    $bdg  = if ($crit -gt 0) { 'Critical' } else { 'Errors' }
+    $issues += [PSCustomObject]@{ label=$lbl; badge=$bdg; variant=$var }
+  }
+} catch {}
+if ($issues.Count -eq 0) {
+  $issues += [PSCustomObject]@{ label='No active issues detected'; badge='All Clear'; variant='ok' }
+}
+$issues | ConvertTo-Json -Compress
+`.trim();
+
+// ─── Issue → nav path mapping ─────────────────────────────────
+function issueNavPath(label: string): string | undefined {
+  if (label.includes("Spooler"))        return "/fix/services";
+  if (label.includes("disk usage"))     return "/fix/disk";
+  if (label.includes("Windows Update")) return "/logs/windows-update";
+  if (label.includes("failed logon"))   return "/logs/security";
+  if (label.includes("Defender"))       return "/fix/quick-fixes";
+  if (label.includes("events") || label.includes("errors in last")) return "/logs/event-logs";
+  return undefined;
+}
 
 // ─── Shared micro-components ──────────────────────────────────
 function Badge({ text, variant }: { text: string; variant: "ok" | "warn" | "err" | "info" | "purple" }) {
@@ -17,9 +132,8 @@ function Badge({ text, variant }: { text: string; variant: "ok" | "warn" | "err"
     <span style={{
       display: "inline-flex", alignItems: "center",
       padding: "2px 8px", borderRadius: 20,
-      fontSize: 10, fontWeight: 600,
-      fontFamily: ss.fontMono,
-      background: map.bg, color: map.color,
+      fontSize: 10, fontWeight: 600, fontFamily: ss.fontMono,
+      background: map.bg, color: map.color, flexShrink: 0,
     }}>
       {text}
     </span>
@@ -29,10 +143,8 @@ function Badge({ text, variant }: { text: string; variant: "ok" | "warn" | "err"
 function Card({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
   return (
     <div style={{
-      background: ss.bgSurface,
-      border: `1px solid ${ss.border}`,
-      borderRadius: 8, padding: 14,
-      ...style,
+      background: ss.bgSurface, border: `1px solid ${ss.border}`,
+      borderRadius: 8, padding: 14, ...style,
     }}>
       {children}
     </div>
@@ -54,22 +166,43 @@ function CardTitle({ children, color }: { children: React.ReactNode; color?: str
   );
 }
 
-function InfoRow({ label, value, badge }: {
-  label: string;
+function InfoRow({ label, value, badge, onNav }: {
+  label:  string;
   value?: string;
   badge?: { text: string; variant: "ok" | "warn" | "err" | "info" | "purple" };
+  onNav?: () => void;
 }) {
+  const [hov, setHov] = useState(false);
   return (
     <div style={{
       display: "flex", justifyContent: "space-between", alignItems: "center",
-      padding: "5px 0",
-      borderBottom: `1px solid ${ss.borderSubtle}`,
+      padding: "5px 0", borderBottom: `1px solid ${ss.borderSubtle}`,
     }}>
-      <span style={{ color: ss.textSecondary, fontSize: 11 }}>{label}</span>
-      {badge
-        ? <Badge text={badge.text} variant={badge.variant} />
-        : <span style={{ fontFamily: ss.fontMono, fontSize: 11, color: ss.textPrimary }}>{value}</span>
-      }
+      <span style={{ color: ss.textSecondary, fontSize: 11, flex: 1, minWidth: 0, marginRight: 8 }}>{label}</span>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+        {badge
+          ? <Badge text={badge.text} variant={badge.variant} />
+          : <span style={{ fontFamily: ss.fontMono, fontSize: 11, color: ss.textPrimary }}>{value}</span>
+        }
+        {onNav && (
+          <button
+            onClick={onNav}
+            onMouseEnter={() => setHov(true)}
+            onMouseLeave={() => setHov(false)}
+            title="Go to related tool"
+            style={{
+              background: hov ? ss.bgActive : "none",
+              border: `1px solid ${hov ? ss.border : "transparent"}`,
+              borderRadius: 4, width: 18, height: 18,
+              display: "flex", alignItems: "center", justifyContent: "center",
+              cursor: "pointer", color: hov ? ss.accentBlue : ss.textMuted,
+              fontSize: 12, transition: "all .12s", flexShrink: 0,
+            }}
+          >
+            →
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -77,32 +210,36 @@ function InfoRow({ label, value, badge }: {
 function ProgressBar({ value, color }: { value: number; color: string }) {
   return (
     <div style={{ height: 3, background: ss.bgActive, borderRadius: 2, marginTop: 8, overflow: "hidden" }}>
-      <div style={{ height: "100%", width: `${value}%`, background: color, borderRadius: 2 }} />
+      <div style={{ height: "100%", width: `${Math.min(value, 100)}%`, background: color, borderRadius: 2, transition: "width .4s" }} />
     </div>
   );
 }
 
 function ActionBtn({
   children, onClick, variant = "ghost",
-}: { children: React.ReactNode; onClick?: () => void; variant?: "primary" | "ghost" }) {
+}: { children: React.ReactNode; onClick?: () => void; variant?: "primary" | "ghost" | "checking" }) {
   const [hov, setHov] = useState(false);
-  const isPrimary = variant === "primary";
+  const isPrimary  = variant === "primary";
+  const isChecking = variant === "checking";
 
   return (
     <button
       onClick={onClick}
+      disabled={isChecking}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
         display: "inline-flex", alignItems: "center", gap: 5,
         padding: "6px 12px", borderRadius: 6,
-        fontSize: 11, cursor: "pointer",
+        fontSize: 11, cursor: isChecking ? "default" : "pointer",
         fontFamily: ss.fontUI, transition: "all .12s",
-        border: `1px solid ${isPrimary ? ss.accentBlueBorder : ss.border}`,
+        border: `1px solid ${isPrimary ? ss.accentBlueBorder : isChecking ? ss.accentBlueBorder : ss.border}`,
         background: isPrimary
           ? hov ? "#1f4a75" : "#1a3a5c"
+          : isChecking ? ss.accentBlueBg
           : hov ? ss.bgActive : ss.bgRaised,
-        color: isPrimary ? ss.accentBlue : hov ? ss.textPrimary : ss.textSecondary,
+        color: isPrimary ? ss.accentBlue : isChecking ? ss.accentBlue : hov ? ss.textPrimary : ss.textSecondary,
+        animation: isChecking ? "recheck-pulse 1s ease-in-out infinite" : "none",
       }}
     >
       {children}
@@ -112,13 +249,15 @@ function ActionBtn({
 
 // ─── Stat card ────────────────────────────────────────────────
 function StatCard({
-  label, value, sub, color, progress,
-}: { label: string; value: string; sub: string; color: string; progress: number }) {
+  label, value, sub, color, progress, alert,
+}: { label: string; value: string; sub: string; color: string; progress: number; alert?: boolean }) {
   return (
     <div style={{
       background: ss.bgSurface,
-      border: `1px solid ${ss.border}`,
+      border: `1px solid ${alert ? color : ss.border}`,
       borderRadius: 8, padding: "12px 14px",
+      transition: "border-color .3s",
+      boxShadow: alert ? `0 0 0 3px ${color}18` : "none",
     }}>
       <div style={{ fontSize: 10, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 6 }}>
         {label}
@@ -134,17 +273,57 @@ function StatCard({
 
 // ─── Main Dashboard ───────────────────────────────────────────
 export default function Dashboard() {
-  const { env, pcName, recheck, addLog } = useEnvironment();
+  const { env, pcName, recheck, checking, addLog, networkInfo } = useEnvironment();
   const navigate = useNavigate();
+  const [stats,         setStats]         = useState<MachineStats | null>(null);
+  const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
+  const [issues,        setIssues]        = useState<Issue[]>([]);
+  const [issuesLoading, setIssuesLoading] = useState(true);
+
+  // Load + poll stats every 30s
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const r = await runPs(STATS_PS, undefined, 25);
+        if (r.success && r.stdout && !cancelled) {
+          setStats(JSON.parse(r.stdout.trim()));
+          setLastRefreshed(new Date());
+        }
+      } catch { /* keep null */ }
+    }
+    load();
+    const t = setInterval(load, 30_000);
+    return () => { cancelled = true; clearInterval(t); };
+  }, [pcName]);
+
+  // Load issues on PC change
+  useEffect(() => {
+    setIssuesLoading(true);
+    async function loadIssues() {
+      try {
+        const r = await runPs(ISSUES_PS, undefined, 20);
+        if (r.success && r.stdout) {
+          const raw = JSON.parse(r.stdout.trim());
+          setIssues((Array.isArray(raw) ? raw : [raw]) as Issue[]);
+        }
+      } catch { /* keep empty */ }
+      setIssuesLoading(false);
+    }
+    loadIssues();
+  }, [pcName]);
 
   function handleAnalyzeAI() {
     addLog("log-ai", "[AI] Initiating log collection and analysis…");
     navigate("/ai/diagnostics");
   }
 
-  function handleQuickFix() {
-    navigate("/fix/quick-fixes");
-  }
+  const ramPct  = stats ? Math.round((stats.usedRAM  / stats.totalRAM)  * 100) : 0;
+  const diskPct = stats ? Math.round((stats.diskUsedGB / stats.diskTotalGB) * 100) : 0;
+  const diskColor = diskPct > 90 ? ss.ledRed : diskPct > 75 ? ss.ledYellow : ss.ledGreen;
+  const ramColor  = ramPct  > 90 ? ss.ledRed : ramPct  > 80 ? ss.ledYellow : ss.ledGreen;
+
+  const hardware = stats ? `${stats.manufacturer} ${stats.model}`.trim() : "—";
 
   const envLabel = {
     checking:  "Checking…",
@@ -155,18 +334,25 @@ export default function Dashboard() {
 
   const envBadgeVariant: "ok" | "warn" | "err" | "info" = {
     checking:  "info",
-    workgroup: "err",
+    workgroup: "warn",
     domain:    "ok",
     azure:     "ok",
   }[env.envType] as "ok" | "warn" | "err" | "info";
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
+      <style>{`
+        @keyframes ss-spin { to { transform: rotate(360deg) } }
+        @keyframes recheck-pulse {
+          0%,100% { box-shadow: 0 0 0 0 rgba(88,166,255,0); border-color: rgba(88,166,255,.4); }
+          50%     { box-shadow: 0 0 0 3px rgba(88,166,255,.2); border-color: rgba(88,166,255,.9); }
+        }
+      `}</style>
 
       {/* Page header */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600, color: ss.textPrimary }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2">
               <rect x="3" y="3" width="7" height="7"/>
               <rect x="14" y="3" width="7" height="7"/>
@@ -176,29 +362,51 @@ export default function Dashboard() {
             Dashboard
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            {pcName} — Last refreshed just now
+            {pcName} — {lastRefreshed
+              ? `Refreshed ${lastRefreshed.toLocaleTimeString("en-US", { hour12: false })} · auto-updates every 30s`
+              : "Loading…"}
           </div>
         </div>
-        <ActionBtn variant="ghost" onClick={recheck}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <ActionBtn variant={checking ? "checking" : "ghost"} onClick={checking ? undefined : () => recheck()}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+            style={{ animation: checking ? "ss-spin .8s linear infinite" : "none" }}>
             <polyline points="23 4 23 10 17 10"/>
             <polyline points="1 20 1 14 7 14"/>
             <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
           </svg>
-          Refresh
+          {checking ? "Checking…" : "Refresh"}
         </ActionBtn>
       </div>
 
-      {/* Stat cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 14 }}>
-        <StatCard label="CPU"    value="34%"     color={ss.accentBlue}  progress={34} sub="Intel i7-12700 · 12 cores" />
-        <StatCard label="Memory" value="11.2 GB"  color={ss.ledGreen}    progress={70} sub="Used of 16 GB total"       />
-        <StatCard label="Disk C:" value="81%"    color={ss.ledYellow}   progress={81} sub="407 GB / 500 GB used"      />
-        <StatCard label="Uptime" value="4d 12h"  color={ss.textSecondary} progress={0} sub="Last boot: May 21"        />
+      {/* Stat cards — Memory, Disk, Uptime (CPU removed: snapshot, not useful for L2/L3) */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 14 }}>
+        <StatCard
+          label="Memory"
+          value={stats ? `${stats.usedRAM} GB` : "…"}
+          color={ramColor}
+          progress={ramPct}
+          sub={stats ? `${ramPct}% used of ${stats.totalRAM} GB total` : "Loading…"}
+          alert={ramPct > 80}
+        />
+        <StatCard
+          label="Disk C:"
+          value={stats ? `${diskPct}%` : "…"}
+          color={diskColor}
+          progress={diskPct}
+          sub={stats ? `${stats.diskUsedGB} GB / ${stats.diskTotalGB} GB used` : "Loading…"}
+          alert={diskPct > 75}
+        />
+        <StatCard
+          label="Uptime"
+          value={stats ? `${stats.uptimeDays}d ${stats.uptimeHours}h` : "…"}
+          color={ss.textSecondary}
+          progress={0}
+          sub={stats ? `Last boot: ${stats.lastBoot}` : "Loading…"}
+        />
       </div>
 
-      {/* Two-column section */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+      {/* Active Issues (60%) + Machine Info (40%) */}
+      <div style={{ display: "grid", gridTemplateColumns: "3fr 2fr", gap: 12 }}>
 
         {/* Active Issues */}
         <Card>
@@ -211,11 +419,25 @@ export default function Dashboard() {
             Active Issues
           </CardTitle>
 
-          <InfoRow label="Print Spooler stopped"     badge={{ text: "Error",   variant: "err"  }} />
-          <InfoRow label="High disk usage (C:)"      badge={{ text: "Warning", variant: "warn" }} />
-          <InfoRow label="Windows Update pending"    badge={{ text: "Pending", variant: "warn" }} />
-          <InfoRow label="Security: 2 failed logons" badge={{ text: "Alert",   variant: "err"  }} />
-          <InfoRow label="Defender definitions"      badge={{ text: "Current", variant: "ok"   }} />
+          {issuesLoading ? (
+            <div style={{ color: ss.textMuted, fontSize: 11, padding: "8px 0", display: "flex", alignItems: "center", gap: 6 }}>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2"
+                style={{ animation: "ss-spin .8s linear infinite" }}>
+                <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9"/><polyline points="21 3 21 9 15 9"/>
+              </svg>
+              Checking system…
+            </div>
+          ) : issues.map((issue) => {
+            const path = issueNavPath(issue.label);
+            return (
+              <InfoRow
+                key={issue.label}
+                label={issue.label}
+                badge={{ text: issue.badge, variant: issue.variant }}
+                onNav={path ? () => navigate(path) : undefined}
+              />
+            );
+          })}
 
           <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
             <ActionBtn variant="primary" onClick={handleAnalyzeAI}>
@@ -224,7 +446,7 @@ export default function Dashboard() {
               </svg>
               Analyze with AI
             </ActionBtn>
-            <ActionBtn variant="ghost" onClick={handleQuickFix}>
+            <ActionBtn variant="ghost" onClick={() => navigate("/fix/quick-fixes")}>
               Quick Fix
             </ActionBtn>
           </div>
@@ -232,13 +454,20 @@ export default function Dashboard() {
 
         {/* Machine Info */}
         <Card>
-          <CardTitle>Machine Info</CardTitle>
-          <InfoRow label="Hostname"     value={pcName} />
-          <InfoRow label="OS"           value="Windows 11 Pro 23H2" />
-          <InfoRow label="Domain"       value={env.domainName || "—"} />
-          <InfoRow label="Logged-in user" value="jsmith (Admin)" />
-          <InfoRow label="IP Address"   value="192.168.1.42" />
-          <InfoRow label="Serial No."   value="5CG2241KXP" />
+          <CardTitle>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
+            </svg>
+            Machine Info
+          </CardTitle>
+          <InfoRow label="Hostname"       value={pcName || "—"} />
+          <InfoRow label="Hardware"       value={hardware} />
+          <InfoRow label="Serial No."     value={stats?.serialNum || "—"} />
+          <InfoRow label="OS"             value={stats?.osCaption || "—"} />
+          <InfoRow label="Logged-in user" value={stats?.loggedUser  || "—"} />
+          <InfoRow label="Last logon"     value={stats?.lastLogon   || "—"} />
+          <InfoRow label="IP Address"     value={stats?.ipAddress   || networkInfo.ipv4 || "—"} />
+          <InfoRow label="Domain"         value={env.domainName     || "—"} />
           <div style={{ padding: "5px 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span style={{ color: ss.textSecondary, fontSize: 11 }}>Environment</span>
             <Badge text={envLabel} variant={envBadgeVariant} />
@@ -250,24 +479,21 @@ export default function Dashboard() {
       {env.envType === "workgroup" && (
         <div style={{
           marginTop: 14,
-          background: ss.badgeErrBg,
-          border: `1px solid rgba(248,81,73,.25)`,
+          background: ss.badgeWarnBg,
+          border: `1px solid rgba(210,153,34,.25)`,
           borderRadius: 8, padding: "12px 14px",
           display: "flex", alignItems: "center", gap: 10,
         }}>
           <div style={{
             width: 10, height: 10, borderRadius: "50%",
-            background: ss.ledRed,
-            boxShadow: `0 0 6px ${ss.ledRedGlow}`,
-            flexShrink: 0,
+            background: ss.ledYellow, boxShadow: `0 0 6px ${ss.ledYellowGlow}`, flexShrink: 0,
           }} />
           <div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledRed }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}>
               Workgroup detected — domain-only tools are locked
             </div>
             <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
               Group Policy, AD Users, and SCCM features require an Active Directory or Azure AD environment.
-              Re-check after joining a domain.
             </div>
           </div>
         </div>
@@ -284,16 +510,14 @@ export default function Dashboard() {
         }}>
           <div style={{
             width: 10, height: 10, borderRadius: "50%",
-            background: ss.ledYellow,
-            boxShadow: `0 0 6px ${ss.ledYellowGlow}`,
-            flexShrink: 0,
+            background: ss.ledYellow, boxShadow: `0 0 6px ${ss.ledYellowGlow}`, flexShrink: 0,
           }} />
-          <div>
+          <div style={{ flex: 1 }}>
             <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}>
               CcmExec service installed but not running — SCCM tools degraded
             </div>
             <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
-              Start the service to restore full ConfigMgr access. Go to Quick Fixes → Services to restart.
+              Start the service to restore full ConfigMgr access.
             </div>
           </div>
           <ActionBtn variant="ghost" onClick={() => navigate("/fix/services")}>

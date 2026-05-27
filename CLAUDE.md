@@ -1,0 +1,221 @@
+# ShiroScout — CLAUDE.md
+
+> "Shiro" (白) = Clean | Clear | Precise. "Scout" = Investigate | Discover | Report.
+> A modern Windows 11 desktop app for L1-L2 IT support technicians.
+
+---
+
+## Project Overview
+
+ShiroScout replaces legacy tools (LazyWinAdmin, BatchPatch) with a fast, AI-assisted diagnostic dashboard. Technicians connect to a local or remote Windows PC, diagnose issues, and run PowerShell remediation — all from a single React UI.
+
+**Current phase**: Phase 1 — Workgroup/Standalone PCs (in progress)
+
+---
+
+## Tech Stack
+
+| Layer     | Technology                                          |
+|-----------|-----------------------------------------------------|
+| Frontend  | React 18 + TypeScript + Vite (port 1420 dev)        |
+| UI        | MUI v5 + TailwindCSS v4                             |
+| Desktop   | Tauri v2 (Rust backend)                             |
+| Bridge    | PowerShell via Rust `ps.rs` — `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass` |
+| Database  | SQLite via `rusqlite` — fix history only            |
+| AI        | Multi-provider LLM (`llm.rs`) — Phase 3             |
+| Linting   | Biome via `ultracite` (`npm run check` / `npm run fix`) |
+| Git hooks | Husky + lint-staged (pre-commit)                    |
+
+---
+
+## Repository
+
+- **GitHub**: https://github.com/myitscloud/shiroscout
+- **Account**: myitscloud
+- **Default branch**: main
+- **Remote**: origin (HTTPS)
+- **gh CLI**: installed and authenticated as myitscloud
+
+---
+
+## Key File Map
+
+```
+shiroscout/
+├── CLAUDE.md                              ← this file
+├── SHIRO-SCOUT.md                         ← full product spec
+├── src/
+│   ├── app/
+│   │   ├── router.tsx                     ← all routes (lazy-loaded)
+│   │   ├── sidenav.tsx                    ← navigation
+│   │   ├── navbar.tsx                     ← top bar (PC target, env badge)
+│   │   └── routes/                        ← thin route wrappers (export Component)
+│   ├── features/
+│   │   ├── shell/
+│   │   │   ├── theme.ts                   ← ALL design tokens → ss.*
+│   │   │   └── layout.tsx                 ← app shell
+│   │   ├── environment/
+│   │   │   ├── environment-provider.tsx   ← global env state + Tauri detection
+│   │   │   └── use-environment.tsx        ← hook: useEnvironment()
+│   │   ├── errors/
+│   │   │   ├── error-base.tsx             ← base error boundary
+│   │   │   └── app-error.tsx              ← error display component
+│   │   ├── dashboard/dashboard.tsx
+│   │   ├── quick-fixes/quick-fixes.tsx    ← PS one-click remediation
+│   │   ├── users/users.tsx                ← local user management (mocked)
+│   │   ├── security-logs/security-logs.tsx
+│   │   ├── app-logs/log-pages.tsx         ← ApplicationLogs, NetworkLogs, ExportLogs
+│   │   └── network/network.tsx
+│   └── lib/
+│       └── tauri-commands.ts              ← typed invoke() wrappers
+└── src-tauri/src/
+    ├── main.rs                            ← Tauri entry + ALL command registrations
+    ├── ps.rs                              ← PowerShell bridge (run_local, run_remote, ping_host)
+    ├── environment.rs                     ← env/NIC detection (detect_environment)
+    ├── history.rs                         ← SQLite fix history DB
+    └── llm.rs                             ← LLM provider abstraction
+```
+
+---
+
+## Dev Commands
+
+```bash
+# Dev server (Vite frontend only — fast iteration)
+npm run dev
+
+# Dev server with Tauri (full desktop app)
+npm run tauri dev
+
+# Type check + lint
+npm run check
+
+# Auto-fix lint
+npm run fix
+
+# Production build
+npm run tauri build
+
+# Rust type check (from shiroscout/)
+cd src-tauri && cargo check
+
+# Rust format
+cd src-tauri && cargo fmt
+```
+
+---
+
+## Architecture Patterns
+
+### Tauri IPC (the golden path)
+```
+React → invoke("command_name", { args }) → Rust fn → powershell.exe → result → React
+```
+All PowerShell runs through `ps.rs`. Never spawn PowerShell from the frontend directly.
+
+### Route Pattern
+Every route file is a thin wrapper — the real component lives in `features/`:
+```tsx
+// src/app/routes/example.tsx
+import { MyFeature } from "@/features/my-feature/my-feature";
+export function Component() { return <MyFeature />; }
+```
+The router uses `lazy: () => import("@/app/routes/example")` — always export `Component` (named, not default).
+
+### Theme Pattern
+**All** styling uses the `ss` token object. Never hardcode colors.
+```tsx
+import { ss } from "@/features/shell/theme";
+style={{ color: ss.textPrimary, background: ss.bgSurface, border: `1px solid ${ss.border}` }}
+```
+Key tokens: `bgBase`, `bgSurface`, `bgRaised`, `bgActive`, `textPrimary`, `textSecondary`, `textMuted`, `accentBlue`, `border`, `borderSubtle`, `badgeOk/Warn/Err/Info/Purple` (+ `Bg` variants), `ledGreen/Yellow/Red`, `fontUI`, `fontMono`
+
+### Environment Hook
+```tsx
+const { env, pcName, addLog, recheck } = useEnvironment();
+// env.envType:   "checking" | "workgroup" | "domain" | "azure"
+// env.sccm:      "checking" | "missing" | "stopped" | "running"
+// env.online:    "checking" | "offline" | "slow" | "online"
+// env.domainName: string
+// env.latency:   number (ms)
+// addLog(type, message): logs to activity bar
+// recheck(): re-runs environment detection
+```
+
+### Adding a New Tauri Command
+1. Write the async fn in `src-tauri/src/main.rs` (or a new `mod` file)
+2. Add `#[tauri::command]` attribute
+3. Register it in `tauri::generate_handler![...]` in `main()`
+4. Add a typed wrapper in `src/lib/tauri-commands.ts`
+5. Call via `invoke("command_name", { args })` in React
+
+### PowerShell Commands
+- Local: `run_local(cmd, timeout_secs)` in ps.rs
+- Remote: `run_remote(cmd, target_hostname, timeout_secs)` — wraps in `Invoke-Command`
+- Always use `-ErrorAction SilentlyContinue` to avoid PS errors crashing the bridge
+- Return structured data as `ConvertTo-Json -Compress` when possible
+- Default timeout: 30s general, 10s system info, 15s network
+
+---
+
+## Known Issues (Must Fix)
+
+| # | Issue | Location | Severity |
+|---|-------|----------|----------|
+| 1 | Pages crash: Security, AppLogs, NetworkLogs, ExportLogs | `security-logs.tsx`, `log-pages.tsx` | High |
+| 2 | NIC detection picks wrong adapter with Hyper-V | `environment.rs:gather_network_info` | High |
+| 3 | ICMP ping blocked by firewalls → false Offline | `ps.rs:ping_host` | High |
+| 4 | All Users page actions are mocked (no real PS invoke) | `users.tsx` | Medium |
+| 5 | Text selection disabled in WebView | Global CSS | Medium |
+| 6 | Dashboard header "Dashboard" text barely visible | `dashboard.tsx:169` | Low |
+| 7 | React key prop on `<tr>` inside fragment (should be on Fragment) | `security-logs.tsx:259` | Low |
+
+---
+
+## Environment / Tool Lock Rules
+
+| Feature | Workgroup | Domain | Azure AD |
+|---------|-----------|--------|----------|
+| System Info, Processes, Services, Disk | ✅ | ✅ | ✅ |
+| Local Users, Software, Startup | ✅ | ✅ | ✅ |
+| Network, Event Logs, Quick Fixes | ✅ | ✅ | ✅ |
+| Group Policy tools | 🔒 | ✅ | 🔒 |
+| AD Users / Domain tools | 🔒 | ✅ | ✅ |
+| SCCM features | 🔒 | ✅ (if CcmExec running) | 🔒 |
+
+Locked = grayed out in sidenav + buttons disabled + lock icon shown.
+
+---
+
+## GitHub Workflow
+
+- **Branch naming**: `feature/short-desc`, `fix/short-desc`, `chore/short-desc`
+- **Commit style**: Imperative present tense — `Add NIC scoring logic`, `Fix React key on fragment`
+- **PRs**: Use `gh pr create` — session auto-links to PR number
+- **Resume from PR**: `claude --from-pr <number>`
+- **PR descriptions**: Summary + test plan + risk callouts
+
+---
+
+## Agent Team
+
+| Agent | Role | Owns |
+|-------|------|------|
+| `lead` | Senior Dev Manager — delegates only, no coding | All coordination + GitHub comms |
+| `frontend-agent` | React/TS/MUI developer | `src/` |
+| `rust-agent` | Rust/Tauri/PS developer | `src-tauri/src/` |
+| `pr-agent` | GitHub PR lifecycle | gh CLI, PR creation/update/close |
+| `reviewer` | Code reviewer | Diffs, inline PR comments |
+| `test-writer` | Test generation | Tests for both frontend and Rust |
+
+**Invoke agents**: `use a subagent` or `ask the frontend-agent to...`
+
+---
+
+## Important Constraints
+
+- **Live PowerShell**: Commands execute for real. Dev work should be done on the Hyper-V VM, not the host machine.
+- **VM migration**: Hostname will change when moving to Hyper-V VM — app reads hostname via `$env:COMPUTERNAME` dynamically, no hardcoded hostnames in code.
+- **No mock data in production paths**: Mock data (INITIAL_USERS, SECURITY_EVENTS, etc.) must be replaced with real Tauri invoke calls before features are considered complete.
+- **Error boundaries**: Every route should be wrapped in an error boundary. Crashes should show a recovery UI, not a blank screen.
+- **Biome strict**: The linter is strict. Run `npm run check` before committing. Run `npm run fix` to auto-resolve.

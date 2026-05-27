@@ -12,13 +12,6 @@ export default defineConfig({
     tailwindcss(),
   ],
   clearScreen: false,
-  optimizeDeps: {
-    esbuildOptions: {
-      loader: {
-        ".js": "jsx",
-      },
-    },
-  },
   server: {
     port: 1420,
     strictPort: true,
@@ -28,15 +21,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      "@":           path.resolve(__dirname, "./src"),
-      "layouts":     path.resolve(__dirname, "./src/layouts"),
-      "components":  path.resolve(__dirname, "./src/components"),
-      "assets":      path.resolve(__dirname, "./src/assets"),
-      "context":     path.resolve(__dirname, "./src/context"),
-      "examples":    path.resolve(__dirname, "./src/examples"),
-      "page.routes": path.resolve(__dirname, "./src/page.routes"),
-      // Force all react-router-dom imports to use react-router v7
-      "react-router-dom": path.resolve(__dirname, "./node_modules/react-router"),
+      "@": path.resolve(__dirname, "./src"),
     },
   },
 });

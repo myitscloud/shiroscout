@@ -5,27 +5,31 @@ import {
 import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import type { EnvType } from "@/features/shell/theme";
+import { runPs } from "@/lib/tauri-commands";
+
+// ─── LED colors ───────────────────────────────────────────────
+// N/A state is DIM GREY — not red. Red = something is wrong.
+const LED = {
+  green:  { bg: ss.ledGreen,  shadow: `0 0 7px ${ss.ledGreenGlow}`  },
+  yellow: { bg: ss.ledYellow, shadow: `0 0 7px ${ss.ledYellowGlow}` },
+  red:    { bg: ss.ledRed,    shadow: `0 0 7px ${ss.ledRedGlow}`    },
+  grey:   { bg: "#484f58",    shadow: "none"                         },
+  na:     { bg: "#2d333b",    shadow: "none"                         }, // N/A — darker, clearly inactive
+};
 
 // ─── LED component ────────────────────────────────────────────
+type LedColor = "green" | "yellow" | "red" | "grey" | "na";
+
 interface LedProps {
-  status: "green" | "yellow" | "red" | "grey" | "pulse";
+  color:  LedColor;
+  pulse?: boolean;
   label:  string;
   tip:    string;
 }
 
-function Led({ status, label, tip }: LedProps) {
+function Led({ color, pulse, label, tip }: LedProps) {
   const [hovered, setHovered] = useState(false);
-
-  const colorMap = {
-    green:  { bg: ss.ledGreen,  shadow: `0 0 7px ${ss.ledGreenGlow}`  },
-    yellow: { bg: ss.ledYellow, shadow: `0 0 7px ${ss.ledYellowGlow}` },
-    red:    { bg: ss.ledRed,    shadow: `0 0 7px ${ss.ledRedGlow}`    },
-    grey:   { bg: ss.ledGrey,   shadow: "none"                         },
-    pulse:  { bg: ss.ledGrey,   shadow: "none"                         },
-  };
-
-  const { bg, shadow } = colorMap[status];
+  const { bg, shadow } = LED[color];
 
   return (
     <div
@@ -35,23 +39,18 @@ function Led({ status, label, tip }: LedProps) {
     >
       <div style={{
         width: 9, height: 9, borderRadius: "50%",
-        background: bg, boxShadow: shadow,
-        flexShrink: 0,
+        background: bg, boxShadow: shadow, flexShrink: 0,
         transition: "background .3s, box-shadow .3s",
-        animation: status === "pulse" ? "ledpulse 1.2s ease-in-out infinite" : "none",
+        animation: pulse ? "ledpulse 1.2s ease-in-out infinite" : "none",
       }} />
-      <span style={{
-        fontSize: 10, color: ss.textSecondary,
-        fontFamily: ss.fontMono, letterSpacing: ".02em",
-      }}>
+      <span style={{ fontSize: 10, color: ss.textSecondary, fontFamily: ss.fontMono, letterSpacing: ".02em" }}>
         {label}
       </span>
       {hovered && (
         <div style={{
           position: "absolute", bottom: "calc(100% + 10px)", left: "50%",
           transform: "translateX(-50%)",
-          background: ss.bgBase,
-          border: `1px solid ${ss.border}`,
+          background: ss.bgBase, border: `1px solid ${ss.border}`,
           borderRadius: 5, padding: "6px 10px",
           fontSize: 11, color: ss.textSecondary,
           whiteSpace: "pre", zIndex: 9999, pointerEvents: "none",
@@ -70,19 +69,19 @@ function Led({ status, label, tip }: LedProps) {
   );
 }
 
-// ─── LED separator ────────────────────────────────────────────
 function LedSep() {
   return <div style={{ width: 1, height: 14, background: ss.border }} />;
 }
 
-// ─── Env Badge ────────────────────────────────────────────────
-function EnvBadge({ envType, domainName }: { envType: EnvType; domainName: string }) {
+// ─── Env badge ────────────────────────────────────────────────
+function EnvBadge({ envType, domainName }: { envType: string; domainName: string }) {
   const cfg = {
-    checking:  { bg: ss.bgRaised,      color: ss.textMuted,    border: ss.border,                    label: "Checking…"              },
-    workgroup: { bg: ss.badgeErrBg,    color: ss.badgeErr,     border: "rgba(248,81,73,.25)",        label: "WORKGROUP"               },
-    domain:    { bg: ss.badgeOkBg,     color: ss.badgeOk,      border: "rgba(63,185,80,.25)",        label: domainName || "DOMAIN"    },
-    azure:     { bg: ss.badgePurpleBg, color: ss.badgePurple,  border: "rgba(163,113,247,.25)",      label: domainName || "AZURE AD"  },
-  }[envType];
+    checking:  { bg: ss.bgRaised,      color: ss.textMuted,    border: ss.border,                label: "Checking…"          },
+    workgroup: { bg: ss.badgeWarnBg,    color: ss.badgeWarn,    border: "rgba(210,153,34,.25)",   label: "WORKGROUP"           },
+    domain:    { bg: ss.badgeOkBg,      color: ss.badgeOk,      border: "rgba(63,185,80,.25)",    label: domainName || "DOMAIN" },
+    azure:     { bg: ss.badgePurpleBg,  color: ss.badgePurple,  border: "rgba(163,113,247,.25)",  label: domainName || "AZURE AD" },
+    na:        { bg: ss.bgRaised,       color: ss.textMuted,    border: ss.border,                label: "—"                  },
+  }[envType] ?? { bg: ss.bgRaised, color: ss.textMuted, border: ss.border, label: "—" };
 
   return (
     <div style={{
@@ -93,399 +92,420 @@ function EnvBadge({ envType, domainName }: { envType: EnvType; domainName: strin
       borderRadius: 6, fontSize: 11, fontWeight: 500,
       fontFamily: ss.fontMono, flexShrink: 0,
     }}>
-      {envType !== "checking" && (
+      {envType === "domain" || envType === "azure" ? (
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
           <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
         </svg>
-      )}
+      ) : null}
       {cfg.label}
     </div>
   );
 }
 
 // ─── Navbar button ────────────────────────────────────────────
-interface NavBtnProps {
-  onClick?:  () => void;
-  children:  React.ReactNode;
-  variant?:  "default" | "blue";
-  title?:    string;
-  spinning?: boolean;
-}
-
-function NavBtn({ onClick, children, variant = "default", title, spinning }: NavBtnProps) {
-  const [hovered, setHovered] = useState(false);
+function NavBtn({ onClick, children, variant = "default", title, disabled }: {
+  onClick?: () => void; children: React.ReactNode;
+  variant?: "default" | "blue"; title?: string; disabled?: boolean;
+}) {
+  const [hov, setHov] = useState(false);
   const isBlue = variant === "blue";
-
   return (
     <button
       onClick={onClick}
       title={title}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      disabled={disabled}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
       style={{
         display: "flex", alignItems: "center", gap: 5,
         height: 28, padding: "0 10px",
-        background: hovered
-          ? isBlue ? ss.accentBlueBg : ss.bgActive
-          : ss.bgRaised,
-        border: `1px solid ${isBlue ? ss.accentBlueBorder : hovered ? "#444c56" : ss.border}`,
+        background: hov ? (isBlue ? ss.accentBlueBg : ss.bgActive) : ss.bgRaised,
+        border: `1px solid ${isBlue ? ss.accentBlueBorder : hov ? "#444c56" : ss.border}`,
         borderRadius: 6,
-        color: isBlue ? ss.accentBlue : hovered ? ss.textPrimary : ss.textSecondary,
-        fontSize: 12, cursor: "pointer",
-        transition: "all .15s",
-        fontFamily: ss.fontUI, flexShrink: 0,
+        color: isBlue ? ss.accentBlue : hov ? ss.textPrimary : ss.textSecondary,
+        fontSize: 12, cursor: disabled ? "not-allowed" : "pointer",
+        transition: "all .15s", fontFamily: ss.fontUI, flexShrink: 0,
+        opacity: disabled ? 0.6 : 1,
       }}
     >
-      <div style={{ animation: spinning ? "spin .8s linear infinite" : "none", display: "flex" }}>
-        {children}
-      </div>
+      {children}
     </button>
   );
 }
 
-// ─── Network Info Popover ─────────────────────────────────────
+// ─── Network info popover ─────────────────────────────────────
 function NetworkPopover({ onClose }: { onClose: () => void }) {
   const { networkInfo, env } = useEnvironment();
   const ref = useRef<HTMLDivElement>(null);
 
-  // Close on outside click
   useEffect(() => {
     function handler(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        onClose();
-      }
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     }
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [onClose]);
 
-  const isChecking = !networkInfo.ipv4;
+  const isLoading = !networkInfo.ipv4;
 
-  function Row({ label, value, mono = true }: { label: string; value: string; mono?: boolean }) {
+  function Row({ label, value }: { label: string; value: string }) {
     return (
       <div style={{
-        display: "flex", justifyContent: "space-between",
-        alignItems: "center",
-        padding: "4px 0",
-        borderBottom: `1px solid ${ss.borderSubtle}`,
-        gap: 12,
+        display: "flex", justifyContent: "space-between", alignItems: "center",
+        padding: "4px 0", borderBottom: `1px solid ${ss.borderSubtle}`, gap: 12,
       }}>
         <span style={{ fontSize: 10, color: ss.textSecondary, flexShrink: 0 }}>{label}</span>
-        <span style={{
-          fontSize: 10,
-          fontFamily: mono ? ss.fontMono : ss.fontUI,
-          color: ss.textPrimary,
-          textAlign: "right",
-        }}>
+        <span style={{ fontSize: 10, fontFamily: ss.fontMono, color: ss.textPrimary, textAlign: "right" }}>
           {value || "—"}
         </span>
       </div>
     );
   }
 
-  function PingDot() {
-    const color = env.online === "online"  ? ss.ledGreen
-                : env.online === "slow"    ? ss.ledYellow
-                : env.online === "offline" ? ss.ledRed
-                : ss.ledGrey;
-    return (
-      <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        <div style={{
-          width: 7, height: 7, borderRadius: "50%",
-          background: color,
-          boxShadow: env.online === "online" ? `0 0 5px ${ss.ledGreenGlow}` : "none",
-        }} />
-        <span style={{ fontFamily: ss.fontMono, fontSize: 10, color: ss.textPrimary }}>
-          {networkInfo.ping ? `${networkInfo.ping}ms` : "—"}
-        </span>
-      </div>
-    );
-  }
+  const pingColor = env.online === "online" ? ss.ledGreen : env.online === "slow" ? ss.ledYellow : env.online === "offline" ? ss.ledRed : ss.textMuted;
 
   return (
-    <div
-      ref={ref}
-      style={{
-        position: "absolute",
-        top: "calc(100% + 8px)",
-        left: 0,
-        background: ss.bgSurface,
-        border: `1px solid ${ss.border}`,
-        borderRadius: 8,
-        padding: "12px 14px",
-        width: 300,
-        zIndex: 9999,
-        boxShadow: "0 8px 24px rgba(0,0,0,.5)",
-        fontFamily: ss.fontUI,
-      }}
-    >
-      {/* Header */}
-      <div style={{
-        display: "flex", alignItems: "center",
-        justifyContent: "space-between",
-        marginBottom: 10,
-      }}>
+    <div ref={ref} style={{
+      position: "absolute", top: "calc(100% + 8px)", left: 0,
+      background: ss.bgSurface, border: `1px solid ${ss.border}`,
+      borderRadius: 8, padding: "12px 14px", width: 300, zIndex: 9999,
+      boxShadow: "0 8px 24px rgba(0,0,0,.5)", fontFamily: ss.fontUI,
+    }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2">
-            <circle cx="12" cy="5" r="3"/>
-            <circle cx="5" cy="19" r="3"/>
-            <circle cx="19" cy="19" r="3"/>
-            <line x1="12" y1="8" x2="12" y2="14"/>
-            <line x1="12" y1="14" x2="5" y2="16"/>
-            <line x1="12" y1="14" x2="19" y2="16"/>
+            <circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/>
+            <line x1="12" y1="8" x2="12" y2="14"/><line x1="12" y1="14" x2="5" y2="16"/><line x1="12" y1="14" x2="19" y2="16"/>
           </svg>
-          <span style={{ fontSize: 12, fontWeight: 600, color: ss.textPrimary }}>
-            Network Info
-          </span>
-          {networkInfo.isLocalhost && (
-            <span style={{
-              fontSize: 9, padding: "1px 6px",
-              borderRadius: 10, fontWeight: 600,
-              background: ss.badgeInfoBg, color: ss.badgeInfo,
-              fontFamily: ss.fontMono,
-            }}>
+          <span style={{ fontSize: 12, fontWeight: 600, color: ss.textPrimary }}>Network Info</span>
+          {networkInfo.is_localhost && (
+            <span style={{ fontSize: 9, padding: "1px 6px", borderRadius: 10, fontWeight: 600, background: ss.badgeInfoBg, color: ss.badgeInfo, fontFamily: ss.fontMono }}>
               LOCALHOST
             </span>
           )}
         </div>
-        <button
-          onClick={onClose}
-          style={{
-            background: "none", border: "none",
-            color: ss.textMuted, cursor: "pointer",
-            fontSize: 16, lineHeight: 1, padding: "0 2px",
-          }}
-        >×</button>
+        <button onClick={onClose} style={{ background: "none", border: "none", color: ss.textMuted, cursor: "pointer", fontSize: 16 }}>×</button>
       </div>
 
-      {isChecking ? (
-        <div style={{
-          display: "flex", alignItems: "center", gap: 8,
-          padding: "12px 0", color: ss.textMuted, fontSize: 11,
-        }}>
+      {isLoading ? (
+        <div style={{ padding: "12px 0", color: ss.textMuted, fontSize: 11, display: "flex", alignItems: "center", gap: 8 }}>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2"
-            style={{ animation: "spin .8s linear infinite" }}>
-            <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9"/>
-            <polyline points="21 3 21 9 15 9"/>
+            style={{ animation: "ss-spin .8s linear infinite" }}>
+            <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9"/><polyline points="21 3 21 9 15 9"/>
           </svg>
           Gathering network information…
         </div>
       ) : (
         <>
-          {/* Identity */}
-          <div style={{ fontSize: 9, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 4 }}>
-            Identity
-          </div>
+          <div style={{ fontSize: 9, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 4 }}>Identity</div>
           <Row label="Hostname"  value={networkInfo.hostname} />
           <Row label="FQDN"      value={networkInfo.fqdn} />
-
-          {/* Network */}
-          <div style={{ fontSize: 9, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".07em", margin: "8px 0 4px" }}>
-            Network
-          </div>
-          <Row label="IPv4 Address" value={networkInfo.ipv4} />
-          <Row label="Subnet"       value={networkInfo.subnet} />
-          <Row label="Gateway"      value={networkInfo.gateway} />
-          <Row label="DNS Primary"  value={networkInfo.dns1} />
-          <Row label="DNS Secondary" value={networkInfo.dns2} />
-
-          {/* Hardware */}
-          <div style={{ fontSize: 9, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".07em", margin: "8px 0 4px" }}>
-            Adapter
-          </div>
-          <Row label="Adapter"  value={networkInfo.adapter} />
-          <Row label="MAC"      value={networkInfo.mac} />
-
-          {/* Ping */}
-          <div style={{ fontSize: 9, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".07em", margin: "8px 0 4px" }}>
-            Connectivity
-          </div>
-          <div style={{
-            display: "flex", justifyContent: "space-between", alignItems: "center",
-            padding: "4px 0",
-          }}>
+          <div style={{ fontSize: 9, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".07em", margin: "8px 0 4px" }}>Network</div>
+          <Row label="IPv4"      value={networkInfo.ipv4} />
+          <Row label="Subnet"    value={networkInfo.subnet} />
+          <Row label="Gateway"   value={networkInfo.gateway} />
+          <Row label="DNS 1"     value={networkInfo.dns1} />
+          <Row label="DNS 2"     value={networkInfo.dns2} />
+          <div style={{ fontSize: 9, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".07em", margin: "8px 0 4px" }}>Adapter</div>
+          <Row label="Adapter"   value={networkInfo.adapter} />
+          <Row label="MAC"       value={networkInfo.mac} />
+          <div style={{ fontSize: 9, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".07em", margin: "8px 0 4px" }}>Connectivity</div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0" }}>
             <span style={{ fontSize: 10, color: ss.textSecondary }}>Ping</span>
-            <PingDot />
+            <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              <div style={{ width: 7, height: 7, borderRadius: "50%", background: pingColor, boxShadow: env.online === "online" ? `0 0 5px ${ss.ledGreenGlow}` : "none" }} />
+              <span style={{ fontFamily: ss.fontMono, fontSize: 10, color: ss.textPrimary }}>
+                {networkInfo.ping_ms ? `${networkInfo.ping_ms}ms` : "—"}
+              </span>
+            </span>
           </div>
         </>
       )}
 
-      {/* Footer hint */}
-      <div style={{
-        marginTop: 10, paddingTop: 8,
-        borderTop: `1px solid ${ss.border}`,
-        fontSize: 9, color: ss.textMuted, fontFamily: ss.fontMono,
-      }}>
+      <div style={{ marginTop: 10, paddingTop: 8, borderTop: `1px solid ${ss.border}`, fontSize: 9, color: ss.textMuted, fontFamily: ss.fontMono }}>
         Press Enter in hostname field to check a remote PC
       </div>
     </div>
   );
 }
 
-// ─── Main Navbar ──────────────────────────────────────────────
-interface ShiroNavbarProps {
-  isDark:        boolean;
-  onToggleTheme: () => void;
-}
+// ─── Find PC popover ──────────────────────────────────────────
+function FindPcPopover({ onClose, onSelect, envType }: {
+  onClose:  () => void;
+  onSelect: (name: string) => void;
+  envType:  string;
+}) {
+  const [query,    setQuery]    = useState("");
+  const [results,  setResults]  = useState<string[]>([]);
+  const [loading,  setLoading]  = useState(false);
+  const [searched, setSearched] = useState(false);
+  const ref      = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const timer    = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-export function ShiroNavbar({ onToggleTheme }: ShiroNavbarProps) {
-  const { env, pcName, setPcName, recheck, checking, addLog, networkInfo } =
-    useEnvironment();
-  const navigate  = useNavigate();
-  const inputRef  = useRef<HTMLInputElement>(null);
-  const [localPcName, setLocalPcName] = useState(pcName);
-  const [showNetPopover, setShowNetPopover] = useState(false);
+  const isDomain = envType === "domain" || envType === "azure";
 
-  // Keep local input in sync when pcName resolves from auto-detect
   useEffect(() => {
-    setLocalPcName(pcName);
-  }, [pcName]);
+    inputRef.current?.focus();
+    function handler(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    }
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [onClose]);
 
-  // ── LED states ──────────────────────────────────────────────
-  const onlineLed = ((): "green" | "yellow" | "red" | "grey" | "pulse" => {
-    if (env.online === "checking") return "pulse";
-    if (env.online === "offline")  return "red";
-    if (env.online === "slow")     return "yellow";
-    return "green";
-  })();
+  async function search(q: string) {
+    const clean = q.replace(/'/g, "").replace(/"/g, "").trim();
+    if (!clean) { setResults([]); setSearched(false); return; }
+    setLoading(true); setSearched(true);
+    try {
+      const ps = isDomain
+        ? `try { $r = Get-ADComputer -Filter "Name -like '${clean}*'" -Properties Name | Select-Object -First 12 -ExpandProperty Name; if ($r) { $r | ConvertTo-Json -Compress } else { '[]' } } catch { '[]' }`
+        : `$r=@()
+           try { nbtstat -c 2>$null | Where-Object { $_ -match '<00>' } | ForEach-Object { if ($_ -match '^\s+(\S+)\s+<00>') { if ($Matches[1] -like '*${clean}*') { $r += $Matches[1] } } } } catch {}
+           try { arp -a 2>$null | Where-Object { $_ -match '^\s+\d' } | ForEach-Object { $ip=($_ -split '\s+' | Where-Object { $_ })[0]; if ($ip -like '*${clean}*') { $r += $ip } } } catch {}
+           ($r | Select-Object -Unique -First 15) | ConvertTo-Json -Compress`;
 
-  const domainLed = ((): "green" | "yellow" | "red" | "grey" | "pulse" => {
-    if (env.envType === "checking")  return "pulse";
-    if (env.envType === "workgroup") return "red";
-    if (env.envType === "azure")     return "yellow";
-    return "green";
-  })();
-
-  const sccmLed = ((): "green" | "yellow" | "red" | "grey" | "pulse" => {
-    if (env.sccm === "checking") return "pulse";
-    if (env.sccm === "missing")  return "red";
-    if (env.sccm === "stopped")  return "yellow";
-    return "green";
-  })();
-
-  // ── LED tooltips — show real network data ───────────────────
-  const onlineTip = env.online === "checking"
-    ? "Checking connection…"
-    : env.online === "offline"
-    ? `✖ Unreachable\nTarget: ${pcName}`
-    : [
-        `● ${env.online === "slow" ? "Slow connection" : "Online"}`,
-        `Latency: ${networkInfo.ping ? networkInfo.ping + "ms" : env.latency + "ms"}`,
-        `Target: ${pcName}`,
-        networkInfo.ipv4 ? `IP: ${networkInfo.ipv4}` : "",
-      ].filter(Boolean).join("\n");
-
-  const domainTip = env.envType === "checking"
-    ? "Detecting environment…"
-    : env.envType === "workgroup"
-    ? "✖ Workgroup — no domain detected\nAD/SCCM tools locked"
-    : env.envType === "azure"
-    ? `● Azure AD / Entra ID joined\nTenant: ${env.domainName}`
-    : [
-        `● AD Domain joined`,
-        `Domain: ${env.domainName}`,
-        networkInfo.fqdn ? `FQDN: ${networkInfo.fqdn}` : "",
-      ].filter(Boolean).join("\n");
-
-  const sccmTip = env.sccm === "checking"
-    ? "Checking SCCM client…"
-    : env.sccm === "missing"
-    ? "✖ CcmExec not installed\nSCCM tools locked"
-    : env.sccm === "stopped"
-    ? "⚠ CcmExec installed but not running\nSCCM tools unlocked with warning\nStart service to restore full access"
-    : "● CcmExec running\nSCCM tools fully available";
-
-  // ── Input handlers ──────────────────────────────────────────
-  function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
-    setLocalPcName(e.target.value);
+      const res = await runPs(ps);
+      const raw = res.stdout?.trim();
+      if (!raw || raw === "null") { setResults([]); return; }
+      const parsed = JSON.parse(raw);
+      setResults(Array.isArray(parsed) ? parsed : typeof parsed === "string" ? [parsed] : []);
+    } catch { setResults([]); }
+    finally { setLoading(false); }
   }
 
+  function handleChange(val: string) {
+    setQuery(val);
+    if (timer.current) clearTimeout(timer.current);
+    if (val.length >= 2) {
+      timer.current = setTimeout(() => search(val), 350);
+    } else {
+      setResults([]); setSearched(false);
+    }
+  }
+
+  return (
+    <div ref={ref} style={{
+      position: "absolute", top: "calc(100% + 8px)", left: 0,
+      background: ss.bgSurface, border: `1px solid ${ss.border}`,
+      borderRadius: 8, padding: "12px 14px", width: 280, zIndex: 9999,
+      boxShadow: "0 8px 24px rgba(0,0,0,.5)", fontFamily: ss.fontUI,
+    }}>
+      {/* Header */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2.5">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <span style={{ fontSize: 12, fontWeight: 600, color: ss.textPrimary }}>Find PC</span>
+          <span style={{
+            fontSize: 9, padding: "1px 5px", borderRadius: 10, fontWeight: 600, fontFamily: ss.fontMono,
+            background: isDomain ? ss.badgeOkBg : ss.badgeWarnBg,
+            color: isDomain ? ss.badgeOk : ss.badgeWarn,
+          }}>
+            {isDomain ? "AD SEARCH" : "LOCAL NET"}
+          </span>
+        </div>
+        <button onClick={onClose} style={{ background: "none", border: "none", color: ss.textMuted, cursor: "pointer", fontSize: 16 }}>×</button>
+      </div>
+
+      {/* Search input */}
+      <input
+        ref={inputRef}
+        value={query}
+        onChange={(e) => handleChange(e.target.value)}
+        placeholder={isDomain ? "Type PC name to search AD…" : "Type hostname or IP…"}
+        style={{
+          width: "100%", boxSizing: "border-box",
+          background: ss.bgRaised, border: `1px solid ${ss.border}`,
+          borderRadius: 5, padding: "5px 8px",
+          fontFamily: ss.fontMono, fontSize: 12,
+          color: ss.textPrimary, outline: "none",
+        }}
+      />
+
+      {!isDomain && (
+        <div style={{ fontSize: 10, color: ss.textMuted, marginTop: 6, lineHeight: 1.5 }}>
+          Workgroup: searches NetBIOS cache + ARP table. Limited to recently-seen devices.
+        </div>
+      )}
+
+      {/* Results */}
+      <div style={{ marginTop: 8 }}>
+        {loading && (
+          <div style={{ display: "flex", alignItems: "center", gap: 6, color: ss.textMuted, fontSize: 11, padding: "4px 0" }}>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2"
+              style={{ animation: "ss-spin .8s linear infinite" }}>
+              <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9"/><polyline points="21 3 21 9 15 9"/>
+            </svg>
+            Searching…
+          </div>
+        )}
+        {!loading && searched && results.length === 0 && (
+          <div style={{ fontSize: 11, color: ss.textMuted, padding: "4px 0" }}>No results found.</div>
+        )}
+        {!loading && results.map((r) => (
+          <div
+            key={r}
+            onClick={() => { onSelect(r); onClose(); }}
+            style={{
+              padding: "5px 8px", borderRadius: 4, cursor: "pointer",
+              fontSize: 12, fontFamily: ss.fontMono, color: ss.textPrimary,
+              transition: "background .1s",
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = ss.bgHover)}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+          >
+            {r}
+          </div>
+        ))}
+        {!searched && !loading && (
+          <div style={{ fontSize: 10, color: ss.textMuted, padding: "4px 0" }}>
+            {isDomain ? "Type 2+ characters to search Active Directory" : "Type 2+ characters to search local network"}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Main navbar ──────────────────────────────────────────────
+export function ShiroNavbar() {
+  const { env, pcName, setPcName, recheck, checking, addLog, networkInfo } = useEnvironment();
+  const navigate = useNavigate();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [localPcName, setLocalPcName] = useState(pcName);
+  const [showNetPopover, setShowNetPopover] = useState(false);
+  const [showFindPc,    setShowFindPc]    = useState(false);
+
+  useEffect(() => { setLocalPcName(pcName); }, [pcName]);
+
+  // ── LED states ─────────────────────────────────────────────
+  // Online LED
+  const onlineColor: LedColor =
+    env.online === "checking" ? "grey" :
+    env.online === "offline"  ? "red"  :
+    env.online === "slow"     ? "yellow" : "green";
+  const onlinePulse = env.online === "checking";
+
+  // Domain LED — use "na" (dark grey) for workgroup, not red
+  const domainColor: LedColor =
+    env.envType === "checking"  ? "grey"   :
+    env.envType === "workgroup" ? "na"     :  // N/A — not wrong, just not domain
+    env.envType === "azure"     ? "yellow" : "green";
+  const domainPulse = env.envType === "checking";
+
+  // SCCM LED — use "na" for missing, yellow for stopped
+  const sccmColor: LedColor =
+    env.sccm === "checking" ? "grey"   :
+    env.sccm === "missing"  ? "na"     :  // N/A — not installed
+    env.sccm === "stopped"  ? "yellow" : "green";
+  const sccmPulse = env.sccm === "checking";
+
+  // ── LED tooltips ────────────────────────────────────────────
+  const onlineTip = env.online === "checking" ? "Checking connection…"
+    : env.online === "offline" ? `✖ Unreachable\nTarget: ${pcName}`
+    : `● ${env.online === "slow" ? "Slow" : "Online"} — ${networkInfo.ping_ms || env.latency}ms\nTarget: ${pcName}${networkInfo.ipv4 ? `\nIP: ${networkInfo.ipv4}` : ""}`;
+
+  const domainTip = env.envType === "checking" ? "Detecting environment…"
+    : env.envType === "workgroup" ? "— Not domain joined\nAD/SCCM tools locked\n(not an error — workgroup PC)"
+    : env.envType === "azure"     ? `● Azure AD / Entra ID\nTenant: ${env.domainName}`
+    : `● AD Domain joined\nDomain: ${env.domainName}${networkInfo.fqdn ? `\nFQDN: ${networkInfo.fqdn}` : ""}`;
+
+  const sccmTip = env.sccm === "checking" ? "Checking SCCM client…"
+    : env.sccm === "missing"  ? "— CcmExec not installed\n(not an error — SCCM not deployed)"
+    : env.sccm === "stopped"  ? "⚠ CcmExec installed but not running\nStart service to restore full access"
+    : "● CcmExec running — SCCM tools available";
+
+  // ── Input handlers ──────────────────────────────────────────
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") {
       const trimmed = localPcName.trim();
       if (!trimmed) return;
       setPcName(trimmed);
-      addLog("log-info", `[TARGET] Switching target to: ${trimmed}`);
+      addLog("log-info", `[TARGET] Switching to: ${trimmed}`);
       recheck();
       setShowNetPopover(false);
     }
     if (e.key === "Escape") {
-      setLocalPcName(pcName); // revert
+      setLocalPcName(pcName);
       inputRef.current?.blur();
     }
   }
 
-  function handleRdp() {
-    addLog("log-info", `[RDP] Launching remote session to ${pcName}…`);
-    // Tauri: await invoke("launch_rdp", { target: pcName })
-  }
-
-  // ── Session timer ───────────────────────────────────────────
+  // ── Session timer ────────────────────────────────────────────
   const [secs, setSecs] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setSecs((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, []);
-  const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+  const mm  = String(Math.floor(secs / 60)).padStart(2, "0");
   const ss_ = String(secs % 60).padStart(2, "0");
 
-  const toggleNetPopover = useCallback(() => {
-    setShowNetPopover((p) => !p);
-  }, []);
+  const toggleNetPopover = useCallback(() => setShowNetPopover((p) => !p), []);
+  const toggleFindPc     = useCallback(() => setShowFindPc((p) => !p), []);
+
+  function handleFindPcSelect(name: string) {
+    setLocalPcName(name);
+    setPcName(name);
+    addLog("log-info", `[TARGET] Switching to: ${name}`);
+    recheck();
+    setShowFindPc(false);
+  }
+
+  // ── Re-check button: pulsing border animation when checking ──
+  const recheckStyle: React.CSSProperties = checking ? {
+    animation: "recheck-pulse 1s ease-in-out infinite",
+    borderColor: ss.accentBlue,
+    color: ss.accentBlue,
+  } : {};
 
   return (
     <>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
-        @keyframes ledpulse { 0%,100%{opacity:.25} 50%{opacity:1} }
-        @keyframes spin { to { transform: rotate(360deg) } }
+        @keyframes ledpulse   { 0%,100%{opacity:.25} 50%{opacity:1} }
+        @keyframes ss-spin    { to { transform: rotate(360deg) } }
+        @keyframes recheck-pulse {
+          0%,100% { box-shadow: 0 0 0 0 rgba(88,166,255,0); border-color: rgba(88,166,255,.4); }
+          50%     { box-shadow: 0 0 0 3px rgba(88,166,255,.2); border-color: rgba(88,166,255,.9); }
+        }
       `}</style>
 
       <header style={{
-        height: ss.navbarH,
-        background: ss.bgSurface,
+        height: ss.navbarH, background: ss.bgSurface,
         borderBottom: `1px solid ${ss.border}`,
         display: "flex", alignItems: "center", gap: 10,
         padding: "0 14px", flexShrink: 0, zIndex: 100,
-        fontFamily: ss.fontUI,
-        position: "relative",
+        fontFamily: ss.fontUI, position: "relative",
       }}>
 
         {/* Logo */}
-        <div style={{
-          display: "flex", alignItems: "center", gap: 7,
-          fontWeight: 600, fontSize: 14,
-          color: ss.textPrimary, flexShrink: 0, letterSpacing: "-.2px",
-        }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 600, fontSize: 14, color: ss.textPrimary, flexShrink: 0, letterSpacing: "-.2px" }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="2" y="3" width="20" height="14" rx="2"/>
-            <path d="M8 21h8M12 17v4"/>
+            <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
             <path d="M9 8l2 2-2 2M13 10h3"/>
           </svg>
           ShiroScout
         </div>
 
-        <div style={{ width: 1, height: 22, background: ss.border, flexShrink: 0, margin: "0 2px" }} />
+        <div style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }} />
 
-        {/* PC Name Input + ⓘ popover button */}
+        {/* PC Name input + ⓘ button */}
         <div style={{ position: "relative", flexShrink: 0 }}>
           <div style={{
             display: "flex", alignItems: "center", gap: 6,
-            background: ss.bgRaised,
-            border: `1px solid ${ss.border}`,
+            background: ss.bgRaised, border: `1px solid ${ss.border}`,
             borderRadius: 6, padding: "0 6px 0 10px", height: 28,
           }}>
-            {/* PC icon */}
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={ss.textMuted} strokeWidth="2">
-              <rect x="2" y="3" width="20" height="14" rx="2"/>
-              <path d="M8 21h8M12 17v4"/>
+              <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
             </svg>
-
-            {/* Hostname input — auto-populated on launch */}
             <input
               ref={inputRef}
               value={localPcName}
-              onChange={handleInputChange}
+              onChange={(e) => setLocalPcName(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={checking ? "Detecting…" : "PC Name or IP"}
               style={{
@@ -494,16 +514,30 @@ export function ShiroNavbar({ onToggleTheme }: ShiroNavbarProps) {
                 color: ss.textPrimary, width: 148,
               }}
             />
-
-            {/* ⓘ network info button */}
+            <button
+              onClick={toggleFindPc}
+              title="Find PC on network"
+              style={{
+                background: showFindPc ? ss.bgActive : "none",
+                border: `1px solid ${showFindPc ? ss.border : "transparent"}`,
+                borderRadius: 4, width: 20, height: 20,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                cursor: "pointer", flexShrink: 0,
+                color: showFindPc ? ss.accentBlue : ss.textMuted,
+                transition: "all .15s",
+              }}
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+            </button>
             <button
               onClick={toggleNetPopover}
               title="View network info"
               style={{
                 background: showNetPopover ? ss.bgActive : "none",
                 border: `1px solid ${showNetPopover ? ss.border : "transparent"}`,
-                borderRadius: 4,
-                width: 20, height: 20,
+                borderRadius: 4, width: 20, height: 20,
                 display: "flex", alignItems: "center", justifyContent: "center",
                 cursor: "pointer", flexShrink: 0,
                 color: showNetPopover ? ss.accentBlue : ss.textMuted,
@@ -517,14 +551,11 @@ export function ShiroNavbar({ onToggleTheme }: ShiroNavbarProps) {
               </svg>
             </button>
           </div>
-
-          {/* Network info popover */}
-          {showNetPopover && (
-            <NetworkPopover onClose={() => setShowNetPopover(false)} />
-          )}
+          {showFindPc    && <FindPcPopover onClose={() => setShowFindPc(false)} onSelect={handleFindPcSelect} envType={env.envType} />}
+          {showNetPopover && <NetworkPopover onClose={() => setShowNetPopover(false)} />}
         </div>
 
-        <div style={{ width: 1, height: 22, background: ss.border, flexShrink: 0, margin: "0 2px" }} />
+        <div style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }} />
 
         {/* LED Cluster */}
         <div style={{
@@ -532,37 +563,51 @@ export function ShiroNavbar({ onToggleTheme }: ShiroNavbarProps) {
           background: ss.bgRaised, border: `1px solid ${ss.border}`,
           borderRadius: 6, padding: "0 10px", height: 28, flexShrink: 0,
         }}>
-          <Led status={onlineLed} label="ONLINE" tip={onlineTip} />
+          <Led color={onlineColor} pulse={onlinePulse} label="ONLINE" tip={onlineTip} />
           <LedSep />
-          <Led status={domainLed} label="DOMAIN" tip={domainTip} />
+          <Led color={domainColor} pulse={domainPulse} label="DOMAIN" tip={domainTip} />
           <LedSep />
-          <Led status={sccmLed}   label="SCCM"   tip={sccmTip}   />
+          <Led color={sccmColor}   pulse={sccmPulse}   label="SCCM"   tip={sccmTip}   />
         </div>
 
         {/* Env Badge */}
         <EnvBadge envType={env.envType} domainName={env.domainName} />
 
-        {/* Re-check button */}
-        <NavBtn
+        {/* Re-check button — pulsing border when checking, no spinner */}
+        <button
           onClick={() => recheck()}
           title="Re-check environment"
-          spinning={checking}
+          style={{
+            display: "flex", alignItems: "center", gap: 5,
+            height: 28, padding: "0 10px",
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 6,
+            color: checking ? ss.accentBlue : ss.textSecondary,
+            fontSize: 12, cursor: checking ? "default" : "pointer",
+            transition: "color .2s",
+            fontFamily: ss.fontUI, flexShrink: 0,
+            ...recheckStyle,
+          }}
         >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+            style={{ animation: checking ? "ss-spin .8s linear infinite" : "none" }}>
             <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9"/>
             <polyline points="21 3 21 9 15 9"/>
             <polyline points="3 21 3 15 9 15"/>
           </svg>
-          Re-check
-        </NavBtn>
+          {checking ? "Checking…" : "Re-check"}
+        </button>
 
-        <div style={{ width: 1, height: 22, background: ss.border, flexShrink: 0, margin: "0 2px" }} />
+        <div style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }} />
 
         {/* RDP */}
-        <NavBtn onClick={handleRdp} variant="blue">
+        <NavBtn
+          variant="blue"
+          onClick={() => addLog("log-info", `[RDP] Launching remote session to ${pcName}…`)}
+        >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <rect x="2" y="3" width="20" height="14" rx="2"/>
-            <path d="M8 21h8M12 17v4"/>
+            <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
             <path d="M15 8l-3 3 3 3M9 11h6"/>
           </svg>
           RDP
@@ -577,10 +622,7 @@ export function ShiroNavbar({ onToggleTheme }: ShiroNavbarProps) {
         </NavBtn>
 
         {/* Session timer */}
-        <div style={{
-          marginLeft: "auto",
-          fontFamily: ss.fontMono, fontSize: 10, color: ss.textMuted,
-        }}>
+        <div style={{ marginLeft: "auto", fontFamily: ss.fontMono, fontSize: 10, color: ss.textMuted }}>
           Session: {mm}:{ss_}
         </div>
 

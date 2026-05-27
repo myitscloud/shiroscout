@@ -8,21 +8,12 @@ interface ShiroLayoutProps {
 }
 
 export default function ShiroLayout({ children }: ShiroLayoutProps) {
-  const [isDark, setIsDark] = useState(false);
   const [logExpanded, setLogExpanded] = useState(false);
-
-  const toggleTheme = () => {
-    setIsDark(!isDark);
-    document.documentElement.classList.toggle("dark");
-  };
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-background">
       {/* Top Navbar */}
-      <ShiroNavbar
-        isDark={isDark}
-        onToggleTheme={toggleTheme}
-      />
+      <ShiroNavbar />
 
       {/* Main Content Area */}
       <div className="flex flex-1 overflow-hidden">

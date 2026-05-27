@@ -1,5 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback, useEffect, Fragment } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
 
 type EventCategory = "Logon" | "Logoff" | "AccountLockout" | "PrivilegeUse" | "PolicyChange" | "ObjectAccess";
@@ -16,18 +17,63 @@ interface SecurityEvent {
   details:  string;
 }
 
-const SECURITY_EVENTS: SecurityEvent[] = [
-  { id: 1,  eventId: 4624, time: "05/25 09:01:14", category: "Logon",          outcome: "Success", account: "jsmith",        computer: "DESKTOP-CORP01", ip: "192.168.1.42", details: "Interactive logon. Logon Type: 2. Auth: Kerberos." },
-  { id: 2,  eventId: 4625, time: "05/24 23:15:44", category: "Logon",          outcome: "Failure", account: "administrator", computer: "DESKTOP-CORP01", ip: "192.168.1.55", details: "Unknown user name or bad password. Logon Type: 3 (Network)." },
-  { id: 3,  eventId: 4625, time: "05/24 23:14:22", category: "Logon",          outcome: "Failure", account: "administrator", computer: "DESKTOP-CORP01", ip: "192.168.1.55", details: "Unknown user name or bad password. Logon Type: 3 (Network). 2nd attempt." },
-  { id: 4,  eventId: 4625, time: "05/24 23:13:55", category: "Logon",          outcome: "Failure", account: "administrator", computer: "DESKTOP-CORP01", ip: "192.168.1.55", details: "Unknown user name or bad password. Logon Type: 3 (Network). 1st attempt." },
-  { id: 5,  eventId: 4740, time: "05/24 22:30:11", category: "AccountLockout", outcome: "Audit",   account: "jdoe",          computer: "DESKTOP-CORP01", ip: "—",            details: "Account locked after 3 failed attempts. Caller: WORKSTATION-02." },
-  { id: 6,  eventId: 4672, time: "05/25 09:01:14", category: "PrivilegeUse",   outcome: "Success", account: "jsmith",        computer: "DESKTOP-CORP01", ip: "—",            details: "SeDebugPrivilege, SeChangeNotifyPrivilege assigned to new logon." },
-  { id: 7,  eventId: 4634, time: "05/25 09:00:58", category: "Logoff",         outcome: "Success", account: "jsmith",        computer: "DESKTOP-CORP01", ip: "—",            details: "Account logged off. Logon Type: 2." },
-  { id: 8,  eventId: 4624, time: "05/25 08:55:00", category: "Logon",          outcome: "Success", account: "jsmith",        computer: "DESKTOP-CORP01", ip: "192.168.1.42", details: "Interactive logon after screen unlock." },
-  { id: 9,  eventId: 4719, time: "05/24 18:00:22", category: "PolicyChange",   outcome: "Audit",   account: "jsmith",        computer: "DESKTOP-CORP01", ip: "—",            details: "System audit policy changed. Category: Logon/Logoff." },
+const INITIAL_SECURITY_EVENTS: SecurityEvent[] = [
+  { id: 1,  eventId: 4624, time: "05/25 09:01:14", category: "Logon",          outcome: "Success", account: "jsmith",        computer: "DESKTOP-CORP01", ip: "192.168.1.42",  details: "Interactive logon. Logon Type: 2. Auth: Kerberos." },
+  { id: 2,  eventId: 4625, time: "05/24 23:15:44", category: "Logon",          outcome: "Failure", account: "administrator", computer: "DESKTOP-CORP01", ip: "192.168.1.55",  details: "Unknown user name or bad password. Logon Type: 3 (Network)." },
+  { id: 3,  eventId: 4625, time: "05/24 23:14:22", category: "Logon",          outcome: "Failure", account: "administrator", computer: "DESKTOP-CORP01", ip: "192.168.1.55",  details: "Unknown user name or bad password. Logon Type: 3 (Network). 2nd attempt." },
+  { id: 4,  eventId: 4625, time: "05/24 23:13:55", category: "Logon",          outcome: "Failure", account: "administrator", computer: "DESKTOP-CORP01", ip: "192.168.1.55",  details: "Unknown user name or bad password. Logon Type: 3 (Network). 1st attempt." },
+  { id: 5,  eventId: 4740, time: "05/24 22:30:11", category: "AccountLockout", outcome: "Audit",   account: "jdoe",          computer: "DESKTOP-CORP01", ip: "-",             details: "Account locked after 3 failed attempts. Caller: WORKSTATION-02." },
+  { id: 6,  eventId: 4672, time: "05/25 09:01:14", category: "PrivilegeUse",   outcome: "Success", account: "jsmith",        computer: "DESKTOP-CORP01", ip: "-",             details: "SeDebugPrivilege, SeChangeNotifyPrivilege assigned to new logon." },
+  { id: 7,  eventId: 4634, time: "05/25 09:00:58", category: "Logoff",         outcome: "Success", account: "jsmith",        computer: "DESKTOP-CORP01", ip: "-",             details: "Account logged off. Logon Type: 2." },
+  { id: 8,  eventId: 4624, time: "05/25 08:55:00", category: "Logon",          outcome: "Success", account: "jsmith",        computer: "DESKTOP-CORP01", ip: "192.168.1.42",  details: "Interactive logon after screen unlock." },
+  { id: 9,  eventId: 4719, time: "05/24 18:00:22", category: "PolicyChange",   outcome: "Audit",   account: "jsmith",        computer: "DESKTOP-CORP01", ip: "-",             details: "System audit policy changed. Category: Logon/Logoff." },
   { id: 10, eventId: 4648, time: "05/24 14:20:05", category: "Logon",          outcome: "Failure", account: "svc-backup",    computer: "DESKTOP-CORP01", ip: "192.168.1.100", details: "Logon attempt using explicit credentials. Target: CORP\\svc-backup." },
 ];
+
+const LOAD_SEC_PS = `
+$ids = @(4624,4625,4634,4647,4648,4672,4673,4719,4720,4740)
+$i = 0
+Get-WinEvent -LogName Security -MaxEvents 300 -ErrorAction SilentlyContinue |
+  Where-Object { $_.Id -in $ids } |
+  Select-Object -First 100 |
+  ForEach-Object {
+    $i++; $eid = [int]$_.Id; $p = $_.Properties
+    if     ($eid -in @(4624,4625,4648)) { $cat = 'Logon' }
+    elseif ($eid -in @(4634,4647))      { $cat = 'Logoff' }
+    elseif ($eid -in @(4740,4720))      { $cat = 'AccountLockout' }
+    elseif ($eid -in @(4672,4673))      { $cat = 'PrivilegeUse' }
+    elseif ($eid -eq 4719)              { $cat = 'PolicyChange' }
+    else                                { $cat = 'ObjectAccess' }
+    if     ($eid -eq 4625)              { $out = 'Failure' }
+    elseif ($eid -in @(4740,4720,4719)) { $out = 'Audit' }
+    else                                { $out = 'Success' }
+    $acct = if ($eid -in @(4624,4625,4648) -and $p.Count -gt 5)   { [string]$p[5].Value }
+            elseif ($eid -in @(4634,4647) -and $p.Count -gt 1)    { [string]$p[1].Value }
+            elseif ($eid -eq 4740 -and $p.Count -gt 0)            { [string]$p[0].Value }
+            elseif ($eid -in @(4672,4673) -and $p.Count -gt 1)    { [string]$p[1].Value }
+            elseif ($eid -eq 4719 -and $p.Count -gt 1)            { [string]$p[1].Value }
+            else                                                   { '-' }
+    $ipv = '-'
+    if ($eid -eq 4624 -and $p.Count -gt 18) {
+      $v = [string]$p[18].Value
+      if ($v -and $v -notin @('-','::1','127.0.0.1')) { $ipv = $v }
+    } elseif ($eid -eq 4625 -and $p.Count -gt 19) {
+      $v = [string]$p[19].Value
+      if ($v -and $v -notin @('-','::1','127.0.0.1')) { $ipv = $v }
+    }
+    [PSCustomObject]@{
+      id       = $i
+      eventId  = $eid
+      time     = $_.TimeCreated.ToString('MM/dd HH:mm:ss')
+      category = $cat
+      outcome  = $out
+      account  = if ($acct -and $acct -ne '-') { $acct } else { '-' }
+      computer = ($_.MachineName -replace '\\..*','')
+      ip       = $ipv
+      details  = ($_.Message -split '\r?\n')[0] -replace '^(.{0,120}).*','$1'
+    }
+  } | ConvertTo-Json -Compress
+`.trim();
 
 const CATEGORY_LABELS: Record<EventCategory, string> = {
   Logon:         "Logon",
@@ -80,27 +126,41 @@ export default function SecurityLogs() {
   const [search,         setSearch]         = useState("");
   const [expanded,       setExpanded]       = useState<number | null>(null);
   const [refreshing,     setRefreshing]     = useState(false);
+  const [events,         setEvents]         = useState<SecurityEvent[]>(INITIAL_SECURITY_EVENTS);
+
+  const loadEvents = useCallback(async () => {
+    setRefreshing(true);
+    addLog("log-info", "[SEC] Refreshing security event log…");
+    try {
+      const r = await runPs(LOAD_SEC_PS, undefined, 30);
+      if (r.success && r.stdout) {
+        const raw = JSON.parse(r.stdout.trim());
+        const arr = (Array.isArray(raw) ? raw : [raw]) as SecurityEvent[];
+        setEvents(arr);
+        addLog("log-ok", `[OK] ${arr.length} security events loaded`);
+      }
+    } catch { /* keep mock */ }
+    setRefreshing(false);
+  }, []); // addLog is stable from context
+
+  useEffect(() => { loadEvents(); }, [loadEvents]);
 
   const filtered = useMemo(() => {
-    return SECURITY_EVENTS.filter((e) => {
+    return events.filter((e) => {
       const matchOutcome   = outcomeFilter   === "All" || e.outcome   === outcomeFilter;
       const matchCategory  = categoryFilter  === "All" || e.category  === categoryFilter;
       const q = search.toLowerCase();
       const matchSearch    = !q || e.account.toLowerCase().includes(q) || e.ip.includes(q) || String(e.eventId).includes(q);
       return matchOutcome && matchCategory && matchSearch;
     });
-  }, [outcomeFilter, categoryFilter, search]);
+  }, [events, outcomeFilter, categoryFilter, search]);
 
-  const failureCount = SECURITY_EVENTS.filter((e) => e.outcome === "Failure").length;
-  const lockoutCount = SECURITY_EVENTS.filter((e) => e.category === "AccountLockout").length;
-  const suspiciousIPs = [...new Set(SECURITY_EVENTS.filter((e) => e.outcome === "Failure" && e.ip !== "—").map((e) => e.ip))];
+  const failureCount  = events.filter((e) => e.outcome === "Failure").length;
+  const lockoutCount  = events.filter((e) => e.category === "AccountLockout").length;
+  const suspiciousIPs = [...new Set(events.filter((e) => e.outcome === "Failure" && e.ip !== "-" && e.ip !== "—").map((e) => e.ip))];
 
   async function handleRefresh() {
-    setRefreshing(true);
-    addLog("log-info", "[SEC] Refreshing security event log…");
-    await new Promise((r) => setTimeout(r, 1000));
-    addLog("log-ok", "[OK] Security log refreshed");
-    setRefreshing(false);
+    await loadEvents();
   }
 
   function FilterBtn({ label, active, onClick, color }: { label: string; active: boolean; onClick: () => void; color?: string }) {
@@ -173,10 +233,10 @@ export default function SecurityLogs() {
       {/* Stats */}
       <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
         {[
-          { label: "Failures",  count: SECURITY_EVENTS.filter((e) => e.outcome === "Failure").length,              color: ss.badgeErr,  bg: ss.badgeErrBg  },
-          { label: "Lockouts",  count: SECURITY_EVENTS.filter((e) => e.category === "AccountLockout").length,     color: ss.badgeWarn, bg: ss.badgeWarnBg },
-          { label: "Successes", count: SECURITY_EVENTS.filter((e) => e.outcome === "Success").length,              color: ss.badgeOk,   bg: ss.badgeOkBg   },
-          { label: "Total",     count: SECURITY_EVENTS.length,                                                     color: ss.badgeInfo, bg: ss.badgeInfoBg },
+          { label: "Failures",  count: events.filter((e) => e.outcome === "Failure").length,           color: ss.badgeErr,  bg: ss.badgeErrBg  },
+          { label: "Lockouts",  count: events.filter((e) => e.category === "AccountLockout").length,   color: ss.badgeWarn, bg: ss.badgeWarnBg },
+          { label: "Successes", count: events.filter((e) => e.outcome === "Success").length,            color: ss.badgeOk,   bg: ss.badgeOkBg   },
+          { label: "Total",     count: events.length,                                                   color: ss.badgeInfo, bg: ss.badgeInfoBg },
         ].map(({ label, count, color, bg }) => (
           <div key={label} style={{
             background: ss.bgSurface, border: `1px solid ${ss.border}`, borderRadius: 7, padding: "8px 14px",
@@ -233,7 +293,7 @@ export default function SecurityLogs() {
           {search && <button onClick={() => setSearch("")} style={{ background: "none", border: "none", color: ss.textMuted, cursor: "pointer", fontSize: 14 }}>×</button>}
         </div>
         <span style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontMono }}>
-          {filtered.length} / {SECURITY_EVENTS.length}
+          {filtered.length} / {events.length}
         </span>
       </div>
 
@@ -256,9 +316,8 @@ export default function SecurityLogs() {
           </thead>
           <tbody>
             {filtered.map((evt) => (
-              <>
+              <Fragment key={evt.id}>
                 <tr
-                  key={evt.id}
                   onClick={() => setExpanded(expanded === evt.id ? null : evt.id)}
                   style={{ cursor: "pointer" }}
                 >
@@ -286,7 +345,7 @@ export default function SecurityLogs() {
                   <td style={{ padding: "6px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
                     <span style={{
                       fontFamily: ss.fontMono, fontSize: 11,
-                      color: evt.outcome === "Failure" && evt.ip !== "—" ? ss.badgeErr : ss.textMuted,
+                      color: evt.outcome === "Failure" && evt.ip !== "-" && evt.ip !== "—" ? ss.badgeErr : ss.textMuted,
                     }}>
                       {evt.ip}
                     </span>
@@ -298,7 +357,7 @@ export default function SecurityLogs() {
                   </td>
                 </tr>
                 {expanded === evt.id && (
-                  <tr key={`${evt.id}-exp`}>
+                  <tr>
                     <td></td>
                     <td colSpan={7} style={{ padding: "0 10px 10px", background: ss.bgRaised }}>
                       <div style={{
@@ -310,13 +369,13 @@ export default function SecurityLogs() {
                         </div>
                         {evt.details}
                         <div style={{ marginTop: 8, padding: "6px 10px", background: "#090c10", borderRadius: 5, fontFamily: ss.fontMono, fontSize: 10, color: ss.accentBlue }}>
-                          PS&gt; <span style={{ color: ss.badgeOk }}>Get-EventLog -LogName Security -InstanceId {evt.eventId} -Newest 10 | Format-List</span>
+                          PS&gt; <span style={{ color: ss.badgeOk }}>Get-WinEvent -LogName Security -MaxEvents 10 | Where-Object Id -eq {evt.eventId} | Format-List</span>
                         </div>
                       </div>
                     </td>
                   </tr>
                 )}
-              </>
+              </Fragment>
             ))}
           </tbody>
         </table>

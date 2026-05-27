@@ -1,8 +1,10 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, Fragment } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
 
 type ActionState = "idle" | "running" | "done" | "error";
+
 
 interface ADUser {
   samAccount:    string;
@@ -43,6 +45,7 @@ function ActionBtn({ label, onClick, status, variant = "default", disabled }: {
   const [hov, setHov] = useState(false);
   const isRunning = status === "running";
   const isDone    = status === "done";
+  const isError   = status === "error";
   const hoverMap = {
     default: { bg: ss.bgActive,    color: ss.textPrimary, border: "#444c56"              },
     success: { bg: ss.badgeOkBg,   color: ss.badgeOk,     border: "rgba(63,185,80,.35)"  },
@@ -59,11 +62,11 @@ function ActionBtn({ label, onClick, status, variant = "default", disabled }: {
       style={{
         display: "inline-flex", alignItems: "center", gap: 4,
         padding: "3px 9px", height: 24,
-        background: disabled ? "transparent" : isRunning ? ss.bgActive : isDone ? ss.badgeOkBg : hov ? hc.bg : ss.bgRaised,
-        border: `1px solid ${disabled ? ss.border : isRunning ? ss.accentBlueBorder : isDone ? "rgba(63,185,80,.35)" : hov ? hc.border : ss.border}`,
+        background: disabled ? "transparent" : isRunning ? ss.bgActive : isDone ? ss.badgeOkBg : isError ? ss.badgeErrBg : hov ? hc.bg : ss.bgRaised,
+        border: `1px solid ${disabled ? ss.border : isRunning ? ss.accentBlueBorder : isDone ? "rgba(63,185,80,.35)" : isError ? "rgba(248,81,73,.35)" : hov ? hc.border : ss.border}`,
         borderRadius: 5, fontSize: 10,
         cursor: disabled || isRunning ? "not-allowed" : "pointer",
-        color: disabled ? ss.textMuted : isRunning ? ss.accentBlue : isDone ? ss.badgeOk : hov ? hc.color : ss.textSecondary,
+        color: disabled ? ss.textMuted : isRunning ? ss.accentBlue : isDone ? ss.badgeOk : isError ? ss.badgeErr : hov ? hc.color : ss.textSecondary,
         transition: "all .12s", fontFamily: ss.fontUI,
         opacity: disabled ? 0.4 : 1, flexShrink: 0,
       }}
@@ -74,6 +77,8 @@ function ActionBtn({ label, onClick, status, variant = "default", disabled }: {
         </svg>
       ) : isDone ? (
         <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke={ss.badgeOk} strokeWidth="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+      ) : isError ? (
+        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke={ss.badgeErr} strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       ) : null}
       {label}
     </button>
@@ -107,26 +112,86 @@ export default function ADUsers() {
 
   const runAction = useCallback(async (user: ADUser, action: string, cmd: string) => {
     setAction(user.samAccount, action, "running");
-    addLog("log-info", `[AD] ${action} ${user.samAccount}: ${cmd.substring(0, 50)}…`);
-    await new Promise((r) => setTimeout(r, 900 + Math.random() * 500));
-    setUsers((p) => p.map((u) => {
-      if (u.samAccount !== user.samAccount) return u;
-      if (action === "unlock")    return { ...u, locked: false };
-      if (action === "disable")   return { ...u, enabled: false };
-      if (action === "enable")    return { ...u, enabled: true  };
-      return u;
-    }));
-    setAction(user.samAccount, action, "done");
-    addLog("log-ok", `[OK] AD: ${user.samAccount} — ${action} completed`);
-    setTimeout(() => setAction(user.samAccount, action, "idle"), 3000);
+    addLog("log-info", `[AD] ${action} ${user.samAccount}: ${cmd.substring(0, 60)}…`);
+    try {
+      const result = await runPs(cmd, undefined, 30);
+      if (result.success) {
+        setUsers((p) => p.map((u) => {
+          if (u.samAccount !== user.samAccount) return u;
+          if (action === "unlock")  return { ...u, locked: false };
+          if (action === "disable") return { ...u, enabled: false };
+          if (action === "enable")  return { ...u, enabled: true };
+          return u;
+        }));
+        setAction(user.samAccount, action, "done");
+        addLog("log-ok", `[OK] AD: ${user.samAccount} — ${action} completed`);
+      } else {
+        setAction(user.samAccount, action, "error");
+        addLog("log-err", `[ERR] AD ${action} failed: ${result.stderr || "Unknown error"}`);
+      }
+    } catch (e) {
+      setAction(user.samAccount, action, "error");
+      addLog("log-err", `[ERR] AD ${action} exception: ${String(e)}`);
+    }
+    setTimeout(() => setAction(user.samAccount, action, "idle"), 4000);
   }, [addLog, setAction]);
 
   async function handleADSearch() {
     if (!adSearch.trim()) return;
     setSearching(true);
     addLog("log-info", `[AD] Searching Active Directory for: ${adSearch}…`);
-    await new Promise((r) => setTimeout(r, 1000));
-    addLog("log-ok", `[OK] AD search completed for "${adSearch}"`);
+    const q = adSearch.trim().replace(/'/g, "");
+    const cmd = `
+$ErrorActionPreference = 'Stop'
+try {
+  $users = Get-ADUser -Filter "SamAccountName -like '*${q}*' -or Name -like '*${q}*' -or EmailAddress -like '*${q}*'" \`
+    -Properties DisplayName,Department,Title,Enabled,LockedOut,PasswordExpired,LastLogonDate,EmailAddress,MemberOf |
+    Select-Object -First 50
+  $result = $users | ForEach-Object {
+    $groups = @()
+    try { $groups = $_.MemberOf | ForEach-Object { (Get-ADGroup $_).Name } } catch {}
+    $ou = $_.DistinguishedName -replace '^CN=[^,]+,',''
+    [PSCustomObject]@{
+      samAccount      = $_.SamAccountName
+      displayName     = if($_.DisplayName){$_.DisplayName}else{$_.SamAccountName}
+      email           = if($_.EmailAddress){$_.EmailAddress}else{""}
+      department      = if($_.Department){$_.Department}else{""}
+      title           = if($_.Title){$_.Title}else{""}
+      enabled         = [bool]$_.Enabled
+      locked          = [bool]$_.LockedOut
+      passwordExpired = [bool]$_.PasswordExpired
+      lastLogon       = if($_.LastLogonDate){$_.LastLogonDate.ToString('MM/dd HH:mm')}else{'Never'}
+      groups          = $groups
+      ou              = $ou
+    }
+  }
+  $result | ConvertTo-Json -Depth 3
+} catch { Write-Error $_.Exception.Message }`;
+    try {
+      const result = await runPs(cmd, undefined, 30);
+      if (result.success && result.stdout.trim()) {
+        const raw = JSON.parse(result.stdout);
+        const parsed: ADUser[] = (Array.isArray(raw) ? raw : [raw]).map((u) => ({
+          samAccount:      u.samAccount ?? "",
+          displayName:     u.displayName ?? u.samAccount ?? "",
+          email:           u.email ?? "",
+          department:      u.department ?? "",
+          title:           u.title ?? "",
+          enabled:         Boolean(u.enabled),
+          locked:          Boolean(u.locked),
+          passwordExpired: Boolean(u.passwordExpired),
+          lastLogon:       u.lastLogon ?? "Unknown",
+          groups:          Array.isArray(u.groups) ? u.groups : [],
+          ou:              u.ou ?? "",
+        }));
+        setUsers(parsed);
+        addLog("log-ok", `[OK] AD search: ${parsed.length} user(s) found for "${adSearch}"`);
+      } else {
+        addLog("log-warn", `[WARN] AD search returned no results${result.stderr ? `: ${result.stderr}` : ""}`);
+      }
+    } catch (e) {
+      addLog("log-err", `[ERR] AD search failed: ${String(e)}`);
+    }
     setSearching(false);
   }
 
@@ -261,8 +326,8 @@ export default function ADUsers() {
             {filtered.map((user) => {
               const acts = actionMap[user.samAccount] ?? {};
               return (
-                <>
-                  <tr key={user.samAccount} onClick={() => setExpanded(expanded === user.samAccount ? null : user.samAccount)} style={{ cursor: "pointer" }}>
+                <Fragment key={user.samAccount}>
+                  <tr onClick={() => setExpanded(expanded === user.samAccount ? null : user.samAccount)} style={{ cursor: "pointer" }}>
                     <td style={{ width: 28, padding: "7px 6px 7px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke={ss.textMuted} strokeWidth="2"
                         style={{ transform: expanded === user.samAccount ? "rotate(90deg)" : "rotate(0)", transition: "transform .15s" }}>
@@ -325,7 +390,7 @@ export default function ADUsers() {
                       </td>
                     </tr>
                   )}
-                </>
+                </Fragment>
               );
             })}
           </tbody>

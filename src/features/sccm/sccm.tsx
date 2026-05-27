@@ -99,9 +99,9 @@ export function SccmUpdates() {
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
   const isSccmLocked = env.sccm !== "running";
 
-  const runTool = useCallback(async (label: string, cmd: string) => {
+  const runTool = useCallback(async (label: string, _cmd: string) => {
     setTools((p) => ({ ...p, [label]: "running" }));
-    addLog("log-info", `[SCCM] ${label}: ${cmd.substring(0, 55)}…`);
+    addLog("log-info", `[SCCM] ${label}: ${_cmd.substring(0, 55)}…`);
     await new Promise((r) => setTimeout(r, 1200 + Math.random() * 600));
     setTools((p) => ({ ...p, [label]: "done" }));
     addLog("log-ok", `[OK] ${label} completed`);
@@ -196,7 +196,7 @@ export function SccmActions() {
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
   const isSccmLocked = env.sccm !== "running";
 
-  const runTool = useCallback(async (label: string, cmd: string) => {
+  const runTool = useCallback(async (label: string, _cmd: string) => {
     setTools((p) => ({ ...p, [label]: "running" }));
     addLog("log-info", `[SCCM] ${label}`);
     await new Promise((r) => setTimeout(r, 1000 + Math.random() * 500));

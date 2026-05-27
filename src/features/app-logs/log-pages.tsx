@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 
@@ -92,8 +92,8 @@ function LogTable({ entries, title, icon, psCmd }: {
             {filtered.map((evt, i) => {
               const lm = levelMap[evt.level];
               return (
-                <>
-                  <tr key={i} onClick={() => setExpanded(expanded === i ? null : i)} style={{ cursor: "pointer" }}>
+                <React.Fragment key={i}>
+                  <tr onClick={() => setExpanded(expanded === i ? null : i)} style={{ cursor: "pointer" }}>
                     <td style={{ width: 28, padding: "6px 6px 6px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke={ss.textMuted} strokeWidth="2"
                         style={{ transform: expanded === i ? "rotate(90deg)" : "rotate(0)", transition: "transform .15s" }}>
@@ -132,7 +132,7 @@ function LogTable({ entries, title, icon, psCmd }: {
                       </td>
                     </tr>
                   )}
-                </>
+                </React.Fragment>
               );
             })}
           </tbody>

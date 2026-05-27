@@ -87,6 +87,7 @@ export function ActivityLogBar({ expanded, onToggle }: ActivityLogBarProps) {
       {expanded && (
         <div
           ref={entriesRef}
+          className="ss-selectable"
           style={{
             padding: "0 14px 8px",
             overflowY: "auto",

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect, Fragment } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
 
 type StartupStatus = "Enabled" | "Disabled";
@@ -64,6 +65,34 @@ export default function Startup() {
   const [toggling,  setToggling]  = useState<string | null>(null);
   const [expanded,  setExpanded]  = useState<string | null>(null);
 
+  useEffect(() => {
+    async function load() {
+      try {
+        const ps = `Get-CimInstance Win32_StartupCommand | Select-Object Name,Command,Location,User | ConvertTo-Json -Compress`;
+        const r = await runPs(ps, undefined, 15);
+        if (!r.success || !r.stdout) return;
+        const raw = JSON.parse(r.stdout.trim());
+        const arr: Array<{ Name: string; Command: string; Location: string; User: string }> = Array.isArray(raw) ? raw : [raw];
+        const locationMap = (loc: string): Location => {
+          if (loc.includes("HKCU")) return "HKCU Run";
+          if (loc.includes("HKLM")) return "HKLM Run";
+          if (loc.includes("Startup")) return "Startup Folder";
+          return "HKLM Run";
+        };
+        setEntries(arr.filter((e) => e.Name).map((e) => ({
+          name:      e.Name,
+          publisher: "",
+          command:   e.Command ?? "",
+          status:    "Enabled" as const,
+          impact:    "Not Measured" as const,
+          location:  locationMap(e.Location ?? ""),
+          user:      e.User ?? "All",
+        })));
+      } catch { /* keep mock data */ }
+    }
+    load();
+  }, []);
+
   const enabledCount  = entries.filter((e) => e.status === "Enabled").length;
   const disabledCount = entries.filter((e) => e.status === "Disabled").length;
   const highCount     = entries.filter((e) => e.impact === "High" && e.status === "Enabled").length;
@@ -71,16 +100,35 @@ export default function Startup() {
   async function toggleEntry(entry: StartupEntry) {
     setToggling(entry.name);
     const newStatus: StartupStatus = entry.status === "Enabled" ? "Disabled" : "Enabled";
-    const cmd = newStatus === "Disabled"
-      ? `reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run" /v "${entry.name}" /t REG_BINARY /d 0300000000000000 /f`
-      : `reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run" /v "${entry.name}" /t REG_BINARY /d 0200000000000000 /f`;
-
     addLog("log-info", `[STARTUP] ${newStatus === "Disabled" ? "Disabling" : "Enabling"} ${entry.name}…`);
-    await new Promise((r) => setTimeout(r, 800));
-    // Tauri: await invoke("run_ps", { cmd })
-    setEntries((prev) => prev.map((e) => e.name === entry.name ? { ...e, status: newStatus } : e));
-    addLog("log-ok", `[OK] ${entry.name} ${newStatus.toLowerCase()} at startup`);
-    setToggling(null);
+
+    let cmd = "";
+    if (entry.location === "Task Scheduler") {
+      cmd = newStatus === "Disabled"
+        ? `Disable-ScheduledTask -TaskName "${entry.name}" -ErrorAction SilentlyContinue`
+        : `Enable-ScheduledTask -TaskName "${entry.name}" -ErrorAction SilentlyContinue`;
+    } else if (entry.location === "HKCU Run") {
+      const rp = "HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run";
+      cmd = newStatus === "Disabled"
+        ? `Remove-ItemProperty -Path "${rp}" -Name "${entry.name}" -ErrorAction SilentlyContinue`
+        : `Set-ItemProperty -Path "${rp}" -Name "${entry.name}" -Value '${entry.command.replace(/'/g, "''")}' -ErrorAction Stop`;
+    } else {
+      const rp = "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run";
+      cmd = newStatus === "Disabled"
+        ? `Remove-ItemProperty -Path "${rp}" -Name "${entry.name}" -ErrorAction SilentlyContinue`
+        : `Set-ItemProperty -Path "${rp}" -Name "${entry.name}" -Value '${entry.command.replace(/'/g, "''")}' -ErrorAction Stop`;
+    }
+
+    try {
+      const result = await runPs(cmd);
+      if (!result.success) throw new Error(result.stderr?.split("\n")[0] || "Command failed");
+      setEntries((prev) => prev.map((e) => e.name === entry.name ? { ...e, status: newStatus } : e));
+      addLog("log-ok", `[OK] ${entry.name} ${newStatus.toLowerCase()} at startup`);
+    } catch (err) {
+      addLog("log-err", `[ERR] Toggle startup failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setToggling(null);
+    }
   }
 
   return (
@@ -155,9 +203,8 @@ export default function Startup() {
           </thead>
           <tbody>
             {entries.map((entry) => (
-              <>
+              <Fragment key={entry.name}>
                 <tr
-                  key={entry.name}
                   onClick={() => setExpanded(expanded === entry.name ? null : entry.name)}
                   style={{ cursor: "pointer", opacity: entry.status === "Disabled" ? 0.6 : 1 }}
                 >
@@ -238,7 +285,7 @@ export default function Startup() {
                     </td>
                   </tr>
                 )}
-              </>
+              </Fragment>
             ))}
           </tbody>
         </table>

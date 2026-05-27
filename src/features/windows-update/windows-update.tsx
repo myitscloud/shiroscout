@@ -1,5 +1,6 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
 
 type UpdateStatus = "Installed" | "Pending" | "Failed" | "Downloading";
@@ -108,13 +109,109 @@ function ToolBtn({ label, cmd, status, onRun, variant = "default" }: {
   );
 }
 
+interface WuSettings {
+  autoUpdate:  string;
+  lastCheck:   string;
+  lastInstall: string;
+  activeHours: string;
+  deliveryOpt: string;
+}
+
+const INITIAL_WU_SETTINGS: WuSettings = {
+  autoUpdate:  "…",
+  lastCheck:   "…",
+  lastInstall: "…",
+  activeHours: "…",
+  deliveryOpt: "…",
+};
+
+const WU_SETTINGS_PS = `
+$autoVal = 'Automatic (Default)'
+try {
+  $auv = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU' -EA Stop).AUOptions
+  $autoVal = switch ([int]$auv) {
+    2 { 'Notify Before Download' } 3 { 'Auto Download, Notify Install' }
+    4 { 'Auto Download and Schedule' } 5 { 'Local Admin Settings' }
+    default { "Policy Option $auv" }
+  }
+} catch {}
+$lastCheck = 'Unknown'
+try {
+  $t = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\Results\\Detect' -EA Stop).LastSuccessTime
+  $lastCheck = [datetime]::Parse($t).ToString('MM/dd/yyyy HH:mm')
+} catch {}
+$lastInstall = 'Unknown'
+try {
+  $t = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\Results\\Install' -EA Stop).LastSuccessTime
+  $lastInstall = [datetime]::Parse($t).ToString('MM/dd/yyyy')
+} catch {}
+$activeHours = 'Not configured'
+try {
+  $ux = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings' -EA Stop
+  if ($null -ne $ux.ActiveHoursStart -and $null -ne $ux.ActiveHoursEnd) {
+    $activeHours = "$($ux.ActiveHoursStart):00 — $($ux.ActiveHoursEnd):00"
+  }
+} catch {}
+$deliveryOpt = 'Enabled (Default)'
+try {
+  $dom = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization' -EA Stop).DODownloadMode
+  $deliveryOpt = switch ([int]$dom) {
+    0 { 'Disabled' } 1 { 'LAN Only' } 2 { 'LAN + Group' }
+    3 { 'LAN + Internet' } 99 { 'Bypass (BITS)' } default { "Mode $dom" }
+  }
+} catch {}
+[PSCustomObject]@{
+  autoUpdate  = $autoVal
+  lastCheck   = $lastCheck
+  lastInstall = $lastInstall
+  activeHours = $activeHours
+  deliveryOpt = $deliveryOpt
+} | ConvertTo-Json -Compress
+`.trim();
+
 export default function WindowsUpdate() {
   const { addLog } = useEnvironment();
-  const [tools, setTools] = useState<Record<string, ToolStatus>>({});
+  const [tools,      setTools]      = useState<Record<string, ToolStatus>>({});
+  const [updates,    setUpdates]    = useState<WindowsUpdate[]>(UPDATES);
+  const [wuSettings, setWuSettings] = useState<WuSettings>(INITIAL_WU_SETTINGS);
 
-  const pendingCount   = UPDATES.filter((u) => u.status === "Pending").length;
-  const failedCount    = UPDATES.filter((u) => u.status === "Failed").length;
-  const installedCount = UPDATES.filter((u) => u.status === "Installed").length;
+  useEffect(() => {
+    async function load() {
+      try {
+        const ps = `Get-HotFix | Select-Object @{n='kb';e={"KB$($_.HotFixID -replace 'KB','')"}},Description,@{n='installedOn';e={if($_.InstalledOn){$_.InstalledOn.ToString('MM/dd/yyyy')}else{'—'}}},@{n='title';e={"$($_.Description) $($_.HotFixID)"}},@{n='category';e={'Security'}},@{n='size';e={'—'}},@{n='status';e={'Installed'}},@{n='severity';e={'Important'}} | Sort-Object installedOn -Descending | ConvertTo-Json -Compress`;
+        const r = await runPs(ps, undefined, 20);
+        if (!r.success || !r.stdout) return;
+        const raw = JSON.parse(r.stdout.trim());
+        const arr: WindowsUpdate[] = (Array.isArray(raw) ? raw : [raw]).map((u) => ({
+          kb:          u.kb as string,
+          title:       u.title as string,
+          category:    u.category as string,
+          size:        u.size as string,
+          status:      "Installed" as const,
+          installedOn: u.installedOn as string,
+          severity:    "Important" as const,
+        }));
+        setUpdates(arr);
+      } catch { /* keep mock */ }
+    }
+    load();
+  }, []);
+
+  useEffect(() => {
+    async function loadSettings() {
+      try {
+        const r = await runPs(WU_SETTINGS_PS, undefined, 10);
+        if (r.success && r.stdout) {
+          setWuSettings(JSON.parse(r.stdout.trim()) as WuSettings);
+        }
+      } catch { /* keep defaults */ }
+    }
+    loadSettings();
+  }, []);
+
+  const pendingCount   = updates.filter((u) => u.status === "Pending").length;
+  const failedCount    = updates.filter((u) => u.status === "Failed").length;
+  const installedCount = updates.filter((u) => u.status === "Installed").length;
 
   const setStatus = useCallback((name: string, status: ToolStatus) => {
     setTools((prev) => ({ ...prev, [name]: status }));
@@ -123,10 +220,17 @@ export default function WindowsUpdate() {
   const runTool = useCallback(async (label: string, cmd: string) => {
     setStatus(label, "running");
     addLog("log-info", `[WU] ${label}: ${cmd.substring(0, 55)}…`);
-    await new Promise((r) => setTimeout(r, 1400 + Math.random() * 800));
-    setStatus(label, "done");
-    addLog("log-ok", `[OK] ${label} completed`);
-    setTimeout(() => setStatus(label, "idle"), 5000);
+    try {
+      const result = await runPs(cmd, undefined, 180);
+      if (!result.success) throw new Error(result.stderr?.split("\n")[0] || "Command failed");
+      setStatus(label, "done");
+      addLog("log-ok", `[OK] ${label} completed (${result.duration_ms}ms)`);
+      setTimeout(() => setStatus(label, "idle"), 5000);
+    } catch (err) {
+      setStatus(label, "error");
+      addLog("log-err", `[ERR] ${label}: ${err instanceof Error ? err.message : String(err)}`);
+      setTimeout(() => setStatus(label, "idle"), 6000);
+    }
   }, [addLog, setStatus]);
 
   return (
@@ -160,7 +264,7 @@ export default function WindowsUpdate() {
           <div style={{ width: 10, height: 10, borderRadius: "50%", background: ss.ledYellow, boxShadow: `0 0 6px ${ss.ledYellowGlow}`, flexShrink: 0 }} />
           <div>
             <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}>
-              {pendingCount} update{pendingCount > 1 ? "s" : ""} pending — including {UPDATES.filter((u) => u.status === "Pending" && u.severity === "Critical").length} Critical
+              {pendingCount} update{pendingCount > 1 ? "s" : ""} pending — including {updates.filter((u) => u.status === "Pending" && u.severity === "Critical").length} Critical
             </div>
             <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
               Last check: Today 08:00 AM · Next scheduled: Tomorrow 03:00 AM
@@ -211,7 +315,7 @@ export default function WindowsUpdate() {
                 </tr>
               </thead>
               <tbody>
-                {UPDATES.map((u) => (
+                {updates.map((u) => (
                   <tr key={u.kb}>
                     <td style={{ padding: "6px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
                       <span style={{ fontFamily: ss.fontMono, fontSize: 11, color: ss.accentBlue }}>{u.kb}</span>
@@ -264,11 +368,11 @@ export default function WindowsUpdate() {
               Update Settings
             </div>
             {[
-              { label: "Auto Update",     value: "Automatic (Notify)" },
-              { label: "Last Check",      value: "Today 08:00 AM"     },
-              { label: "Last Installed",  value: "04/09/2024"          },
-              { label: "Active Hours",    value: "08:00 — 17:00"       },
-              { label: "Delivery Opt.",   value: "Enabled (LAN)"       },
+              { label: "Auto Update",    value: wuSettings.autoUpdate  },
+              { label: "Last Check",     value: wuSettings.lastCheck   },
+              { label: "Last Installed", value: wuSettings.lastInstall },
+              { label: "Active Hours",   value: wuSettings.activeHours },
+              { label: "Delivery Opt.",  value: wuSettings.deliveryOpt },
             ].map(({ label, value }) => (
               <div key={label} style={{
                 display: "flex", justifyContent: "space-between", alignItems: "center",

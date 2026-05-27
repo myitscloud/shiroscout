@@ -123,4 +123,10 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Allow text selection in log/output/code areas */
+  .ss-selectable,
+  .ss-selectable * {
+    user-select: text;
+    cursor: text;
+  }
 }

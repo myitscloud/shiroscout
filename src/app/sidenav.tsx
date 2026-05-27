@@ -17,14 +17,6 @@ interface NavSectionDef {
   items:  NavItemDef[];
 }
 
-// ─── Icons ────────────────────────────────────────────────────
-const Icon = ({ d, d2 }: { d: string; d2?: string }) => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0 }}>
-    <path d={d} />
-    {d2 && <path d={d2} />}
-  </svg>
-);
-
 // ─── Nav item config ──────────────────────────────────────────
 const NAV_SECTIONS: NavSectionDef[] = [
   {

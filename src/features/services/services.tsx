@@ -1,5 +1,6 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -331,6 +332,41 @@ export default function Services() {
 
   const isSccmLocked = env.sccm !== "running";
 
+  useEffect(() => {
+    async function loadServices() {
+      try {
+        const ps = `Get-Service | Select-Object Name,DisplayName,@{n='StatusStr';e={$_.Status.ToString()}},@{n='StartStr';e={$_.StartType.ToString()}} | ConvertTo-Json -Compress`;
+        const r = await runPs(ps, undefined, 20);
+        if (!r.success || !r.stdout) return;
+        const raw = JSON.parse(r.stdout.trim());
+        const arr = Array.isArray(raw) ? raw : [raw];
+        const statusMap: Record<string, ServiceStatus> = {
+          Running: "Running", Stopped: "Stopped", Paused: "Paused",
+          StartPending: "Starting", StopPending: "Stopping", ContinuePending: "Running", PausePending: "Paused",
+        };
+        const startMap: Record<string, StartupType> = {
+          Automatic: "Automatic", Manual: "Manual", Disabled: "Disabled",
+          AutomaticDelayedStart: "Automatic (Delayed)", Boot: "Automatic", System: "Automatic",
+        };
+        const loaded: ServiceDef[] = arr.map((s: { Name: string; DisplayName: string; StatusStr: string; StartStr: string }) => {
+          const existing = SERVICES.find((svc) => svc.name === s.Name);
+          return {
+            name:        s.Name,
+            display:     s.DisplayName,
+            status:      statusMap[s.StatusStr] ?? "Stopped",
+            startup:     startMap[s.StartStr] ?? "Manual",
+            description: existing?.description ?? "",
+            pid:         existing?.pid,
+            critical:    existing?.critical,
+            sccmOnly:    existing?.sccmOnly,
+          };
+        });
+        setServices(loaded);
+      } catch { /* keep mock */ }
+    }
+    loadServices();
+  }, []);
+
   // ── Filter + search ─────────────────────────────────────────
   const filtered = useMemo(() => {
     return services.filter((svc) => {
@@ -377,10 +413,9 @@ export default function Services() {
     addLog("log-info", `[SVC] ${action.toUpperCase()} ${svc.name}: ${cmd}`);
 
     try {
-      // ── Tauri: const result = await invoke("run_ps", { cmd }) ──
-      await new Promise((r) => setTimeout(r, 1000 + Math.random() * 600));
+      const result = await runPs(cmd);
+      if (!result.success) throw new Error(result.stderr?.split("\n")[0] || "Command failed");
 
-      // Update simulated service status
       const newStatus: ServiceStatus =
         action === "start"   ? "Running"
         : action === "stop"  ? "Stopped"

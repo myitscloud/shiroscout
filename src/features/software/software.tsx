@@ -1,5 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
 
 interface SoftwareEntry {
@@ -38,6 +39,19 @@ const SOFTWARE: SoftwareEntry[] = [
 type SortKey = "name" | "publisher" | "installed" | "size";
 type SortDir = "asc" | "desc";
 
+const LOAD_SW_PS = `
+$paths = @(
+  'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
+  'HKLM:\\Software\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
+  'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
+)
+Get-ItemProperty $paths -ErrorAction SilentlyContinue |
+  Where-Object { $_.DisplayName -and $_.DisplayName.Trim() } |
+  Select-Object DisplayName,DisplayVersion,Publisher,InstallDate,@{n='SizeMB';e={[math]::Round($_.EstimatedSize/1024)}} |
+  Sort-Object DisplayName |
+  ConvertTo-Json -Compress
+`.trim();
+
 export default function Software() {
   const { addLog } = useEnvironment();
   const [search,    setSearch]    = useState("");
@@ -45,6 +59,34 @@ export default function Software() {
   const [sortDir,   setSortDir]   = useState<SortDir>("asc");
   const [uninstalling, setUninstalling] = useState<string | null>(null);
   const [removed,   setRemoved]   = useState<Set<string>>(new Set());
+  const [apps,      setApps]      = useState<SoftwareEntry[]>(SOFTWARE);
+  const [loading,   setLoading]   = useState(false);
+
+  useEffect(() => {
+    async function load() {
+      setLoading(true);
+      try {
+        const r = await runPs(LOAD_SW_PS, undefined, 30);
+        if (!r.success || !r.stdout) return;
+        const raw = JSON.parse(r.stdout.trim());
+        const arr: Array<{ DisplayName: string; DisplayVersion: string | null; Publisher: string | null; InstallDate: string | null; SizeMB: number | null }> = Array.isArray(raw) ? raw : [raw];
+        setApps(arr.map((a) => ({
+          name:      a.DisplayName,
+          version:   a.DisplayVersion ?? "—",
+          publisher: a.Publisher ?? "—",
+          installed: a.InstallDate
+            ? `${a.InstallDate.slice(0,4)}-${a.InstallDate.slice(4,6)}-${a.InstallDate.slice(6,8)}`
+            : "—",
+          size:      a.SizeMB ? `${a.SizeMB} MB` : "—",
+          type:      "x64" as const,
+          location:  "",
+        })));
+      } catch { /* keep mock */ } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, []);
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) setSortDir((d) => d === "asc" ? "desc" : "asc");
@@ -53,7 +95,7 @@ export default function Software() {
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
-    const list = SOFTWARE
+    const list = apps
       .filter((s) => !removed.has(s.name))
       .filter((s) => !q || s.name.toLowerCase().includes(q) || s.publisher.toLowerCase().includes(q) || s.version.toLowerCase().includes(q));
 
@@ -68,11 +110,16 @@ export default function Software() {
   async function handleUninstall(app: SoftwareEntry) {
     setUninstalling(app.name);
     addLog("log-warn", `[SW] Uninstalling: ${app.name} ${app.version}…`);
-    await new Promise((r) => setTimeout(r, 1500));
-    // Tauri: await invoke("run_ps", { cmd: `Get-Package "${app.name}" | Uninstall-Package -Force` })
-    setRemoved((prev) => new Set([...prev, app.name]));
-    addLog("log-ok", `[OK] ${app.name} uninstalled successfully`);
-    setUninstalling(null);
+    try {
+      const result = await runPs(`Get-Package -Name "${app.name}" -ErrorAction Stop | Uninstall-Package -Force -ErrorAction Stop`, undefined, 120);
+      if (!result.success) throw new Error(result.stderr?.split("\n")[0] || "Uninstall failed");
+      setRemoved((prev) => new Set([...prev, app.name]));
+      addLog("log-ok", `[OK] ${app.name} uninstalled successfully`);
+    } catch (err) {
+      addLog("log-err", `[ERR] Uninstall failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setUninstalling(null);
+    }
   }
 
   function TypeBadge({ type }: { type: SoftwareEntry["type"] }) {
@@ -123,7 +170,7 @@ export default function Software() {
             Installed Software
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            {filtered.length} applications installed · click column headers to sort
+            {loading ? "Loading installed software…" : `${filtered.length} applications installed · click column headers to sort`}
           </div>
         </div>
 

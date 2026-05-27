@@ -1,5 +1,6 @@
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -313,6 +314,41 @@ export default function Users() {
   const [showAdd,   setShowAdd]   = useState(false);
   const [newUser,   setNewUser]   = useState({ username: "", fullName: "", password: "" });
 
+  useEffect(() => {
+    async function load() {
+      try {
+        const ps = `Get-LocalUser | Select-Object Name,FullName,Enabled,LastLogon,PasswordLastSet,Description | ConvertTo-Json -Compress`;
+        const r = await runPs(ps, undefined, 15);
+        if (!r.success || !r.stdout) return;
+        const raw = JSON.parse(r.stdout.trim());
+        const arr: Array<{ Name: string; FullName: string | null; Enabled: boolean; LastLogon: string | null; PasswordLastSet: string | null; Description: string | null }> = Array.isArray(raw) ? raw : [raw];
+        const adminPs = await runPs(`Get-LocalGroupMember -Group "Administrators" | Select-Object -ExpandProperty Name | ConvertTo-Json -Compress`, undefined, 10).catch(() => ({ stdout: "[]", success: true }));
+        const adminNames: string[] = (() => { try { const a = JSON.parse(adminPs.stdout); return Array.isArray(a) ? a.map((n: string) => n.split("\\").pop() ?? n) : []; } catch { return []; } })();
+
+        const daysSince = (d: string | null) => d ? Math.floor((Date.now() - new Date(d).getTime()) / 86_400_000) : 0;
+        const logonLabel = (d: string | null) => {
+          if (!d) return "Never";
+          const diff = Date.now() - new Date(d).getTime();
+          if (diff < 86_400_000) return "Today " + new Date(d).toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit" });
+          if (diff < 172_800_000) return "Yesterday";
+          return new Date(d).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit" });
+        };
+
+        setUsers(arr.map((u) => ({
+          username:    u.Name,
+          fullName:    u.FullName || u.Name,
+          status:      u.Enabled ? "Active" : "Disabled",
+          lastLogon:   logonLabel(u.LastLogon),
+          passwordAge: daysSince(u.PasswordLastSet),
+          isAdmin:     adminNames.includes(u.Name),
+          groups:      adminNames.includes(u.Name) ? ["Administrators"] : ["Users"],
+          description: u.Description || "",
+        })));
+      } catch { /* keep mock */ }
+    }
+    load();
+  }, []);
+
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
     return !q ? users : users.filter((u) =>
@@ -331,39 +367,50 @@ export default function Users() {
   const runAction = useCallback(async (user: LocalUser, action: string, cmd: string) => {
     setAction(user.username, action, "running");
     addLog("log-info", `[USR] ${action.toUpperCase()} ${user.username}: ${cmd}`);
-    await new Promise((r) => setTimeout(r, 900 + Math.random() * 500));
-    // Tauri: await invoke("run_ps", { cmd })
+    try {
+      const result = await runPs(cmd);
+      if (!result.success) throw new Error(result.stderr?.split("\n")[0] || "Command failed");
 
-    // Update simulated state
-    setUsers((prev) => prev.map((u) => {
-      if (u.username !== user.username) return u;
-      if (action === "unlock" || action === "enable") return { ...u, status: "Active" as const };
-      if (action === "disable") return { ...u, status: "Disabled" as const };
-      return u;
-    }));
+      setUsers((prev) => prev.map((u) => {
+        if (u.username !== user.username) return u;
+        if (action === "unlock" || action === "enable") return { ...u, status: "Active" as const };
+        if (action === "disable") return { ...u, status: "Disabled" as const };
+        return u;
+      }));
 
-    setAction(user.username, action, "done");
-    addLog("log-ok", `[OK] ${user.username} — ${action} completed`);
-    setTimeout(() => setAction(user.username, action, "idle"), 3000);
+      setAction(user.username, action, "done");
+      addLog("log-ok", `[OK] ${user.username} — ${action} completed`);
+      setTimeout(() => setAction(user.username, action, "idle"), 3000);
+    } catch (err) {
+      setAction(user.username, action, "error");
+      addLog("log-err", `[ERR] ${user.username} ${action} failed: ${err instanceof Error ? err.message : String(err)}`);
+      setTimeout(() => setAction(user.username, action, "idle"), 5000);
+    }
   }, [addLog, setAction]);
 
   async function handleAddUser() {
-    if (!newUser.username.trim()) return;
+    if (!newUser.username.trim() || !newUser.password.trim()) return;
     addLog("log-info", `[USR] Creating new local user: ${newUser.username}`);
-    await new Promise((r) => setTimeout(r, 900));
-    setUsers((prev) => [...prev, {
-      username:    newUser.username,
-      fullName:    newUser.fullName || newUser.username,
-      status:      "Active",
-      lastLogon:   "Never",
-      passwordAge: 0,
-      isAdmin:     false,
-      groups:      ["Users"],
-      description: "Created via ShiroScout",
-    }]);
-    addLog("log-ok", `[OK] User ${newUser.username} created successfully`);
-    setNewUser({ username: "", fullName: "", password: "" });
-    setShowAdd(false);
+    const cmd = `$p = ConvertTo-SecureString '${newUser.password.replace(/'/g, "''")}' -AsPlainText -Force; New-LocalUser -Name '${newUser.username.replace(/'/g, "''")}' -FullName '${(newUser.fullName || newUser.username).replace(/'/g, "''")}' -Password $p -Description 'Created via ShiroScout' -ErrorAction Stop; Add-LocalGroupMember -Group 'Users' -Member '${newUser.username.replace(/'/g, "''")}' -ErrorAction SilentlyContinue`;
+    try {
+      const result = await runPs(cmd);
+      if (!result.success) throw new Error(result.stderr?.split("\n")[0] || "Create failed");
+      setUsers((prev) => [...prev, {
+        username:    newUser.username,
+        fullName:    newUser.fullName || newUser.username,
+        status:      "Active",
+        lastLogon:   "Never",
+        passwordAge: 0,
+        isAdmin:     false,
+        groups:      ["Users"],
+        description: "Created via ShiroScout",
+      }]);
+      addLog("log-ok", `[OK] User ${newUser.username} created successfully`);
+      setNewUser({ username: "", fullName: "", password: "" });
+      setShowAdd(false);
+    } catch (err) {
+      addLog("log-err", `[ERR] Create user failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   const activeCount   = users.filter((u) => u.status === "Active").length;

@@ -1,5 +1,6 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -157,9 +158,48 @@ function ToolBtn({
 // ─── Main Network page ────────────────────────────────────────
 export default function Network() {
   const { pcName, addLog } = useEnvironment();
-  const [tools, setTools]   = useState<Record<string, ToolResult>>({});
+  const [tools,      setTools]      = useState<Record<string, ToolResult>>({});
+  const [adapters,   setAdapters]   = useState<AdapterInfo[]>(ADAPTERS);
   const [pingTarget, setPingTarget] = useState("8.8.8.8");
   const [dnsTarget,  setDnsTarget]  = useState("google.com");
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const ps = `Get-NetIPConfiguration | Where-Object {$_.IPv4Address} | ForEach-Object {
+          $a = $_; $dns = ($a.DNSServer | Where-Object {$_.AddressFamily -eq 2} | Select-Object -ExpandProperty ServerAddresses) -join ','
+          $spd = (Get-NetAdapter -InterfaceIndex $a.InterfaceIndex -ErrorAction SilentlyContinue).LinkSpeed
+          [PSCustomObject]@{
+            name    = $a.InterfaceAlias
+            status  = if((Get-NetAdapter -InterfaceIndex $a.InterfaceIndex -EA SilentlyContinue).Status -eq 'Up'){'Up'}else{'Disconnected'}
+            ipv4    = $a.IPv4Address.IPAddress
+            subnet  = "$($a.IPv4Address.PrefixLength)"
+            gateway = ($a.IPv4DefaultGateway.NextHop -join ',')
+            dns     = $dns
+            mac     = (Get-NetAdapter -InterfaceIndex $a.InterfaceIndex -EA SilentlyContinue).MacAddress
+            speed   = if($spd){"$([math]::Round($spd/1e6)) Mbps"}else{'—'}
+            dhcp    = ($a.NetIPv4Interface.Dhcp -eq 'Enabled')
+          }
+        } | ConvertTo-Json -Compress`;
+        const r = await runPs(ps, undefined, 15);
+        if (!r.success || !r.stdout) return;
+        const raw = JSON.parse(r.stdout.trim());
+        const arr: Array<{ name: string; status: string; ipv4: string; subnet: string; gateway: string; dns: string; mac: string; speed: string; dhcp: boolean }> = Array.isArray(raw) ? raw : [raw];
+        setAdapters(arr.map((a) => ({
+          name:    a.name,
+          status:  (a.status as "Up" | "Down" | "Disconnected") || "Disconnected",
+          ipv4:    a.ipv4 || "—",
+          subnet:  a.subnet ? `/${a.subnet}` : "—",
+          gateway: a.gateway || "—",
+          dns:     a.dns ? a.dns.split(",").filter(Boolean) : [],
+          mac:     a.mac || "—",
+          speed:   a.speed || "—",
+          dhcp:    a.dhcp,
+        })));
+      } catch { /* keep mock */ }
+    }
+    load();
+  }, [pcName]);
 
   const setToolStatus = useCallback((name: string, status: ToolStatus, output?: string[]) => {
     setTools((prev) => ({
@@ -171,28 +211,19 @@ export default function Network() {
   const runTool = useCallback(async (label: string, cmd: string) => {
     setToolStatus(label, "running");
     addLog("log-info", `[NET] ${label}: ${cmd.substring(0, 55)}…`);
-
-    await new Promise((r) => setTimeout(r, 1000 + Math.random() * 800));
-
-    // Simulated outputs — replace with: await invoke("run_ps", { cmd })
-    const outputs: Record<string, string[]> = {
-      "Ping Gateway":    ["Pinging 192.168.1.1:", "Reply from 192.168.1.1: bytes=32 time=1ms TTL=64", "Reply from 192.168.1.1: bytes=32 time=1ms TTL=64", "4 packets sent, 4 received, 0% loss, avg 1ms"],
-      "Ping Target":     [`Pinging ${pingTarget}:`, `Reply: bytes=32 time=12ms TTL=117`, `Reply: bytes=32 time=11ms TTL=117`, "4 packets sent, 4 received, 0% loss, avg 12ms"],
-      "Traceroute":      ["Tracing route to google.com:", "  1  192.168.1.1  1ms", "  2  10.0.0.1  8ms", "  3  72.14.204.68  12ms", "  4  google.com (142.250.80.46)  14ms"],
-      "DNS Lookup":      [`Resolving ${dnsTarget}...`, `Name: ${dnsTarget}`, "Addresses: 142.250.80.46, 2607:f8b0:4004:c08::66"],
-      "Netstat":         ["Proto  Local Address    State", "TCP    0.0.0.0:80      LISTENING", "TCP    0.0.0.0:443     LISTENING", "TCP    192.168.1.42:52341  ESTABLISHED"],
-      "Reset TCP/IP":    ["Resetting TCP/IP stack...", "Successfully reset the TCP/IP stack.", "Restart required to complete reset."],
-      "Reset Winsock":   ["Resetting Winsock catalog...", "Successfully reset the Winsock catalog.", "Restart required to complete reset."],
-      "Release IP":      ["Windows IP Configuration", "Ethernet adapter disconnected.", "IP address released."],
-      "Renew IP":        ["Windows IP Configuration", "Ethernet adapter Ethernet:", "   IPv4 Address: 192.168.1.42", "   Subnet Mask: 255.255.255.0", "   Default Gateway: 192.168.1.1"],
-      "Flush DNS":       ["Windows IP Configuration", "Successfully flushed the DNS Resolver Cache."],
-      "Restart NIC":     ["Disabling Ethernet adapter...", "Re-enabling Ethernet adapter...", "Adapter restarted successfully."],
-    };
-
-    const output = outputs[label] ?? ["Command executed successfully."];
-    setToolStatus(label, "done", output);
-    addLog("log-ok", `[OK] ${label} completed`);
-    setTimeout(() => setToolStatus(label, "idle"), 8000);
+    try {
+      const result = await runPs(cmd, undefined, 30);
+      const output = result.stdout ? result.stdout.split("\n").filter(Boolean).slice(0, 20) : [];
+      if (!result.success) throw new Error(result.stderr?.split("\n")[0] || "Command failed");
+      setToolStatus(label, "done", output.length ? output : ["Command completed."]);
+      addLog("log-ok", `[OK] ${label} completed`);
+      setTimeout(() => setToolStatus(label, "idle"), 8000);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setToolStatus(label, "error", [`Error: ${msg}`]);
+      addLog("log-err", `[ERR] ${label}: ${msg}`);
+      setTimeout(() => setToolStatus(label, "idle"), 8000);
+    }
   }, [addLog, pingTarget, dnsTarget, setToolStatus]);
 
   function ToolOutput({ name }: { name: string }) {
@@ -241,7 +272,7 @@ export default function Network() {
 
       {/* Adapters */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
-        {ADAPTERS.map((adapter) => (
+        {adapters.map((adapter) => (
           <Card key={adapter.name}>
             <CardTitle color={adapter.status === "Up" ? ss.ledGreen : ss.textMuted}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

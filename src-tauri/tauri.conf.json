@@ -16,7 +16,7 @@
       "icons/icon.ico"
     ]
   },
-  "productName": "Shiro Scout",
+  "productName": "ShiroScout",
   "version": "0.1.0",
   "identifier": "com.shiroscout.app",
   "plugins": {
@@ -30,7 +30,7 @@
     },
     "windows": [
       {
-        "title": "Shiro Scout",
+        "title": "ShiroScout",
         "width": 1280,
         "height": 800,
         "minWidth": 1024,

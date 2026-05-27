@@ -1,22 +1,44 @@
 [package]
-name = "my-touri-app2"
+name    = "shiroscout"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
 edition = "2021"
 
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
-
+# ── Tauri build config ───────────────────────────────────────
 [build-dependencies]
-tauri-build = { version = "2.0.3", features = [] }
+tauri-build = { version = "2", features = [] }
 
+# ── Runtime dependencies ─────────────────────────────────────
 [dependencies]
-tauri = { version = "2.10.3", features = [] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tauri-plugin-shell = "2"
-tauri-plugin-process = "2.3.1"
+# Tauri core
+tauri               = { version = "2", features = [] }
+tauri-plugin-shell  = "2"
+tauri-plugin-opener = "2"
 
-[features]
-# This feature is used for production builds or when a dev server is not specified, DO NOT REMOVE!!
-custom-protocol = ["tauri/custom-protocol"]
+# Async runtime
+tokio         = { version = "1", features = ["full"] }
+
+# Serialization
+serde         = { version = "1", features = ["derive"] }
+serde_json    = "1"
+
+# HTTP client (for LLM providers)
+reqwest       = { version = "0.12", features = ["json", "stream"] }
+
+# Secure API key storage (OS keychain)
+keyring       = "2"
+
+# Local fix history database
+rusqlite      = { version = "0.31", features = ["bundled"] }
+
+# Async trait support for LLM provider trait
+async-trait   = "0.1"
+
+# App data directory helper (replaces dirs_next)
+dirs          = "5"
+
+# Error handling
+thiserror     = "1"
+anyhow        = "1"
+
+# Time
+chrono        = { version = "0.4", features = ["serde"] }

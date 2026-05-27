@@ -1,5 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -89,6 +90,27 @@ export default function Processes() {
   const [sortDir,   setSortDir]   = useState<SortDir>("desc");
   const [killing,   setKilling]   = useState<number | null>(null);
 
+  useEffect(() => {
+    async function load() {
+      try {
+        const ps = `Get-Process | Select-Object Id,Name,@{n='CPU';e={[math]::Round($_.CPU,2)}},@{n='RamMB';e={[math]::Round($_.WorkingSet64/1MB)}},Path | ConvertTo-Json -Compress -Depth 2`;
+        const r = await runPs(ps, undefined, 30);
+        if (!r.success || !r.stdout) return;
+        const raw = JSON.parse(r.stdout.trim()) as Array<{ Id: number; Name: string; CPU: number | null; RamMB: number; Path: string | null }>;
+        setProcesses(raw.map((p) => ({
+          pid:    p.Id,
+          name:   p.Name,
+          cpu:    p.CPU ?? 0,
+          ramMB:  p.RamMB ?? 0,
+          status: "Running" as const,
+          user:   "",
+          path:   p.Path ?? "",
+        })));
+      } catch { /* keep mock */ }
+    }
+    load();
+  }, []);
+
   // Total usage
   const totalCpu = processes.reduce((a, p) => a + p.cpu, 0);
   const totalRam = processes.reduce((a, p) => a + p.ramMB, 0);
@@ -117,11 +139,16 @@ export default function Processes() {
   async function killProcess(proc: ProcessEntry) {
     setKilling(proc.pid);
     addLog("log-warn", `[PROC] Killing ${proc.name} (PID ${proc.pid})…`);
-    await new Promise((r) => setTimeout(r, 800));
-    // Tauri: await invoke("run_ps", { cmd: `Stop-Process -Id ${proc.pid} -Force` })
-    setProcesses((prev) => prev.filter((p) => p.pid !== proc.pid));
-    addLog("log-ok", `[OK] ${proc.name} (PID ${proc.pid}) terminated`);
-    setKilling(null);
+    try {
+      const result = await runPs(`Stop-Process -Id ${proc.pid} -Force -ErrorAction Stop`);
+      if (!result.success) throw new Error(result.stderr?.split("\n")[0] || "Kill failed");
+      setProcesses((prev) => prev.filter((p) => p.pid !== proc.pid));
+      addLog("log-ok", `[OK] ${proc.name} (PID ${proc.pid}) terminated`);
+    } catch (err) {
+      addLog("log-err", `[ERR] Kill failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setKilling(null);
+    }
   }
 
   function SortHeader({ label, k }: { label: string; k: SortKey }) {

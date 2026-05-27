@@ -1,5 +1,6 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -184,7 +185,36 @@ function ToolBtn({
 // ─── Main Disk page ───────────────────────────────────────────
 export default function Disk() {
   const { addLog } = useEnvironment();
-  const [tools, setTools] = useState<Record<string, ToolStatus>>({});
+  const [tools,  setTools]  = useState<Record<string, ToolStatus>>({});
+  const [drives, setDrives] = useState<DriveInfo[]>(DRIVES);
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const ps = `Get-PSDrive -PSProvider FileSystem | Where-Object {$_.Root -match '^[A-Z]:\\\\'} | Select-Object Name,Used,Free,@{n='Label';e={(Get-Volume -DriveLetter $_.Name -ErrorAction SilentlyContinue).FileSystemLabel}},@{n='Type';e={(Get-PhysicalDisk -ErrorAction SilentlyContinue | Where-Object {$_.DeviceId -eq (Get-Disk -ErrorAction SilentlyContinue | Select-Object -First 1).Number}).MediaType}} | ConvertTo-Json -Compress`;
+        const r = await runPs(ps, undefined, 20);
+        if (!r.success || !r.stdout) return;
+        const raw = JSON.parse(r.stdout.trim());
+        const arr: Array<{ Name: string; Used: number; Free: number; Label: string | null; Type: string | null }> = Array.isArray(raw) ? raw : [raw];
+        const drives: DriveInfo[] = arr.map((d) => {
+          const totalGB = Math.round((d.Used + d.Free) / (1024 ** 3));
+          const usedGB  = Math.round(d.Used  / (1024 ** 3));
+          const pct     = totalGB ? Math.round((usedGB / totalGB) * 100) : 0;
+          return {
+            letter:     `${d.Name}:`,
+            label:      d.Label || d.Name,
+            type:       (d.Type === "SSD" ? "SSD" : d.Type === "HDD" ? "HDD" : "SSD") as DriveInfo["type"],
+            totalGB,
+            usedGB,
+            filesystem: "NTFS",
+            health:     pct > 90 ? "Warning" : "Healthy",
+          };
+        });
+        setDrives(drives);
+      } catch { /* keep mock */ }
+    }
+    load();
+  }, []);
 
   const setStatus = useCallback((name: string, status: ToolStatus) => {
     setTools((prev) => ({ ...prev, [name]: status }));
@@ -193,11 +223,17 @@ export default function Disk() {
   const runTool = useCallback(async (label: string, cmd: string) => {
     setStatus(label, "running");
     addLog("log-info", `[DISK] ${label}: ${cmd.substring(0, 55)}…`);
-    await new Promise((r) => setTimeout(r, 1200 + Math.random() * 800));
-    // Tauri: await invoke("run_ps", { cmd })
-    setStatus(label, "done");
-    addLog("log-ok", `[OK] ${label} completed`);
-    setTimeout(() => setStatus(label, "idle"), 5000);
+    try {
+      const result = await runPs(cmd, undefined, 120);
+      if (!result.success) throw new Error(result.stderr?.split("\n")[0] || "Command failed");
+      setStatus(label, "done");
+      addLog("log-ok", `[OK] ${label} completed (${result.duration_ms}ms)`);
+      setTimeout(() => setStatus(label, "idle"), 5000);
+    } catch (err) {
+      setStatus(label, "error");
+      addLog("log-err", `[ERR] ${label}: ${err instanceof Error ? err.message : String(err)}`);
+      setTimeout(() => setStatus(label, "idle"), 6000);
+    }
   }, [addLog, setStatus]);
 
   return (
@@ -221,7 +257,7 @@ export default function Disk() {
 
       {/* Drive cards */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
-        {DRIVES.map((d) => <DriveCard key={d.letter} drive={d} />)}
+        {drives.map((d) => <DriveCard key={d.letter} drive={d} />)}
       </div>
 
       {/* Tools + SMART */}

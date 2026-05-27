@@ -1,5 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback, useEffect, Fragment } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -16,8 +17,8 @@ interface EventEntry {
   time:      string;
 }
 
-// ─── Sample event data ────────────────────────────────────────
-const EVENTS: EventEntry[] = [
+// ─── Sample event data (used as fallback) ─────────────────────
+const INITIAL_EVENTS: EventEntry[] = [
   { id: 1,  eventId: 7034,  level: "Error",       source: "System",      provider: "Service Control Manager",  message: "The Print Spooler service terminated unexpectedly. It has done this 3 time(s).",                    time: "05/25 09:14:22" },
   { id: 2,  eventId: 51,    level: "Warning",      source: "System",      provider: "Disk",                     message: "An error was detected on device \\Device\\Harddisk0\\DR0 during a paging operation.",               time: "05/25 08:52:10" },
   { id: 3,  eventId: 1000,  level: "Error",        source: "Application", provider: "Application Error",        message: "Faulting application name: chrome.exe, version 124.0.0, faulting module: ntdll.dll",               time: "05/24 22:10:05" },
@@ -78,18 +79,61 @@ function SourceBadge({ source }: { source: LogSource }) {
   );
 }
 
+// ─── PS command to load events ────────────────────────────────
+const LOAD_EVENTS_PS = `
+$evts = @()
+$evts += Get-WinEvent -LogName System      -MaxEvents 50 -ErrorAction SilentlyContinue
+$evts += Get-WinEvent -LogName Application -MaxEvents 30 -ErrorAction SilentlyContinue
+$evts += Get-WinEvent -LogName Security    -MaxEvents 20 -ErrorAction SilentlyContinue
+$i = 0
+$evts | Sort-Object TimeCreated -Descending | Select-Object -First 100 | ForEach-Object {
+  $i++
+  [PSCustomObject]@{
+    id       = $i
+    eventId  = [int]$_.Id
+    level    = switch ($_.Level) { 1 {'Critical'} 2 {'Error'} 3 {'Warning'} default {'Information'} }
+    source   = if ($_.LogName -eq 'Security') {'Security'} elseif ($_.LogName -eq 'Application') {'Application'} else {'System'}
+    provider = $_.ProviderName
+    message  = ($_.Message -split '\r?\n')[0] -replace '.{0,300}$','$0'
+    time     = $_.TimeCreated.ToString('MM/dd HH:mm:ss')
+  }
+} | ConvertTo-Json -Compress
+`.trim();
+
 // ─── Main Event Viewer page ───────────────────────────────────
 export default function EventViewer() {
   const { addLog } = useEnvironment();
+  const [events,       setEvents]       = useState<EventEntry[]>(INITIAL_EVENTS);
   const [sourceFilter, setSourceFilter] = useState<LogSource | "All">("All");
   const [levelFilter,  setLevelFilter]  = useState<LogLevel  | "All">("All");
   const [search,       setSearch]       = useState("");
   const [expanded,     setExpanded]     = useState<number | null>(null);
   const [refreshing,   setRefreshing]   = useState(false);
 
+  const loadEvents = useCallback(async () => {
+    const r = await runPs(LOAD_EVENTS_PS, undefined, 30);
+    if (!r.success || !r.stdout) throw new Error(r.stderr || "No data");
+    const raw = JSON.parse(r.stdout.trim());
+    const arr: EventEntry[] = (Array.isArray(raw) ? raw : [raw]).map((e: EventEntry) => ({
+      id:       e.id,
+      eventId:  e.eventId,
+      level:    e.level as LogLevel,
+      source:   e.source as LogSource,
+      provider: e.provider,
+      message:  e.message,
+      time:     e.time,
+    }));
+    setEvents(arr);
+    return arr.length;
+  }, []);
+
+  useEffect(() => {
+    loadEvents().catch(() => { /* keep initial data */ });
+  }, [loadEvents]);
+
   // Filter logic
   const filtered = useMemo(() => {
-    return EVENTS.filter((e) => {
+    return events.filter((e) => {
       const matchSource = sourceFilter === "All" || e.source === sourceFilter;
       const matchLevel  = levelFilter  === "All" || e.level  === levelFilter;
       const q = search.toLowerCase();
@@ -104,18 +148,23 @@ export default function EventViewer() {
 
   // Stats
   const counts = useMemo(() => ({
-    critical:    EVENTS.filter((e) => e.level === "Critical").length,
-    errors:      EVENTS.filter((e) => e.level === "Error").length,
-    warnings:    EVENTS.filter((e) => e.level === "Warning").length,
-    information: EVENTS.filter((e) => e.level === "Information").length,
-  }), []);
+    critical:    events.filter((e) => e.level === "Critical").length,
+    errors:      events.filter((e) => e.level === "Error").length,
+    warnings:    events.filter((e) => e.level === "Warning").length,
+    information: events.filter((e) => e.level === "Information").length,
+  }), [events]);
 
   async function handleRefresh() {
     setRefreshing(true);
     addLog("log-info", "[EVTLOG] Refreshing event logs from System, Application, Security…");
-    await new Promise((r) => setTimeout(r, 1200));
-    addLog("log-ok", "[OK] Event logs refreshed — 15 events loaded");
-    setRefreshing(false);
+    try {
+      const count = await loadEvents();
+      addLog("log-ok", `[OK] Event logs refreshed — ${count} events loaded`);
+    } catch (err) {
+      addLog("log-err", `[ERR] Failed to load event logs: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   function FilterBtn({
@@ -259,7 +308,7 @@ export default function EventViewer() {
         </div>
 
         <span style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontMono, flexShrink: 0 }}>
-          {filtered.length} / {EVENTS.length}
+          {filtered.length} / {events.length}
         </span>
       </div>
 
@@ -290,9 +339,8 @@ export default function EventViewer() {
               </tr>
             ) : (
               filtered.map((evt) => (
-                <>
+                <Fragment key={evt.id}>
                   <tr
-                    key={evt.id}
                     onClick={() => setExpanded(expanded === evt.id ? null : evt.id)}
                     style={{ cursor: "pointer" }}
                   >
@@ -344,7 +392,7 @@ export default function EventViewer() {
                       </td>
                     </tr>
                   )}
-                </>
+                </Fragment>
               ))
             )}
           </tbody>
