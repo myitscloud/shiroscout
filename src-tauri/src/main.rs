@@ -14,6 +14,16 @@ use llm::{LlmRequest, LlmResponse, ProviderConfig, SharedRegistry, new_registry}
 
 use tauri::{Manager, State};
 
+// ─── Log entry (used by export_logs) ─────────────────────────
+#[derive(Debug, serde::Deserialize, serde::Serialize, Clone)]
+pub struct LogEntry {
+    pub timestamp: String,
+    pub level:     String,
+    pub source:    String,
+    pub event_id:  Option<i64>,
+    pub message:   String,
+}
+
 // ─── App state ────────────────────────────────────────────────
 // current_target removed (dead code, issue #12)
 struct AppState {
@@ -247,6 +257,61 @@ async fn delete_api_key(provider_id: String) -> Result<(), String> {
 }
 
 // ═══════════════════════════════════════════════════════════════
+//  LOG EXPORT
+// ═══════════════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn export_logs(
+    logs:   Vec<LogEntry>,
+    format: String,
+    path:   String,
+) -> Result<String, String> {
+    use std::fmt::Write as FmtWrite;
+
+    tokio::fs::create_dir_all(&path).await.map_err(|e| e.to_string())?;
+
+    let now = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
+
+    match format.to_uppercase().as_str() {
+        "TXT" => {
+            let mut content = String::new();
+            for entry in &logs {
+                let _ = writeln!(
+                    content,
+                    "[{}] [{}] {} (ID:{}) \u{2014} {}",
+                    entry.timestamp,
+                    entry.level,
+                    entry.source,
+                    entry.event_id.map(|i| i.to_string()).unwrap_or_default(),
+                    entry.message
+                );
+            }
+            let file_path = format!("{}\\ShiroScout_Logs_{}.txt", path, now);
+            tokio::fs::write(&file_path, content).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        "CSV" => {
+            let mut content = String::from("timestamp,level,source,event_id,message\n");
+            for entry in &logs {
+                let _ = writeln!(
+                    content,
+                    "{},{},{},{},\"{}\"",
+                    entry.timestamp,
+                    entry.level,
+                    entry.source,
+                    entry.event_id.map(|i| i.to_string()).unwrap_or_default(),
+                    entry.message.replace('"', "\"\"")
+                );
+            }
+            let file_path = format!("{}\\ShiroScout_Logs_{}.csv", path, now);
+            tokio::fs::write(&file_path, content).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        _ => Err(format!("Unsupported format: {}", format)),
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
 //  APP ENTRY POINT
 // ═══════════════════════════════════════════════════════════════
 
@@ -280,6 +345,7 @@ fn main() {
             delete_api_key,
             load_config,
             save_config,
+            export_logs,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ShiroScout");
