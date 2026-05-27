@@ -12,8 +12,7 @@
         "noUnusedFunctionParameters": "warn"
       },
       "performance": {
-        "noBarrelFile": "off",
-        "noForEach": "off"
+        "noBarrelFile": "off"
       },
       "style": {
         "noNonNullAssertion": "warn",
@@ -25,7 +24,8 @@
       },
       "suspicious": {
         "noExplicitAny": "warn",
-        "noConsole": "off"
+        "noConsole": "off",
+        "useAwait": "off"
       },
       "a11y": {
         "noSvgWithoutTitle": "warn",
