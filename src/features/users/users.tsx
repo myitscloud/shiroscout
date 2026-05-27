@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
@@ -19,60 +19,6 @@ interface LocalUser {
 }
 
 type ActionMap = Record<string, Record<string, ActionState>>;
-
-// ─── Mock users ───────────────────────────────────────────────
-const INITIAL_USERS: LocalUser[] = [
-  {
-    username:    "jsmith",
-    fullName:    "John Smith",
-    status:      "Active",
-    lastLogon:   "Today 09:01",
-    passwordAge: 45,
-    isAdmin:     true,
-    groups:      ["Administrators", "Remote Desktop Users"],
-    description: "Primary IT admin account",
-  },
-  {
-    username:    "jdoe",
-    fullName:    "Jane Doe",
-    status:      "Locked",
-    lastLogon:   "Yesterday 17:22",
-    passwordAge: 12,
-    isAdmin:     false,
-    groups:      ["Users", "Remote Desktop Users"],
-    description: "Standard user — HR department",
-  },
-  {
-    username:    "bwilliams",
-    fullName:    "Bob Williams",
-    status:      "Active",
-    lastLogon:   "05/24 14:30",
-    passwordAge: 88,
-    isAdmin:     false,
-    groups:      ["Users"],
-    description: "Standard user — Finance",
-  },
-  {
-    username:    "administrator",
-    fullName:    "Built-in Administrator",
-    status:      "Disabled",
-    lastLogon:   "Never",
-    passwordAge: 365,
-    isAdmin:     true,
-    groups:      ["Administrators"],
-    description: "Built-in Windows administrator account",
-  },
-  {
-    username:    "guest",
-    fullName:    "Guest",
-    status:      "Disabled",
-    lastLogon:   "Never",
-    passwordAge: 0,
-    isAdmin:     false,
-    groups:      ["Guests"],
-    description: "Built-in guest account",
-  },
-];
 
 // ─── Shared components ────────────────────────────────────────
 function StatusBadge({ status }: { status: UserStatus }) {
@@ -106,6 +52,7 @@ function ActionBtn({
   const [hov, setHov] = useState(false);
   const isRunning = status === "running";
   const isDone    = status === "done";
+  const isError   = status === "error";
 
   const hoverMap = {
     default: { bg: ss.bgActive,    color: ss.textPrimary, border: "#444c56"               },
@@ -114,6 +61,27 @@ function ActionBtn({
     warning: { bg: ss.badgeWarnBg, color: ss.badgeWarn,   border: "rgba(210,153,34,.35)"  },
   };
   const hc = hoverMap[variant];
+
+  const btnBg     = disabled ? "transparent"
+                  : isRunning ? ss.bgActive
+                  : isDone    ? ss.badgeOkBg
+                  : isError   ? ss.badgeErrBg
+                  : hov       ? hc.bg
+                  : ss.bgRaised;
+
+  const btnBorder = disabled ? ss.border
+                  : isRunning ? ss.accentBlueBorder
+                  : isDone    ? "rgba(63,185,80,.35)"
+                  : isError   ? "rgba(248,81,73,.35)"
+                  : hov       ? hc.border
+                  : ss.border;
+
+  const btnColor  = disabled ? ss.textMuted
+                  : isRunning ? ss.accentBlue
+                  : isDone    ? ss.badgeOk
+                  : isError   ? ss.badgeErr
+                  : hov       ? hc.color
+                  : ss.textSecondary;
 
   return (
     <button
@@ -124,11 +92,11 @@ function ActionBtn({
       style={{
         display: "flex", alignItems: "center", gap: 5,
         padding: "4px 10px", height: 26,
-        background: disabled ? "transparent" : isRunning ? ss.bgActive : isDone ? ss.badgeOkBg : hov ? hc.bg : ss.bgRaised,
-        border: `1px solid ${disabled ? ss.border : isRunning ? ss.accentBlueBorder : isDone ? "rgba(63,185,80,.35)" : hov ? hc.border : ss.border}`,
+        background: btnBg,
+        border: `1px solid ${btnBorder}`,
         borderRadius: 5, fontSize: 10,
         cursor: disabled || isRunning ? "not-allowed" : "pointer",
-        color: disabled ? ss.textMuted : isRunning ? ss.accentBlue : isDone ? ss.badgeOk : hov ? hc.color : ss.textSecondary,
+        color: btnColor,
         transition: "all .12s", fontFamily: ss.fontUI,
         opacity: disabled ? 0.4 : 1, flexShrink: 0,
       }}
@@ -142,6 +110,10 @@ function ActionBtn({
       ) : isDone ? (
         <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke={ss.badgeOk} strokeWidth="2.5">
           <polyline points="20 6 9 17 4 12"/>
+        </svg>
+      ) : isError ? (
+        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke={ss.badgeErr} strokeWidth="2.5">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
         </svg>
       ) : null}
       {label}
@@ -159,9 +131,36 @@ function UserRow({
   onExpand: () => void;
   expanded: boolean;
 }) {
+  const [pwdOpen,    setPwdOpen]    = useState(false);
+  const [pwdValue,   setPwdValue]   = useState("");
+  const [pwdShow,    setPwdShow]    = useState(false);
+  const [mustChange, setMustChange] = useState(true);
+
+  // Reset password form when row collapses
+  const prevExpanded = useRef(expanded);
+  useEffect(() => {
+    if (prevExpanded.current && !expanded) {
+      setPwdOpen(false);
+      setPwdValue("");
+      setPwdShow(false);
+    }
+    prevExpanded.current = expanded;
+  }, [expanded]);
+
   const pwdColor = user.passwordAge > 90 ? ss.badgeErr
                  : user.passwordAge > 60 ? ss.badgeWarn
                  : ss.badgeOk;
+
+  function handleResetPwd() {
+    if (!pwdValue.trim()) return;
+    const safePwd  = pwdValue.replace(/'/g, "''");
+    const safeUser = user.username.replace(/'/g, "''");
+    let cmd = `$p = ConvertTo-SecureString '${safePwd}' -AsPlainText -Force; Set-LocalUser -Name '${safeUser}' -Password $p -ErrorAction Stop`;
+    if (mustChange) cmd += `; Set-LocalUser -Name '${safeUser}' -PasswordNeverExpires $false -ErrorAction SilentlyContinue`;
+    onAction(user, "resetpwd", cmd);
+    setPwdOpen(false);
+    setPwdValue("");
+  }
 
   return (
     <>
@@ -254,10 +253,10 @@ function UserRow({
               />
             )}
             <ActionBtn
-              label="Reset PWD"
-              variant="warning"
-              status={actions["resetpwd"] ?? "idle"}
-              onClick={() => onAction(user, "resetpwd", `Set-LocalUser -Name "${user.username}" -Password (ConvertTo-SecureString "TempPass123!" -AsPlainText -Force)`)}
+              label={pwdOpen ? "Cancel" : "Reset PWD"}
+              variant={pwdOpen ? "default" : "warning"}
+              status={pwdOpen ? "idle" : (actions["resetpwd"] ?? "idle")}
+              onClick={() => { setPwdOpen((p) => !p); setPwdValue(""); setPwdShow(false); }}
             />
             <ActionBtn
               label="Properties"
@@ -268,6 +267,87 @@ function UserRow({
           </div>
         </td>
       </tr>
+
+      {/* Password reset form */}
+      {pwdOpen && (
+        <tr>
+          <td></td>
+          <td colSpan={5} style={{ padding: "0 10px 6px", background: ss.bgRaised }}
+            onClick={(e) => e.stopPropagation()}>
+            <div style={{
+              background: ss.bgBase, border: `1px solid ${ss.accentBlueBorder}`,
+              borderRadius: 6, padding: "10px 12px",
+              display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap",
+            }}>
+              <span style={{ fontSize: 10, fontWeight: 600, color: ss.accentBlue, whiteSpace: "nowrap" }}>
+                Reset password — {user.username}
+              </span>
+
+              {/* Password input with show/hide toggle */}
+              <div style={{ position: "relative", flex: "1 1 180px", maxWidth: 240 }}>
+                <input
+                  type={pwdShow ? "text" : "password"}
+                  value={pwdValue}
+                  onChange={(e) => setPwdValue(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleResetPwd()}
+                  placeholder="New password…"
+                  autoFocus
+                  style={{
+                    width: "100%", background: ss.bgRaised,
+                    border: `1px solid ${ss.border}`, borderRadius: 5,
+                    padding: "5px 30px 5px 10px", fontSize: 11,
+                    color: ss.textPrimary, fontFamily: ss.fontMono, outline: "none",
+                    boxSizing: "border-box",
+                  }}
+                />
+                <button
+                  onClick={() => setPwdShow((p) => !p)}
+                  style={{
+                    position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)",
+                    background: "none", border: "none", cursor: "pointer",
+                    padding: 2, color: ss.textMuted, lineHeight: 0,
+                  }}
+                >
+                  {pwdShow ? (
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94"/>
+                      <path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19"/>
+                      <line x1="1" y1="1" x2="23" y2="23"/>
+                    </svg>
+                  ) : (
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  )}
+                </button>
+              </div>
+
+              {/* Must change at next logon */}
+              <label style={{
+                display: "flex", alignItems: "center", gap: 5,
+                fontSize: 11, color: ss.textSecondary, cursor: "pointer", whiteSpace: "nowrap",
+              }}>
+                <input
+                  type="checkbox"
+                  checked={mustChange}
+                  onChange={(e) => setMustChange(e.target.checked)}
+                  style={{ cursor: "pointer", accentColor: ss.accentBlue }}
+                />
+                Must change at next logon
+              </label>
+
+              <ActionBtn
+                label="Apply Reset"
+                variant="warning"
+                status={actions["resetpwd"] ?? "idle"}
+                disabled={!pwdValue.trim()}
+                onClick={handleResetPwd}
+              />
+            </div>
+          </td>
+        </tr>
+      )}
 
       {/* Expanded details */}
       {expanded && (
@@ -307,7 +387,8 @@ function UserRow({
 // ─── Main Users page ──────────────────────────────────────────
 export default function Users() {
   const { addLog } = useEnvironment();
-  const [users,     setUsers]     = useState<LocalUser[]>(INITIAL_USERS);
+  const [users,     setUsers]     = useState<LocalUser[]>([]);
+  const [loading,   setLoading]   = useState(true);
   const [actionMap, setActionMap] = useState<ActionMap>({});
   const [expanded,  setExpanded]  = useState<string | null>(null);
   const [search,    setSearch]    = useState("");
@@ -316,20 +397,25 @@ export default function Users() {
 
   useEffect(() => {
     async function load() {
+      setLoading(true);
       try {
         const ps = `Get-LocalUser | Select-Object Name,FullName,Enabled,LastLogon,PasswordLastSet,Description | ConvertTo-Json -Compress`;
         const r = await runPs(ps, undefined, 15);
-        if (!r.success || !r.stdout) return;
+        if (!r.success || !r.stdout) {
+          addLog("log-err", "[USR] Failed to load local users: command returned no output");
+          setLoading(false);
+          return;
+        }
         const raw = JSON.parse(r.stdout.trim());
         const arr: Array<{ Name: string; FullName: string | null; Enabled: boolean; LastLogon: string | null; PasswordLastSet: string | null; Description: string | null }> = Array.isArray(raw) ? raw : [raw];
-        const adminPs = await runPs(`Get-LocalGroupMember -Group "Administrators" | Select-Object -ExpandProperty Name | ConvertTo-Json -Compress`, undefined, 10).catch(() => ({ stdout: "[]", success: true }));
+        const adminPs = await runPs(`Get-LocalGroupMember -Group "Administrators" | Select-Object -ExpandProperty Name | ConvertTo-Json -Compress`, undefined, 10).catch(() => ({ stdout: "[]", success: true, stderr: undefined }));
         const adminNames: string[] = (() => { try { const a = JSON.parse(adminPs.stdout); return Array.isArray(a) ? a.map((n: string) => n.split("\\").pop() ?? n) : []; } catch { return []; } })();
 
         const daysSince = (d: string | null) => d ? Math.floor((Date.now() - new Date(d).getTime()) / 86_400_000) : 0;
         const logonLabel = (d: string | null) => {
           if (!d) return "Never";
           const diff = Date.now() - new Date(d).getTime();
-          if (diff < 86_400_000) return "Today " + new Date(d).toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit" });
+          if (diff < 86_400_000) return `Today ${new Date(d).toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit" })}`;
           if (diff < 172_800_000) return "Yesterday";
           return new Date(d).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit" });
         };
@@ -344,10 +430,14 @@ export default function Users() {
           groups:      adminNames.includes(u.Name) ? ["Administrators"] : ["Users"],
           description: u.Description || "",
         })));
-      } catch { /* keep mock */ }
+      } catch (err) {
+        addLog("log-err", `[USR] Failed to load local users: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        setLoading(false);
+      }
     }
     load();
-  }, []);
+  }, [addLog]);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -527,6 +617,26 @@ export default function Users() {
       )}
 
       {/* Search + table */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+        {/* Loading indicator */}
+        <div style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 20 }}>
+          {loading && (
+            <>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2.5"
+                style={{ animation: "ss-spin .8s linear infinite", flexShrink: 0 }}>
+                <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9"/>
+                <polyline points="21 3 21 9 15 9"/>
+              </svg>
+              <span style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontUI }}>Loading users…</span>
+            </>
+          )}
+          {!loading && users.length === 0 && (
+            <span style={{ fontSize: 10, color: ss.badgeWarn, fontFamily: ss.fontUI }}>
+              No users loaded — check activity log for errors
+            </span>
+          )}
+        </div>
+      </div>
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
         <div style={{
           display: "flex", alignItems: "center", gap: 6,
