@@ -102,15 +102,17 @@ function StatusDot({ status }: { status: "Up" | "Down" | "Disconnected" }) {
 
 // ─── Tool button ──────────────────────────────────────────────
 function ToolBtn({
-  label, cmd, status, onRun, variant = "default",
+  label, cmd, status, onRun, variant = "default", disabled: disabledProp = false,
 }: {
   label: string; cmd: string; status: ToolStatus;
   onRun: (label: string, cmd: string) => void;
   variant?: "default" | "success" | "warning";
+  disabled?: boolean;
 }) {
   const [hov, setHov] = useState(false);
   const isRunning = status === "running";
   const isDone    = status === "done";
+  const isDisabled = disabledProp || isRunning;
 
   const hoverMap = {
     default: { bg: ss.bgActive,    color: ss.textPrimary, border: "#444c56" },
@@ -121,18 +123,19 @@ function ToolBtn({
 
   return (
     <button
-      disabled={isRunning}
-      onClick={() => !isRunning && onRun(label, cmd)}
+      disabled={isDisabled}
+      onClick={() => !isDisabled && onRun(label, cmd)}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
         display: "flex", alignItems: "center", gap: 7,
         width: "100%", padding: "7px 9px", marginBottom: 5,
-        background: isRunning ? ss.bgActive : isDone ? ss.badgeOkBg : hov ? hc.bg : ss.bgRaised,
-        border: `1px solid ${isRunning ? ss.accentBlueBorder : isDone ? "rgba(63,185,80,.35)" : hov ? hc.border : ss.border}`,
+        background: isRunning ? ss.bgActive : isDone ? ss.badgeOkBg : hov && !isDisabled ? hc.bg : ss.bgRaised,
+        border: `1px solid ${isRunning ? ss.accentBlueBorder : isDone ? "rgba(63,185,80,.35)" : hov && !isDisabled ? hc.border : ss.border}`,
         borderRadius: 6, fontSize: 11,
-        cursor: isRunning ? "wait" : "pointer",
-        color: isRunning ? ss.accentBlue : isDone ? ss.badgeOk : hov ? hc.color : ss.textSecondary,
+        cursor: isRunning ? "wait" : isDisabled ? "not-allowed" : "pointer",
+        color: isRunning ? ss.accentBlue : isDone ? ss.badgeOk : isDisabled ? ss.textMuted : hov ? hc.color : ss.textSecondary,
+        opacity: disabledProp ? 0.5 : 1,
         transition: "all .12s", fontFamily: ss.fontUI,
       }}
     >
@@ -162,6 +165,11 @@ export default function Network() {
   const [adapters,   setAdapters]   = useState<AdapterInfo[]>(ADAPTERS);
   const [pingTarget, setPingTarget] = useState("8.8.8.8");
   const [dnsTarget,  setDnsTarget]  = useState("google.com");
+
+  // Derive the active gateway from the first Up adapter that has one
+  const activeGateway = adapters
+    .find((a) => a.status === "Up" && a.gateway && a.gateway !== "—")
+    ?.gateway ?? null;
 
   useEffect(() => {
     async function load() {
@@ -304,7 +312,14 @@ export default function Network() {
             </svg>
             Ping & Connectivity
           </CardTitle>
-          <ToolBtn label="Ping Gateway"  cmd={`Test-Connection 192.168.1.1 -Count 4`} status={tools["Ping Gateway"]?.status ?? "idle"}  onRun={runTool} variant="success" />
+          <ToolBtn
+            label="Ping Gateway"
+            cmd={activeGateway ? `Test-Connection ${activeGateway} -Count 4` : ""}
+            status={tools["Ping Gateway"]?.status ?? "idle"}
+            onRun={runTool}
+            variant="success"
+            disabled={activeGateway === null}
+          />
           <div style={{ display: "flex", gap: 6, marginBottom: 5 }}>
             <input
               value={pingTarget}
