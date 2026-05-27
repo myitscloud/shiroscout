@@ -2,7 +2,7 @@
 use chrono::Local;
 use rusqlite::{params, Connection, Result as SqlResult};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct FixRecord {
@@ -20,14 +20,42 @@ pub struct FixRecord {
 }
 
 fn db_path() -> PathBuf {
-    // FIX: use `dirs` crate instead of `dirs_next`
+    // FIX: use `dirs` crate instead of `dirs_next`; use lowercase `shiroscout`
+    // to match Tauri's app_data_dir convention.
     let base = dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("ShiroScout").join("history.db")
+    base.join("shiroscout").join("history.db")
+}
+
+/// One-time migration: move history.db from the old `ShiroScout\` directory
+/// (capital S) to the new `shiroscout\` directory.  NTFS preserves casing so
+/// on Windows these are different paths — existing data would be silently
+/// abandoned without this migration.
+fn migrate_db_if_needed(new_path: &Path) {
+    if new_path.exists() {
+        return; // already migrated or fresh install
+    }
+    // Build old path by replacing "shiroscout" with "ShiroScout" in the parent
+    if let Some(parent) = new_path.parent() {
+        if let Some(grandparent) = parent.parent() {
+            let old_path = grandparent.join("ShiroScout").join("history.db");
+            if old_path.exists() {
+                // Ensure new directory exists before moving
+                let _ = std::fs::create_dir_all(parent);
+                let _ = std::fs::rename(&old_path, new_path);
+            }
+        }
+    }
 }
 
 pub fn init_db() -> SqlResult<Connection> {
     let path = db_path();
+
+    // Run migration before we try to open (or create) the DB so we don't
+    // silently start a fresh database when an old one exists under the old
+    // ShiroScout\ casing.
+    migrate_db_if_needed(&path);
+
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).ok();
     }

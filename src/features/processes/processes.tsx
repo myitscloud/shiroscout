@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
@@ -89,27 +89,29 @@ export default function Processes() {
   const [sortKey,   setSortKey]   = useState<SortKey>("cpu");
   const [sortDir,   setSortDir]   = useState<SortDir>("desc");
   const [killing,   setKilling]   = useState<number | null>(null);
+  const [loading,   setLoading]   = useState(false);
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const ps = `Get-Process | Select-Object Id,Name,@{n='CPU';e={[math]::Round($_.CPU,2)}},@{n='RamMB';e={[math]::Round($_.WorkingSet64/1MB)}},Path | ConvertTo-Json -Compress -Depth 2`;
-        const r = await runPs(ps, undefined, 30);
-        if (!r.success || !r.stdout) return;
-        const raw = JSON.parse(r.stdout.trim()) as Array<{ Id: number; Name: string; CPU: number | null; RamMB: number; Path: string | null }>;
-        setProcesses(raw.map((p) => ({
-          pid:    p.Id,
-          name:   p.Name,
-          cpu:    p.CPU ?? 0,
-          ramMB:  p.RamMB ?? 0,
-          status: "Running" as const,
-          user:   "",
-          path:   p.Path ?? "",
-        })));
-      } catch { /* keep mock */ }
-    }
-    load();
+  const fetchProcesses = useCallback(async () => {
+    setLoading(true);
+    try {
+      const ps = `Get-Process | Select-Object Id,Name,@{n='CPU';e={[math]::Round($_.CPU,2)}},@{n='RamMB';e={[math]::Round($_.WorkingSet64/1MB)}},Path | ConvertTo-Json -Compress -Depth 2`;
+      const r = await runPs(ps, undefined, 30);
+      if (!r.success || !r.stdout) return;
+      const raw = JSON.parse(r.stdout.trim()) as Array<{ Id: number; Name: string; CPU: number | null; RamMB: number; Path: string | null }>;
+      setProcesses(raw.map((p) => ({
+        pid:    p.Id,
+        name:   p.Name,
+        cpu:    p.CPU ?? 0,
+        ramMB:  p.RamMB ?? 0,
+        status: "Running" as const,
+        user:   "",
+        path:   p.Path ?? "",
+      })));
+    } catch { /* keep mock on error */ }
+    finally { setLoading(false); }
   }, []);
+
+  useEffect(() => { fetchProcesses(); }, [fetchProcesses]);
 
   // Total usage
   const totalCpu = processes.reduce((a, p) => a + p.cpu, 0);
@@ -189,20 +191,22 @@ export default function Processes() {
           </div>
         </div>
         <button
-          onClick={() => addLog("log-info", "[PROC] Refreshing process list…")}
+          onClick={() => fetchProcesses()}
+          disabled={loading}
           style={{
             display: "flex", alignItems: "center", gap: 5,
             padding: "6px 12px", borderRadius: 6,
             background: ss.bgRaised, border: `1px solid ${ss.border}`,
             color: ss.textSecondary, fontSize: 11,
-            cursor: "pointer", fontFamily: ss.fontUI,
+            cursor: loading ? "wait" : "pointer", fontFamily: ss.fontUI,
           }}
         >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+            style={{ animation: loading ? "ss-spin .8s linear infinite" : "none" }}>
             <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
             <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
           </svg>
-          Refresh
+          {loading ? "Loading…" : "Refresh"}
         </button>
       </div>
 

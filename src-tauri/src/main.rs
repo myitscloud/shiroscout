@@ -5,19 +5,19 @@ mod ps;
 mod environment;
 mod history;
 mod llm;
+mod config;
 
 use ps::{PsOptions, PsResult};
 use environment::{EnvironmentResult};
 use history::{FixRecord, record_fix, get_all_history, get_machine_history, get_similar_fixes, clear_history};
 use llm::{LlmRequest, LlmResponse, ProviderConfig, SharedRegistry, new_registry};
 
-use std::sync::Mutex;
-use tauri::State;
+use tauri::{Manager, State};
 
 // ─── App state ────────────────────────────────────────────────
+// current_target removed (dead code, issue #12)
 struct AppState {
-    llm_registry:   SharedRegistry,
-    current_target: Mutex<String>,
+    llm_registry: SharedRegistry,
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -30,11 +30,10 @@ async fn run_ps(
     target:       Option<String>,
     timeout_secs: Option<u64>,
 ) -> Result<PsResult, String> {
+    // run_as / elevated removed from PsOptions (dead code, issue #11)
     let opts = PsOptions {
         target,
         timeout_secs: Some(timeout_secs.unwrap_or(60)),
-        run_as:   None,
-        elevated: None,
     };
     ps::run_ps(&cmd, opts)
         .await
@@ -133,7 +132,7 @@ async fn llm_complete(
     let registry = state.llm_registry.read().await;
     let provider = registry
         .get_active_provider()
-        .ok_or_else(|| "No active LLM provider configured. Go to Settings → AI Provider.".to_string())?;
+        .ok_or_else(|| "No active LLM provider configured. Go to Settings \u{2192} AI Provider.".to_string())?;
     provider.complete(&request).await
 }
 
@@ -187,6 +186,41 @@ Machine: {}
     provider.complete(&request).await
 }
 
+// ═══════════════════════════════════════════════════════════════
+//  APP CONFIG — async I/O via tokio::fs, path via AppHandle
+//  (fixes #7 std::fs blocking, #8 path casing, #9 AppHandle path)
+// ═══════════════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn load_config(app: tauri::AppHandle) -> Result<config::AppConfig, String> {
+    let config_path = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("config.json");
+    match tokio::fs::read_to_string(&config_path).await {
+        Ok(contents) => serde_json::from_str(&contents).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(config::AppConfig::default()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+async fn save_config(config: config::AppConfig, app: tauri::AppHandle) -> Result<(), String> {
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?;
+    tokio::fs::create_dir_all(&data_dir)
+        .await
+        .map_err(|e| e.to_string())?;
+    let config_path = data_dir.join("config.json");
+    let json = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+    tokio::fs::write(&config_path, json)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 // ─── API key management ───────────────────────────────────────
 
 #[tauri::command]
@@ -225,8 +259,7 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState {
-            llm_registry:   new_registry(),
-            current_target: Mutex::new(String::new()),
+            llm_registry: new_registry(),
         })
         .invoke_handler(tauri::generate_handler![
             run_ps,
@@ -245,6 +278,8 @@ fn main() {
             save_api_key,
             load_api_key,
             delete_api_key,
+            load_config,
+            save_config,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ShiroScout");
