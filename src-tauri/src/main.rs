@@ -14,6 +14,17 @@ use llm::{LlmRequest, LlmResponse, ProviderConfig, SharedRegistry, new_registry}
 
 use tauri::{Manager, State};
 
+// ─── Log entry (used by export_logs) ─────────────────────────
+#[derive(Debug, serde::Deserialize, serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct LogEntry {
+    pub timestamp: String,
+    pub level:     String,
+    pub source:    String,
+    pub event_id:  Option<i64>,
+    pub message:   String,
+}
+
 // ─── App state ────────────────────────────────────────────────
 // current_target removed (dead code, issue #12)
 struct AppState {
@@ -247,6 +258,131 @@ async fn delete_api_key(provider_id: String) -> Result<(), String> {
 }
 
 // ═══════════════════════════════════════════════════════════════
+//  LOG EXPORT
+// ═══════════════════════════════════════════════════════════════
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+     .replace('<', "&lt;")
+     .replace('>', "&gt;")
+     .replace('"', "&quot;")
+     .replace('\'', "&#39;")
+}
+
+#[tauri::command]
+async fn export_logs(
+    logs:   Vec<LogEntry>,
+    format: String,
+    path:   String,
+) -> Result<String, String> {
+    use std::fmt::Write as FmtWrite;
+
+    // Fix: validate path is absolute and contains no traversal sequences
+    let export_path = std::path::Path::new(&path);
+    if !export_path.is_absolute() {
+        return Err("Export path must be absolute".to_string());
+    }
+    if path.contains("..") {
+        return Err("Export path must not contain '..'".to_string());
+    }
+
+    tokio::fs::create_dir_all(&path).await.map_err(|e| e.to_string())?;
+
+    let now = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
+
+    match format.to_uppercase().as_str() {
+        "TXT" => {
+            let mut content = String::new();
+            for entry in &logs {
+                let _ = writeln!(
+                    content,
+                    "[{}] [{}] {} (ID:{}) \u{2014} {}",
+                    entry.timestamp,
+                    entry.level,
+                    entry.source,
+                    entry.event_id.map(|i| i.to_string()).unwrap_or_default(),
+                    entry.message
+                );
+            }
+            // Fix: use PathBuf::join instead of hardcoded backslash concatenation
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.txt", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, content).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        "CSV" => {
+            // Fix: quote all fields and strip embedded newlines/carriage returns
+            // from the message so a single log entry cannot inject extra CSV rows.
+            let mut content = String::from("timestamp,level,source,event_id,message\n");
+            for entry in &logs {
+                let clean_msg = entry.message
+                    .replace('\r', "")
+                    .replace('\n', " ")
+                    .replace('"', "\"\"");
+                let clean_ts  = entry.timestamp.replace('"', "\"\"");
+                let clean_lvl = entry.level.replace('"', "\"\"");
+                let clean_src = entry.source.replace('"', "\"\"");
+                let event_id_str = entry.event_id
+                    .map(|i| i.to_string())
+                    .unwrap_or_default();
+                content.push_str(&format!(
+                    "\"{}\",\"{}\",\"{}\",\"{}\",\"{}\"\n",
+                    clean_ts, clean_lvl, clean_src, event_id_str, clean_msg
+                ));
+            }
+            // Fix: use PathBuf::join instead of hardcoded backslash concatenation
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.csv", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, content).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        "JSON" => {
+            let json = serde_json::to_string_pretty(&logs).map_err(|e| e.to_string())?;
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.json", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, json).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        "HTML" => {
+            let mut html = String::from(
+                "<!DOCTYPE html><html><head><meta charset='utf-8'>\
+                <title>ShiroScout Export</title>\
+                <style>body{font-family:monospace;font-size:13px}table{border-collapse:collapse;width:100%}\
+                th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}\
+                th{background:#f0f0f0}.Error{color:#c00}.Warning{color:#a60}</style>\
+                </head><body><h2>ShiroScout Log Export</h2>\
+                <table><thead><tr><th>Timestamp</th><th>Level</th><th>Source</th><th>Event ID</th><th>Message</th></tr></thead><tbody>"
+            );
+            for entry in &logs {
+                html.push_str(&format!(
+                    "<tr class='{}'><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    html_escape(&entry.level),
+                    html_escape(&entry.timestamp),
+                    html_escape(&entry.level),
+                    html_escape(&entry.source),
+                    entry.event_id.map(|i| i.to_string()).unwrap_or_default(),
+                    html_escape(&entry.message),
+                ));
+            }
+            html.push_str("</tbody></table></body></html>");
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.html", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, html).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        _ => Err(format!("Unsupported format: {}", format)),
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
 //  APP ENTRY POINT
 // ═══════════════════════════════════════════════════════════════
 
@@ -280,6 +416,7 @@ fn main() {
             delete_api_key,
             load_config,
             save_config,
+            export_logs,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ShiroScout");
