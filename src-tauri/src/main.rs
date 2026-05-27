@@ -268,6 +268,15 @@ async fn export_logs(
 ) -> Result<String, String> {
     use std::fmt::Write as FmtWrite;
 
+    // Fix: validate path is absolute and contains no traversal sequences
+    let export_path = std::path::Path::new(&path);
+    if !export_path.is_absolute() {
+        return Err("Export path must be absolute".to_string());
+    }
+    if path.contains("..") {
+        return Err("Export path must not contain '..'".to_string());
+    }
+
     tokio::fs::create_dir_all(&path).await.map_err(|e| e.to_string())?;
 
     let now = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
@@ -286,24 +295,39 @@ async fn export_logs(
                     entry.message
                 );
             }
-            let file_path = format!("{}\\ShiroScout_Logs_{}.txt", path, now);
+            // Fix: use PathBuf::join instead of hardcoded backslash concatenation
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.txt", now))
+                .to_string_lossy()
+                .to_string();
             tokio::fs::write(&file_path, content).await.map_err(|e| e.to_string())?;
             Ok(file_path)
         }
         "CSV" => {
+            // Fix: quote all fields and strip embedded newlines/carriage returns
+            // from the message so a single log entry cannot inject extra CSV rows.
             let mut content = String::from("timestamp,level,source,event_id,message\n");
             for entry in &logs {
-                let _ = writeln!(
-                    content,
-                    "{},{},{},{},\"{}\"",
-                    entry.timestamp,
-                    entry.level,
-                    entry.source,
-                    entry.event_id.map(|i| i.to_string()).unwrap_or_default(),
-                    entry.message.replace('"', "\"\"")
-                );
+                let clean_msg = entry.message
+                    .replace('\r', "")
+                    .replace('\n', " ")
+                    .replace('"', "\"\"");
+                let clean_ts  = entry.timestamp.replace('"', "\"\"");
+                let clean_lvl = entry.level.replace('"', "\"\"");
+                let clean_src = entry.source.replace('"', "\"\"");
+                let event_id_str = entry.event_id
+                    .map(|i| i.to_string())
+                    .unwrap_or_default();
+                content.push_str(&format!(
+                    "\"{}\",\"{}\",\"{}\",\"{}\",\"{}\"\n",
+                    clean_ts, clean_lvl, clean_src, event_id_str, clean_msg
+                ));
             }
-            let file_path = format!("{}\\ShiroScout_Logs_{}.csv", path, now);
+            // Fix: use PathBuf::join instead of hardcoded backslash concatenation
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.csv", now))
+                .to_string_lossy()
+                .to_string();
             tokio::fs::write(&file_path, content).await.map_err(|e| e.to_string())?;
             Ok(file_path)
         }
