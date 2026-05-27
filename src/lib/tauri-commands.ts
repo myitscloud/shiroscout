@@ -195,6 +195,67 @@ export async function deleteApiKey(providerId: string): Promise<void> {
   return invoke<void>("delete_api_key", { providerId });
 }
 
+// ─── App config (persisted to disk) ──────────────────────────
+
+export interface AppConfig {
+  aiProvider?:       string;
+  aiModel?:          string;
+  autoAnalyze?:      boolean;
+  autoDetect?:       boolean;
+  recheckOnChange?:  boolean;
+  /** Seconds between heartbeat pings. Sent to Rust as u32. */
+  pingInterval?:     number;
+  /** Latency threshold in ms for yellow LED. Sent to Rust as u32. */
+  latencyThreshold?: number;
+  textPrimary?:      string;
+  textSecondary?:    string;
+  textMuted?:        string;
+  smtpServer?:       string;
+  smtpFrom?:         string;
+  snowInstance?:     string;
+}
+
+/** Load app config from disk. Returns defaults if file doesn't exist yet. */
+export async function loadConfig(): Promise<AppConfig> {
+  return invoke<AppConfig>("load_config");
+}
+
+/**
+ * Persist app config to app_data_dir/shiroscout/config.json.
+ *
+ * pingInterval and latencyThreshold are typed as `number` in TypeScript
+ * but Rust expects `u32`. Values are clamped to [0, 4294967295] and
+ * truncated to integers before being sent to avoid Rust deserialization
+ * errors on out-of-range inputs.
+ */
+export async function saveConfig(config: AppConfig): Promise<void> {
+  const safe: AppConfig = {
+    ...config,
+    pingInterval: config.pingInterval !== undefined
+      ? Math.max(0, Math.min(Math.floor(config.pingInterval), 4_294_967_295))
+      : undefined,
+    latencyThreshold: config.latencyThreshold !== undefined
+      ? Math.max(0, Math.min(Math.floor(config.latencyThreshold), 4_294_967_295))
+      : undefined,
+  };
+  return invoke<void>("save_config", { config: safe });
+}
+
+// ─── Log export ───────────────────────────────────────────────
+
+export interface LogEntry {
+  timestamp: string;
+  level:     string;
+  source:    string;
+  eventId?:  number;
+  message:   string;
+}
+
+/** Export session/event logs to a file on disk. Returns the output path. */
+export async function exportLogs(logs: LogEntry[], format: string, path: string): Promise<string> {
+  return invoke<string>("export_logs", { logs, format, path });
+}
+
 // ─── Convenience: run a fix and auto-record it ────────────────
 
 /**
