@@ -198,13 +198,11 @@ async fn load_config(app: tauri::AppHandle) -> Result<config::AppConfig, String>
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("config.json");
-    if !config_path.exists() {
-        return Ok(config::AppConfig::default());
+    match tokio::fs::read_to_string(&config_path).await {
+        Ok(contents) => serde_json::from_str(&contents).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(config::AppConfig::default()),
+        Err(e) => Err(e.to_string()),
     }
-    let contents = tokio::fs::read_to_string(&config_path)
-        .await
-        .map_err(|e| e.to_string())?;
-    serde_json::from_str(&contents).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
