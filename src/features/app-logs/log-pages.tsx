@@ -530,7 +530,7 @@ function LogTable({
 // ─── Application Logs ─────────────────────────────────────────
 const APP_PS_CMD =
   "Get-WinEvent -LogName Application -MaxEvents 100 -ErrorAction SilentlyContinue | " +
-  "Select-Object TimeCreated," +
+  "Select-Object @{N='TimeCreated';E={$_.TimeCreated.ToString('o')}}," +
   "@{N='EntryType';E={$_.LevelDisplayName}}," +
   "@{N='Source';E={$_.ProviderName}}," +
   "@{N='EventID';E={$_.Id}}," +
@@ -592,10 +592,10 @@ export function ApplicationLogs() {
 
 // ─── Network Logs ─────────────────────────────────────────────
 const NET_PS_CMD =
-  "$sources = @('Tcpip','Dns','DHCP','Netlogon','NetworkProfile','WLAN-AutoConfig','Ndisuio','netbt'); " +
+  "$sources = @('Tcpip','Microsoft-Windows-DNS-Client','dhcp','Netlogon','NetworkProfile','WLAN-AutoConfig','Ndisuio','netbt'); " +
   "Get-WinEvent -LogName System -MaxEvents 200 -ErrorAction SilentlyContinue | " +
   "Where-Object { $sources -contains $_.ProviderName } | " +
-  "Select-Object TimeCreated," +
+  "Select-Object @{N='TimeCreated';E={$_.TimeCreated.ToString('o')}}," +
   "@{N='EntryType';E={$_.LevelDisplayName}}," +
   "@{N='Source';E={$_.ProviderName}}," +
   "@{N='EventID';E={$_.Id}}," +
@@ -665,7 +665,7 @@ export function NetworkLogs() {
 const SYS_PS_CMD =
   "Get-WinEvent -LogName System -MaxEvents 200 -ErrorAction SilentlyContinue | " +
   "Where-Object { $_.Level -le 3 } | " +
-  "Select-Object TimeCreated," +
+  "Select-Object @{N='TimeCreated';E={$_.TimeCreated.ToString('o')}}," +
   "@{N='EntryType';E={$_.LevelDisplayName}}," +
   "@{N='Source';E={$_.ProviderName}}," +
   "@{N='EventID';E={$_.Id}}," +
