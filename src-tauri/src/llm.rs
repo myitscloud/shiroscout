@@ -264,3 +264,61 @@ pub type SharedRegistry = Arc<RwLock<ProviderRegistry>>;
 pub fn new_registry() -> SharedRegistry {
     Arc::new(RwLock::new(ProviderRegistry::new()))
 }
+
+// ─── Keyring-backed single-provider client (OpenRouter) ───────
+// Used by ai_chat and ai_analyze_session in main.rs.
+// Loads the API key from the OS keyring under service "openrouter".
+pub struct LlmClient {
+    api_key: String,
+    client:  reqwest::Client,
+}
+
+impl LlmClient {
+    /// Load the API key from the OS keyring and return a ready client.
+    /// Returns Err if the key is missing or empty.
+    pub fn from_keyring() -> Result<Self, String> {
+        let entry = keyring::Entry::new("openrouter", "api_key")
+            .map_err(|e| format!("Keyring error: {e}"))?;
+        let api_key = entry.get_password().unwrap_or_default();
+        if api_key.is_empty() {
+            return Err("No OpenRouter API key configured. Set it in Settings.".to_string());
+        }
+        Ok(Self { api_key, client: reqwest::Client::new() })
+    }
+
+    /// Send a chat message to DeepSeek via the OpenRouter API.
+    pub async fn chat(&self, system: &str, user: &str) -> Result<String, String> {
+        let body = serde_json::json!({
+            "model": "deepseek/deepseek-chat",
+            "messages": [
+                { "role": "system",  "content": system },
+                { "role": "user",    "content": user   }
+            ]
+        });
+        let resp = self.client
+            .post("https://openrouter.ai/api/v1/chat/completions")
+            .header("Authorization", format!("Bearer {}", self.api_key))
+            .header("Content-Type", "application/json")
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        if !resp.status().is_success() {
+            return Err(format!("OpenRouter error: {}", resp.text().await.unwrap_or_default()));
+        }
+        let data: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(data["choices"][0]["message"]["content"]
+            .as_str()
+            .unwrap_or("")
+            .to_string())
+    }
+}
+
+/// Returns true if an OpenRouter API key is present and non-empty in the keyring.
+pub fn api_key_exists() -> bool {
+    keyring::Entry::new("openrouter", "api_key")
+        .ok()
+        .and_then(|e| e.get_password().ok())
+        .map(|k| !k.is_empty())
+        .unwrap_or(false)
+}

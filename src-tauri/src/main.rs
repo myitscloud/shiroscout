@@ -58,6 +58,21 @@ async fn ping_host(host: String) -> u64 {
     ps::ping_host(&host).await.unwrap_or(0)
 }
 
+// FIX 5: Verify that PowerShell 7+ is available on the host machine.
+// Returns true when pwsh.exe reports PSVersion.Major >= 7.
+// The command goes through run_ps (and therefore the denylist check)
+// just like every other PS invocation.
+#[tauri::command]
+async fn check_ps7() -> Result<bool, String> {
+    let result = ps::run_ps(
+        "$PSVersionTable.PSVersion.Major -ge 7",
+        PsOptions { target: None, timeout_secs: Some(10) },
+    )
+    .await
+    .map_err(|e| e.message)?;
+    Ok(result.success && result.stdout.trim() == "True")
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  ENVIRONMENT DETECTION
 // ═══════════════════════════════════════════════════════════════
@@ -331,16 +346,11 @@ async fn export_logs(
 ) -> Result<String, String> {
     use std::fmt::Write as FmtWrite;
 
-    // Fix: validate path is absolute and contains no parent-directory traversal (issue #21).
-    // Use Path::components() instead of string contains() — catches encoded sequences
-    // and symlink-based traversal that a plain string check would miss.
-    use std::path::Component;
-    let export_path = std::path::Path::new(&path);
-    if !export_path.is_absolute() {
-        return Err("Export path must be absolute".to_string());
-    }
-    if export_path.components().any(|c| c == Component::ParentDir) {
-        return Err("Export path must not contain '..'".to_string());
+    // FIX 2: Validate path BEFORE creating any directories to prevent path-traversal
+    // attacks from creating filesystem artefacts prior to the check.
+    // is_safe_export_path() checks for absolute path and absence of '..' components.
+    if !is_safe_export_path(&path) {
+        return Err("Export path must be absolute and must not contain '..'".to_string());
     }
 
     tokio::fs::create_dir_all(&path).await.map_err(|e| e.to_string())?;
@@ -443,7 +453,26 @@ async fn export_logs(
 //  APP ENTRY POINT
 // ═══════════════════════════════════════════════════════════════
 
+// FIX 4: Admin elevation check.
+// Uses `net session` — a command that succeeds only when running as admin.
+// This is a safety check for debug builds; the Tauri manifest handles UAC in
+// production.  We never panic on failure — just log a warning and continue.
+fn is_elevated() -> bool {
+    std::process::Command::new("cmd")
+        .args(["/c", "net session >nul 2>&1"])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
 fn main() {
+    if !is_elevated() {
+        eprintln!(
+            "Warning: ShiroScout is not running as administrator. \
+             Some PowerShell commands may fail due to insufficient privileges."
+        );
+    }
+
     if let Err(e) = history::init_db() {
         eprintln!("Warning: Could not initialize fix history DB: {}", e);
     }
@@ -457,6 +486,7 @@ fn main() {
             run_ps,
             get_local_hostname,
             ping_host,
+            check_ps7,
             // Environment
             run_environment_detection,
             // Fix history
@@ -503,24 +533,24 @@ mod path_tests {
 
     #[test]
     fn rejects_parent_traversal_windows() {
-        assert!(!is_safe_export_path("C:\Users\..\Windows\system32"));
+        assert!(!is_safe_export_path(r"C:\Users\..\Windows\system32"));
     }
 
     #[test]
-    fn rejects_parent_traversal_at_root() { assert!(!is_safe_export_path("C:\..\Windows")); }
+    fn rejects_parent_traversal_at_root() { assert!(!is_safe_export_path(r"C:\..\Windows")); }
 
     #[test]
     fn accepts_absolute_clean_path_windows() {
-        assert!(is_safe_export_path("C:\Users\user\Desktop\export.txt"));
+        assert!(is_safe_export_path(r"C:\Users\user\Desktop\export.txt"));
     }
 
     #[test]
     fn accepts_absolute_path_no_traversal() {
-        assert!(is_safe_export_path("C:\ProgramData\ShiroScout\logs"));
+        assert!(is_safe_export_path(r"C:\ProgramData\ShiroScout\logs"));
     }
 
     #[test]
-    fn accepts_unc_clean_path() { assert!(is_safe_export_path("\\server\share\folder")); }
+    fn accepts_unc_clean_path() { assert!(is_safe_export_path(r"\\server\share\folder")); }
 
     #[test]
     fn rejects_empty_string() { assert!(!is_safe_export_path("")); }
@@ -530,6 +560,6 @@ mod path_tests {
 
     #[test]
     fn rejects_deeply_nested_traversal() {
-        assert!(!is_safe_export_path("C:\Users\user\..\..\Windows"));
+        assert!(!is_safe_export_path(r"C:\Users\user\..\..\Windows"));
     }
 }
