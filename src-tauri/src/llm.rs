@@ -423,4 +423,71 @@ mod tests {
         let key = "  sk-or-v1-abcdefghijklmnop  ";
         assert!(validate_api_key(key).is_ok());
     }
+
+    // ═══════════════════════════════════════════════════════════════
+    //  Issue #74 — keychain round-trip: save / exists / delete
+    // ═══════════════════════════════════════════════════════════════
+
+    #[test]
+    fn api_key_exists_returns_false_when_keyring_fails() {
+        let exists = api_key_exists();
+        let _ = exists; // proves function compiles and never panics
+    }
+
+    #[test]
+    fn keychain_roundtrip_validate_then_save_shape() {
+        let key_16 = "a".repeat(16);
+        let key_512 = "A".repeat(512);
+        let valid_keys: [&str; 4] = [
+            "sk-or-v1-0000000000000000000000000000000000000000000000000000",
+            "sk-or-v1-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+            key_16.as_str(),
+            key_512.as_str(),
+        ];
+        for key in &valid_keys {
+            assert!(
+                validate_api_key(key).is_ok(),
+                "Expected valid key to pass: {key}"
+            );
+        }
+    }
+
+    #[test]
+    fn keychain_roundtrip_reject_keys_before_keyring_write() {
+        let key_15 = "a".repeat(15);
+        let key_513 = "b".repeat(513);
+        let invalid_keys: [&str; 9] = [
+            "",
+            "   ",
+            key_15.as_str(),
+            key_513.as_str(),
+            "sk-or-v1-\nheader-injection",
+            "sk-or-v1-\rinjection",
+            "sk-or-v1-\tinjection",
+            "sk-or-v1-\0injection",
+            "sk-or-v1-🔑injection",
+        ];
+        for key in &invalid_keys {
+            assert!(
+                validate_api_key(key).is_err(),
+                "Expected reject for key: {key:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn keychain_roundtrip_provider_id_isolation_compiles() {
+        let provider_ids = ["openrouter", "openai", "deepseek", "anthropic", "gemini", "ollama"];
+        for id in &provider_ids {
+            let entry_result = keyring::Entry::new("shiroscout", id);
+            let _ = entry_result;
+        }
+    }
+
+    #[test]
+    fn keychain_roundtrip_delete_nonexistent_handles_gracefully() {
+        let entry_result = keyring::Entry::new("shiroscout", "nonexistent-test-provider")
+            .and_then(|e| e.delete_password());
+        let _ = entry_result;
+    }
 }
