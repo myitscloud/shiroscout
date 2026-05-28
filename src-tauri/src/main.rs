@@ -465,7 +465,14 @@ try {
 }
 "#;
     let result = ps::run_local(cmd, 30).await.map_err(|e| e.message)?;
-    serde_json::from_str(&result.stdout).map_err(|e| e.to_string())
+    if !result.success {
+        return Err(format!(
+            "[get_wu_status] PS error: {}",
+            result.stderr.lines().next().unwrap_or("unknown")
+        ));
+    }
+    serde_json::from_str(&result.stdout)
+        .map_err(|e| format!("[get_wu_status] Parse error: {e}"))
 }
 
 #[tauri::command]
@@ -482,12 +489,27 @@ $keys | ForEach-Object { Test-Path $_ } | Where-Object { $_ } | Measure-Object |
     Ok(result.stdout.trim().eq_ignore_ascii_case("true"))
 }
 
+// ─── Hostname allowlist validator ─────────────────────────────
+// Prevents PowerShell injection via semicolons, pipes, backticks, etc.
+// Allows: alphanumeric, dot, hyphen, underscore — valid for hostnames and FQDNs.
+fn validate_hostname(hostname: &str) -> Result<(), String> {
+    if hostname.is_empty()
+        || !hostname
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '.' || c == '-' || c == '_')
+    {
+        return Err(format!("Invalid hostname: {hostname}"));
+    }
+    Ok(())
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  REMOTE TOOLS  (issue #50 — RDP launch, Wake-on-LAN, port test)
 // ═══════════════════════════════════════════════════════════════
 
 #[tauri::command]
 async fn launch_rdp(hostname: String) -> Result<String, String> {
+    validate_hostname(&hostname)?;
     let cmd = format!("Start-Process mstsc -ArgumentList '/v:{hostname}'; 'Launched'");
     let r = ps::run_local(&cmd, 10).await.map_err(|e| e.message)?;
     Ok(r.stdout.trim().to_string())
@@ -521,7 +543,8 @@ async fn test_port_connectivity(
     hostname: String,
     ports: Vec<u16>,
 ) -> Result<serde_json::Value, String> {
-    let safe_host = hostname.replace('\'', "");
+    validate_hostname(&hostname)?;
+    let safe_host = &hostname;
     let ports_ps = ports
         .iter()
         .map(|p| p.to_string())
@@ -550,14 +573,28 @@ async fn test_port_connectivity(
 async fn get_disk_partitions() -> Result<serde_json::Value, String> {
     let cmd = r#"Get-Partition | Select-Object DriveLetter,@{N='SizeGB';E={[math]::Round($_.Size/1GB,2)}},Type,IsSystem,IsBoot,IsHidden | ConvertTo-Json -Compress"#;
     let r = ps::run_local(cmd, 15).await.map_err(|e| e.message)?;
-    serde_json::from_str(&r.stdout).map_err(|e| e.to_string())
+    if !r.success {
+        return Err(format!(
+            "[get_disk_partitions] PS error: {}",
+            r.stderr.lines().next().unwrap_or("unknown")
+        ));
+    }
+    serde_json::from_str(&r.stdout)
+        .map_err(|e| format!("[get_disk_partitions] Parse error: {e}"))
 }
 
 #[tauri::command]
 async fn get_bitlocker_status() -> Result<serde_json::Value, String> {
     let cmd = r#"Get-BitLockerVolume -ErrorAction SilentlyContinue | Select-Object MountPoint,ProtectionStatus,EncryptionMethod,EncryptionPercentage | ConvertTo-Json -Compress"#;
     let r = ps::run_local(cmd, 15).await.map_err(|e| e.message)?;
-    serde_json::from_str(&r.stdout).map_err(|e| e.to_string())
+    if !r.success {
+        return Err(format!(
+            "[get_bitlocker_status] PS error: {}",
+            r.stderr.lines().next().unwrap_or("unknown")
+        ));
+    }
+    serde_json::from_str(&r.stdout)
+        .map_err(|e| format!("[get_bitlocker_status] Parse error: {e}"))
 }
 
 // ═══════════════════════════════════════════════════════════════

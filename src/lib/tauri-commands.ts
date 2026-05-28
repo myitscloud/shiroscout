@@ -180,12 +180,27 @@ export async function aiChat(
   return invoke<string>("ai_chat", { systemPrompt, userMessage });
 }
 
-/** Analyze a full session log for diagnostics. */
+export interface AiAnalysisResult {
+  summary: string;
+  severity: "low" | "medium" | "high" | "critical";
+  suggested_fixes: string[];
+  escalate: boolean;
+}
+
+/**
+ * Analyze a Windows PC session with AI.
+ * Rust fn: ai_analyze_session(computer_name, os_version, events) -> serde_json::Value
+ */
 export async function aiAnalyzeSession(
-  machine: string,
-  sessionLog: string
-): Promise<string> {
-  return invoke<string>("ai_analyze_session", { machine, sessionLog });
+  computerName: string,
+  osVersion: string,
+  events: string[]
+): Promise<AiAnalysisResult> {
+  return invoke<AiAnalysisResult>("ai_analyze_session", {
+    computerName,
+    osVersion,
+    events,
+  });
 }
 
 /** Check whether an OpenRouter API key is stored in the keyring. */
@@ -193,12 +208,24 @@ export async function getApiKeyStatus(): Promise<boolean> {
   return invoke<boolean>("get_api_key_status");
 }
 
-/** Test SMTP connectivity (does not send a real email). */
+/**
+ * Test SMTP connectivity by sending a test email.
+ * Rust fn: test_smtp_connection(server, port, from_addr, to_addr, use_tls) -> "OK" | error
+ */
 export async function testSmtpConnection(
   server: string,
-  fromAddr: string
+  port: number,
+  fromAddr: string,
+  toAddr: string,
+  useTls: boolean
 ): Promise<string> {
-  return invoke<string>("test_smtp_connection", { server, fromAddr });
+  return invoke<string>("test_smtp_connection", {
+    server,
+    port,
+    fromAddr,
+    toAddr,
+    useTls,
+  });
 }
 
 // ─── Windows Update ───────────────────────────────────────────
