@@ -477,9 +477,13 @@ async fn save_config(config: config::AppConfig, app: tauri::AppHandle) -> Result
 
 #[tauri::command]
 async fn save_api_key(provider_id: String, api_key: String) -> Result<(), String> {
+    // Validate the key shape BEFORE writing it to the OS keyring. This catches
+    // obvious mistakes (empty, too short, non-ASCII paste, control chars that
+    // would break the eventual Authorization header).
+    llm::validate_api_key(&api_key)?;
     let entry = keyring::Entry::new("shiroscout", &provider_id)
         .map_err(|e| e.to_string())?;
-    entry.set_password(&api_key).map_err(|e| e.to_string())
+    entry.set_password(api_key.trim()).map_err(|e| e.to_string())
 }
 
 // SECURITY: load_api_key removed from IPC surface to prevent renderer-side

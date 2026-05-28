@@ -322,3 +322,105 @@ pub fn api_key_exists() -> bool {
         .map(|k| !k.is_empty())
         .unwrap_or(false)
 }
+
+/// Validate the shape of an API key before it is stored or sent over HTTPS.
+///
+/// Rules:
+/// * Must be non-empty after trimming whitespace
+/// * Length between 16 and 512 characters (catches obvious typos and runaway pastes)
+/// * ASCII-only — provider keys are always printable ASCII; rejecting non-ASCII
+///   catches accidental Unicode lookalikes from copy/paste
+/// * No control characters (newline, tab, etc.) which would break header
+///   construction in `Authorization: Bearer ...`
+pub fn validate_api_key(key: &str) -> Result<(), String> {
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        return Err("API key must not be empty".to_string());
+    }
+    if trimmed.len() < 16 {
+        return Err(format!(
+            "API key is too short ({} chars, minimum 16)",
+            trimmed.len()
+        ));
+    }
+    if trimmed.len() > 512 {
+        return Err(format!(
+            "API key is too long ({} chars, maximum 512)",
+            trimmed.len()
+        ));
+    }
+    if !trimmed.is_ascii() {
+        return Err("API key must contain ASCII characters only".to_string());
+    }
+    if trimmed.chars().any(|c| c.is_control()) {
+        return Err("API key must not contain control characters".to_string());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── validate_api_key ─────────────────────────────────────────
+
+    #[test]
+    fn validate_api_key_accepts_typical_openrouter_key() {
+        // Real OpenRouter keys are 64+ chars of base64-ish ASCII.
+        let key = "sk-or-v1-abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123";
+        assert!(validate_api_key(key).is_ok());
+    }
+
+    #[test]
+    fn validate_api_key_accepts_minimum_length() {
+        let key = "a".repeat(16);
+        assert!(validate_api_key(&key).is_ok());
+    }
+
+    #[test]
+    fn validate_api_key_rejects_empty() {
+        assert!(validate_api_key("").is_err());
+    }
+
+    #[test]
+    fn validate_api_key_rejects_whitespace_only() {
+        assert!(validate_api_key("   \t  ").is_err());
+    }
+
+    #[test]
+    fn validate_api_key_rejects_too_short() {
+        let key = "a".repeat(15);
+        let err = validate_api_key(&key).unwrap_err();
+        assert!(err.contains("too short"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn validate_api_key_rejects_too_long() {
+        let key = "a".repeat(513);
+        let err = validate_api_key(&key).unwrap_err();
+        assert!(err.contains("too long"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn validate_api_key_rejects_non_ascii() {
+        // Unicode emoji or accented chars should be caught.
+        assert!(validate_api_key("sk-or-v1-aaaaa🔑aaaaaaaaaaa").is_err());
+        assert!(validate_api_key("sk-or-v1-aaaaaéaaaaaaaaaaa").is_err());
+    }
+
+    #[test]
+    fn validate_api_key_rejects_control_chars() {
+        // Newline in a header value is the classic HTTP header injection vector.
+        assert!(validate_api_key("sk-or-v1-aaaaaa\naaaaaaaaa").is_err());
+        assert!(validate_api_key("sk-or-v1-aaaaaa\raaaaaaaaa").is_err());
+        assert!(validate_api_key("sk-or-v1-aaaaaa\taaaaaaaaa").is_err());
+        assert!(validate_api_key("sk-or-v1-aaaaaa\0aaaaaaaaa").is_err());
+    }
+
+    #[test]
+    fn validate_api_key_trims_before_length_check() {
+        // Surrounding whitespace is stripped; the key itself is the right length.
+        let key = "  sk-or-v1-abcdefghijklmnop  ";
+        assert!(validate_api_key(key).is_ok());
+    }
+}

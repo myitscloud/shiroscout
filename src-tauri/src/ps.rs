@@ -177,7 +177,15 @@ pub async fn run_ps(cmd: &str, opts: PsOptions) -> Result<PsResult, PsError> {
 
 /// Ping a host and return latency in ms. Returns None if unreachable.
 /// Tries ICMP first; falls back to TCP/445 (SMB) when ICMP is blocked by a firewall.
+///
+/// Security: returns `None` immediately without spawning PowerShell if the
+/// hostname fails `validate_hostname`. This prevents a malicious hostname
+/// (e.g. `host;Stop-Computer -Force`) from reaching the PS interpolation below.
 pub async fn ping_host(host: &str) -> Option<u64> {
+    // Security gate: never reach PowerShell with an unvalidated hostname.
+    if !validate_hostname(host) {
+        return None;
+    }
     let cmd = format!(
         r#"try {{
     $ping = New-Object System.Net.NetworkInformation.Ping
@@ -406,5 +414,125 @@ mod tests {
     fn denylist_allows_safe_command() {
         assert!(find_denylist_match("Get-Process -Name notepad").is_none());
         assert!(find_denylist_match("Restart-Service -Name Spooler").is_none());
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    //  Issue #71 — comprehensive validate_hostname injection coverage
+    // ═══════════════════════════════════════════════════════════════
+    //
+    // The existing tests above exercise the obvious cases. The block
+    // below pins every individual shell-special character so a future
+    // refactor that loosens the allowlist (even by one character) is
+    // immediately caught by CI.
+
+    fn assert_injection_char_rejected(c: char) {
+        let host = format!("host{c}evil");
+        assert!(
+            !validate_hostname(&host),
+            "validate_hostname must reject hostname containing '{c}' (\\u{{{:04x}}})",
+            c as u32
+        );
+    }
+
+    #[test] fn hostname_rejects_pipe() { assert_injection_char_rejected('|'); }
+    #[test] fn hostname_rejects_ampersand() { assert_injection_char_rejected('&'); }
+    #[test] fn hostname_rejects_greater_than() { assert_injection_char_rejected('>'); }
+    #[test] fn hostname_rejects_less_than() { assert_injection_char_rejected('<'); }
+    #[test] fn hostname_rejects_backtick() { assert_injection_char_rejected('`'); }
+    #[test] fn hostname_rejects_double_quote() { assert_injection_char_rejected('"'); }
+    #[test] fn hostname_rejects_dollar_sign() { assert_injection_char_rejected('$'); }
+    #[test] fn hostname_rejects_open_paren() { assert_injection_char_rejected('('); }
+    #[test] fn hostname_rejects_close_paren() { assert_injection_char_rejected(')'); }
+    #[test] fn hostname_rejects_open_brace() { assert_injection_char_rejected('{'); }
+    #[test] fn hostname_rejects_close_brace() { assert_injection_char_rejected('}'); }
+    #[test] fn hostname_rejects_open_bracket() { assert_injection_char_rejected('['); }
+    #[test] fn hostname_rejects_close_bracket() { assert_injection_char_rejected(']'); }
+    #[test] fn hostname_rejects_backslash() { assert_injection_char_rejected('\\'); }
+    #[test] fn hostname_rejects_newline() { assert_injection_char_rejected('\n'); }
+    #[test] fn hostname_rejects_carriage_return() { assert_injection_char_rejected('\r'); }
+    #[test] fn hostname_rejects_null_byte() { assert_injection_char_rejected('\0'); }
+    #[test] fn hostname_rejects_at_sign() { assert_injection_char_rejected('@'); }
+    #[test] fn hostname_rejects_exclamation() { assert_injection_char_rejected('!'); }
+
+    // Realistic injection payloads — the kind of strings an attacker would actually try.
+    #[test]
+    fn hostname_rejects_rm_rf_injection() {
+        assert!(!validate_hostname("server;rm -rf /"));
+    }
+    #[test]
+    fn hostname_rejects_ps_env_var_injection() {
+        assert!(!validate_hostname("host$env:USERNAME"));
+    }
+    #[test]
+    fn hostname_rejects_ps_subexpression() {
+        assert!(!validate_hostname("host$(whoami)"));
+    }
+    #[test]
+    fn hostname_rejects_pipe_chain_to_iex() {
+        assert!(!validate_hostname("host|Invoke-Expression payload"));
+    }
+    #[test]
+    fn hostname_rejects_backtick_escape() {
+        // Backtick is PowerShell's escape/line-continuation character.
+        assert!(!validate_hostname("host`nmalicious"));
+    }
+    #[test]
+    fn hostname_rejects_forward_path_traversal() {
+        // Contains '/', which is not in the allowlist.
+        assert!(!validate_hostname("../etc/passwd"));
+    }
+    #[test]
+    fn hostname_rejects_backslash_path_traversal() {
+        assert!(!validate_hostname(r"..\Windows\system32"));
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    //  Issue #72 — ping_host() must never reach PS with malicious host
+    // ═══════════════════════════════════════════════════════════════
+    //
+    // ping_host returns None on validation failure without spawning PS.
+    // These run against tokio and complete instantly because no process
+    // is launched.
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_semicolon_injection() {
+        // Would be "server;Stop-Computer -Force" if it reached PS — must not.
+        assert!(ping_host("server;Stop-Computer -Force").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_pipe_injection() {
+        assert!(ping_host("host|Invoke-Expression payload").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_ampersand_injection() {
+        assert!(ping_host("host&net user hacker /add").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_backtick_injection() {
+        assert!(ping_host("host`nmalicious").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_dollar_sign_injection() {
+        assert!(ping_host("host$env:USERNAME").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_empty_string() {
+        assert!(ping_host("").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_path_traversal() {
+        assert!(ping_host("../evil").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_oversized_hostname() {
+        let host = "a".repeat(254);
+        assert!(ping_host(&host).await.is_none());
     }
 }
