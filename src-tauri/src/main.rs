@@ -484,3 +484,52 @@ fn main() {
         .run(tauri::generate_context!())
         .expect("error while running ShiroScout");
 }
+
+pub fn is_safe_export_path(path: &str) -> bool {
+    use std::path::{Component, Path};
+    let p = Path::new(path);
+    p.is_absolute() && !p.components().any(|c| c == Component::ParentDir)
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_relative_path() { assert!(!is_safe_export_path("relative/path")); }
+
+    #[test]
+    fn rejects_relative_path_no_slash() { assert!(!is_safe_export_path("export.txt")); }
+
+    #[test]
+    fn rejects_parent_traversal_windows() {
+        assert!(!is_safe_export_path("C:\Users\..\Windows\system32"));
+    }
+
+    #[test]
+    fn rejects_parent_traversal_at_root() { assert!(!is_safe_export_path("C:\..\Windows")); }
+
+    #[test]
+    fn accepts_absolute_clean_path_windows() {
+        assert!(is_safe_export_path("C:\Users\user\Desktop\export.txt"));
+    }
+
+    #[test]
+    fn accepts_absolute_path_no_traversal() {
+        assert!(is_safe_export_path("C:\ProgramData\ShiroScout\logs"));
+    }
+
+    #[test]
+    fn accepts_unc_clean_path() { assert!(is_safe_export_path("\\server\share\folder")); }
+
+    #[test]
+    fn rejects_empty_string() { assert!(!is_safe_export_path("")); }
+
+    #[test]
+    fn rejects_dotdot_only() { assert!(!is_safe_export_path("..")); }
+
+    #[test]
+    fn rejects_deeply_nested_traversal() {
+        assert!(!is_safe_export_path("C:\Users\user\..\..\Windows"));
+    }
+}

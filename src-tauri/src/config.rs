@@ -9,19 +9,19 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Default, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
-    pub ai_provider:       Option<String>,
-    pub ai_model:          Option<String>,
-    pub auto_analyze:      Option<bool>,
-    pub auto_detect:       Option<bool>,
+    pub ai_provider: Option<String>,
+    pub ai_model: Option<String>,
+    pub auto_analyze: Option<bool>,
+    pub auto_detect: Option<bool>,
     pub recheck_on_change: Option<bool>,
-    pub ping_interval:     Option<u32>,
+    pub ping_interval: Option<u32>,
     pub latency_threshold: Option<u32>,
-    pub text_primary:      Option<String>,
-    pub text_secondary:    Option<String>,
-    pub text_muted:        Option<String>,
-    pub smtp_server:       Option<String>,
-    pub smtp_from:         Option<String>,
-    pub snow_instance:     Option<String>,
+    pub text_primary: Option<String>,
+    pub text_secondary: Option<String>,
+    pub text_muted: Option<String>,
+    pub smtp_server: Option<String>,
+    pub smtp_from: Option<String>,
+    pub snow_instance: Option<String>,
 }
 
 impl AppConfig {
@@ -30,19 +30,135 @@ impl AppConfig {
     /// This prevents a partial save from silently wiping fields the frontend did not send (issue #24).
     pub fn merge(self, incoming: AppConfig) -> AppConfig {
         AppConfig {
-            ai_provider:       incoming.ai_provider.or(self.ai_provider),
-            ai_model:          incoming.ai_model.or(self.ai_model),
-            auto_analyze:      incoming.auto_analyze.or(self.auto_analyze),
-            auto_detect:       incoming.auto_detect.or(self.auto_detect),
+            ai_provider: incoming.ai_provider.or(self.ai_provider),
+            ai_model: incoming.ai_model.or(self.ai_model),
+            auto_analyze: incoming.auto_analyze.or(self.auto_analyze),
+            auto_detect: incoming.auto_detect.or(self.auto_detect),
             recheck_on_change: incoming.recheck_on_change.or(self.recheck_on_change),
-            ping_interval:     incoming.ping_interval.or(self.ping_interval),
+            ping_interval: incoming.ping_interval.or(self.ping_interval),
             latency_threshold: incoming.latency_threshold.or(self.latency_threshold),
-            text_primary:      incoming.text_primary.or(self.text_primary),
-            text_secondary:    incoming.text_secondary.or(self.text_secondary),
-            text_muted:        incoming.text_muted.or(self.text_muted),
-            smtp_server:       incoming.smtp_server.or(self.smtp_server),
-            smtp_from:         incoming.smtp_from.or(self.smtp_from),
-            snow_instance:     incoming.snow_instance.or(self.snow_instance),
+            text_primary: incoming.text_primary.or(self.text_primary),
+            text_secondary: incoming.text_secondary.or(self.text_secondary),
+            text_muted: incoming.text_muted.or(self.text_muted),
+            smtp_server: incoming.smtp_server.or(self.smtp_server),
+            smtp_from: incoming.smtp_from.or(self.smtp_from),
+            snow_instance: incoming.snow_instance.or(self.snow_instance),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_incoming_some_overrides_existing() {
+        let existing = AppConfig {
+            ai_provider: Some("old".to_string()),
+            ai_model: None,
+            ..Default::default()
+        };
+        let incoming = AppConfig {
+            ai_provider: Some("new".to_string()),
+            ai_model: Some("deepseek".to_string()),
+            ..Default::default()
+        };
+        let merged = existing.merge(incoming);
+        assert_eq!(merged.ai_provider, Some("new".to_string()));
+        assert_eq!(merged.ai_model, Some("deepseek".to_string()));
+    }
+
+    #[test]
+    fn merge_incoming_none_keeps_existing() {
+        let existing = AppConfig {
+            ai_provider: Some("keep".to_string()),
+            ..Default::default()
+        };
+        let incoming = AppConfig { ai_provider: None, ..Default::default() };
+        let merged = existing.merge(incoming);
+        assert_eq!(merged.ai_provider, Some("keep".to_string()));
+    }
+
+    #[test]
+    fn merge_all_fields_covered() {
+        // Set every Option field on existing, pass all-None incoming.
+        // If a new field is added to AppConfig without updating merge(), this test
+        // will catch it: merged.<field> will be None instead of the existing value.
+        let existing = AppConfig {
+            ai_provider: Some("p".to_string()),
+            ai_model: Some("m".to_string()),
+            auto_analyze: Some(true),
+            auto_detect: Some(false),
+            recheck_on_change: Some(true),
+            ping_interval: Some(30),
+            latency_threshold: Some(100),
+            text_primary: Some("#ffffff".to_string()),
+            text_secondary: Some("#aaaaaa".to_string()),
+            text_muted: Some("#666666".to_string()),
+            smtp_server: Some("smtp.test".to_string()),
+            smtp_from: Some("a@b.com".to_string()),
+            snow_instance: Some("myinstance".to_string()),
+        };
+        let incoming = AppConfig::default();
+        let merged = existing.clone().merge(incoming);
+        assert_eq!(merged.ai_provider, existing.ai_provider);
+        assert_eq!(merged.ai_model, existing.ai_model);
+        assert_eq!(merged.auto_analyze, existing.auto_analyze);
+        assert_eq!(merged.auto_detect, existing.auto_detect);
+        assert_eq!(merged.recheck_on_change, existing.recheck_on_change);
+        assert_eq!(merged.ping_interval, existing.ping_interval);
+        assert_eq!(merged.latency_threshold, existing.latency_threshold);
+        assert_eq!(merged.text_primary, existing.text_primary);
+        assert_eq!(merged.text_secondary, existing.text_secondary);
+        assert_eq!(merged.text_muted, existing.text_muted);
+        assert_eq!(merged.smtp_server, existing.smtp_server);
+        assert_eq!(merged.smtp_from, existing.smtp_from);
+        assert_eq!(merged.snow_instance, existing.snow_instance);
+    }
+
+    #[test]
+    fn merge_both_some_incoming_wins() {
+        let existing = AppConfig {
+            smtp_server: Some("old-smtp.example.com".to_string()),
+            latency_threshold: Some(50),
+            ..Default::default()
+        };
+        let incoming = AppConfig {
+            smtp_server: Some("new-smtp.example.com".to_string()),
+            latency_threshold: Some(200),
+            ..Default::default()
+        };
+        let merged = existing.merge(incoming);
+        assert_eq!(merged.smtp_server, Some("new-smtp.example.com".to_string()));
+        assert_eq!(merged.latency_threshold, Some(200));
+    }
+
+    #[test]
+    fn merge_default_plus_default_is_all_none() {
+        let merged = AppConfig::default().merge(AppConfig::default());
+        assert!(merged.ai_provider.is_none());
+        assert!(merged.ai_model.is_none());
+        assert!(merged.smtp_server.is_none());
+        assert!(merged.snow_instance.is_none());
+    }
+
+    #[test]
+    fn merge_bool_fields_incoming_overrides() {
+        let existing = AppConfig {
+            auto_analyze: Some(false),
+            auto_detect: Some(true),
+            recheck_on_change: Some(false),
+            ..Default::default()
+        };
+        let incoming = AppConfig {
+            auto_analyze: Some(true),
+            auto_detect: Some(false),
+            recheck_on_change: Some(true),
+            ..Default::default()
+        };
+        let merged = existing.merge(incoming);
+        assert_eq!(merged.auto_analyze, Some(true));
+        assert_eq!(merged.auto_detect, Some(false));
+        assert_eq!(merged.recheck_on_change, Some(true));
     }
 }
