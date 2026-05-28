@@ -6,6 +6,47 @@ use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::time::timeout;
 
+// ─── Hostname validation ──────────────────────────────────────────────────────
+
+/// Maximum length for a fully-qualified domain name (RFC 1035).
+const MAX_HOSTNAME_LEN: usize = 253;
+
+/// Validate a hostname or IP address before it is interpolated into any
+/// PowerShell command.  Only characters from `[a-zA-Z0-9\-.]` are permitted,
+/// which covers plain hostnames, NetBIOS names, FQDNs, and dotted IPv4
+/// addresses.  IPv6 addresses are not supported via this path.
+///
+/// Returns `Ok(())` on a valid hostname, or `Err(String)` with a human-readable
+/// reason for rejection.
+///
+/// # Security note
+/// This function is the primary injection-prevention gate.  Any hostname that
+/// passes here is safe to embed inside a single-quoted PowerShell string
+/// because none of the accepted characters have special meaning inside `'…'`.
+pub fn validate_hostname(host: &str) -> Result<(), String> {
+    if host.is_empty() {
+        return Err("Hostname must not be empty".to_string());
+    }
+    if host.len() > MAX_HOSTNAME_LEN {
+        return Err(format!(
+            "Hostname exceeds maximum length of {} characters",
+            MAX_HOSTNAME_LEN
+        ));
+    }
+    // Reject path-traversal sequences regardless of other chars.
+    if host.contains("../") || host.contains("..\\") {
+        return Err("Hostname must not contain path traversal sequences".to_string());
+    }
+    // Allow only: letters, digits, hyphens, dots.
+    if let Some(bad) = host
+        .chars()
+        .find(|c| !matches!(c, 'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '.'))
+    {
+        return Err(format!("Hostname contains invalid character: '{bad}'"));
+    }
+    Ok(())
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct PsResult {
     pub stdout: String,
@@ -94,6 +135,11 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
 }
 
 pub async fn run_remote(cmd: &str, target: &str, timeout_secs: u64) -> Result<PsResult, PsError> {
+    // Validate before interpolating target into the PS command string.
+    validate_hostname(target).map_err(|e| PsError {
+        message: format!("Invalid hostname: {e}"),
+        command: cmd.to_string(),
+    })?;
     let remote_cmd = format!(
         "Invoke-Command -ComputerName '{}' -ScriptBlock {{ {} }} -ErrorAction Stop",
         target, cmd
@@ -114,7 +160,14 @@ pub async fn run_ps(cmd: &str, opts: PsOptions) -> Result<PsResult, PsError> {
 
 /// Ping a host and return latency in ms. Returns None if unreachable.
 /// Tries ICMP first; falls back to TCP/445 (SMB) when ICMP is blocked by a firewall.
+///
+/// Returns `None` immediately without spawning PowerShell if `host` fails
+/// `validate_hostname()`.
 pub async fn ping_host(host: &str) -> Option<u64> {
+    // Security gate: never reach PowerShell with a malicious hostname.
+    if validate_hostname(host).is_err() {
+        return None;
+    }
     let cmd = format!(
         r#"try {{
     $ping = New-Object System.Net.NetworkInformation.Ping
@@ -156,7 +209,10 @@ mod tests {
 
     #[test]
     fn ps_options_explicit_timeout() {
-        let opts = PsOptions { target: None, timeout_secs: Some(30) };
+        let opts = PsOptions {
+            target: None,
+            timeout_secs: Some(30),
+        };
         assert_eq!(opts.timeout_secs, Some(30));
         assert!(opts.target.is_none());
     }
@@ -164,7 +220,10 @@ mod tests {
     #[test]
     fn ps_options_none_fields_allowed() {
         // PsOptions is only constructed from Rust (not JSON), so both fields can be None.
-        let opts = PsOptions { target: None, timeout_secs: None };
+        let opts = PsOptions {
+            target: None,
+            timeout_secs: None,
+        };
         assert!(opts.target.is_none());
         assert!(opts.timeout_secs.is_none());
     }
@@ -189,7 +248,10 @@ mod tests {
 
     #[test]
     fn ps_options_clone_is_independent() {
-        let opts = PsOptions { target: Some("HOST-A".to_string()), timeout_secs: Some(45) };
+        let opts = PsOptions {
+            target: Some("HOST-A".to_string()),
+            timeout_secs: Some(45),
+        };
         let cloned = opts.clone();
         assert_eq!(cloned.target, opts.target);
         assert_eq!(cloned.timeout_secs, opts.timeout_secs);
@@ -248,5 +310,290 @@ mod tests {
         let cloned = r.clone();
         assert_eq!(cloned.stdout, r.stdout);
         assert_eq!(cloned.exit_code, r.exit_code);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    //  Issue #71 — validate_hostname() security tests
+    // ═══════════════════════════════════════════════════════════════
+
+    // ── Acceptance cases ─────────────────────────────────────────
+
+    #[test]
+    fn validate_hostname_accepts_plain_netbios() {
+        assert!(validate_hostname("WORKSTATION-01").is_ok());
+    }
+
+    #[test]
+    fn validate_hostname_accepts_dotted_ipv4() {
+        assert!(validate_hostname("192.168.1.100").is_ok());
+    }
+
+    #[test]
+    fn validate_hostname_accepts_fqdn() {
+        assert!(validate_hostname("server.domain.local").is_ok());
+    }
+
+    #[test]
+    fn validate_hostname_accepts_single_label() {
+        assert!(validate_hostname("localhost").is_ok());
+    }
+
+    #[test]
+    fn validate_hostname_accepts_uppercase() {
+        assert!(validate_hostname("FILESERVER01").is_ok());
+    }
+
+    #[test]
+    fn validate_hostname_accepts_253_chars() {
+        // Exactly at the limit — must be accepted.
+        let host = "a".repeat(MAX_HOSTNAME_LEN);
+        assert!(validate_hostname(&host).is_ok());
+    }
+
+    // ── Rejection: empty / length ─────────────────────────────────
+
+    #[test]
+    fn validate_hostname_rejects_empty_string() {
+        assert!(validate_hostname("").is_err());
+    }
+
+    #[test]
+    fn validate_hostname_rejects_over_253_chars() {
+        let host = "a".repeat(MAX_HOSTNAME_LEN + 1);
+        let result = validate_hostname(&host);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("exceeds maximum length"));
+    }
+
+    // ── Rejection: shell injection characters ────────────────────
+
+    /// A helper so each injection char gets its own descriptive test
+    /// without code duplication.
+    fn assert_injection_char_rejected(c: char) {
+        let host = format!("host{c}evil");
+        let result = validate_hostname(&host);
+        assert!(
+            result.is_err(),
+            "Expected validate_hostname to reject hostname containing '{c}', but it was accepted"
+        );
+    }
+
+    #[test]
+    fn validate_hostname_rejects_semicolon() {
+        assert_injection_char_rejected(';');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_pipe() {
+        assert_injection_char_rejected('|');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_ampersand() {
+        assert_injection_char_rejected('&');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_greater_than() {
+        assert_injection_char_rejected('>');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_less_than() {
+        assert_injection_char_rejected('<');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_backtick() {
+        assert_injection_char_rejected('`');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_single_quote() {
+        assert_injection_char_rejected('\'');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_double_quote() {
+        assert_injection_char_rejected('"');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_dollar_sign() {
+        assert_injection_char_rejected('$');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_open_paren() {
+        assert_injection_char_rejected('(');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_close_paren() {
+        assert_injection_char_rejected(')');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_open_brace() {
+        assert_injection_char_rejected('{');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_close_brace() {
+        assert_injection_char_rejected('}');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_open_bracket() {
+        assert_injection_char_rejected('[');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_close_bracket() {
+        assert_injection_char_rejected(']');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_backslash() {
+        assert_injection_char_rejected('\\');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_space() {
+        assert_injection_char_rejected(' ');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_newline() {
+        assert_injection_char_rejected('\n');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_carriage_return() {
+        assert_injection_char_rejected('\r');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_null_byte() {
+        assert_injection_char_rejected('\0');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_at_sign() {
+        assert_injection_char_rejected('@');
+    }
+
+    #[test]
+    fn validate_hostname_rejects_exclamation() {
+        assert_injection_char_rejected('!');
+    }
+
+    // ── Rejection: path traversal ────────────────────────────────
+
+    #[test]
+    fn validate_hostname_rejects_forward_path_traversal() {
+        let result = validate_hostname("../etc/passwd");
+        assert!(result.is_err());
+        // The slash itself is the rejected character (path traversal check fires first).
+        assert!(
+            result.as_ref().unwrap_err().contains("path traversal")
+                || result.as_ref().unwrap_err().contains("invalid character"),
+            "unexpected error: {:?}",
+            result
+        );
+    }
+
+    #[test]
+    fn validate_hostname_rejects_backslash_path_traversal() {
+        // Contains backslash — rejected by the char allowlist.
+        assert!(validate_hostname(r"..\Windows\system32").is_err());
+    }
+
+    // ── Rejection: realistic injection payloads ───────────────────
+
+    #[test]
+    fn validate_hostname_rejects_rm_rf_injection() {
+        assert!(validate_hostname("server;rm -rf /").is_err());
+    }
+
+    #[test]
+    fn validate_hostname_rejects_ps_variable_injection() {
+        assert!(validate_hostname("host$env:USERNAME").is_err());
+    }
+
+    #[test]
+    fn validate_hostname_rejects_ps_subexpression() {
+        assert!(validate_hostname("host$(whoami)").is_err());
+    }
+
+    #[test]
+    fn validate_hostname_rejects_backtick_escape() {
+        // PowerShell backtick is used as an escape/line-continuation character.
+        assert!(validate_hostname("host`nmalicious").is_err());
+    }
+
+    #[test]
+    fn validate_hostname_rejects_pipe_chain() {
+        assert!(validate_hostname("host|Invoke-Expression evil").is_err());
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    //  Issue #72 — ping_host() validates hostname before PS execution
+    // ═══════════════════════════════════════════════════════════════
+
+    /// ping_host must return None (not spawn PS) when hostname is invalid.
+    /// These are synchronous-friendly via tokio::runtime — no network needed.
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_semicolon_injection() {
+        // Would be "server;Stop-Computer -Force" if it reached PS — must not.
+        let result = ping_host("server;Stop-Computer -Force").await;
+        assert!(
+            result.is_none(),
+            "ping_host should reject injected hostname"
+        );
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_pipe_injection() {
+        let result = ping_host("host|Invoke-Expression payload").await;
+        assert!(result.is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_ampersand_injection() {
+        let result = ping_host("host&net user hacker /add").await;
+        assert!(result.is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_backtick_injection() {
+        let result = ping_host("host`nmalicious").await;
+        assert!(result.is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_dollar_sign_injection() {
+        let result = ping_host("host$env:USERNAME").await;
+        assert!(result.is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_empty_string() {
+        let result = ping_host("").await;
+        assert!(result.is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_path_traversal() {
+        let result = ping_host("../evil").await;
+        assert!(result.is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_host_returns_none_for_oversized_hostname() {
+        let host = "a".repeat(MAX_HOSTNAME_LEN + 1);
+        let result = ping_host(&host).await;
+        assert!(result.is_none());
     }
 }

@@ -4,8 +4,8 @@
 // Detects domain/workgroup/Azure AD state, SCCM client,
 // and gathers full network configuration.
 
+use crate::ps::{ping_host, run_local, run_remote};
 use serde::{Deserialize, Serialize};
-use crate::ps::{run_local, run_remote, ping_host};
 
 // ─── Types ────────────────────────────────────────────────────
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -37,27 +37,27 @@ pub enum OnlineStatus {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct NetworkInfo {
-    pub hostname:     String,
-    pub fqdn:         String,
-    pub ipv4:         String,
-    pub subnet:       String,
-    pub gateway:      String,
-    pub dns1:         String,
-    pub dns2:         String,
-    pub mac:          String,
-    pub adapter:      String,
-    pub ping_ms:      u64,
+    pub hostname: String,
+    pub fqdn: String,
+    pub ipv4: String,
+    pub subnet: String,
+    pub gateway: String,
+    pub dns1: String,
+    pub dns2: String,
+    pub mac: String,
+    pub adapter: String,
+    pub ping_ms: u64,
     pub is_localhost: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct EnvironmentResult {
-    pub online:      OnlineStatus,
-    pub latency_ms:  u64,
-    pub env_type:    EnvType,
+    pub online: OnlineStatus,
+    pub latency_ms: u64,
+    pub env_type: EnvType,
     pub domain_name: String,
-    pub sccm:        SccmStatus,
-    pub network:     NetworkInfo,
+    pub sccm: SccmStatus,
+    pub network: NetworkInfo,
 }
 
 // ─── Detection helpers ────────────────────────────────────────
@@ -69,17 +69,22 @@ async fn detect_env_type(target: Option<&str>) -> (EnvType, String) {
 
     let result = match target {
         Some(t) => run_remote(dsreg_cmd, t, 15).await,
-        None    => run_local(dsreg_cmd, 15).await,
+        None => run_local(dsreg_cmd, 15).await,
     };
 
     if let Ok(r) = result {
         let output = r.stdout.to_lowercase();
         let lines: Vec<&str> = r.stdout.lines().collect();
 
-        let azure_joined  = lines.iter().any(|l| l.contains("AzureAdJoined") && l.contains("YES"));
-        let domain_joined = lines.iter().any(|l| l.contains("DomainJoined") && l.contains("YES"));
+        let azure_joined = lines
+            .iter()
+            .any(|l| l.contains("AzureAdJoined") && l.contains("YES"));
+        let domain_joined = lines
+            .iter()
+            .any(|l| l.contains("DomainJoined") && l.contains("YES"));
 
-        let domain_name = lines.iter()
+        let domain_name = lines
+            .iter()
             .find(|l| l.contains("DomainName"))
             .and_then(|l| l.split(':').nth(1))
             .map(|s| s.trim().to_string())
@@ -90,7 +95,8 @@ async fn detect_env_type(target: Option<&str>) -> (EnvType, String) {
         }
         if azure_joined {
             // Get tenant name
-            let tenant = lines.iter()
+            let tenant = lines
+                .iter()
                 .find(|l| l.contains("TenantName") || l.contains("DomainName"))
                 .and_then(|l| l.split(':').nth(1))
                 .map(|s| s.trim().to_string())
@@ -106,19 +112,21 @@ async fn detect_env_type(target: Option<&str>) -> (EnvType, String) {
     }
 
     // Fallback via WMI
-    let wmi_cmd = "Get-CimInstance Win32_ComputerSystem | Select-Object -ExpandProperty PartOfDomain";
+    let wmi_cmd =
+        "Get-CimInstance Win32_ComputerSystem | Select-Object -ExpandProperty PartOfDomain";
     let wmi_result = match target {
         Some(t) => run_remote(wmi_cmd, t, 10).await,
-        None    => run_local(wmi_cmd, 10).await,
+        None => run_local(wmi_cmd, 10).await,
     };
 
     if let Ok(r) = wmi_result {
         if r.stdout.trim().to_lowercase() == "true" {
             // Get domain name
-            let domain_cmd = "Get-CimInstance Win32_ComputerSystem | Select-Object -ExpandProperty Domain";
+            let domain_cmd =
+                "Get-CimInstance Win32_ComputerSystem | Select-Object -ExpandProperty Domain";
             let domain_result = match target {
                 Some(t) => run_remote(domain_cmd, t, 10).await,
-                None    => run_local(domain_cmd, 10).await,
+                None => run_local(domain_cmd, 10).await,
             };
             let domain = domain_result
                 .map(|r| r.stdout.trim().to_uppercase())
@@ -135,7 +143,7 @@ async fn detect_sccm(target: Option<&str>) -> SccmStatus {
     let cmd = "Get-Service -Name CcmExec -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Status";
     let result = match target {
         Some(t) => run_remote(cmd, t, 10).await,
-        None    => run_local(cmd, 10).await,
+        None => run_local(cmd, 10).await,
     };
 
     match result {
@@ -342,15 +350,15 @@ if ($adapters -eq $null -or @($adapters).Count -eq 0) {
     };
 
     NetworkInfo {
-        hostname:    hostname.to_string(),
-        fqdn:        fqdn_val,
-        ipv4:        ip,
-        subnet:      format!("/{} ({})", prefix, subnet),
+        hostname: hostname.to_string(),
+        fqdn: fqdn_val,
+        ipv4: ip,
+        subnet: format!("/{} ({})", prefix, subnet),
         gateway,
-        dns1:        winner.dns1.clone(),
-        dns2:        winner.dns2.clone(),
-        mac:         winner.mac_address.clone(),
-        adapter:     format!("{} ({})", winner.name, winner.speed),
+        dns1: winner.dns1.clone(),
+        dns2: winner.dns2.clone(),
+        mac: winner.mac_address.clone(),
+        adapter: format!("{} ({})", winner.name, winner.speed),
         ping_ms,
         is_localhost,
     }
@@ -359,15 +367,15 @@ if ($adapters -eq $null -or @($adapters).Count -eq 0) {
 /// Return an empty / fallback NetworkInfo on total failure.
 fn empty_network_info(hostname: &str, ping_ms: u64, is_localhost: bool) -> NetworkInfo {
     NetworkInfo {
-        hostname:    hostname.to_string(),
-        fqdn:        hostname.to_string(),
-        ipv4:        String::new(),
-        subnet:      String::new(),
-        gateway:     String::new(),
-        dns1:        String::new(),
-        dns2:        String::new(),
-        mac:         String::new(),
-        adapter:     String::new(),
+        hostname: hostname.to_string(),
+        fqdn: hostname.to_string(),
+        ipv4: String::new(),
+        subnet: String::new(),
+        gateway: String::new(),
+        dns1: String::new(),
+        dns2: String::new(),
+        mac: String::new(),
+        adapter: String::new(),
         ping_ms,
         is_localhost,
     }
@@ -388,10 +396,7 @@ fn prefix_to_mask(prefix: u8) -> String {
 
 /// Run full environment detection against a target PC.
 /// Pass None for target to check localhost.
-pub async fn detect_environment(
-    target:       Option<&str>,
-    is_localhost: bool,
-) -> EnvironmentResult {
+pub async fn detect_environment(target: Option<&str>, is_localhost: bool) -> EnvironmentResult {
     let host = target.unwrap_or("localhost");
 
     // Step 1: Ping / online check — always use 127.0.0.1 for localhost so
@@ -411,20 +416,20 @@ pub async fn detect_environment(
         return EnvironmentResult {
             online,
             latency_ms,
-            env_type:    EnvType::Checking,
+            env_type: EnvType::Checking,
             domain_name: String::new(),
-            sccm:        SccmStatus::Checking,
+            sccm: SccmStatus::Checking,
             network: NetworkInfo {
-                hostname:     host.to_string(),
-                fqdn:         host.to_string(),
-                ipv4:         String::new(),
-                subnet:       String::new(),
-                gateway:      String::new(),
-                dns1:         String::new(),
-                dns2:         String::new(),
-                mac:          String::new(),
-                adapter:      String::new(),
-                ping_ms:      0,
+                hostname: host.to_string(),
+                fqdn: host.to_string(),
+                ipv4: String::new(),
+                subnet: String::new(),
+                gateway: String::new(),
+                dns1: String::new(),
+                dns2: String::new(),
+                mac: String::new(),
+                adapter: String::new(),
+                ping_ms: 0,
                 is_localhost,
             },
         };
