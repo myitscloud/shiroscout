@@ -212,6 +212,40 @@ export async function deleteApiKey(providerId: string): Promise<void> {
   return invoke<void>("delete_api_key", { providerId });
 }
 
+// ─── SMTP ─────────────────────────────────────────────────────
+
+/**
+ * Send a test email via SMTP to verify connectivity and authentication.
+ *
+ * @param server   - SMTP hostname (e.g. "smtp.gmail.com")
+ * @param port     - 465 for implicit TLS, 587 for STARTTLS
+ * @param fromAddr - Sender address (must be a valid RFC 5321 mailbox)
+ * @param toAddr   - Recipient address for the test message
+ * @param username - SMTP username (leave empty string for unauthenticated)
+ * @param password - SMTP password or app-specific password
+ * @param useTls   - true = implicit TLS (port 465), false = STARTTLS (port 587)
+ * @returns "OK" on success, descriptive error string on failure
+ */
+export async function testSmtpConnection(
+  server: string,
+  port: number,
+  fromAddr: string,
+  toAddr: string,
+  username: string,
+  password: string,
+  useTls: boolean
+): Promise<string> {
+  return invoke<string>("test_smtp_connection", {
+    server,
+    port,
+    fromAddr,
+    toAddr,
+    username,
+    password,
+    useTls,
+  });
+}
+
 // ─── App config (persisted to disk) ──────────────────────────
 
 export interface AppConfig {
@@ -230,6 +264,18 @@ export interface AppConfig {
   textMuted?: string;
   textPrimary?: string;
   textSecondary?: string;
+  /** SMTP port — 465 for implicit TLS, 587 for STARTTLS. Default: 587. */
+  smtpPort?: number;
+  /** SMTP login username (usually the full email address). */
+  smtpUsername?: string;
+  /** SMTP login password or app-specific password. */
+  smtpPassword?: string;
+  /** true = implicit TLS on port 465, false = STARTTLS on port 587 (default). */
+  smtpUseTls?: boolean;
+  /** Provider hint — "gmail" | "outlook" | "office365" | "custom". Default: "custom". */
+  smtpProvider?: string;
+  /** Default test-email recipient address. */
+  smtpToAddr?: string;
 }
 /** Load app config from disk. Returns defaults if file doesn't exist yet. */
 export async function loadConfig(): Promise<AppConfig> {

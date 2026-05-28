@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 // All fields are Option<> so older saved configs with missing keys
 // deserialize cleanly without error when new fields are added.
-#[derive(Serialize, Deserialize, Default, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
     pub ai_provider: Option<String>,
@@ -22,6 +22,50 @@ pub struct AppConfig {
     pub smtp_server: Option<String>,
     pub smtp_from: Option<String>,
     pub snow_instance: Option<String>,
+    /// SMTP port — 465 for implicit TLS, 587 for STARTTLS. Default: 587.
+    #[serde(rename = "smtpPort")]
+    pub smtp_port: Option<u16>,
+    /// SMTP login username (usually the full email address for Gmail/Outlook).
+    #[serde(rename = "smtpUsername")]
+    pub smtp_username: Option<String>,
+    /// SMTP login password or app-specific password. Stored in config for now; future: keyring.
+    #[serde(rename = "smtpPassword")]
+    pub smtp_password: Option<String>,
+    /// true = implicit TLS on port 465, false = STARTTLS on port 587 (default).
+    #[serde(rename = "smtpUseTls")]
+    pub smtp_use_tls: Option<bool>,
+    /// Provider hint for the UI — "gmail" | "outlook" | "office365" | "custom". Default: "custom".
+    #[serde(rename = "smtpProvider")]
+    pub smtp_provider: Option<String>,
+    /// Default test-email recipient address.
+    #[serde(rename = "smtpToAddr")]
+    pub smtp_to_addr: Option<String>,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            ai_provider: None,
+            ai_model: None,
+            auto_analyze: None,
+            auto_detect: None,
+            recheck_on_change: None,
+            ping_interval: None,
+            latency_threshold: None,
+            text_primary: None,
+            text_secondary: None,
+            text_muted: None,
+            smtp_server: None,
+            smtp_from: None,
+            snow_instance: None,
+            smtp_port: Some(587),
+            smtp_username: None,
+            smtp_password: None,
+            smtp_use_tls: Some(false),
+            smtp_provider: Some("custom".to_string()),
+            smtp_to_addr: None,
+        }
+    }
 }
 
 impl AppConfig {
@@ -43,6 +87,12 @@ impl AppConfig {
             smtp_server: incoming.smtp_server.or(self.smtp_server),
             smtp_from: incoming.smtp_from.or(self.smtp_from),
             snow_instance: incoming.snow_instance.or(self.snow_instance),
+            smtp_port: incoming.smtp_port.or(self.smtp_port),
+            smtp_username: incoming.smtp_username.or(self.smtp_username),
+            smtp_password: incoming.smtp_password.or(self.smtp_password),
+            smtp_use_tls: incoming.smtp_use_tls.or(self.smtp_use_tls),
+            smtp_provider: incoming.smtp_provider.or(self.smtp_provider),
+            smtp_to_addr: incoming.smtp_to_addr.or(self.smtp_to_addr),
         }
     }
 }
@@ -74,7 +124,10 @@ mod tests {
             ai_provider: Some("keep".to_string()),
             ..Default::default()
         };
-        let incoming = AppConfig { ai_provider: None, ..Default::default() };
+        let incoming = AppConfig {
+            ai_provider: None,
+            ..Default::default()
+        };
         let merged = existing.merge(incoming);
         assert_eq!(merged.ai_provider, Some("keep".to_string()));
     }
@@ -98,8 +151,24 @@ mod tests {
             smtp_server: Some("smtp.test".to_string()),
             smtp_from: Some("a@b.com".to_string()),
             snow_instance: Some("myinstance".to_string()),
+            smtp_port: Some(465),
+            smtp_username: Some("user@gmail.com".to_string()),
+            smtp_password: Some("secret".to_string()),
+            smtp_use_tls: Some(true),
+            smtp_provider: Some("gmail".to_string()),
+            smtp_to_addr: Some("dest@example.com".to_string()),
         };
-        let incoming = AppConfig::default();
+        // Build an incoming that is all-None for the new fields so the test
+        // verifies that existing values survive a partial save.
+        let incoming = AppConfig {
+            smtp_port: None,
+            smtp_username: None,
+            smtp_password: None,
+            smtp_use_tls: None,
+            smtp_provider: None,
+            smtp_to_addr: None,
+            ..AppConfig::default()
+        };
         let merged = existing.clone().merge(incoming);
         assert_eq!(merged.ai_provider, existing.ai_provider);
         assert_eq!(merged.ai_model, existing.ai_model);
@@ -114,6 +183,12 @@ mod tests {
         assert_eq!(merged.smtp_server, existing.smtp_server);
         assert_eq!(merged.smtp_from, existing.smtp_from);
         assert_eq!(merged.snow_instance, existing.snow_instance);
+        assert_eq!(merged.smtp_port, existing.smtp_port);
+        assert_eq!(merged.smtp_username, existing.smtp_username);
+        assert_eq!(merged.smtp_password, existing.smtp_password);
+        assert_eq!(merged.smtp_use_tls, existing.smtp_use_tls);
+        assert_eq!(merged.smtp_provider, existing.smtp_provider);
+        assert_eq!(merged.smtp_to_addr, existing.smtp_to_addr);
     }
 
     #[test]
@@ -134,12 +209,18 @@ mod tests {
     }
 
     #[test]
-    fn merge_default_plus_default_is_all_none() {
+    fn merge_default_plus_default_has_smtp_defaults() {
+        // Default now seeds smtp_port, smtp_use_tls, and smtp_provider.
         let merged = AppConfig::default().merge(AppConfig::default());
+        // Fields with no default remain None.
         assert!(merged.ai_provider.is_none());
         assert!(merged.ai_model.is_none());
         assert!(merged.smtp_server.is_none());
         assert!(merged.snow_instance.is_none());
+        // Fields with explicit defaults.
+        assert_eq!(merged.smtp_port, Some(587));
+        assert_eq!(merged.smtp_use_tls, Some(false));
+        assert_eq!(merged.smtp_provider, Some("custom".to_string()));
     }
 
     #[test]
