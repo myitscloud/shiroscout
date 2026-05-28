@@ -403,6 +403,10 @@ export default function Settings() {
   // Integrations
   const [smtpServer, setSmtpServer] = useState("smtp.corp.local");
   const [smtpFrom, setSmtpFrom] = useState("helpdesk@corp.local");
+  const [smtpPort, setSmtpPort] = useState<number | undefined>(587);
+  const [smtpUser, setSmtpUser] = useState("");
+  const [smtpPass, setSmtpPass] = useState("");
+  const [notifyEmail, setNotifyEmail] = useState(false);
   const [snowInstance, setSnowInstance] = useState("corp.service-now.com");
   const [intSaved, setIntSaved] = useState(false);
   const [intErrored, setIntErrored] = useState(false);
@@ -451,6 +455,18 @@ export default function Settings() {
         }
         if (cfg.smtpFrom) {
           setSmtpFrom(cfg.smtpFrom);
+        }
+        if (cfg.smtpPort !== undefined) {
+          setSmtpPort(cfg.smtpPort);
+        }
+        if (cfg.smtpUser) {
+          setSmtpUser(cfg.smtpUser);
+        }
+        if (cfg.smtpPass) {
+          setSmtpPass(cfg.smtpPass);
+        }
+        if (cfg.notifyEmail !== undefined) {
+          setNotifyEmail(cfg.notifyEmail);
         }
         if (cfg.snowInstance) {
           setSnowInstance(cfg.snowInstance);
@@ -514,7 +530,7 @@ export default function Settings() {
   async function saveIntSection() {
     setIntSaving(true);
     try {
-      await saveConfig({ smtpServer, smtpFrom, snowInstance });
+      await saveConfig({ smtpServer, smtpFrom, smtpPort, smtpUser, smtpPass, notifyEmail, snowInstance });
       flashIntSaved();
       addLog("log-ok", "[SETTINGS] Integration settings saved");
     } catch (err) {
@@ -584,6 +600,7 @@ export default function Settings() {
               options={[
                 "Anthropic Claude",
                 "OpenAI",
+                "OpenRouter",
                 "Local (Ollama)",
                 "Azure OpenAI",
               ]}
@@ -597,6 +614,8 @@ export default function Settings() {
                 "claude-sonnet-4-5-20251022",
                 "claude-opus-4-5",
                 "claude-haiku-4-5",
+                "deepseek-chat",
+                "deepseek-coder",
                 "gpt-4o",
                 "gpt-4-turbo",
               ]}
@@ -833,6 +852,36 @@ export default function Settings() {
               placeholder="helpdesk@corp.local"
               value={smtpFrom}
               wide
+            />
+          </SettingRow>
+          <SettingRow description="SMTP port (e.g. 587, 465)" label="SMTP Port">
+            <NumberInput
+              max={65535}
+              min={1}
+              onChange={(v) => setSmtpPort(v)}
+              value={smtpPort ?? 587}
+            />
+          </SettingRow>
+          <SettingRow
+            description="SMTP auth username (leave blank for unauthenticated)"
+            label="SMTP Username"
+          >
+            <TextInput
+              onChange={setSmtpUser}
+              placeholder="user@corp.local"
+              value={smtpUser}
+              wide
+            />
+          </SettingRow>
+          <SettingRow
+            description="SMTP auth password or app password"
+            label="SMTP Password"
+          >
+            <TextInput
+              onChange={setSmtpPass}
+              placeholder="••••••••"
+              type="password"
+              value={smtpPass}
             />
           </SettingRow>
           <SettingRow

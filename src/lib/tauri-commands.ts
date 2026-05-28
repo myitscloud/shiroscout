@@ -386,11 +386,19 @@ export interface AppConfig {
   autoDetect?: boolean;
   /** Latency threshold in ms for yellow LED. Sent to Rust as u32. */
   latencyThreshold?: number;
+  /** Whether email notifications are enabled for detected issues. */
+  notifyEmail?: boolean;
   /** Seconds between heartbeat pings. Sent to Rust as u32. */
   pingInterval?: number;
   recheckOnChange?: boolean;
   smtpFrom?: string;
+  /** SMTP auth password. */
+  smtpPass?: string;
+  /** SMTP port (e.g. 587 for STARTTLS, 465 for implicit TLS). Sent to Rust as u32. */
+  smtpPort?: number;
   smtpServer?: string;
+  /** SMTP auth username. */
+  smtpUser?: string;
   snowInstance?: string;
   textMuted?: string;
   textPrimary?: string;
@@ -427,6 +435,7 @@ export async function saveConfig(config: AppConfig): Promise<void> {
     ...config,
     pingInterval: clampU32(config.pingInterval),
     latencyThreshold: clampU32(config.latencyThreshold),
+    smtpPort: clampU32(config.smtpPort),
   };
   return invoke<void>("save_config", { config: safe });
 }
