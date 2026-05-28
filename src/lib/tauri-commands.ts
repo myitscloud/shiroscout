@@ -107,6 +107,14 @@ export async function pingHost(host: string): Promise<number> {
   return invoke<number>("ping_host", { host });
 }
 
+/**
+ * Check whether PowerShell 7+ (pwsh) is available on the host.
+ * Returns true when PSVersion.Major >= 7, false otherwise.
+ */
+export async function checkPs7(): Promise<boolean> {
+  return invoke<boolean>("check_ps7");
+}
+
 // ─── Environment detection ────────────────────────────────────
 
 /** Run full environment detection (domain, SCCM, network). */
