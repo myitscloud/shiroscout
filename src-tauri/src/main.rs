@@ -375,6 +375,15 @@ Rules:\n\
 /// Attempt an SMTP connection and send a test email using lettre.
 /// Returns "OK" on success or a descriptive error string on failure.
 /// Timeout: 10 seconds.
+///
+/// Authentication: when `username` and `password` are both non-empty, the
+/// transport authenticates via PLAIN/LOGIN (lettre auto-negotiates). When
+/// either is empty, the transport is unauthenticated — only useful for
+/// internal relays that allow anonymous submission.
+///
+/// Transport: `use_tls = true` selects implicit TLS (typically port 465);
+/// `use_tls = false` selects STARTTLS on the standard submission port
+/// (typically 587). Plaintext relays are no longer supported.
 #[tauri::command]
 async fn test_smtp_connection(
     server:    String,
@@ -382,9 +391,12 @@ async fn test_smtp_connection(
     from_addr: String,
     to_addr:   String,
     use_tls:   bool,
+    username:  Option<String>,
+    password:  Option<String>,
 ) -> Result<String, String> {
     use lettre::{
         message::header::ContentType,
+        transport::smtp::authentication::Credentials,
         AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
     };
     use std::time::Duration;
@@ -398,19 +410,26 @@ async fn test_smtp_connection(
         .body("This is a ShiroScout SMTP connectivity test.".to_string())
         .map_err(|e| format!("Failed to build email: {e}"))?;
 
-    // Build the appropriate transport.
-    let transport = if use_tls {
+    // Build the appropriate transport. `use_tls=true` → implicit TLS (465);
+    // `use_tls=false` → STARTTLS on submission port (587 by default).
+    let builder = if use_tls {
         AsyncSmtpTransport::<Tokio1Executor>::relay(&server)
             .map_err(|e| format!("SMTP relay error: {e}"))?
-            .port(port)
-            .timeout(Some(Duration::from_secs(10)))
-            .build()
     } else {
-        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&server)
-            .port(port)
-            .timeout(Some(Duration::from_secs(10)))
-            .build()
+        AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&server)
+            .map_err(|e| format!("SMTP STARTTLS error: {e}"))?
     };
+
+    let mut builder = builder.port(port).timeout(Some(Duration::from_secs(10)));
+
+    // Attach credentials only when both username and password are provided.
+    if let (Some(u), Some(p)) = (username.as_deref(), password.as_deref()) {
+        if !u.is_empty() && !p.is_empty() {
+            builder = builder.credentials(Credentials::new(u.to_string(), p.to_string()));
+        }
+    }
+
+    let transport = builder.build();
 
     transport
         .send(email)
