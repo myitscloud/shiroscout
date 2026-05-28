@@ -393,7 +393,7 @@ function UserRow({
                   onAction(
                     user,
                     "unlock",
-                    `Enable-LocalUser -Name "${user.username}"`
+                    `Unlock-LocalUser -Name "${user.username}"`
                   )
                 }
                 status={actions["unlock"] ?? "idle"}

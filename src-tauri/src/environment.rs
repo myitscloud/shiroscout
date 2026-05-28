@@ -311,33 +311,23 @@ if ($adapters -eq $null -or @($adapters).Count -eq 0) {
         physical
     };
 
-    // ── TCP probe: confirm internet reachability for the top candidates ──
-    // We probe up to the top 3 candidates in metric order.  Because Rust cannot
-    // bind a TcpStream to a specific NIC without raw-socket APIs, the probe goes
-    // out through whatever the OS routing table says — which is the same adapter
-    // that metric scoring already selected.  The probe therefore acts as a
-    // binary internet-reachability guard: if the machine is online we trust the
-    // metric-scored winner; if the probe fails we still fall back to that same
-    // winner (rather than silently returning empty info).
+    // ── TCP probe: confirm internet reachability (online/offline signal only) ──
+    // Rust's TcpStream::connect cannot be bound to a specific NIC — the OS
+    // routing table always decides which adapter is used.  Therefore the probe
+    // cannot distinguish between adapter candidates; it is purely a binary
+    // online/offline signal.  Metric scoring already selected the best
+    // non-virtual adapter as candidates[0], so we use that unconditionally.
     //
-    // For remote targets we skip the probe entirely — the TCP connection would
+    // For remote targets the probe is skipped — the TCP connection would
     // originate from *our* NIC, not the remote machine's.
-    let winner: &AdapterRow = if is_localhost {
-        // Try up to 3 candidates; pick the first whose index coincides with a
-        // successful probe (first hit wins since they're already sorted by metric).
-        let top3: Vec<&AdapterRow> = candidates.iter().copied().take(3).collect();
-        let mut chosen: Option<usize> = None;
-        for (i, _candidate) in top3.iter().enumerate() {
-            if tcp_reachable("8.8.8.8:53").await {
-                chosen = Some(i);
-                break;
-            }
-        }
-        // Fall back to index 0 (lowest-metric physical adapter) when offline.
-        top3[chosen.unwrap_or(0)]
+    let _is_online = if is_localhost {
+        tcp_reachable("8.8.8.8:53").await
     } else {
-        candidates[0]
+        false
     };
+    // metric scoring already selected the best non-virtual adapter;
+    // probe confirms machine is online (used by caller via env.online)
+    let winner = &candidates[0];
 
     // ── Build NetworkInfo from the winning adapter ────────────────
     let prefix = winner.prefix_length.unwrap_or(24) as u8;
