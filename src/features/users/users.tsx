@@ -238,7 +238,7 @@ function UserRow({
     const safeUser = user.username.replace(/'/g, "''");
     let cmd = `$p = ConvertTo-SecureString '${safePwd}' -AsPlainText -Force; Set-LocalUser -Name '${safeUser}' -Password $p -ErrorAction Stop`;
     if (mustChange) {
-      cmd += `; net user '${safeUser}' /logonpasswordchg:yes`;
+      cmd += `; net user "${safeUser}" /logonpasswordchg:yes`;
     }
     onAction(user, "resetpwd", cmd);
     setPwdOpen(false);
@@ -807,7 +807,7 @@ export default function Users() {
               return u;
             }
             if (action === "unlock" || action === "enable") {
-              return { ...u, status: "Active" as const };
+              return { ...u, status: "Active" as const, passwordLocked: false };
             }
             if (action === "disable") {
               return { ...u, status: "Disabled" as const };
