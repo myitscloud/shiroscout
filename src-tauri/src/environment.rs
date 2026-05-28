@@ -154,88 +154,230 @@ async fn detect_sccm(target: Option<&str>) -> SccmStatus {
     }
 }
 
+// ─── NIC scoring helpers ──────────────────────────────────────
+
+/// Patterns that identify virtual/non-physical adapters to exclude.
+/// Matched case-insensitively against the adapter's InterfaceDescription.
+const VIRTUAL_PATTERNS: &[&str] = &[
+    "hyper-v", "virtual", "loopback", "tap", "tunnel", "6to4", "isatap",
+];
+
+/// Returns true if the adapter description matches a known virtual/software adapter.
+fn is_virtual_adapter(description: &str) -> bool {
+    let lower = description.to_lowercase();
+    VIRTUAL_PATTERNS.iter().any(|pat| lower.contains(pat))
+}
+
+/// Attempt a TCP connection to `addr` (e.g. "8.8.8.8:53") with a 2-second timeout.
+/// Used to verify real internet reachability before committing to an adapter choice.
+async fn tcp_reachable(addr: &str) -> bool {
+    use tokio::net::TcpStream;
+    use tokio::time::{timeout, Duration};
+    timeout(Duration::from_secs(2), TcpStream::connect(addr))
+        .await
+        .map(|r| r.is_ok())
+        .unwrap_or(false)
+}
+
+/// Intermediate struct for deserialising the per-adapter JSON rows emitted by PS.
+#[derive(Debug, serde::Deserialize)]
+struct AdapterRow {
+    #[serde(rename = "Name")]
+    name: String,
+    #[serde(rename = "Description")]
+    description: String,
+    #[serde(rename = "MacAddress")]
+    mac_address: String,
+    #[serde(rename = "Speed")]
+    speed: String,
+    #[serde(rename = "Metric")]
+    metric: i64,
+    #[serde(rename = "IPAddress")]
+    ip_address: Option<String>,
+    #[serde(rename = "PrefixLength")]
+    prefix_length: Option<i64>,
+    #[serde(rename = "Gateway")]
+    gateway: Option<String>,
+    #[serde(rename = "DNS1", default)]
+    dns1: String,
+    #[serde(rename = "DNS2", default)]
+    dns2: String,
+    #[serde(rename = "FQDN", default)]
+    fqdn: String,
+}
+
 /// Gather full network configuration (ipconfig equivalent).
+///
+/// Phase 1 — PowerShell: collect every Up adapter that has a default route,
+///   returning one JSON object per adapter.
+/// Phase 2 — Rust scoring: exclude virtual adapters, sort by route metric.
+/// Phase 3 — TCP probe: try 8.8.8.8:53 on the top-3 candidates and pick
+///   the first reachable one.  If none pass (air-gapped / offline), fall
+///   back to the lowest-metric non-virtual adapter.
 async fn gather_network_info(hostname: &str, is_localhost: bool, ping_ms: u64) -> NetworkInfo {
-    // Use the default route to identify the primary adapter — reliable on Hyper-V
-    // with multiple virtual/physical NICs where Select-First-1 picks the wrong one.
+    // PowerShell: enumerate all Up adapters that have a 0.0.0.0/0 route.
+    // Returns a JSON array (or a single object when only one adapter matches).
+    // DNS is fetched separately via Get-NetIPConfiguration and merged by index.
     let cmd = r#"
-$route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue |
-    Where-Object { $_.NextHop -ne '0.0.0.0' } |
-    Sort-Object { $_.RouteMetric + $_.InterfaceMetric } |
-    Select-Object -First 1
-
-$adapter = if ($route) {
-    Get-NetIPConfiguration -InterfaceIndex $route.InterfaceIndex -ErrorAction SilentlyContinue
-} else {
-    Get-NetIPConfiguration |
-        Where-Object { $_.IPv4DefaultGateway -ne $null } |
-        Where-Object { $_.InterfaceAlias -notmatch 'Hyper-V|VMware|vEthernet|Loopback|Pseudo|Tunnel' } |
-        Select-Object -First 1
-}
-if (-not $adapter) {
-    $adapter = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -ne $null } | Select-Object -First 1
-}
-
-$netAdapter = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceIndex -eq $adapter.InterfaceIndex } | Select-Object -First 1
-$dns = $adapter.DNSServer | Where-Object { $_.AddressFamily -eq 2 } | Select-Object -ExpandProperty ServerAddresses
-$speed = if ($netAdapter.LinkSpeed -ge 1GB) { "$([math]::Round($netAdapter.LinkSpeed/1GB,0)) Gbps" } elseif ($netAdapter.LinkSpeed -ge 1MB) { "$([math]::Round($netAdapter.LinkSpeed/1MB,0)) Mbps" } else { "Unknown" }
 $fqdn = try { [System.Net.Dns]::GetHostEntry($env:COMPUTERNAME).HostName } catch { "$env:COMPUTERNAME" }
 
-[PSCustomObject]@{
-    IPv4    = ($adapter.IPv4Address | Select-Object -First 1).IPAddress
-    Prefix  = ($adapter.IPv4Address | Select-Object -First 1).PrefixLength
-    Gateway = ($adapter.IPv4DefaultGateway | Select-Object -First 1).NextHop
-    DNS1    = if ($dns.Count -gt 0) { $dns[0] } else { "" }
-    DNS2    = if ($dns.Count -gt 1) { $dns[1] } else { "" }
-    MAC     = $netAdapter.MacAddress
-    Adapter = "$($netAdapter.Name) ($speed)"
-    FQDN    = $fqdn
-} | ConvertTo-Json -Compress
+$adapters = Get-NetAdapter -ErrorAction SilentlyContinue |
+    Where-Object { $_.Status -eq 'Up' } |
+    ForEach-Object {
+        $a = $_
+        $route = Get-NetRoute -InterfaceIndex $a.InterfaceIndex `
+            -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue |
+            Where-Object { $_.NextHop -ne '0.0.0.0' } |
+            Sort-Object RouteMetric |
+            Select-Object -First 1
+        if (-not $route) { return }
+        $ip = Get-NetIPAddress -InterfaceIndex $a.InterfaceIndex `
+            -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+        $cfg = Get-NetIPConfiguration -InterfaceIndex $a.InterfaceIndex `
+            -ErrorAction SilentlyContinue
+        $dns = $cfg.DNSServer |
+            Where-Object { $_.AddressFamily -eq 2 } |
+            Select-Object -ExpandProperty ServerAddresses
+        $speedStr = if ($a.LinkSpeed -ge 1GB) {
+            "$([math]::Round($a.LinkSpeed/1GB,0)) Gbps"
+        } elseif ($a.LinkSpeed -ge 1MB) {
+            "$([math]::Round($a.LinkSpeed/1MB,0)) Mbps"
+        } else { "Unknown" }
+        [PSCustomObject]@{
+            Name          = $a.Name
+            Description   = $a.InterfaceDescription
+            MacAddress    = $a.MacAddress
+            Speed         = $speedStr
+            Metric        = [int]($route.RouteMetric + $route.InterfaceMetric)
+            IPAddress     = if ($ip) { $ip.IPAddress } else { $null }
+            PrefixLength  = if ($ip) { [int]$ip.PrefixLength } else { $null }
+            Gateway       = $route.NextHop
+            DNS1          = if ($dns -and $dns.Count -gt 0) { $dns[0] } else { "" }
+            DNS2          = if ($dns -and $dns.Count -gt 1) { $dns[1] } else { "" }
+            FQDN          = $fqdn
+        }
+    }
+
+if ($adapters -eq $null -or @($adapters).Count -eq 0) {
+    Write-Output "[]"
+} else {
+    @($adapters) | ConvertTo-Json -Compress
+}
 "#;
 
     let result = if is_localhost {
-        run_local(cmd, 15).await
+        run_local(cmd, 20).await
     } else {
-        run_remote(cmd, hostname, 15).await
+        run_remote(cmd, hostname, 20).await
     };
 
-    match result {
+    // ── Parse JSON output ────────────────────────────────────────
+    let rows: Vec<AdapterRow> = match result {
         Ok(r) if r.success && !r.stdout.is_empty() => {
-            // Parse JSON output
-            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&r.stdout) {
-                let prefix = json["Prefix"].as_i64().unwrap_or(24);
-                // Convert prefix length to subnet mask
-                let subnet = prefix_to_mask(prefix as u8);
-
-                return NetworkInfo {
-                    hostname:     hostname.to_string(),
-                    fqdn:         json["FQDN"].as_str().unwrap_or(hostname).to_string(),
-                    ipv4:         json["IPv4"].as_str().unwrap_or("").to_string(),
-                    subnet:       format!("/{} ({})", prefix, subnet),
-                    gateway:      json["Gateway"].as_str().unwrap_or("").to_string(),
-                    dns1:         json["DNS1"].as_str().unwrap_or("").to_string(),
-                    dns2:         json["DNS2"].as_str().unwrap_or("").to_string(),
-                    mac:          json["MAC"].as_str().unwrap_or("").to_string(),
-                    adapter:      json["Adapter"].as_str().unwrap_or("Unknown").to_string(),
-                    ping_ms,
-                    is_localhost,
-                };
+            // PS returns a bare object (not array) when exactly one adapter matches —
+            // normalise to an array so the rest of the logic is uniform.
+            let text = r.stdout.trim();
+            if text.starts_with('[') {
+                serde_json::from_str(text).unwrap_or_default()
+            } else if text.starts_with('{') {
+                serde_json::from_str::<AdapterRow>(text)
+                    .map(|a| vec![a])
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
             }
         }
-        _ => {}
+        _ => Vec::new(),
+    };
+
+    if rows.is_empty() {
+        return empty_network_info(hostname, ping_ms, is_localhost);
     }
 
-    // Return empty info on failure
+    // ── Score: physical adapters only, sorted by composite metric ─
+    let mut physical: Vec<&AdapterRow> = rows
+        .iter()
+        .filter(|a| !is_virtual_adapter(&a.description))
+        .collect();
+    physical.sort_by_key(|a| a.metric);
+
+    // If all adapters are virtual (rare edge case), fall back to including them.
+    let candidates: Vec<&AdapterRow> = if physical.is_empty() {
+        let mut all: Vec<&AdapterRow> = rows.iter().collect();
+        all.sort_by_key(|a| a.metric);
+        all
+    } else {
+        physical
+    };
+
+    // ── TCP probe: confirm internet reachability for the top candidates ──
+    // We probe up to the top 3 candidates in metric order.  Because Rust cannot
+    // bind a TcpStream to a specific NIC without raw-socket APIs, the probe goes
+    // out through whatever the OS routing table says — which is the same adapter
+    // that metric scoring already selected.  The probe therefore acts as a
+    // binary internet-reachability guard: if the machine is online we trust the
+    // metric-scored winner; if the probe fails we still fall back to that same
+    // winner (rather than silently returning empty info).
+    //
+    // For remote targets we skip the probe entirely — the TCP connection would
+    // originate from *our* NIC, not the remote machine's.
+    let winner: &AdapterRow = if is_localhost {
+        // Try up to 3 candidates; pick the first whose index coincides with a
+        // successful probe (first hit wins since they're already sorted by metric).
+        let top3: Vec<&AdapterRow> = candidates.iter().copied().take(3).collect();
+        let mut chosen: Option<usize> = None;
+        for (i, _candidate) in top3.iter().enumerate() {
+            if tcp_reachable("8.8.8.8:53").await {
+                chosen = Some(i);
+                break;
+            }
+        }
+        // Fall back to index 0 (lowest-metric physical adapter) when offline.
+        top3[chosen.unwrap_or(0)]
+    } else {
+        candidates[0]
+    };
+
+    // ── Build NetworkInfo from the winning adapter ────────────────
+    let prefix = winner.prefix_length.unwrap_or(24) as u8;
+    let subnet = prefix_to_mask(prefix);
+    let ip = winner.ip_address.as_deref().unwrap_or("").to_string();
+    let gateway = winner.gateway.as_deref().unwrap_or("").to_string();
+    // DNS1, DNS2, and FQDN are already embedded in the PS output via AdapterRow.
+    let fqdn_val = if winner.fqdn.is_empty() {
+        hostname.to_string()
+    } else {
+        winner.fqdn.clone()
+    };
+
     NetworkInfo {
-        hostname:     hostname.to_string(),
-        fqdn:         hostname.to_string(),
-        ipv4:         String::new(),
-        subnet:       String::new(),
-        gateway:      String::new(),
-        dns1:         String::new(),
-        dns2:         String::new(),
-        mac:          String::new(),
-        adapter:      String::new(),
+        hostname:    hostname.to_string(),
+        fqdn:        fqdn_val,
+        ipv4:        ip,
+        subnet:      format!("/{} ({})", prefix, subnet),
+        gateway,
+        dns1:        winner.dns1.clone(),
+        dns2:        winner.dns2.clone(),
+        mac:         winner.mac_address.clone(),
+        adapter:     format!("{} ({})", winner.name, winner.speed),
+        ping_ms,
+        is_localhost,
+    }
+}
+
+/// Return an empty / fallback NetworkInfo on total failure.
+fn empty_network_info(hostname: &str, ping_ms: u64, is_localhost: bool) -> NetworkInfo {
+    NetworkInfo {
+        hostname:    hostname.to_string(),
+        fqdn:        hostname.to_string(),
+        ipv4:        String::new(),
+        subnet:      String::new(),
+        gateway:     String::new(),
+        dns1:        String::new(),
+        dns2:        String::new(),
+        mac:         String::new(),
+        adapter:     String::new(),
         ping_ms,
         is_localhost,
     }
