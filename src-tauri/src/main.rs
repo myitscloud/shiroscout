@@ -310,13 +310,11 @@ async fn save_api_key(provider_id: String, api_key: String) -> Result<(), String
     entry.set_password(&api_key).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-async fn load_api_key(provider_id: String) -> Result<String, String> {
-    let entry = keyring::Entry::new("shiroscout", &provider_id)
-        .map_err(|e| e.to_string())?;
-    // Return empty string if not found rather than error
-    Ok(entry.get_password().unwrap_or_default())
-}
+// SECURITY: load_api_key removed from IPC surface to prevent renderer-side
+// extraction of stored secrets. Use api_key_exists/get_api_key_status to check
+// presence; only Rust-side code (llm.rs) reads the actual secret value via
+// keyring directly. If the frontend needs to confirm a key works, route through
+// a backend command that uses the key server-side (e.g. ai_chat, test_smtp_connection).
 
 // FIX: delete_credential → delete_password for keyring v2
 #[tauri::command]
@@ -503,7 +501,6 @@ fn main() {
             test_smtp_connection,
             // API key management
             save_api_key,
-            load_api_key,
             delete_api_key,
             // App config
             load_config,

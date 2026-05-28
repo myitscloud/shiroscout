@@ -312,10 +312,12 @@ export async function saveApiKey(
   return invoke<void>("save_api_key", { providerId, apiKey });
 }
 
-/** Load API key from OS keychain. */
-export async function loadApiKey(providerId: string): Promise<string> {
-  return invoke<string>("load_api_key", { providerId });
-}
+/**
+ * SECURITY: load_api_key is intentionally not exposed to the renderer.
+ * Use apiKeyExists() / getApiKeyStatus() to check presence. Never extract the
+ * secret to the frontend — let backend commands (ai_chat, test_smtp_connection)
+ * consume the key server-side via the keychain directly.
+ */
 
 /** Delete API key from OS keychain. */
 export async function deleteApiKey(providerId: string): Promise<void> {
