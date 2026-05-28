@@ -6,6 +6,7 @@ mod environment;
 mod history;
 mod llm;
 mod config;
+mod tests;
 
 use ps::{PsOptions, PsResult};
 use environment::{EnvironmentResult};
