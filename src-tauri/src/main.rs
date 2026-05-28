@@ -443,6 +443,124 @@ async fn export_logs(logs: Vec<LogEntry>, format: String, path: String) -> Resul
 }
 
 // ═══════════════════════════════════════════════════════════════
+//  WINDOWS UPDATE  (issue #37 — COM via PowerShell, no PSWindowsUpdate)
+// ═══════════════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn get_wu_status() -> Result<serde_json::Value, String> {
+    let cmd = r#"
+try {
+    $session = New-Object -ComObject Microsoft.Update.Session
+    $searcher = $session.CreateUpdateSearcher()
+    $history = $searcher.QueryHistory(0, 1)
+    $pending = $searcher.Search('IsInstalled=0 and IsHidden=0')
+    [PSCustomObject]@{
+        PendingCount   = $pending.Updates.Count
+        LastChecked    = (Get-Date).ToString('o')
+        LastInstalled  = if ($history.Count -gt 0) { $history.Item(0).Date.ToString('o') } else { $null }
+        RebootRequired = Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
+    } | ConvertTo-Json -Compress
+} catch {
+    [PSCustomObject]@{ Error = $_.Exception.Message } | ConvertTo-Json -Compress
+}
+"#;
+    let result = ps::run_local(cmd, 30).await.map_err(|e| e.message)?;
+    serde_json::from_str(&result.stdout).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_pending_reboot() -> Result<bool, String> {
+    let cmd = r#"
+$keys = @(
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired',
+    'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\PendingFileRenameOperations',
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
+)
+$keys | ForEach-Object { Test-Path $_ } | Where-Object { $_ } | Measure-Object | Select-Object -ExpandProperty Count | ForEach-Object { $_ -gt 0 }
+"#;
+    let result = ps::run_local(cmd, 10).await.map_err(|e| e.message)?;
+    Ok(result.stdout.trim().eq_ignore_ascii_case("true"))
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  REMOTE TOOLS  (issue #50 — RDP launch, Wake-on-LAN, port test)
+// ═══════════════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn launch_rdp(hostname: String) -> Result<String, String> {
+    let cmd = format!("Start-Process mstsc -ArgumentList '/v:{hostname}'; 'Launched'");
+    let r = ps::run_local(&cmd, 10).await.map_err(|e| e.message)?;
+    Ok(r.stdout.trim().to_string())
+}
+
+#[tauri::command]
+async fn send_wol(mac_address: String) -> Result<String, String> {
+    // Sanitise the MAC address before embedding in PowerShell to prevent injection.
+    let safe_mac = mac_address.replace('\'', "");
+    let cmd = format!(
+        r#"
+$mac = '{mac}' -replace '[^0-9A-Fa-f]', ''
+if ($mac.Length -ne 12) {{ throw 'Invalid MAC address' }}
+$bytes = [byte[]]((0xFF) * 6)
+$macBytes = [byte[]]($mac -split '(?<=\G..)' | Where-Object {{ $_ }} | ForEach-Object {{ [Convert]::ToByte($_, 16) }})
+$packet = $bytes + ($macBytes * 16)
+$udp = New-Object System.Net.Sockets.UdpClient
+$udp.Connect([System.Net.IPAddress]::Broadcast, 9)
+$udp.Send($packet, $packet.Length) | Out-Null
+$udp.Close()
+'WoL packet sent'
+"#,
+        mac = safe_mac
+    );
+    let r = ps::run_local(&cmd, 10).await.map_err(|e| e.message)?;
+    Ok(r.stdout.trim().to_string())
+}
+
+#[tauri::command]
+async fn test_port_connectivity(
+    hostname: String,
+    ports: Vec<u16>,
+) -> Result<serde_json::Value, String> {
+    let safe_host = hostname.replace('\'', "");
+    let ports_ps = ports
+        .iter()
+        .map(|p| p.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let cmd = format!(
+        r#"
+@({ports}) | ForEach-Object {{
+    $port = $_
+    $result = Test-NetConnection -ComputerName '{host}' -Port $port -WarningAction SilentlyContinue -ErrorAction SilentlyContinue
+    [PSCustomObject]@{{ Port = $port; Open = $result.TcpTestSucceeded; Latency = $result.PingReplyDetails.RoundtripTime }}
+}} | ConvertTo-Json -Compress
+"#,
+        ports = ports_ps,
+        host = safe_host
+    );
+    let r = ps::run_local(&cmd, 30).await.map_err(|e| e.message)?;
+    serde_json::from_str(&r.stdout).map_err(|e| e.to_string())
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  DISK OPERATIONS  (Wave 3b — partitions + BitLocker status)
+// ═══════════════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn get_disk_partitions() -> Result<serde_json::Value, String> {
+    let cmd = r#"Get-Partition | Select-Object DriveLetter,@{N='SizeGB';E={[math]::Round($_.Size/1GB,2)}},Type,IsSystem,IsBoot,IsHidden | ConvertTo-Json -Compress"#;
+    let r = ps::run_local(cmd, 15).await.map_err(|e| e.message)?;
+    serde_json::from_str(&r.stdout).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_bitlocker_status() -> Result<serde_json::Value, String> {
+    let cmd = r#"Get-BitLockerVolume -ErrorAction SilentlyContinue | Select-Object MountPoint,ProtectionStatus,EncryptionMethod,EncryptionPercentage | ConvertTo-Json -Compress"#;
+    let r = ps::run_local(cmd, 15).await.map_err(|e| e.message)?;
+    serde_json::from_str(&r.stdout).map_err(|e| e.to_string())
+}
+
+// ═══════════════════════════════════════════════════════════════
 //  APP ENTRY POINT
 // ═══════════════════════════════════════════════════════════════
 
@@ -483,6 +601,16 @@ fn main() {
             save_config,
             // Log export
             export_logs,
+            // Windows Update (issue #37)
+            get_wu_status,
+            get_pending_reboot,
+            // Remote tools (issue #50)
+            launch_rdp,
+            send_wol,
+            test_port_connectivity,
+            // Disk operations (Wave 3b)
+            get_disk_partitions,
+            get_bitlocker_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ShiroScout");
