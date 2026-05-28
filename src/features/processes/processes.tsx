@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import { type ProcessPriority, runPs } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 interface ProcessEntry {
@@ -9,202 +10,142 @@ interface ProcessEntry {
   name: string;
   path: string;
   pid: number;
+  priority: ProcessPriority;
   ramMB: number;
   status: "Running" | "Suspended";
   user: string;
 }
 
-// ─── Sample process data ──────────────────────────────────────
-const INITIAL_PROCESSES: ProcessEntry[] = [
-  {
-    pid: 4,
-    name: "System",
-    cpu: 0.1,
-    ramMB: 0.1,
-    status: "Running",
-    user: "SYSTEM",
-    path: "",
-  },
-  {
-    pid: 988,
-    name: "svchost.exe",
-    cpu: 0.4,
-    ramMB: 22,
-    status: "Running",
-    user: "SYSTEM",
-    path: "C:\\Windows\\System32\\svchost.exe",
-  },
-  {
-    pid: 1044,
-    name: "svchost.exe",
-    cpu: 0.8,
-    ramMB: 48,
-    status: "Running",
-    user: "NETWORK SERVICE",
-    path: "C:\\Windows\\System32\\svchost.exe",
-  },
-  {
-    pid: 1156,
-    name: "svchost.exe",
-    cpu: 0.2,
-    ramMB: 18,
-    status: "Running",
-    user: "LOCAL SERVICE",
-    path: "C:\\Windows\\System32\\svchost.exe",
-  },
-  {
-    pid: 1204,
-    name: "WmiPrvSE.exe",
-    cpu: 0.3,
-    ramMB: 34,
-    status: "Running",
-    user: "SYSTEM",
-    path: "C:\\Windows\\System32\\wbem\\WmiPrvSE.exe",
-  },
-  {
-    pid: 1388,
-    name: "lsass.exe",
-    cpu: 0.2,
-    ramMB: 22,
-    status: "Running",
-    user: "SYSTEM",
-    path: "C:\\Windows\\System32\\lsass.exe",
-  },
-  {
-    pid: 1480,
-    name: "MpDefenderCoreService.exe",
-    cpu: 1.2,
-    ramMB: 58,
-    status: "Running",
-    user: "SYSTEM",
-    path: "C:\\ProgramData\\Microsoft\\Windows Defender\\Platform\\MpDefenderCoreService.exe",
-  },
-  {
-    pid: 1720,
-    name: "MsMpEng.exe",
-    cpu: 6.7,
-    ramMB: 210,
-    status: "Running",
-    user: "SYSTEM",
-    path: "C:\\ProgramData\\Microsoft\\Windows Defender\\Platform\\MsMpEng.exe",
-  },
-  {
-    pid: 2204,
-    name: "explorer.exe",
-    cpu: 0.8,
-    ramMB: 88,
-    status: "Running",
-    user: "jsmith",
-    path: "C:\\Windows\\explorer.exe",
-  },
-  {
-    pid: 3712,
-    name: "chrome.exe",
-    cpu: 8.2,
-    ramMB: 512,
-    status: "Running",
-    user: "jsmith",
-    path: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  },
-  {
-    pid: 3800,
-    name: "chrome.exe",
-    cpu: 2.1,
-    ramMB: 148,
-    status: "Running",
-    user: "jsmith",
-    path: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  },
-  {
-    pid: 3900,
-    name: "chrome.exe",
-    cpu: 0.4,
-    ramMB: 96,
-    status: "Running",
-    user: "jsmith",
-    path: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  },
-  {
-    pid: 4200,
-    name: "OUTLOOK.EXE",
-    cpu: 1.2,
-    ramMB: 320,
-    status: "Running",
-    user: "jsmith",
-    path: "C:\\Program Files\\Microsoft Office\\root\\Office16\\OUTLOOK.EXE",
-  },
-  {
-    pid: 4400,
-    name: "Teams.exe",
-    cpu: 3.4,
-    ramMB: 415,
-    status: "Running",
-    user: "jsmith",
-    path: "C:\\Users\\jsmith\\AppData\\Local\\Microsoft\\Teams\\current\\Teams.exe",
-  },
-  {
-    pid: 4600,
-    name: "OneDrive.exe",
-    cpu: 1.2,
-    ramMB: 145,
-    status: "Running",
-    user: "jsmith",
-    path: "C:\\Users\\jsmith\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe",
-  },
-  {
-    pid: 4821,
-    name: "Code.exe",
-    cpu: 4.1,
-    ramMB: 380,
-    status: "Running",
-    user: "jsmith",
-    path: "C:\\Users\\jsmith\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe",
-  },
-  {
-    pid: 5104,
-    name: "wuauclt.exe",
-    cpu: 14.3,
-    ramMB: 92,
-    status: "Running",
-    user: "SYSTEM",
-    path: "C:\\Windows\\System32\\wuauclt.exe",
-  },
-  {
-    pid: 5200,
-    name: "SearchIndexer.exe",
-    cpu: 2.4,
-    ramMB: 66,
-    status: "Running",
-    user: "SYSTEM",
-    path: "C:\\Windows\\system32\\SearchIndexer.exe",
-  },
-  {
-    pid: 5600,
-    name: "Spotify.exe",
-    cpu: 0.8,
-    ramMB: 220,
-    status: "Suspended",
-    user: "jsmith",
-    path: "C:\\Users\\jsmith\\AppData\\Roaming\\Spotify\\Spotify.exe",
-  },
-  {
-    pid: 6320,
-    name: "OneDrive.exe",
-    cpu: 0.1,
-    ramMB: 45,
-    status: "Running",
-    user: "jsmith",
-    path: "C:\\Users\\jsmith\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe",
-  },
-];
-
 type SortKey = "name" | "cpu" | "ramMB" | "pid";
 type SortDir = "asc" | "desc";
 
+interface Snack {
+  id: number;
+  message: string;
+  type: "ok" | "err";
+}
+
+const PRIORITY_OPTIONS: ProcessPriority[] = [
+  "Idle",
+  "BelowNormal",
+  "Normal",
+  "AboveNormal",
+  "High",
+  "Realtime",
+];
+
+const PS_PRIORITY_MAP: Record<ProcessPriority, string> = {
+  Idle: "Idle",
+  BelowNormal: "BelowNormal",
+  Normal: "Normal",
+  AboveNormal: "AboveNormal",
+  High: "High",
+  Realtime: "RealTime",
+};
+
+function priorityLabel(p: ProcessPriority): string {
+  if (p === "BelowNormal") {
+    return "Below Normal";
+  }
+  if (p === "AboveNormal") {
+    return "Above Normal";
+  }
+  return p;
+}
+
+// Map PS priority class string → our union
+function parsePriority(raw: string | undefined): ProcessPriority {
+  if (!raw) {
+    return "Normal";
+  }
+  const map: Record<string, ProcessPriority> = {
+    idle: "Idle",
+    belownormal: "BelowNormal",
+    normal: "Normal",
+    abovenormal: "AboveNormal",
+    high: "High",
+    realtime: "Realtime",
+  };
+  return map[raw.toLowerCase()] ?? "Normal";
+}
+
+// ─── Snackbar ────────────────────────────────────────────────
+function SnackBar({
+  snacks,
+  onDismiss,
+}: {
+  snacks: Snack[];
+  onDismiss: (id: number) => void;
+}) {
+  if (snacks.length === 0) {
+    return null;
+  }
+  return (
+    <div
+      style={{
+        position: "fixed",
+        bottom: 48,
+        right: 20,
+        display: "flex",
+        flexDirection: "column",
+        gap: 6,
+        zIndex: 9999,
+      }}
+    >
+      {snacks.map((s) => (
+        <div
+          key={s.id}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            padding: "9px 14px",
+            borderRadius: 7,
+            background: s.type === "ok" ? ss.badgeOkBg : ss.badgeErrBg,
+            border: `1px solid ${s.type === "ok" ? "rgba(63,185,80,.35)" : "rgba(248,81,73,.35)"}`,
+            color: s.type === "ok" ? ss.badgeOk : ss.badgeErr,
+            fontSize: 12,
+            fontFamily: ss.fontUI,
+            boxShadow: "0 4px 12px rgba(0,0,0,.4)",
+            minWidth: 220,
+            maxWidth: 380,
+          }}
+        >
+          <span style={{ flex: 1 }}>{s.message}</span>
+          <button
+            aria-label="Dismiss notification"
+            onClick={() => onDismiss(s.id)}
+            style={{
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              color: "inherit",
+              fontSize: 14,
+              lineHeight: 1,
+            }}
+            type="button"
+          >
+            &times;
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function cpuColor(value: number): string {
+  if (value > 20) {
+    return ss.ledRed;
+  }
+  if (value > 5) {
+    return ss.ledYellow;
+  }
+  return ss.accentBlue;
+}
+
 // ─── CPU usage bar ────────────────────────────────────────────
 function CpuBar({ value }: { value: number }) {
-  const color =
-    value > 20 ? ss.ledRed : value > 5 ? ss.ledYellow : ss.accentBlue;
+  const color = cpuColor(value);
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       <div
@@ -278,22 +219,85 @@ function RamBar({ value }: { value: number }) {
   );
 }
 
+// ─── Sort header (standalone to avoid nested component lint error) ────────────
+interface SortHeaderProps {
+  k: SortKey;
+  label: string;
+  onToggle: (k: SortKey) => void;
+  sortDir: SortDir;
+  sortKey: SortKey;
+}
+
+function sortIndicator(active: boolean, dir: SortDir): string {
+  if (!active) {
+    return "";
+  }
+  return dir === "asc" ? "↑" : "↓";
+}
+
+function SortHeader({ label, k, sortKey, sortDir, onToggle }: SortHeaderProps) {
+  const active = sortKey === k;
+  return (
+    <th
+      onClick={() => onToggle(k)}
+      style={{
+        padding: "7px 10px",
+        textAlign: "left",
+        fontSize: 10,
+        fontWeight: 600,
+        color: active ? ss.accentBlue : ss.textMuted,
+        textTransform: "uppercase",
+        letterSpacing: ".06em",
+        borderBottom: `1px solid ${ss.border}`,
+        cursor: "pointer",
+        userSelect: "none",
+        background: ss.bgRaised,
+        whiteSpace: "nowrap",
+      }}
+    >
+      {label} {sortIndicator(active, sortDir)}
+    </th>
+  );
+}
+
 // ─── Main Processes page ──────────────────────────────────────
-export default function Processes() {
+export function Processes() {
   const { addLog } = useEnvironment();
-  const [processes, setProcesses] = useState<ProcessEntry[]>(INITIAL_PROCESSES);
+  const [processes, setProcesses] = useState<ProcessEntry[]>([]);
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("cpu");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [killing, setKilling] = useState<number | null>(null);
+  const [settingPrio, setSettingPrio] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const [snacks, setSnacks] = useState<Snack[]>([]);
+  const snackSeq = useRef(0);
+
+  const showSnack = useCallback((type: "ok" | "err", message: string) => {
+    snackSeq.current += 1;
+    const id = snackSeq.current;
+    setSnacks((p) => [...p, { id, type, message }]);
+    setTimeout(() => setSnacks((p) => p.filter((s) => s.id !== id)), 4000);
+  }, []);
+
+  const dismissSnack = useCallback((id: number) => {
+    setSnacks((p) => p.filter((s) => s.id !== id));
+  }, []);
 
   const fetchProcesses = useCallback(async () => {
     setLoading(true);
     try {
-      const ps = `Get-Process | Select-Object Id,Name,@{n='CPU';e={[math]::Round($_.CPU,2)}},@{n='RamMB';e={[math]::Round($_.WorkingSet64/1MB)}},Path | ConvertTo-Json -Compress -Depth 2`;
+      const ps = [
+        "Get-Process | Select-Object Id,Name,",
+        "@{n='CPU';e={[math]::Round($_.CPU,2)}},",
+        "@{n='RamMB';e={[math]::Round($_.WorkingSet64/1MB)}},",
+        "Path,",
+        "@{n='Priority';e={$_.PriorityClass.ToString()}} |",
+        "ConvertTo-Json -Compress -Depth 2",
+      ].join("");
       const r = await runPs(ps, undefined, 30);
       if (!(r.success && r.stdout)) {
+        addLog("log-warn", "[PROC] No output from Get-Process");
         return;
       }
       const raw = JSON.parse(r.stdout.trim()) as Array<{
@@ -302,6 +306,7 @@ export default function Processes() {
         CPU: number | null;
         RamMB: number;
         Path: string | null;
+        Priority: string | null;
       }>;
       setProcesses(
         raw.map((p) => ({
@@ -312,6 +317,7 @@ export default function Processes() {
           status: "Running" as const,
           user: "",
           path: p.Path ?? "",
+          priority: parsePriority(p.Priority ?? ""),
         }))
       );
     } catch (err) {
@@ -328,11 +334,9 @@ export default function Processes() {
     fetchProcesses();
   }, [fetchProcesses]);
 
-  // Total usage
   const totalCpu = processes.reduce((a, p) => a + p.cpu, 0);
   const totalRam = processes.reduce((a, p) => a + p.ramMB, 0);
 
-  // Filter + sort
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
     const list = processes.filter(
@@ -343,8 +347,8 @@ export default function Processes() {
         p.user.toLowerCase().includes(q)
     );
     list.sort((a, b) => {
-      const av = a[sortKey],
-        bv = b[sortKey];
+      const av = a[sortKey];
+      const bv = b[sortKey];
       const cmp =
         typeof av === "string"
           ? (av as string).localeCompare(bv as string)
@@ -367,52 +371,81 @@ export default function Processes() {
     setKilling(proc.pid);
     addLog("log-warn", `[PROC] Killing ${proc.name} (PID ${proc.pid})…`);
     try {
-      const result = await runPs(
-        `Stop-Process -Id ${proc.pid} -Force -ErrorAction Stop`
-      );
-      if (!result.success) {
-        throw new Error(result.stderr?.split("\n")[0] || "Kill failed");
+      try {
+        await invoke<void>("kill_process", { pid: proc.pid });
+      } catch {
+        const result = await runPs(
+          `Stop-Process -Id ${proc.pid} -Force -ErrorAction Stop`
+        );
+        if (!result.success) {
+          throw new Error(result.stderr?.split("\n")[0] || "Kill failed");
+        }
       }
       setProcesses((prev) => prev.filter((p) => p.pid !== proc.pid));
       addLog("log-ok", `[OK] ${proc.name} (PID ${proc.pid}) terminated`);
+      showSnack("ok", `${proc.name} (PID ${proc.pid}) terminated`);
     } catch (err) {
-      addLog(
-        "log-err",
-        `[ERR] Kill failed: ${err instanceof Error ? err.message : String(err)}`
-      );
+      const msg = err instanceof Error ? err.message : String(err);
+      addLog("log-err", `[ERR] Kill failed: ${msg}`);
+      showSnack("err", `Kill failed: ${msg}`);
     } finally {
       setKilling(null);
     }
   }
 
-  function SortHeader({ label, k }: { label: string; k: SortKey }) {
-    const active = sortKey === k;
-    return (
-      <th
-        onClick={() => toggleSort(k)}
-        style={{
-          padding: "7px 10px",
-          textAlign: "left",
-          fontSize: 10,
-          fontWeight: 600,
-          color: active ? ss.accentBlue : ss.textMuted,
-          textTransform: "uppercase",
-          letterSpacing: ".06em",
-          borderBottom: `1px solid ${ss.border}`,
-          cursor: "pointer",
-          userSelect: "none",
-          background: ss.bgRaised,
-          whiteSpace: "nowrap",
-        }}
-      >
-        {label} {active ? (sortDir === "asc" ? "↑" : "↓") : ""}
-      </th>
+  async function setPriority(proc: ProcessEntry, priority: ProcessPriority) {
+    if (settingPrio === proc.pid) {
+      return;
+    }
+    setSettingPrio(proc.pid);
+    addLog(
+      "log-info",
+      `[PROC] Setting ${proc.name} (PID ${proc.pid}) priority → ${priority}`
     );
+    try {
+      try {
+        await invoke<void>("set_process_priority", { pid: proc.pid, priority });
+      } catch {
+        const result = await runPs(
+          `(Get-Process -Id ${proc.pid}).PriorityClass = [System.Diagnostics.ProcessPriorityClass]::${PS_PRIORITY_MAP[priority]}`
+        );
+        if (!result.success) {
+          throw new Error(
+            result.stderr?.split("\n")[0] || "Priority change failed"
+          );
+        }
+      }
+      setProcesses((prev) =>
+        prev.map((p) => (p.pid === proc.pid ? { ...p, priority } : p))
+      );
+      addLog("log-ok", `[OK] ${proc.name} priority set to ${priority}`);
+      showSnack("ok", `${proc.name} priority set to ${priority}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      addLog("log-err", `[ERR] Priority change failed: ${msg}`);
+      showSnack("err", `Priority change failed: ${msg}`);
+    } finally {
+      setSettingPrio(null);
+    }
   }
+
+  const thStyle = {
+    padding: "7px 10px",
+    textAlign: "left" as const,
+    fontSize: 10,
+    fontWeight: 600,
+    color: ss.textMuted,
+    textTransform: "uppercase" as const,
+    letterSpacing: ".06em",
+    borderBottom: `1px solid ${ss.border}`,
+    background: ss.bgRaised,
+  };
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
       <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
+
+      <SnackBar onDismiss={dismissSnack} snacks={snacks} />
 
       {/* Header */}
       <div
@@ -434,8 +467,10 @@ export default function Processes() {
             }}
           >
             <svg
+              aria-label="Processes"
               fill="none"
               height="18"
+              role="img"
               stroke={ss.accentBlue}
               strokeWidth="2"
               viewBox="0 0 24 24"
@@ -446,7 +481,8 @@ export default function Processes() {
             Processes
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            Running processes — click column headers to sort, X to terminate
+            Running processes — sort columns, filter by name, kill or set
+            priority
           </div>
         </div>
         <button
@@ -468,6 +504,7 @@ export default function Processes() {
           type="button"
         >
           <svg
+            aria-hidden="true"
             fill="none"
             height="12"
             stroke="currentColor"
@@ -486,7 +523,7 @@ export default function Processes() {
         </button>
       </div>
 
-      {/* Stats */}
+      {/* Stats + Search */}
       <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
         {[
           {
@@ -541,7 +578,6 @@ export default function Processes() {
 
         <div style={{ flex: 1 }} />
 
-        {/* Search */}
         <div
           style={{
             display: "flex",
@@ -555,6 +591,7 @@ export default function Processes() {
           }}
         >
           <svg
+            aria-hidden="true"
             fill="none"
             height="11"
             stroke={ss.textMuted}
@@ -581,6 +618,7 @@ export default function Processes() {
           />
           {search && (
             <button
+              aria-label="Clear filter"
               onClick={() => setSearch("")}
               style={{
                 background: "none",
@@ -591,7 +629,7 @@ export default function Processes() {
               }}
               type="button"
             >
-              ×
+              &times;
             </button>
           )}
         </div>
@@ -609,64 +647,65 @@ export default function Processes() {
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>
-              <SortHeader k="name" label="Name" />
-              <SortHeader k="pid" label="PID" />
-              <SortHeader k="cpu" label="CPU" />
-              <SortHeader k="ramMB" label="RAM" />
-              <th
-                style={{
-                  padding: "7px 10px",
-                  textAlign: "left",
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: ss.textMuted,
-                  textTransform: "uppercase",
-                  letterSpacing: ".06em",
-                  borderBottom: `1px solid ${ss.border}`,
-                  background: ss.bgRaised,
-                }}
-              >
-                Status
-              </th>
-              <th
-                style={{
-                  padding: "7px 10px",
-                  textAlign: "left",
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: ss.textMuted,
-                  textTransform: "uppercase",
-                  letterSpacing: ".06em",
-                  borderBottom: `1px solid ${ss.border}`,
-                  background: ss.bgRaised,
-                }}
-              >
-                User
-              </th>
-              <th
-                style={{
-                  padding: "7px 10px",
-                  textAlign: "center",
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: ss.textMuted,
-                  textTransform: "uppercase",
-                  letterSpacing: ".06em",
-                  borderBottom: `1px solid ${ss.border}`,
-                  background: ss.bgRaised,
-                  width: 50,
-                }}
-              >
+              <SortHeader
+                k="name"
+                label="Name"
+                onToggle={toggleSort}
+                sortDir={sortDir}
+                sortKey={sortKey}
+              />
+              <SortHeader
+                k="pid"
+                label="PID"
+                onToggle={toggleSort}
+                sortDir={sortDir}
+                sortKey={sortKey}
+              />
+              <SortHeader
+                k="cpu"
+                label="CPU"
+                onToggle={toggleSort}
+                sortDir={sortDir}
+                sortKey={sortKey}
+              />
+              <SortHeader
+                k="ramMB"
+                label="RAM"
+                onToggle={toggleSort}
+                sortDir={sortDir}
+                sortKey={sortKey}
+              />
+              <th style={thStyle}>Status</th>
+              <th style={{ ...thStyle, minWidth: 120 }}>Priority</th>
+              <th style={thStyle}>User</th>
+              <th style={{ ...thStyle, textAlign: "center", width: 50 }}>
                 Kill
               </th>
             </tr>
           </thead>
           <tbody>
+            {filtered.length === 0 && !loading && (
+              <tr>
+                <td
+                  colSpan={8}
+                  style={{
+                    padding: "32px 16px",
+                    textAlign: "center",
+                    fontSize: 12,
+                    color: ss.textMuted,
+                  }}
+                >
+                  {processes.length === 0
+                    ? "No process data — click Refresh"
+                    : `No processes match "${search}"`}
+                </td>
+              </tr>
+            )}
             {filtered.map((proc) => (
               <tr
                 key={`${proc.pid}-${proc.name}`}
                 style={{
-                  opacity: killing === proc.pid ? 0.5 : 1,
+                  opacity: killing === proc.pid ? 0.4 : 1,
                   transition: "opacity .2s",
                 }}
               >
@@ -763,6 +802,45 @@ export default function Processes() {
                     borderBottom: `1px solid ${ss.borderSubtle}`,
                   }}
                 >
+                  <select
+                    disabled={settingPrio === proc.pid || killing === proc.pid}
+                    onChange={(e) =>
+                      setPriority(proc, e.target.value as ProcessPriority)
+                    }
+                    style={{
+                      background: ss.bgRaised,
+                      border: `1px solid ${ss.border}`,
+                      borderRadius: 4,
+                      color: ss.textPrimary,
+                      fontFamily: ss.fontUI,
+                      fontSize: 10,
+                      padding: "2px 4px",
+                      cursor: settingPrio === proc.pid ? "wait" : "pointer",
+                      opacity: settingPrio === proc.pid ? 0.5 : 1,
+                      outline: "none",
+                    }}
+                    value={proc.priority}
+                  >
+                    {PRIORITY_OPTIONS.map((p) => (
+                      <option
+                        key={p}
+                        style={{
+                          background: ss.bgRaised,
+                          color: ss.textPrimary,
+                        }}
+                        value={p}
+                      >
+                        {priorityLabel(p)}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td
+                  style={{
+                    padding: "6px 10px",
+                    borderBottom: `1px solid ${ss.borderSubtle}`,
+                  }}
+                >
                   <span
                     style={{
                       fontSize: 11,
@@ -781,21 +859,20 @@ export default function Processes() {
                   }}
                 >
                   <button
+                    aria-label={`Terminate ${proc.name}`}
                     disabled={killing === proc.pid}
                     onClick={() => killProcess(proc)}
                     onMouseEnter={(e) => {
-                      (e.target as HTMLButtonElement).style.background =
-                        ss.badgeErrBg;
-                      (e.target as HTMLButtonElement).style.color = ss.badgeErr;
-                      (e.target as HTMLButtonElement).style.borderColor =
-                        "rgba(248,81,73,.4)";
+                      const btn = e.currentTarget;
+                      btn.style.background = ss.badgeErrBg;
+                      btn.style.color = ss.badgeErr;
+                      btn.style.borderColor = "rgba(248,81,73,.4)";
                     }}
                     onMouseLeave={(e) => {
-                      (e.target as HTMLButtonElement).style.background = "none";
-                      (e.target as HTMLButtonElement).style.color =
-                        ss.textMuted;
-                      (e.target as HTMLButtonElement).style.borderColor =
-                        ss.border;
+                      const btn = e.currentTarget;
+                      btn.style.background = "none";
+                      btn.style.color = ss.textMuted;
+                      btn.style.borderColor = ss.border;
                     }}
                     style={{
                       background: "none",
@@ -811,9 +888,11 @@ export default function Processes() {
                       transition: "all .12s",
                     }}
                     title={`Terminate ${proc.name} (PID ${proc.pid})`}
+                    type="button"
                   >
                     {killing === proc.pid ? (
                       <svg
+                        aria-hidden="true"
                         fill="none"
                         height="10"
                         stroke={ss.accentBlue}
@@ -827,6 +906,7 @@ export default function Processes() {
                       </svg>
                     ) : (
                       <svg
+                        aria-hidden="true"
                         fill="none"
                         height="10"
                         stroke="currentColor"
@@ -868,3 +948,5 @@ export default function Processes() {
     </div>
   );
 }
+
+export default Processes;

@@ -266,6 +266,35 @@ export async function saveConfig(config: AppConfig): Promise<void> {
   return invoke<void>("save_config", { config: safe });
 }
 
+// ─── Process management ───────────────────────────────────────
+
+export type ProcessPriority =
+  | "Idle"
+  | "BelowNormal"
+  | "Normal"
+  | "AboveNormal"
+  | "High"
+  | "Realtime";
+
+/**
+ * Kill (terminate) a process by PID.
+ * Wraps Stop-Process -Id <pid> -Force.
+ */
+export async function killProcess(pid: number): Promise<void> {
+  return invoke<void>("kill_process", { pid });
+}
+
+/**
+ * Set the priority class of a running process.
+ * Maps to Set-ProcessPriority or wmi/Win32_Process.SetPriority.
+ */
+export async function setProcessPriority(
+  pid: number,
+  priority: ProcessPriority
+): Promise<void> {
+  return invoke<void>("set_process_priority", { pid, priority });
+}
+
 // ─── Log export ───────────────────────────────────────────────
 
 export interface LogEntry {

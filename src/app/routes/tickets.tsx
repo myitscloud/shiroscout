@@ -1,2 +1,4 @@
 import Tickets from "@/features/tickets/tickets";
-export function Component() { return <Tickets />; }
+export function Component() {
+  return <Tickets />;
+}

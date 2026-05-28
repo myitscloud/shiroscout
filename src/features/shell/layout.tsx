@@ -1,6 +1,6 @@
-import { type ReactNode } from "react";
-import { EnvironmentProvider } from "@/features/environment/environment-provider";
+import type { ReactNode } from "react";
 import ShiroLayout from "@/app/layout";
+import { EnvironmentProvider } from "@/features/environment/environment-provider";
 
 interface ShiroShellProps {
   children: ReactNode;
@@ -16,9 +16,7 @@ interface ShiroShellProps {
 export default function ShiroShell({ children }: ShiroShellProps) {
   return (
     <EnvironmentProvider>
-      <ShiroLayout>
-        {children}
-      </ShiroLayout>
+      <ShiroLayout>{children}</ShiroLayout>
     </EnvironmentProvider>
   );
 }

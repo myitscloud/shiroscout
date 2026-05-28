@@ -1,2 +1,4 @@
 import Settings from "@/features/settings/settings";
-export function Component() { return <Settings />; }
+export function Component() {
+  return <Settings />;
+}

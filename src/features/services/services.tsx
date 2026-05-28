@@ -1,92 +1,273 @@
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
-import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
+import { runPs } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
-type ServiceStatus  = "Running" | "Stopped" | "Paused" | "Starting" | "Stopping";
-type StartupType    = "Automatic" | "Manual" | "Disabled" | "Automatic (Delayed)";
-type ActionStatus   = "idle" | "running" | "done" | "error";
-type FilterType     = "All" | "Running" | "Stopped" | "Automatic";
+type ServiceStatus = "Running" | "Stopped" | "Paused" | "Starting" | "Stopping";
+type StartupType = "Automatic" | "Manual" | "Disabled" | "Automatic (Delayed)";
+type ActionStatus = "idle" | "running" | "done" | "error";
+type FilterType = "All" | "Running" | "Stopped" | "Automatic";
 
 interface ServiceDef {
-  name:        string;   // Short service name (e.g. Spooler)
-  display:     string;   // Display name
-  status:      ServiceStatus;
-  startup:     StartupType;
+  critical?: boolean; // Warn before stopping
   description: string;
-  pid?:        number;
-  critical?:   boolean;  // Warn before stopping
-  sccmOnly?:   boolean;  // Only relevant when SCCM active
+  display: string; // Display name
+  name: string; // Short service name (e.g. Spooler)
+  pid?: number;
+  sccmOnly?: boolean; // Only relevant when SCCM active
+  startup: StartupType;
+  status: ServiceStatus;
 }
 
-type ActionMap = Record<string, { start: ActionStatus; stop: ActionStatus; restart: ActionStatus }>;
+type ActionMap = Record<
+  string,
+  { start: ActionStatus; stop: ActionStatus; restart: ActionStatus }
+>;
 
 // ─── Service catalog ──────────────────────────────────────────
 const SERVICES: ServiceDef[] = [
   // ── Core Windows ────────────────────────────────────────────
-  { name: "Spooler",       display: "Print Spooler",                   status: "Stopped",   startup: "Automatic",           description: "Manages print jobs and printer connections",              critical: false },
-  { name: "wuauserv",      display: "Windows Update",                  status: "Running",   startup: "Automatic",           description: "Detects, downloads and installs Windows updates",         critical: false },
-  { name: "WinDefend",     display: "Windows Defender Antivirus",      status: "Running",   startup: "Automatic",           description: "Real-time protection against malware and threats",        critical: true  },
-  { name: "BITS",          display: "Background Intelligent Transfer", status: "Paused",    startup: "Manual",              description: "Transfers files in the background using idle bandwidth",   critical: false },
-  { name: "RpcSs",         display: "Remote Procedure Call (RPC)",     status: "Running",   startup: "Automatic",           description: "Core Windows service — stopping may crash the system",    critical: true,  pid: 1044 },
-  { name: "Dnscache",      display: "DNS Client",                      status: "Running",   startup: "Automatic",           description: "Caches DNS names and registers computer name",            critical: false, pid: 1388 },
-  { name: "winmgmt",       display: "Windows Management Instrumentation", status: "Running", startup: "Automatic",          description: "Provides management information and control via WMI",     critical: false, pid: 1204 },
-  { name: "EventLog",      display: "Windows Event Log",               status: "Running",   startup: "Automatic",           description: "Manages events and event logs for apps and system",       critical: true,  pid: 988  },
-  { name: "Schedule",      display: "Task Scheduler",                  status: "Running",   startup: "Automatic",           description: "Enables tasks to be scheduled and run automatically",     critical: false, pid: 1156 },
-  { name: "LanmanServer",  display: "Server (File Sharing)",           status: "Running",   startup: "Automatic",           description: "Supports file, print, and named-pipe sharing over network", critical: false },
-  { name: "Netlogon",      display: "Netlogon",                        status: "Running",   startup: "Automatic",           description: "Maintains a secure channel between domain controllers",   critical: false, pid: 2204 },
-  { name: "W32Time",       display: "Windows Time",                    status: "Running",   startup: "Automatic",           description: "Maintains time synchronization across the network",       critical: false },
-  { name: "RemoteRegistry",display: "Remote Registry",                 status: "Stopped",   startup: "Disabled",            description: "Allows remote users to modify registry settings",         critical: false },
-  { name: "TermService",   display: "Remote Desktop Services",         status: "Running",   startup: "Manual",              description: "Allows users to connect interactively via RDP",           critical: false, pid: 1720 },
-  { name: "MpsSvc",        display: "Windows Firewall",                status: "Running",   startup: "Automatic",           description: "Helps protect the computer from network threats",         critical: true,  pid: 1480 },
-  { name: "wuauserv2",     display: "Windows Update Medic",            status: "Running",   startup: "Automatic (Delayed)", description: "Repairs Windows Update components if damaged",            critical: false },
+  {
+    name: "Spooler",
+    display: "Print Spooler",
+    status: "Stopped",
+    startup: "Automatic",
+    description: "Manages print jobs and printer connections",
+    critical: false,
+  },
+  {
+    name: "wuauserv",
+    display: "Windows Update",
+    status: "Running",
+    startup: "Automatic",
+    description: "Detects, downloads and installs Windows updates",
+    critical: false,
+  },
+  {
+    name: "WinDefend",
+    display: "Windows Defender Antivirus",
+    status: "Running",
+    startup: "Automatic",
+    description: "Real-time protection against malware and threats",
+    critical: true,
+  },
+  {
+    name: "BITS",
+    display: "Background Intelligent Transfer",
+    status: "Paused",
+    startup: "Manual",
+    description: "Transfers files in the background using idle bandwidth",
+    critical: false,
+  },
+  {
+    name: "RpcSs",
+    display: "Remote Procedure Call (RPC)",
+    status: "Running",
+    startup: "Automatic",
+    description: "Core Windows service — stopping may crash the system",
+    critical: true,
+    pid: 1044,
+  },
+  {
+    name: "Dnscache",
+    display: "DNS Client",
+    status: "Running",
+    startup: "Automatic",
+    description: "Caches DNS names and registers computer name",
+    critical: false,
+    pid: 1388,
+  },
+  {
+    name: "winmgmt",
+    display: "Windows Management Instrumentation",
+    status: "Running",
+    startup: "Automatic",
+    description: "Provides management information and control via WMI",
+    critical: false,
+    pid: 1204,
+  },
+  {
+    name: "EventLog",
+    display: "Windows Event Log",
+    status: "Running",
+    startup: "Automatic",
+    description: "Manages events and event logs for apps and system",
+    critical: true,
+    pid: 988,
+  },
+  {
+    name: "Schedule",
+    display: "Task Scheduler",
+    status: "Running",
+    startup: "Automatic",
+    description: "Enables tasks to be scheduled and run automatically",
+    critical: false,
+    pid: 1156,
+  },
+  {
+    name: "LanmanServer",
+    display: "Server (File Sharing)",
+    status: "Running",
+    startup: "Automatic",
+    description: "Supports file, print, and named-pipe sharing over network",
+    critical: false,
+  },
+  {
+    name: "Netlogon",
+    display: "Netlogon",
+    status: "Running",
+    startup: "Automatic",
+    description: "Maintains a secure channel between domain controllers",
+    critical: false,
+    pid: 2204,
+  },
+  {
+    name: "W32Time",
+    display: "Windows Time",
+    status: "Running",
+    startup: "Automatic",
+    description: "Maintains time synchronization across the network",
+    critical: false,
+  },
+  {
+    name: "RemoteRegistry",
+    display: "Remote Registry",
+    status: "Stopped",
+    startup: "Disabled",
+    description: "Allows remote users to modify registry settings",
+    critical: false,
+  },
+  {
+    name: "TermService",
+    display: "Remote Desktop Services",
+    status: "Running",
+    startup: "Manual",
+    description: "Allows users to connect interactively via RDP",
+    critical: false,
+    pid: 1720,
+  },
+  {
+    name: "MpsSvc",
+    display: "Windows Firewall",
+    status: "Running",
+    startup: "Automatic",
+    description: "Helps protect the computer from network threats",
+    critical: true,
+    pid: 1480,
+  },
+  {
+    name: "wuauserv2",
+    display: "Windows Update Medic",
+    status: "Running",
+    startup: "Automatic (Delayed)",
+    description: "Repairs Windows Update components if damaged",
+    critical: false,
+  },
   // ── SCCM / ConfigMgr ────────────────────────────────────────
-  { name: "CcmExec",       display: "SMS Agent Host (SCCM)",           status: "Stopped",   startup: "Automatic",           description: "ConfigMgr client — manages software deployments and updates", sccmOnly: true },
-  { name: "ccmsetup",      display: "ConfigMgr Client Setup",          status: "Stopped",   startup: "Manual",              description: "Installs and updates the ConfigMgr client",               sccmOnly: true },
+  {
+    name: "CcmExec",
+    display: "SMS Agent Host (SCCM)",
+    status: "Stopped",
+    startup: "Automatic",
+    description: "ConfigMgr client — manages software deployments and updates",
+    sccmOnly: true,
+  },
+  {
+    name: "ccmsetup",
+    display: "ConfigMgr Client Setup",
+    status: "Stopped",
+    startup: "Manual",
+    description: "Installs and updates the ConfigMgr client",
+    sccmOnly: true,
+  },
   // ── Network ─────────────────────────────────────────────────
-  { name: "Dhcp",          display: "DHCP Client",                     status: "Running",   startup: "Automatic",           description: "Registers and updates IP addresses for this computer",    critical: false, pid: 1044 },
-  { name: "NlaSvc",        display: "Network Location Awareness",      status: "Running",   startup: "Automatic",           description: "Collects and stores network configuration information",    critical: false },
-  { name: "iphlpsvc",      display: "IP Helper",                       status: "Running",   startup: "Automatic",           description: "Provides IPv6 connectivity using IPv4 tunneling",         critical: false },
+  {
+    name: "Dhcp",
+    display: "DHCP Client",
+    status: "Running",
+    startup: "Automatic",
+    description: "Registers and updates IP addresses for this computer",
+    critical: false,
+    pid: 1044,
+  },
+  {
+    name: "NlaSvc",
+    display: "Network Location Awareness",
+    status: "Running",
+    startup: "Automatic",
+    description: "Collects and stores network configuration information",
+    critical: false,
+  },
+  {
+    name: "iphlpsvc",
+    display: "IP Helper",
+    status: "Running",
+    startup: "Automatic",
+    description: "Provides IPv6 connectivity using IPv4 tunneling",
+    critical: false,
+  },
 ];
 
 // ─── Shared micro-components ──────────────────────────────────
 function StatusBadge({ status }: { status: ServiceStatus }) {
-  const map: Record<ServiceStatus, { bg: string; color: string; label: string }> = {
-    Running:  { bg: ss.badgeOkBg,   color: ss.badgeOk,   label: "Running"  },
-    Stopped:  { bg: ss.badgeErrBg,  color: ss.badgeErr,  label: "Stopped"  },
-    Paused:   { bg: ss.badgeWarnBg, color: ss.badgeWarn, label: "Paused"   },
-    Starting: { bg: ss.badgeInfoBg, color: ss.badgeInfo, label: "Starting…"},
-    Stopping: { bg: ss.badgeWarnBg, color: ss.badgeWarn, label: "Stopping…"},
+  const map: Record<
+    ServiceStatus,
+    { bg: string; color: string; label: string }
+  > = {
+    Running: { bg: ss.badgeOkBg, color: ss.badgeOk, label: "Running" },
+    Stopped: { bg: ss.badgeErrBg, color: ss.badgeErr, label: "Stopped" },
+    Paused: { bg: ss.badgeWarnBg, color: ss.badgeWarn, label: "Paused" },
+    Starting: { bg: ss.badgeInfoBg, color: ss.badgeInfo, label: "Starting…" },
+    Stopping: { bg: ss.badgeWarnBg, color: ss.badgeWarn, label: "Stopping…" },
   };
   const { bg, color, label } = map[status];
   return (
-    <span style={{
-      display: "inline-flex", alignItems: "center", gap: 5,
-      padding: "2px 8px", borderRadius: 20,
-      fontSize: 10, fontWeight: 600,
-      fontFamily: ss.fontMono,
-      background: bg, color,
-    }}>
-      <div style={{
-        width: 5, height: 5, borderRadius: "50%",
-        background: color, flexShrink: 0,
-      }} />
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 5,
+        padding: "2px 8px",
+        borderRadius: 20,
+        fontSize: 10,
+        fontWeight: 600,
+        fontFamily: ss.fontMono,
+        background: bg,
+        color,
+      }}
+    >
+      <div
+        style={{
+          width: 5,
+          height: 5,
+          borderRadius: "50%",
+          background: color,
+          flexShrink: 0,
+        }}
+      />
       {label}
     </span>
   );
 }
 
 function StartupBadge({ type }: { type: StartupType }) {
-  const color = type === "Disabled"          ? ss.textMuted
-              : type === "Manual"            ? ss.textSecondary
-              : type.startsWith("Automatic") ? ss.badgeInfo
-              : ss.textSecondary;
+  const color =
+    type === "Disabled"
+      ? ss.textMuted
+      : type === "Manual"
+        ? ss.textSecondary
+        : type.startsWith("Automatic")
+          ? ss.badgeInfo
+          : ss.textSecondary;
   return (
-    <span style={{
-      fontSize: 10, color,
-      fontFamily: ss.fontMono,
-    }}>
+    <span
+      style={{
+        fontSize: 10,
+        color,
+        fontFamily: ss.fontMono,
+      }}
+    >
       {type}
     </span>
   );
@@ -94,57 +275,79 @@ function StartupBadge({ type }: { type: StartupType }) {
 
 // ─── Action button ────────────────────────────────────────────
 interface SvcBtnProps {
-  label:     string;
-  icon:      React.ReactNode;
-  onClick:   () => void;
-  status:    ActionStatus;
   disabled?: boolean;
-  variant?:  "default" | "success" | "danger";
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+  status: ActionStatus;
+  variant?: "default" | "success" | "danger";
 }
 
-function SvcBtn({ label, icon, onClick, status, disabled, variant = "default" }: SvcBtnProps) {
+function SvcBtn({
+  label,
+  icon,
+  onClick,
+  status,
+  disabled,
+  variant = "default",
+}: SvcBtnProps) {
   const [hov, setHov] = useState(false);
 
   const isRunning = status === "running";
-  const isDone    = status === "done";
-  const isError   = status === "error";
+  const isDone = status === "done";
+  const isError = status === "error";
 
   const hoverBg: Record<string, string> = {
     default: ss.bgActive,
     success: ss.badgeOkBg,
-    danger:  ss.badgeErrBg,
+    danger: ss.badgeErrBg,
   };
   const hoverColor: Record<string, string> = {
     default: ss.textPrimary,
     success: ss.badgeOk,
-    danger:  ss.badgeErr,
+    danger: ss.badgeErr,
   };
   const hoverBorder: Record<string, string> = {
     default: "#444c56",
     success: "rgba(63,185,80,.35)",
-    danger:  "rgba(248,81,73,.35)",
+    danger: "rgba(248,81,73,.35)",
   };
 
-  const bg    = disabled ? "transparent"
-              : isRunning ? ss.bgActive
-              : isDone    ? ss.badgeOkBg
-              : isError   ? ss.badgeErrBg
-              : hov       ? hoverBg[variant]
-              : ss.bgRaised;
+  const bg = disabled
+    ? "transparent"
+    : isRunning
+      ? ss.bgActive
+      : isDone
+        ? ss.badgeOkBg
+        : isError
+          ? ss.badgeErrBg
+          : hov
+            ? hoverBg[variant]
+            : ss.bgRaised;
 
-  const color = disabled  ? ss.textMuted
-              : isRunning ? ss.accentBlue
-              : isDone    ? ss.badgeOk
-              : isError   ? ss.badgeErr
-              : hov       ? hoverColor[variant]
-              : ss.textSecondary;
+  const color = disabled
+    ? ss.textMuted
+    : isRunning
+      ? ss.accentBlue
+      : isDone
+        ? ss.badgeOk
+        : isError
+          ? ss.badgeErr
+          : hov
+            ? hoverColor[variant]
+            : ss.textSecondary;
 
-  const border = disabled ? ss.border
-               : isRunning ? ss.accentBlueBorder
-               : isDone    ? "rgba(63,185,80,.35)"
-               : isError   ? "rgba(248,81,73,.35)"
-               : hov       ? hoverBorder[variant]
-               : ss.border;
+  const border = disabled
+    ? ss.border
+    : isRunning
+      ? ss.accentBlueBorder
+      : isDone
+        ? "rgba(63,185,80,.35)"
+        : isError
+          ? "rgba(248,81,73,.35)"
+          : hov
+            ? hoverBorder[variant]
+            : ss.border;
 
   return (
     <button
@@ -152,31 +355,62 @@ function SvcBtn({ label, icon, onClick, status, disabled, variant = "default" }:
       onClick={onClick}
       onMouseEnter={() => !disabled && setHov(true)}
       onMouseLeave={() => setHov(false)}
-      title={label}
       style={{
-        display: "flex", alignItems: "center", gap: 4,
-        padding: "3px 9px", height: 24,
-        background: bg, border: `1px solid ${border}`,
-        borderRadius: 5, fontSize: 10,
+        display: "flex",
+        alignItems: "center",
+        gap: 4,
+        padding: "3px 9px",
+        height: 24,
+        background: bg,
+        border: `1px solid ${border}`,
+        borderRadius: 5,
+        fontSize: 10,
         cursor: disabled || isRunning ? "not-allowed" : "pointer",
-        color, transition: "all .12s",
-        fontFamily: ss.fontUI, flexShrink: 0,
+        color,
+        transition: "all .12s",
+        fontFamily: ss.fontUI,
+        flexShrink: 0,
         opacity: disabled ? 0.4 : 1,
       }}
+      title={label}
     >
       {isRunning ? (
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2.5"
-          style={{ animation: "ss-spin .8s linear infinite", flexShrink: 0 }}>
-          <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9"/>
-          <polyline points="21 3 21 9 15 9"/>
+        <svg
+          fill="none"
+          height="10"
+          stroke={ss.accentBlue}
+          strokeWidth="2.5"
+          style={{ animation: "ss-spin .8s linear infinite", flexShrink: 0 }}
+          viewBox="0 0 24 24"
+          width="10"
+        >
+          <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
+          <polyline points="21 3 21 9 15 9" />
         </svg>
       ) : isDone ? (
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke={ss.badgeOk} strokeWidth="2.5" style={{ flexShrink: 0 }}>
-          <polyline points="20 6 9 17 4 12"/>
+        <svg
+          fill="none"
+          height="10"
+          stroke={ss.badgeOk}
+          strokeWidth="2.5"
+          style={{ flexShrink: 0 }}
+          viewBox="0 0 24 24"
+          width="10"
+        >
+          <polyline points="20 6 9 17 4 12" />
         </svg>
       ) : isError ? (
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke={ss.badgeErr} strokeWidth="2.5" style={{ flexShrink: 0 }}>
-          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        <svg
+          fill="none"
+          height="10"
+          stroke={ss.badgeErr}
+          strokeWidth="2.5"
+          style={{ flexShrink: 0 }}
+          viewBox="0 0 24 24"
+          width="10"
+        >
+          <line x1="18" x2="6" y1="6" y2="18" />
+          <line x1="6" x2="18" y1="6" y2="18" />
         </svg>
       ) : (
         <span style={{ flexShrink: 0 }}>{icon}</span>
@@ -188,20 +422,27 @@ function SvcBtn({ label, icon, onClick, status, disabled, variant = "default" }:
 
 // ─── Service row ──────────────────────────────────────────────
 interface ServiceRowProps {
-  svc:        ServiceDef;
-  actions:    { start: ActionStatus; stop: ActionStatus; restart: ActionStatus };
-  onStart:    () => void;
-  onStop:     () => void;
-  onRestart:  () => void;
+  actions: { start: ActionStatus; stop: ActionStatus; restart: ActionStatus };
+  onRestart: () => void;
+  onStart: () => void;
+  onStop: () => void;
   sccmLocked: boolean;
+  svc: ServiceDef;
 }
 
-function ServiceRow({ svc, actions, onStart, onStop, onRestart, sccmLocked }: ServiceRowProps) {
+function ServiceRow({
+  svc,
+  actions,
+  onStart,
+  onStop,
+  onRestart,
+  sccmLocked,
+}: ServiceRowProps) {
   const [expanded, setExpanded] = useState(false);
-  const isRunning  = svc.status === "Running";
-  const isStopped  = svc.status === "Stopped";
+  const isRunning = svc.status === "Running";
+  const isStopped = svc.status === "Stopped";
   const isDisabled = svc.startup === "Disabled";
-  const locked     = svc.sccmOnly && sccmLocked;
+  const locked = svc.sccmOnly && sccmLocked;
 
   return (
     <>
@@ -212,38 +453,61 @@ function ServiceRow({ svc, actions, onStart, onStop, onRestart, sccmLocked }: Se
         {/* Expand arrow */}
         <td style={{ width: 28, paddingRight: 0 }}>
           <svg
-            width="10" height="10" viewBox="0 0 24 24"
-            fill="none" stroke={ss.textMuted} strokeWidth="2"
+            fill="none"
+            height="10"
+            stroke={ss.textMuted}
+            strokeWidth="2"
             style={{
               transform: expanded ? "rotate(90deg)" : "rotate(0deg)",
               transition: "transform .15s",
             }}
+            viewBox="0 0 24 24"
+            width="10"
           >
-            <polyline points="9 18 15 12 9 6"/>
+            <polyline points="9 18 15 12 9 6" />
           </svg>
         </td>
 
         {/* Service name */}
         <td>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontFamily: ss.fontMono, fontSize: 11, color: ss.textPrimary }}>
+            <span
+              style={{
+                fontFamily: ss.fontMono,
+                fontSize: 11,
+                color: ss.textPrimary,
+              }}
+            >
               {svc.name}
             </span>
             {svc.critical && (
-              <span title="Critical system service — stop with caution" style={{
-                fontSize: 9, padding: "1px 5px", borderRadius: 8,
-                background: ss.badgeErrBg, color: ss.badgeErr,
-                fontFamily: ss.fontMono, fontWeight: 600,
-              }}>
+              <span
+                style={{
+                  fontSize: 9,
+                  padding: "1px 5px",
+                  borderRadius: 8,
+                  background: ss.badgeErrBg,
+                  color: ss.badgeErr,
+                  fontFamily: ss.fontMono,
+                  fontWeight: 600,
+                }}
+                title="Critical system service — stop with caution"
+              >
                 CRITICAL
               </span>
             )}
             {locked && (
-              <span style={{
-                fontSize: 9, padding: "1px 5px", borderRadius: 8,
-                background: ss.badgeErrBg, color: ss.badgeErr,
-                fontFamily: ss.fontMono, fontWeight: 600,
-              }}>
+              <span
+                style={{
+                  fontSize: 9,
+                  padding: "1px 5px",
+                  borderRadius: 8,
+                  background: ss.badgeErrBg,
+                  color: ss.badgeErr,
+                  fontFamily: ss.fontMono,
+                  fontWeight: 600,
+                }}
+              >
                 SCCM LOCKED
               </span>
             )}
@@ -254,14 +518,24 @@ function ServiceRow({ svc, actions, onStart, onStop, onRestart, sccmLocked }: Se
         </td>
 
         {/* Status */}
-        <td><StatusBadge status={svc.status} /></td>
+        <td>
+          <StatusBadge status={svc.status} />
+        </td>
 
         {/* Startup */}
-        <td><StartupBadge type={svc.startup} /></td>
+        <td>
+          <StartupBadge type={svc.startup} />
+        </td>
 
         {/* PID */}
         <td>
-          <span style={{ fontFamily: ss.fontMono, fontSize: 10, color: ss.textMuted }}>
+          <span
+            style={{
+              fontFamily: ss.fontMono,
+              fontSize: 10,
+              color: ss.textMuted,
+            }}
+          >
             {svc.pid ?? "—"}
           </span>
         </td>
@@ -270,27 +544,61 @@ function ServiceRow({ svc, actions, onStart, onStop, onRestart, sccmLocked }: Se
         <td onClick={(e) => e.stopPropagation()}>
           <div style={{ display: "flex", gap: 5 }}>
             <SvcBtn
+              disabled={locked || isRunning || isDisabled}
+              icon={
+                <svg
+                  fill="none"
+                  height="9"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  viewBox="0 0 24 24"
+                  width="9"
+                >
+                  <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+              }
               label="Start"
-              icon={<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>}
               onClick={onStart}
               status={actions.start}
-              disabled={locked || isRunning || isDisabled}
               variant="success"
             />
             <SvcBtn
+              disabled={locked || isStopped || isDisabled || svc.critical}
+              icon={
+                <svg
+                  fill="none"
+                  height="9"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  viewBox="0 0 24 24"
+                  width="9"
+                >
+                  <rect height="12" width="12" x="6" y="6" />
+                </svg>
+              }
               label="Stop"
-              icon={<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="6" y="6" width="12" height="12"/></svg>}
               onClick={onStop}
               status={actions.stop}
-              disabled={locked || isStopped || isDisabled || svc.critical}
               variant="danger"
             />
             <SvcBtn
+              disabled={locked || isDisabled}
+              icon={
+                <svg
+                  fill="none"
+                  height="9"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  viewBox="0 0 24 24"
+                  width="9"
+                >
+                  <polyline points="23 4 23 10 17 10" />
+                  <path d="M20.49 15a9 9 0 11-2.12-9.36L23 10" />
+                </svg>
+              }
               label="Restart"
-              icon={<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>}
               onClick={onRestart}
               status={actions.restart}
-              disabled={locked || isDisabled}
               variant="default"
             />
           </div>
@@ -300,17 +608,29 @@ function ServiceRow({ svc, actions, onStart, onStop, onRestart, sccmLocked }: Se
       {/* Expanded description row */}
       {expanded && (
         <tr>
-          <td></td>
+          <td />
           <td colSpan={5} style={{ paddingTop: 0, paddingBottom: 8 }}>
-            <div style={{
-              background: ss.bgRaised,
-              border: `1px solid ${ss.border}`,
-              borderRadius: 5, padding: "7px 10px",
-              fontSize: 11, color: ss.textSecondary,
-              display: "flex", gap: 16, flexWrap: "wrap",
-            }}>
+            <div
+              style={{
+                background: ss.bgRaised,
+                border: `1px solid ${ss.border}`,
+                borderRadius: 5,
+                padding: "7px 10px",
+                fontSize: 11,
+                color: ss.textSecondary,
+                display: "flex",
+                gap: 16,
+                flexWrap: "wrap",
+              }}
+            >
               <span>{svc.description}</span>
-              <span style={{ fontFamily: ss.fontMono, fontSize: 10, color: ss.textMuted }}>
+              <span
+                style={{
+                  fontFamily: ss.fontMono,
+                  fontSize: 10,
+                  color: ss.textMuted,
+                }}
+              >
                 PS: Get-Service {svc.name} | Select Name,Status,StartType
               </span>
             </div>
@@ -325,10 +645,10 @@ function ServiceRow({ svc, actions, onStart, onStop, onRestart, sccmLocked }: Se
 export default function Services() {
   const { env, addLog } = useEnvironment();
 
-  const [filter,    setFilter]    = useState<FilterType>("All");
-  const [search,    setSearch]    = useState("");
+  const [filter, setFilter] = useState<FilterType>("All");
+  const [search, setSearch] = useState("");
   const [actionMap, setActionMap] = useState<ActionMap>({});
-  const [services,  setServices]  = useState<ServiceDef[]>(SERVICES);
+  const [services, setServices] = useState<ServiceDef[]>(SERVICES);
 
   const isSccmLocked = env.sccm !== "running";
 
@@ -337,32 +657,52 @@ export default function Services() {
       try {
         const ps = `Get-Service | Select-Object Name,DisplayName,@{n='StatusStr';e={$_.Status.ToString()}},@{n='StartStr';e={$_.StartType.ToString()}} | ConvertTo-Json -Compress`;
         const r = await runPs(ps, undefined, 20);
-        if (!r.success || !r.stdout) return;
+        if (!(r.success && r.stdout)) {
+          return;
+        }
         const raw = JSON.parse(r.stdout.trim());
         const arr = Array.isArray(raw) ? raw : [raw];
         const statusMap: Record<string, ServiceStatus> = {
-          Running: "Running", Stopped: "Stopped", Paused: "Paused",
-          StartPending: "Starting", StopPending: "Stopping", ContinuePending: "Running", PausePending: "Paused",
+          Running: "Running",
+          Stopped: "Stopped",
+          Paused: "Paused",
+          StartPending: "Starting",
+          StopPending: "Stopping",
+          ContinuePending: "Running",
+          PausePending: "Paused",
         };
         const startMap: Record<string, StartupType> = {
-          Automatic: "Automatic", Manual: "Manual", Disabled: "Disabled",
-          AutomaticDelayedStart: "Automatic (Delayed)", Boot: "Automatic", System: "Automatic",
+          Automatic: "Automatic",
+          Manual: "Manual",
+          Disabled: "Disabled",
+          AutomaticDelayedStart: "Automatic (Delayed)",
+          Boot: "Automatic",
+          System: "Automatic",
         };
-        const loaded: ServiceDef[] = arr.map((s: { Name: string; DisplayName: string; StatusStr: string; StartStr: string }) => {
-          const existing = SERVICES.find((svc) => svc.name === s.Name);
-          return {
-            name:        s.Name,
-            display:     s.DisplayName,
-            status:      statusMap[s.StatusStr] ?? "Stopped",
-            startup:     startMap[s.StartStr] ?? "Manual",
-            description: existing?.description ?? "",
-            pid:         existing?.pid,
-            critical:    existing?.critical,
-            sccmOnly:    existing?.sccmOnly,
-          };
-        });
+        const loaded: ServiceDef[] = arr.map(
+          (s: {
+            Name: string;
+            DisplayName: string;
+            StatusStr: string;
+            StartStr: string;
+          }) => {
+            const existing = SERVICES.find((svc) => svc.name === s.Name);
+            return {
+              name: s.Name,
+              display: s.DisplayName,
+              status: statusMap[s.StatusStr] ?? "Stopped",
+              startup: startMap[s.StartStr] ?? "Manual",
+              description: existing?.description ?? "",
+              pid: existing?.pid,
+              critical: existing?.critical,
+              sccmOnly: existing?.sccmOnly,
+            };
+          }
+        );
         setServices(loaded);
-      } catch { /* keep mock */ }
+      } catch {
+        /* keep mock */
+      }
     }
     loadServices();
   }, []);
@@ -371,17 +711,20 @@ export default function Services() {
   const filtered = useMemo(() => {
     return services.filter((svc) => {
       const matchFilter =
-        filter === "All"       ? true
-        : filter === "Running" ? svc.status === "Running"
-        : filter === "Stopped" ? svc.status === "Stopped"
-        : svc.startup.startsWith("Automatic");
+        filter === "All"
+          ? true
+          : filter === "Running"
+            ? svc.status === "Running"
+            : filter === "Stopped"
+              ? svc.status === "Stopped"
+              : svc.startup.startsWith("Automatic");
 
       const q = search.toLowerCase();
-      const matchSearch = !q || (
-        svc.name.toLowerCase().includes(q)    ||
+      const matchSearch =
+        !q ||
+        svc.name.toLowerCase().includes(q) ||
         svc.display.toLowerCase().includes(q) ||
-        svc.description.toLowerCase().includes(q)
-      );
+        svc.description.toLowerCase().includes(q);
 
       return matchFilter && matchSearch;
     });
@@ -390,71 +733,114 @@ export default function Services() {
   // ── Stats ────────────────────────────────────────────────────
   const runningCount = services.filter((s) => s.status === "Running").length;
   const stoppedCount = services.filter((s) => s.status === "Stopped").length;
-  const pausedCount  = services.filter((s) => s.status === "Paused").length;
+  const pausedCount = services.filter((s) => s.status === "Paused").length;
 
   // ── Action runner ────────────────────────────────────────────
-  const runAction = useCallback(async (
-    svc: ServiceDef,
-    action: "start" | "stop" | "restart",
-  ) => {
-    const cmds = {
-      start:   `Start-Service ${svc.name} -Verbose`,
-      stop:    `Stop-Service ${svc.name} -Force`,
-      restart: `Restart-Service ${svc.name} -Force`,
-    };
-    const cmd = cmds[action];
+  const runAction = useCallback(
+    async (svc: ServiceDef, action: "start" | "stop" | "restart") => {
+      const cmds = {
+        start: `Start-Service ${svc.name} -Verbose`,
+        stop: `Stop-Service ${svc.name} -Force`,
+        restart: `Restart-Service ${svc.name} -Force`,
+      };
+      const cmd = cmds[action];
 
-    // Set action running
-    setActionMap((prev) => ({
-      ...prev,
-      [svc.name]: { ...(prev[svc.name] ?? { start: "idle", stop: "idle", restart: "idle" }), [action]: "running" },
-    }));
-
-    addLog("log-info", `[SVC] ${action.toUpperCase()} ${svc.name}: ${cmd}`);
-
-    try {
-      const result = await runPs(cmd);
-      if (!result.success) throw new Error(result.stderr?.split("\n")[0] || "Command failed");
-
-      const newStatus: ServiceStatus =
-        action === "start"   ? "Running"
-        : action === "stop"  ? "Stopped"
-        : "Running";
-
-      setServices((prev) =>
-        prev.map((s) => s.name === svc.name ? { ...s, status: newStatus } : s)
-      );
-
+      // Set action running
       setActionMap((prev) => ({
         ...prev,
-        [svc.name]: { ...(prev[svc.name] ?? { start: "idle", stop: "idle", restart: "idle" }), [action]: "done" },
+        [svc.name]: {
+          ...(prev[svc.name] ?? {
+            start: "idle",
+            stop: "idle",
+            restart: "idle",
+          }),
+          [action]: "running",
+        },
       }));
 
-      addLog("log-ok", `[OK] ${svc.name} ${action} completed — status: ${newStatus}`);
+      addLog("log-info", `[SVC] ${action.toUpperCase()} ${svc.name}: ${cmd}`);
 
-      // Reset to idle after 3 seconds
-      setTimeout(() => {
+      try {
+        const result = await runPs(cmd);
+        if (!result.success) {
+          throw new Error(result.stderr?.split("\n")[0] || "Command failed");
+        }
+
+        const newStatus: ServiceStatus =
+          action === "start"
+            ? "Running"
+            : action === "stop"
+              ? "Stopped"
+              : "Running";
+
+        setServices((prev) =>
+          prev.map((s) =>
+            s.name === svc.name ? { ...s, status: newStatus } : s
+          )
+        );
+
         setActionMap((prev) => ({
           ...prev,
-          [svc.name]: { ...(prev[svc.name] ?? { start: "idle", stop: "idle", restart: "idle" }), [action]: "idle" },
+          [svc.name]: {
+            ...(prev[svc.name] ?? {
+              start: "idle",
+              stop: "idle",
+              restart: "idle",
+            }),
+            [action]: "done",
+          },
         }));
-      }, 3000);
 
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setActionMap((prev) => ({
-        ...prev,
-        [svc.name]: { ...(prev[svc.name] ?? { start: "idle", stop: "idle", restart: "idle" }), [action]: "error" },
-      }));
-      addLog("log-err", `[ERR] ${svc.name} ${action} failed: ${msg}`);
-      setTimeout(() => {
+        addLog(
+          "log-ok",
+          `[OK] ${svc.name} ${action} completed — status: ${newStatus}`
+        );
+
+        // Reset to idle after 3 seconds
+        setTimeout(() => {
+          setActionMap((prev) => ({
+            ...prev,
+            [svc.name]: {
+              ...(prev[svc.name] ?? {
+                start: "idle",
+                stop: "idle",
+                restart: "idle",
+              }),
+              [action]: "idle",
+            },
+          }));
+        }, 3000);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
         setActionMap((prev) => ({
           ...prev,
-          [svc.name]: { ...(prev[svc.name] ?? { start: "idle", stop: "idle", restart: "idle" }), [action]: "idle" },
+          [svc.name]: {
+            ...(prev[svc.name] ?? {
+              start: "idle",
+              stop: "idle",
+              restart: "idle",
+            }),
+            [action]: "error",
+          },
         }));
-      }, 5000);
-    }
-  }, [addLog]);
+        addLog("log-err", `[ERR] ${svc.name} ${action} failed: ${msg}`);
+        setTimeout(() => {
+          setActionMap((prev) => ({
+            ...prev,
+            [svc.name]: {
+              ...(prev[svc.name] ?? {
+                start: "idle",
+                stop: "idle",
+                restart: "idle",
+              }),
+              [action]: "idle",
+            },
+          }));
+        }, 5000);
+      }
+    },
+    [addLog]
+  );
 
   function getActions(name: string) {
     return actionMap[name] ?? { start: "idle", stop: "idle", restart: "idle" };
@@ -467,8 +853,10 @@ export default function Services() {
       <button
         onClick={() => setFilter(value)}
         style={{
-          padding: "5px 12px", borderRadius: 6,
-          fontSize: 11, cursor: "pointer",
+          padding: "5px 12px",
+          borderRadius: 6,
+          fontSize: 11,
+          cursor: "pointer",
           fontFamily: ss.fontUI,
           background: active ? ss.bgActive : "none",
           border: `1px solid ${active ? ss.border : "transparent"}`,
@@ -483,20 +871,39 @@ export default function Services() {
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
-      <style>{`@keyframes ss-spin { to { transform: rotate(360deg) } }`}</style>
+      <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
 
       {/* Page header */}
-      <div style={{
-        display: "flex", alignItems: "center",
-        justifyContent: "space-between", marginBottom: 14,
-      }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: 14,
+        }}
+      >
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600 }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2">
-              <rect x="2" y="2" width="20" height="8" rx="2"/>
-              <rect x="2" y="14" width="20" height="8" rx="2"/>
-              <line x1="6" y1="6" x2="6.01" y2="6"/>
-              <line x1="6" y1="18" x2="6.01" y2="18"/>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 15,
+              fontWeight: 600,
+            }}
+          >
+            <svg
+              fill="none"
+              height="18"
+              stroke={ss.accentBlue}
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="18"
+            >
+              <rect height="8" rx="2" width="20" x="2" y="2" />
+              <rect height="8" rx="2" width="20" x="2" y="14" />
+              <line x1="6" x2="6.01" y1="6" y2="6" />
+              <line x1="6" x2="6.01" y1="18" y2="18" />
             </svg>
             Windows Services
           </div>
@@ -509,49 +916,104 @@ export default function Services() {
         <button
           onClick={() => addLog("log-info", "[SVC] Refreshing service list…")}
           style={{
-            display: "flex", alignItems: "center", gap: 5,
-            padding: "6px 12px", borderRadius: 6,
-            background: ss.bgRaised, border: `1px solid ${ss.border}`,
-            color: ss.textSecondary, fontSize: 11,
-            cursor: "pointer", fontFamily: ss.fontUI,
+            display: "flex",
+            alignItems: "center",
+            gap: 5,
+            padding: "6px 12px",
+            borderRadius: 6,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            color: ss.textSecondary,
+            fontSize: 11,
+            cursor: "pointer",
+            fontFamily: ss.fontUI,
           }}
         >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <polyline points="23 4 23 10 17 10"/>
-            <polyline points="1 20 1 14 7 14"/>
-            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
+          <svg
+            fill="none"
+            height="12"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="12"
+          >
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
           </svg>
           Refresh
         </button>
       </div>
 
       {/* Stat strip */}
-      <div style={{
-        display: "flex", gap: 10, marginBottom: 14,
-      }}>
+      <div
+        style={{
+          display: "flex",
+          gap: 10,
+          marginBottom: 14,
+        }}
+      >
         {[
-          { label: "Running",  count: runningCount, color: ss.badgeOk,   bg: ss.badgeOkBg   },
-          { label: "Stopped",  count: stoppedCount, color: ss.badgeErr,  bg: ss.badgeErrBg  },
-          { label: "Paused",   count: pausedCount,  color: ss.badgeWarn, bg: ss.badgeWarnBg },
-          { label: "Total",    count: services.length, color: ss.badgeInfo, bg: ss.badgeInfoBg },
+          {
+            label: "Running",
+            count: runningCount,
+            color: ss.badgeOk,
+            bg: ss.badgeOkBg,
+          },
+          {
+            label: "Stopped",
+            count: stoppedCount,
+            color: ss.badgeErr,
+            bg: ss.badgeErrBg,
+          },
+          {
+            label: "Paused",
+            count: pausedCount,
+            color: ss.badgeWarn,
+            bg: ss.badgeWarnBg,
+          },
+          {
+            label: "Total",
+            count: services.length,
+            color: ss.badgeInfo,
+            bg: ss.badgeInfoBg,
+          },
         ].map(({ label, count, color, bg }) => (
-          <div key={label} style={{
-            background: ss.bgSurface,
-            border: `1px solid ${ss.border}`,
-            borderRadius: 7, padding: "8px 14px",
-            display: "flex", alignItems: "center", gap: 8,
-          }}>
-            <div style={{
-              width: 7, height: 7, borderRadius: "50%",
-              background: color, flexShrink: 0,
-            }} />
-            <span style={{ fontSize: 11, color: ss.textSecondary }}>{label}</span>
-            <span style={{
-              fontFamily: ss.fontMono, fontSize: 13,
-              fontWeight: 600, color,
-              background: bg, padding: "0 7px",
-              borderRadius: 10,
-            }}>
+          <div
+            key={label}
+            style={{
+              background: ss.bgSurface,
+              border: `1px solid ${ss.border}`,
+              borderRadius: 7,
+              padding: "8px 14px",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <div
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: "50%",
+                background: color,
+                flexShrink: 0,
+              }}
+            />
+            <span style={{ fontSize: 11, color: ss.textSecondary }}>
+              {label}
+            </span>
+            <span
+              style={{
+                fontFamily: ss.fontMono,
+                fontSize: 13,
+                fontWeight: 600,
+                color,
+                background: bg,
+                padding: "0 7px",
+                borderRadius: 10,
+              }}
+            >
               {count}
             </span>
           </div>
@@ -559,97 +1021,207 @@ export default function Services() {
       </div>
 
       {/* Toolbar — filter tabs + search */}
-      <div style={{
-        display: "flex", alignItems: "center",
-        gap: 8, marginBottom: 10,
-        background: ss.bgSurface,
-        border: `1px solid ${ss.border}`,
-        borderRadius: 8, padding: "6px 10px",
-      }}>
-        <FilterTab label="All"       value="All"       />
-        <FilterTab label="Running"   value="Running"   />
-        <FilterTab label="Stopped"   value="Stopped"   />
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          marginBottom: 10,
+          background: ss.bgSurface,
+          border: `1px solid ${ss.border}`,
+          borderRadius: 8,
+          padding: "6px 10px",
+        }}
+      >
+        <FilterTab label="All" value="All" />
+        <FilterTab label="Running" value="Running" />
+        <FilterTab label="Stopped" value="Stopped" />
         <FilterTab label="Automatic" value="Automatic" />
 
         <div style={{ flex: 1 }} />
 
         {/* Search */}
-        <div style={{
-          display: "flex", alignItems: "center", gap: 6,
-          background: ss.bgRaised, border: `1px solid ${ss.border}`,
-          borderRadius: 6, padding: "0 10px", height: 28,
-        }}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={ss.textMuted} strokeWidth="2">
-            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 6,
+            padding: "0 10px",
+            height: 28,
+          }}
+        >
+          <svg
+            fill="none"
+            height="11"
+            stroke={ss.textMuted}
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="11"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" x2="16.65" y1="21" y2="16.65" />
           </svg>
           <input
-            value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search services…"
             style={{
-              background: "none", border: "none", outline: "none",
-              fontFamily: ss.fontUI, fontSize: 11,
-              color: ss.textPrimary, width: 160,
+              background: "none",
+              border: "none",
+              outline: "none",
+              fontFamily: ss.fontUI,
+              fontSize: 11,
+              color: ss.textPrimary,
+              width: 160,
             }}
+            value={search}
           />
           {search && (
             <button
               onClick={() => setSearch("")}
               style={{
-                background: "none", border: "none",
-                color: ss.textMuted, cursor: "pointer",
-                fontSize: 14, lineHeight: 1, padding: 0,
+                background: "none",
+                border: "none",
+                color: ss.textMuted,
+                cursor: "pointer",
+                fontSize: 14,
+                lineHeight: 1,
+                padding: 0,
               }}
-            >×</button>
+            >
+              ×
+            </button>
           )}
         </div>
 
-        <span style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontMono, flexShrink: 0 }}>
+        <span
+          style={{
+            fontSize: 10,
+            color: ss.textMuted,
+            fontFamily: ss.fontMono,
+            flexShrink: 0,
+          }}
+        >
           {filtered.length} / {services.length}
         </span>
       </div>
 
       {/* SCCM degraded notice */}
       {isSccmLocked && (
-        <div style={{
-          display: "flex", alignItems: "center", gap: 8,
-          padding: "7px 12px", marginBottom: 10,
-          background: ss.badgeWarnBg,
-          border: `1px solid rgba(210,153,34,.25)`,
-          borderRadius: 6, fontSize: 11, color: ss.badgeWarn,
-        }}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <rect x="3" y="11" width="18" height="11" rx="2"/>
-            <path d="M7 11V7a5 5 0 0110 0v4"/>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "7px 12px",
+            marginBottom: 10,
+            background: ss.badgeWarnBg,
+            border: "1px solid rgba(210,153,34,.25)",
+            borderRadius: 6,
+            fontSize: 11,
+            color: ss.badgeWarn,
+          }}
+        >
+          <svg
+            fill="none"
+            height="12"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="12"
+          >
+            <rect height="11" rx="2" width="18" x="3" y="11" />
+            <path d="M7 11V7a5 5 0 0110 0v4" />
           </svg>
-          SCCM services (CcmExec, ccmsetup) are locked — CcmExec not running. Start it below to unlock.
+          SCCM services (CcmExec, ccmsetup) are locked — CcmExec not running.
+          Start it below to unlock.
         </div>
       )}
 
       {/* Services table */}
-      <div style={{
-        background: ss.bgSurface,
-        border: `1px solid ${ss.border}`,
-        borderRadius: 8, overflow: "hidden",
-      }}>
+      <div
+        style={{
+          background: ss.bgSurface,
+          border: `1px solid ${ss.border}`,
+          borderRadius: 8,
+          overflow: "hidden",
+        }}
+      >
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr style={{ background: ss.bgRaised }}>
-                <th style={{ width: 28, padding: "7px 6px 7px 10px" }}></th>
-                <th style={{ padding: "7px 10px", textAlign: "left", fontSize: 10, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".06em", borderBottom: `1px solid ${ss.border}` }}>
+                <th style={{ width: 28, padding: "7px 6px 7px 10px" }} />
+                <th
+                  style={{
+                    padding: "7px 10px",
+                    textAlign: "left",
+                    fontSize: 10,
+                    fontWeight: 600,
+                    color: ss.textMuted,
+                    textTransform: "uppercase",
+                    letterSpacing: ".06em",
+                    borderBottom: `1px solid ${ss.border}`,
+                  }}
+                >
                   Service
                 </th>
-                <th style={{ padding: "7px 10px", textAlign: "left", fontSize: 10, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".06em", borderBottom: `1px solid ${ss.border}` }}>
+                <th
+                  style={{
+                    padding: "7px 10px",
+                    textAlign: "left",
+                    fontSize: 10,
+                    fontWeight: 600,
+                    color: ss.textMuted,
+                    textTransform: "uppercase",
+                    letterSpacing: ".06em",
+                    borderBottom: `1px solid ${ss.border}`,
+                  }}
+                >
                   Status
                 </th>
-                <th style={{ padding: "7px 10px", textAlign: "left", fontSize: 10, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".06em", borderBottom: `1px solid ${ss.border}` }}>
+                <th
+                  style={{
+                    padding: "7px 10px",
+                    textAlign: "left",
+                    fontSize: 10,
+                    fontWeight: 600,
+                    color: ss.textMuted,
+                    textTransform: "uppercase",
+                    letterSpacing: ".06em",
+                    borderBottom: `1px solid ${ss.border}`,
+                  }}
+                >
                   Startup
                 </th>
-                <th style={{ padding: "7px 10px", textAlign: "left", fontSize: 10, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".06em", borderBottom: `1px solid ${ss.border}` }}>
+                <th
+                  style={{
+                    padding: "7px 10px",
+                    textAlign: "left",
+                    fontSize: 10,
+                    fontWeight: 600,
+                    color: ss.textMuted,
+                    textTransform: "uppercase",
+                    letterSpacing: ".06em",
+                    borderBottom: `1px solid ${ss.border}`,
+                  }}
+                >
                   PID
                 </th>
-                <th style={{ padding: "7px 10px", textAlign: "left", fontSize: 10, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".06em", borderBottom: `1px solid ${ss.border}` }}>
+                <th
+                  style={{
+                    padding: "7px 10px",
+                    textAlign: "left",
+                    fontSize: 10,
+                    fontWeight: 600,
+                    color: ss.textMuted,
+                    textTransform: "uppercase",
+                    letterSpacing: ".06em",
+                    borderBottom: `1px solid ${ss.border}`,
+                  }}
+                >
                   Actions
                 </th>
               </tr>
@@ -657,20 +1229,28 @@ export default function Services() {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ padding: "24px", textAlign: "center", color: ss.textMuted, fontSize: 12 }}>
+                  <td
+                    colSpan={6}
+                    style={{
+                      padding: "24px",
+                      textAlign: "center",
+                      color: ss.textMuted,
+                      fontSize: 12,
+                    }}
+                  >
                     No services match your filter or search.
                   </td>
                 </tr>
               ) : (
                 filtered.map((svc) => (
                   <ServiceRow
-                    key={svc.name}
-                    svc={svc}
                     actions={getActions(svc.name)}
+                    key={svc.name}
+                    onRestart={() => runAction(svc, "restart")}
                     onStart={() => runAction(svc, "start")}
                     onStop={() => runAction(svc, "stop")}
-                    onRestart={() => runAction(svc, "restart")}
                     sccmLocked={isSccmLocked}
+                    svc={svc}
                   />
                 ))
               )}
@@ -680,17 +1260,22 @@ export default function Services() {
       </div>
 
       {/* PS hint */}
-      <div style={{
-        marginTop: 10,
-        background: "#090c10",
-        border: `1px solid #1f2937`,
-        borderRadius: 6, padding: "7px 12px",
-        fontFamily: ss.fontMono, fontSize: 10,
-        color: "#6e7681",
-      }}>
+      <div
+        style={{
+          marginTop: 10,
+          background: "#090c10",
+          border: "1px solid #1f2937",
+          borderRadius: 6,
+          padding: "7px 12px",
+          fontFamily: ss.fontMono,
+          fontSize: 10,
+          color: "#6e7681",
+        }}
+      >
         <span style={{ color: ss.accentBlue }}>PS&gt; </span>
         <span style={{ color: ss.badgeOk }}>
-          Get-Service | Where-Object {"{"} $_.StartType -eq 'Automatic' {"}"} | Select Name, DisplayName, Status, StartType | Sort-Object Name
+          Get-Service | Where-Object {"{"} $_.StartType -eq 'Automatic' {"}"} |
+          Select Name, DisplayName, Status, StartType | Sort-Object Name
         </span>
       </div>
     </div>
