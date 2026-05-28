@@ -113,29 +113,88 @@ pub async fn run_ps(cmd: &str, opts: PsOptions) -> Result<PsResult, PsError> {
 }
 
 /// Ping a host and return latency in ms. Returns None if unreachable.
-/// Tries ICMP first; falls back to TCP/445 (SMB) when ICMP is blocked by a firewall.
+///
+/// Multi-method connectivity check with fallback chain:
+///   1. ICMP (System.Net.NetworkInformation.Ping) — fastest, blocked by many
+///      corporate and enterprise firewalls.
+///   2. TCP port probes on common Windows service ports:
+///        135 (RPC), 445 (SMB), 80 (HTTP), 443 (HTTPS)
+///      Tries each in order, stops at the first that connects.
+///   3. DNS resolution — last resort for hosts that block all direct connections
+///      but are still registered in DNS.
+///
+/// Returns Some(ms) from whichever method succeeded first.
+/// Returns None only when all three methods fail (host is genuinely unreachable).
+///
+/// Stdout format: "<ms> <method>" (e.g. "42 icmp", "156 tcp:445", "23 dns")
+/// so the latency and diagnostic method can both be recovered by callers.
 pub async fn ping_host(host: &str) -> Option<u64> {
     let cmd = format!(
-        r#"try {{
+        r#"$target = '{host}'
+$ms = -1
+$method = 'none'
+
+# ── Method 1: ICMP ──────────────────────────────────────────────────────────
+try {{
     $ping = New-Object System.Net.NetworkInformation.Ping
-    $result = $ping.Send('{host}', 2000)
-    if ($result.Status -eq 'Success') {{
-        $result.RoundtripTime
-    }} else {{
-        # ICMP blocked — TCP fallback on port 445 (SMB, always open on Windows)
+    $reply = $ping.Send($target, 2000)
+    if ($reply.Status -eq 'Success') {{
+        $ms = [long]$reply.RoundtripTime
+        if ($ms -lt 1) {{ $ms = 1 }}
+        $method = 'icmp'
+    }}
+}} catch {{ }}
+
+# ── Method 2: TCP port probe (135 RPC, 445 SMB, 80 HTTP, 443 HTTPS) ─────────
+if ($ms -lt 0) {{
+    foreach ($port in @(135, 445, 80, 443)) {{
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         $tcp = New-Object System.Net.Sockets.TcpClient
         try {{
-            $task = $tcp.ConnectAsync('{host}', 445)
-            if ($task.Wait(2000)) {{ [long]$sw.ElapsedMilliseconds }} else {{ -1 }}
-        }} catch {{ -1 }} finally {{ $tcp.Close() }}
+            $task = $tcp.ConnectAsync($target, $port)
+            if ($task.Wait(2000)) {{
+                $sw.Stop()
+                $ms = [long]$sw.ElapsedMilliseconds
+                if ($ms -lt 1) {{ $ms = 1 }}
+                $method = "tcp:$port"
+                break
+            }}
+        }} catch {{ }} finally {{
+            $sw.Stop()
+            try {{ $tcp.Close() }} catch {{ }}
+        }}
     }}
-}} catch {{ -1 }}"#,
+}}
+
+# ── Method 3: DNS resolution ─────────────────────────────────────────────────
+if ($ms -lt 0) {{
+    try {{
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $resolved = [System.Net.Dns]::GetHostAddresses($target)
+        $sw.Stop()
+        if ($resolved.Count -gt 0) {{
+            $ms = [long]$sw.ElapsedMilliseconds
+            if ($ms -lt 1) {{ $ms = 1 }}
+            $method = 'dns'
+        }}
+    }} catch {{ }}
+}}
+
+"$ms $method""#,
         host = host
     );
-    let result = run_local(&cmd, 8).await.ok()?;
+
+    let result = run_local(&cmd, 12).await.ok()?;
     let out = result.stdout.trim().to_string();
-    match out.parse::<i64>() {
+
+    // Expected format: "<latency_ms> <method>"
+    // e.g. "42 icmp" / "156 tcp:445" / "23 dns" / "-1 none"
+    let mut parts = out.splitn(2, ' ');
+    let ms_str = parts.next().unwrap_or("-1");
+    // _method is available for future diagnostic surfacing
+    let _method = parts.next().unwrap_or("none");
+
+    match ms_str.parse::<i64>() {
         Ok(ms) if ms >= 0 => Some(ms.max(1) as u64),
         _ => None,
     }
@@ -156,7 +215,10 @@ mod tests {
 
     #[test]
     fn ps_options_explicit_timeout() {
-        let opts = PsOptions { target: None, timeout_secs: Some(30) };
+        let opts = PsOptions {
+            target: None,
+            timeout_secs: Some(30),
+        };
         assert_eq!(opts.timeout_secs, Some(30));
         assert!(opts.target.is_none());
     }
@@ -164,7 +226,10 @@ mod tests {
     #[test]
     fn ps_options_none_fields_allowed() {
         // PsOptions is only constructed from Rust (not JSON), so both fields can be None.
-        let opts = PsOptions { target: None, timeout_secs: None };
+        let opts = PsOptions {
+            target: None,
+            timeout_secs: None,
+        };
         assert!(opts.target.is_none());
         assert!(opts.timeout_secs.is_none());
     }
@@ -189,7 +254,10 @@ mod tests {
 
     #[test]
     fn ps_options_clone_is_independent() {
-        let opts = PsOptions { target: Some("HOST-A".to_string()), timeout_secs: Some(45) };
+        let opts = PsOptions {
+            target: Some("HOST-A".to_string()),
+            timeout_secs: Some(45),
+        };
         let cloned = opts.clone();
         assert_eq!(cloned.target, opts.target);
         assert_eq!(cloned.timeout_secs, opts.timeout_secs);

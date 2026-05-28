@@ -40,5 +40,8 @@ dirs          = "5"
 thiserror     = "1"
 anyhow        = "1"
 
+# SMTP client for test_smtp_connection command
+lettre        = { version = "0.11", features = ["tokio1", "tokio1-native-tls"] }
+
 # Time
 chrono        = { version = "0.4", features = ["serde"] }
