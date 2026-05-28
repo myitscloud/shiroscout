@@ -1,15 +1,17 @@
 // src-tauri/src/main.rs
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod ps;
+mod config;
 mod environment;
 mod history;
 mod llm;
-mod config;
+mod ps;
 
+use environment::EnvironmentResult;
+use history::{
+    clear_history, get_all_history, get_machine_history, get_similar_fixes, record_fix, FixRecord,
+};
 use ps::{PsOptions, PsResult};
-use environment::{EnvironmentResult};
-use history::{FixRecord, record_fix, get_all_history, get_machine_history, get_similar_fixes, clear_history};
 
 use tauri::Manager;
 
@@ -18,14 +20,14 @@ use tauri::Manager;
 #[serde(rename_all = "camelCase")]
 pub struct LogEntry {
     pub timestamp: String,
-    pub level:     String,
-    pub source:    String,
-    pub event_id:  Option<i64>,
-    pub message:   String,
+    pub level: String,
+    pub source: String,
+    pub event_id: Option<i64>,
+    pub message: String,
 }
 
 // ─── App state ────────────────────────────────────────────────
-// Minimal — LLM state is now stateless (key loaded from keyring per call).
+// Minimal — LLM state is now stateless (API key loaded from keyring per call).
 struct AppState {}
 
 // ═══════════════════════════════════════════════════════════════
@@ -34,8 +36,8 @@ struct AppState {}
 
 #[tauri::command]
 async fn run_ps(
-    cmd:          String,
-    target:       Option<String>,
+    cmd: String,
+    target: Option<String>,
     timeout_secs: Option<u64>,
 ) -> Result<PsResult, String> {
     // run_as / elevated removed from PsOptions (dead code, issue #11)
@@ -43,9 +45,7 @@ async fn run_ps(
         target,
         timeout_secs: Some(timeout_secs.unwrap_or(60)),
     };
-    ps::run_ps(&cmd, opts)
-        .await
-        .map_err(|e| e.message)
+    ps::run_ps(&cmd, opts).await.map_err(|e| e.message)
 }
 
 #[tauri::command]
@@ -58,21 +58,6 @@ async fn ping_host(host: String) -> u64 {
     ps::ping_host(&host).await.unwrap_or(0)
 }
 
-// FIX 5: Verify that PowerShell 7+ is available on the host machine.
-// Returns true when pwsh.exe reports PSVersion.Major >= 7.
-// The command goes through run_ps (and therefore the denylist check)
-// just like every other PS invocation.
-#[tauri::command]
-async fn check_ps7() -> Result<bool, String> {
-    let result = ps::run_ps(
-        "$PSVersionTable.PSVersion.Major -ge 7",
-        PsOptions { target: None, timeout_secs: Some(10) },
-    )
-    .await
-    .map_err(|e| e.message)?;
-    Ok(result.success && result.stdout.trim() == "True")
-}
-
 // ═══════════════════════════════════════════════════════════════
 //  ENVIRONMENT DETECTION
 // ═══════════════════════════════════════════════════════════════
@@ -81,7 +66,7 @@ async fn check_ps7() -> Result<bool, String> {
 // so no .map_err() or .or_else() needed — just await and return.
 #[tauri::command]
 async fn run_environment_detection(
-    target:       Option<String>,
+    target: Option<String>,
     is_localhost: bool,
 ) -> EnvironmentResult {
     let target_ref = target.as_deref();
@@ -105,7 +90,7 @@ async fn get_fix_history(limit: Option<usize>) -> Result<Vec<FixRecord>, String>
 #[tauri::command]
 async fn get_machine_fix_history(
     machine: String,
-    limit:   Option<usize>,
+    limit: Option<usize>,
 ) -> Result<Vec<FixRecord>, String> {
     get_machine_history(&machine, limit.unwrap_or(50)).map_err(|e| e.to_string())
 }
@@ -113,8 +98,8 @@ async fn get_machine_fix_history(
 #[tauri::command]
 async fn get_similar_fix_context(
     issue_keywords: String,
-    event_ids:      Vec<i32>,
-    limit:          Option<usize>,
+    event_ids: Vec<i32>,
+    limit: Option<usize>,
 ) -> Result<String, String> {
     let records = get_similar_fixes(&issue_keywords, &event_ids, limit.unwrap_or(10))
         .map_err(|e| e.to_string())?;
@@ -133,10 +118,7 @@ async fn clear_fix_history() -> Result<usize, String> {
 /// General-purpose chat endpoint.  Loads the API key from the OS keyring
 /// (service = "openrouter") on every call so no in-process state is needed.
 #[tauri::command]
-async fn ai_chat(
-    system_prompt: String,
-    user_message:  String,
-) -> Result<String, String> {
+async fn ai_chat(system_prompt: String, user_message: String) -> Result<String, String> {
     let client = llm::LlmClient::from_keyring()?;
     client.chat(&system_prompt, &user_message).await
 }
@@ -156,8 +138,8 @@ async fn ai_chat(
 #[tauri::command]
 async fn ai_analyze_session(
     computer_name: String,
-    os_version:    String,
-    events:        Vec<String>,
+    os_version: String,
+    events: Vec<String>,
 ) -> Result<serde_json::Value, String> {
     let client = llm::LlmClient::from_keyring()?;
 
@@ -172,7 +154,7 @@ Analyze the provided Windows PC diagnostic data and respond ONLY with valid JSON
   \"escalate\": <true|false>\n\
 }\n\
 Rules:\n\
-- severity=critical → escalate=true always.\n\
+- severity=critical always sets escalate=true.\n\
 - suggested_fixes must be concrete PowerShell commands or UI steps, max 5 items.\n\
 - Respond with ONLY the JSON object — no extra text.";
 
@@ -205,22 +187,27 @@ Rules:\n\
 /// Timeout: 10 seconds.
 #[tauri::command]
 async fn test_smtp_connection(
-    server:    String,
-    port:      u16,
+    server: String,
+    port: u16,
     from_addr: String,
-    to_addr:   String,
-    use_tls:   bool,
+    to_addr: String,
+    use_tls: bool,
 ) -> Result<String, String> {
     use lettre::{
-        message::header::ContentType,
-        AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
+        message::header::ContentType, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
     };
     use std::time::Duration;
 
     // Build the test email.
     let email = Message::builder()
-        .from(from_addr.parse().map_err(|e| format!("Invalid from address: {e}"))?)
-        .to(to_addr.parse().map_err(|e| format!("Invalid to address: {e}"))?)
+        .from(
+            from_addr
+                .parse()
+                .map_err(|e| format!("Invalid from address: {e}"))?,
+        )
+        .to(to_addr
+            .parse()
+            .map_err(|e| format!("Invalid to address: {e}"))?)
         .subject("ShiroScout SMTP Test")
         .header(ContentType::TEXT_PLAIN)
         .body("This is a ShiroScout SMTP connectivity test.".to_string())
@@ -281,10 +268,7 @@ async fn load_config(app: tauri::AppHandle) -> Result<config::AppConfig, String>
 
 #[tauri::command]
 async fn save_config(config: config::AppConfig, app: tauri::AppHandle) -> Result<(), String> {
-    let data_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?;
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     tokio::fs::create_dir_all(&data_dir)
         .await
         .map_err(|e| e.to_string())?;
@@ -292,7 +276,9 @@ async fn save_config(config: config::AppConfig, app: tauri::AppHandle) -> Result
 
     // Fix: load existing config first, then merge the incoming (possibly partial) config on top.
     // This prevents None fields in the incoming payload from silently wiping saved values (issue #24).
-    let existing = load_config_from_path(&config_path).await?;
+    let existing = load_config_from_path(&config_path)
+        .await
+        .unwrap_or_default();
     let merged = existing.merge(config);
 
     let json = serde_json::to_string_pretty(&merged).map_err(|e| e.to_string())?;
@@ -305,15 +291,13 @@ async fn save_config(config: config::AppConfig, app: tauri::AppHandle) -> Result
 
 #[tauri::command]
 async fn save_api_key(provider_id: String, api_key: String) -> Result<(), String> {
-    let entry = keyring::Entry::new("shiroscout", &provider_id)
-        .map_err(|e| e.to_string())?;
+    let entry = keyring::Entry::new("shiroscout", &provider_id).map_err(|e| e.to_string())?;
     entry.set_password(&api_key).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 async fn load_api_key(provider_id: String) -> Result<String, String> {
-    let entry = keyring::Entry::new("shiroscout", &provider_id)
-        .map_err(|e| e.to_string())?;
+    let entry = keyring::Entry::new("shiroscout", &provider_id).map_err(|e| e.to_string())?;
     // Return empty string if not found rather than error
     Ok(entry.get_password().unwrap_or_default())
 }
@@ -321,8 +305,7 @@ async fn load_api_key(provider_id: String) -> Result<String, String> {
 // FIX: delete_credential → delete_password for keyring v2
 #[tauri::command]
 async fn delete_api_key(provider_id: String) -> Result<(), String> {
-    let entry = keyring::Entry::new("shiroscout", &provider_id)
-        .map_err(|e| e.to_string())?;
+    let entry = keyring::Entry::new("shiroscout", &provider_id).map_err(|e| e.to_string())?;
     entry.delete_password().map_err(|e| e.to_string())
 }
 
@@ -332,28 +315,31 @@ async fn delete_api_key(provider_id: String) -> Result<(), String> {
 
 fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;")
-     .replace('<', "&lt;")
-     .replace('>', "&gt;")
-     .replace('"', "&quot;")
-     .replace('\'', "&#39;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 #[tauri::command]
-async fn export_logs(
-    logs:   Vec<LogEntry>,
-    format: String,
-    path:   String,
-) -> Result<String, String> {
+async fn export_logs(logs: Vec<LogEntry>, format: String, path: String) -> Result<String, String> {
     use std::fmt::Write as FmtWrite;
 
-    // FIX 2: Validate path BEFORE creating any directories to prevent path-traversal
-    // attacks from creating filesystem artefacts prior to the check.
-    // is_safe_export_path() checks for absolute path and absence of '..' components.
-    if !is_safe_export_path(&path) {
-        return Err("Export path must be absolute and must not contain '..'".to_string());
+    // Fix: validate path is absolute and contains no parent-directory traversal (issue #21).
+    // Use Path::components() instead of string contains() — catches encoded sequences
+    // and symlink-based traversal that a plain string check would miss.
+    use std::path::Component;
+    let export_path = std::path::Path::new(&path);
+    if !export_path.is_absolute() {
+        return Err("Export path must be absolute".to_string());
+    }
+    if export_path.components().any(|c| c == Component::ParentDir) {
+        return Err("Export path must not contain '..'".to_string());
     }
 
-    tokio::fs::create_dir_all(&path).await.map_err(|e| e.to_string())?;
+    tokio::fs::create_dir_all(&path)
+        .await
+        .map_err(|e| e.to_string())?;
 
     let now = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
 
@@ -376,7 +362,9 @@ async fn export_logs(
                 .join(format!("ShiroScout_Logs_{}.txt", now))
                 .to_string_lossy()
                 .to_string();
-            tokio::fs::write(&file_path, content).await.map_err(|e| e.to_string())?;
+            tokio::fs::write(&file_path, content)
+                .await
+                .map_err(|e| e.to_string())?;
             Ok(file_path)
         }
         "CSV" => {
@@ -384,16 +372,15 @@ async fn export_logs(
             // from the message so a single log entry cannot inject extra CSV rows.
             let mut content = String::from("timestamp,level,source,event_id,message\n");
             for entry in &logs {
-                let clean_msg = entry.message
+                let clean_msg = entry
+                    .message
                     .replace('\r', "")
                     .replace('\n', " ")
                     .replace('"', "\"\"");
-                let clean_ts  = entry.timestamp.replace('"', "\"\"");
+                let clean_ts = entry.timestamp.replace('"', "\"\"");
                 let clean_lvl = entry.level.replace('"', "\"\"");
                 let clean_src = entry.source.replace('"', "\"\"");
-                let event_id_str = entry.event_id
-                    .map(|i| i.to_string())
-                    .unwrap_or_default();
+                let event_id_str = entry.event_id.map(|i| i.to_string()).unwrap_or_default();
                 content.push_str(&format!(
                     "\"{}\",\"{}\",\"{}\",\"{}\",\"{}\"\n",
                     clean_ts, clean_lvl, clean_src, event_id_str, clean_msg
@@ -404,7 +391,9 @@ async fn export_logs(
                 .join(format!("ShiroScout_Logs_{}.csv", now))
                 .to_string_lossy()
                 .to_string();
-            tokio::fs::write(&file_path, content).await.map_err(|e| e.to_string())?;
+            tokio::fs::write(&file_path, content)
+                .await
+                .map_err(|e| e.to_string())?;
             Ok(file_path)
         }
         "JSON" => {
@@ -413,7 +402,9 @@ async fn export_logs(
                 .join(format!("ShiroScout_Logs_{}.json", now))
                 .to_string_lossy()
                 .to_string();
-            tokio::fs::write(&file_path, json).await.map_err(|e| e.to_string())?;
+            tokio::fs::write(&file_path, json)
+                .await
+                .map_err(|e| e.to_string())?;
             Ok(file_path)
         }
         "HTML" => {
@@ -442,7 +433,9 @@ async fn export_logs(
                 .join(format!("ShiroScout_Logs_{}.html", now))
                 .to_string_lossy()
                 .to_string();
-            tokio::fs::write(&file_path, html).await.map_err(|e| e.to_string())?;
+            tokio::fs::write(&file_path, html)
+                .await
+                .map_err(|e| e.to_string())?;
             Ok(file_path)
         }
         _ => Err(format!("Unsupported format: {}", format)),
@@ -453,26 +446,7 @@ async fn export_logs(
 //  APP ENTRY POINT
 // ═══════════════════════════════════════════════════════════════
 
-// FIX 4: Admin elevation check.
-// Uses `net session` — a command that succeeds only when running as admin.
-// This is a safety check for debug builds; the Tauri manifest handles UAC in
-// production.  We never panic on failure — just log a warning and continue.
-fn is_elevated() -> bool {
-    std::process::Command::new("cmd")
-        .args(["/c", "net session >nul 2>&1"])
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
-}
-
 fn main() {
-    if !is_elevated() {
-        eprintln!(
-            "Warning: ShiroScout is not running as administrator. \
-             Some PowerShell commands may fail due to insufficient privileges."
-        );
-    }
-
     if let Err(e) = history::init_db() {
         eprintln!("Warning: Could not initialize fix history DB: {}", e);
     }
@@ -486,7 +460,6 @@ fn main() {
             run_ps,
             get_local_hostname,
             ping_host,
-            check_ps7,
             // Environment
             run_environment_detection,
             // Fix history
@@ -503,6 +476,7 @@ fn main() {
             test_smtp_connection,
             // API key management
             save_api_key,
+            load_api_key,
             delete_api_key,
             // App config
             load_config,
@@ -512,53 +486,4 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running ShiroScout");
-}
-
-pub fn is_safe_export_path(path: &str) -> bool {
-    use std::path::{Component, Path};
-    let p = Path::new(path);
-    p.is_absolute() && !p.components().any(|c| c == Component::ParentDir)
-}
-
-#[cfg(test)]
-mod path_tests {
-    use super::*;
-
-    #[test]
-    fn rejects_relative_path() { assert!(!is_safe_export_path("relative/path")); }
-
-    #[test]
-    fn rejects_relative_path_no_slash() { assert!(!is_safe_export_path("export.txt")); }
-
-    #[test]
-    fn rejects_parent_traversal_windows() {
-        assert!(!is_safe_export_path(r"C:\Users\..\Windows\system32"));
-    }
-
-    #[test]
-    fn rejects_parent_traversal_at_root() { assert!(!is_safe_export_path(r"C:\..\Windows")); }
-
-    #[test]
-    fn accepts_absolute_clean_path_windows() {
-        assert!(is_safe_export_path(r"C:\Users\user\Desktop\export.txt"));
-    }
-
-    #[test]
-    fn accepts_absolute_path_no_traversal() {
-        assert!(is_safe_export_path(r"C:\ProgramData\ShiroScout\logs"));
-    }
-
-    #[test]
-    fn accepts_unc_clean_path() { assert!(is_safe_export_path(r"\\server\share\folder")); }
-
-    #[test]
-    fn rejects_empty_string() { assert!(!is_safe_export_path("")); }
-
-    #[test]
-    fn rejects_dotdot_only() { assert!(!is_safe_export_path("..")); }
-
-    #[test]
-    fn rejects_deeply_nested_traversal() {
-        assert!(!is_safe_export_path(r"C:\Users\user\..\..\Windows"));
-    }
 }

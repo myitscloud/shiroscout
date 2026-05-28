@@ -43,5 +43,5 @@ anyhow        = "1"
 # Time
 chrono        = { version = "0.4", features = ["serde"] }
 
-# Email (SMTP connectivity test)
-lettre        = { version = "0.11", features = ["tokio1", "tokio1-native-tls", "builder"] }
+# SMTP test (lettre with Tokio async transport + native-TLS)
+lettre        = { version = "0.11", features = ["tokio1", "tokio1-native-tls", "smtp-transport", "builder"] }
