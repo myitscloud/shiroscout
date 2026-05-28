@@ -55,7 +55,7 @@ export function usePsFix() {
   ): Promise<PsResult | null> => {
     // Set running
     setStates((p) => ({ ...p, [key]: { status: "running" } }));
-    addLog("log-info", `[FIX] ${opts.issue}: ${opts.cmd.substring(0, 55)}…`);
+    addLog("log-info", `[FIX] ${opts.issue}: ${opts.cmd.slice(0, 55)}…`);
 
     try {
       // ── REAL PowerShell execution via Tauri ──────────────────
@@ -74,7 +74,7 @@ export function usePsFix() {
         setStates((p) => ({ ...p, [key]: { status: "done", result } }));
         addLog("log-ok", `[OK] ${opts.issue} completed (${result.duration_ms}ms)`);
         if (result.stdout) {
-          addLog("log-info", `[OUT] ${result.stdout.substring(0, 120)}`);
+          addLog("log-info", `[OUT] ${result.stdout.slice(0, 120)}`);
         }
       } else {
         const errMsg = result.stderr || `Exit code ${result.exit_code}`;
