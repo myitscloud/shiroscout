@@ -503,7 +503,6 @@ fn main() {
             test_smtp_connection,
             // API key management
             save_api_key,
-            load_api_key,
             delete_api_key,
             // App config
             load_config,
