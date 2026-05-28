@@ -1,20 +1,23 @@
 import { useState } from "react";
-import { useNavigate, useLocation } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 
 // ─── Types ────────────────────────────────────────────────────
 interface NavItemDef {
-  label:      string;
-  path:       string;
-  icon:       React.ReactNode;
-  badge?:     { text: string; variant: "err" | "warn" | "info" | "ai" | "new" | "ad" };
+  badge?: {
+    text: string;
+    variant: "err" | "warn" | "info" | "ai" | "new" | "ad";
+  };
+  icon: React.ReactNode;
+  label: string;
   lockReason?: "domain" | "sccm"; // locked if env doesn't meet requirement
+  path: string;
 }
 
 interface NavSectionDef {
-  title:  string;
-  items:  NavItemDef[];
+  items: NavItemDef[];
+  title: string;
 }
 
 // ─── Nav item config ──────────────────────────────────────────
@@ -23,109 +26,563 @@ const NAV_SECTIONS: NavSectionDef[] = [
     title: "Overview",
     items: [
       {
-        label: "Dashboard", path: "/dashboard",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>,
+        label: "Dashboard",
+        path: "/dashboard",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <rect height="7" width="7" x="3" y="3" />
+            <rect height="7" width="7" x="14" y="3" />
+            <rect height="7" width="7" x="14" y="14" />
+            <rect height="7" width="7" x="3" y="14" />
+          </svg>
+        ),
       },
     ],
   },
   {
     title: "Fix It",
     items: [
-      { label: "Quick Fixes", path: "/fix/quick-fixes",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>,
-        badge: { text: "3", variant: "err" } },
-      { label: "Services", path: "/fix/services",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>,
-        badge: { text: "1", variant: "err" } },
-      { label: "Network",  path: "/fix/network",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><line x1="12" y1="8" x2="12" y2="14"/><line x1="12" y1="14" x2="5" y2="16"/><line x1="12" y1="14" x2="19" y2="16"/></svg> },
-      { label: "Disk",     path: "/fix/disk",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg> },
-      { label: "Users",    path: "/fix/users",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg> },
-      { label: "Advanced", path: "/fix/advanced",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg> },
+      {
+        label: "Quick Fixes",
+        path: "/fix/quick-fixes",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+          </svg>
+        ),
+        badge: { text: "3", variant: "err" },
+      },
+      {
+        label: "Services",
+        path: "/fix/services",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <rect height="8" rx="2" width="20" x="2" y="2" />
+            <rect height="8" rx="2" width="20" x="2" y="14" />
+            <line x1="6" x2="6.01" y1="6" y2="6" />
+            <line x1="6" x2="6.01" y1="18" y2="18" />
+          </svg>
+        ),
+        badge: { text: "1", variant: "err" },
+      },
+      {
+        label: "Network",
+        path: "/fix/network",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <circle cx="12" cy="5" r="3" />
+            <circle cx="5" cy="19" r="3" />
+            <circle cx="19" cy="19" r="3" />
+            <line x1="12" x2="12" y1="8" y2="14" />
+            <line x1="12" x2="5" y1="14" y2="16" />
+            <line x1="12" x2="19" y1="14" y2="16" />
+          </svg>
+        ),
+      },
+      {
+        label: "Disk",
+        path: "/fix/disk",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <ellipse cx="12" cy="5" rx="9" ry="3" />
+            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+          </svg>
+        ),
+      },
+      {
+        label: "Users",
+        path: "/fix/users",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+          </svg>
+        ),
+      },
+      {
+        label: "Advanced",
+        path: "/fix/advanced",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <line x1="4" x2="4" y1="21" y2="14" />
+            <line x1="4" x2="4" y1="10" y2="3" />
+            <line x1="12" x2="12" y1="21" y2="12" />
+            <line x1="12" x2="12" y1="8" y2="3" />
+            <line x1="20" x2="20" y1="21" y2="16" />
+            <line x1="20" x2="20" y1="12" y2="3" />
+            <line x1="1" x2="7" y1="14" y2="14" />
+            <line x1="9" x2="15" y1="8" y2="8" />
+            <line x1="17" x2="23" y1="16" y2="16" />
+          </svg>
+        ),
+      },
     ],
   },
   {
     title: "Logs",
     items: [
-      { label: "Event Viewer",    path: "/logs/event-logs",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> },
-      { label: "Windows Update",  path: "/logs/windows-update",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>,
-        badge: { text: "1", variant: "warn" } },
-      { label: "Security",        path: "/logs/security",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>,
-        badge: { text: "2", variant: "err" } },
-      { label: "Application",     path: "/logs/application",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> },
-      { label: "Network Logs",    path: "/logs/network",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><line x1="12" y1="8" x2="12" y2="14"/></svg> },
-      { label: "Export Logs",     path: "/logs/export",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> },
+      {
+        label: "Event Viewer",
+        path: "/logs/event-logs",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" x2="8" y1="13" y2="13" />
+            <line x1="16" x2="8" y1="17" y2="17" />
+          </svg>
+        ),
+      },
+      {
+        label: "Windows Update",
+        path: "/logs/windows-update",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+          </svg>
+        ),
+        badge: { text: "1", variant: "warn" },
+      },
+      {
+        label: "Security",
+        path: "/logs/security",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+        ),
+        badge: { text: "2", variant: "err" },
+      },
+      {
+        label: "Application",
+        path: "/logs/application",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+          </svg>
+        ),
+      },
+      {
+        label: "Network Logs",
+        path: "/logs/network",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <circle cx="12" cy="5" r="3" />
+            <circle cx="5" cy="19" r="3" />
+            <circle cx="19" cy="19" r="3" />
+            <line x1="12" x2="12" y1="8" y2="14" />
+          </svg>
+        ),
+      },
+      {
+        label: "Export Logs",
+        path: "/logs/export",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" x2="12" y1="15" y2="3" />
+          </svg>
+        ),
+      },
     ],
   },
   {
     title: "Tools",
     items: [
-      { label: "System Info",  path: "/tools/system-info",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg> },
-      { label: "Processes",    path: "/tools/processes",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg> },
-      { label: "Software",     path: "/tools/software",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M17.5 14.5l3 3-3 3M14 17.5h3"/></svg> },
-      { label: "Startup",      path: "/tools/startup",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="5 3 19 12 5 21 5 3"/></svg> },
-      { label: "Remote Tools", path: "/tools/remote",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12.55a11 11 0 0114.08 0"/><path d="M1.42 9a16 16 0 0121.16 0"/><path d="M8.53 16.11a6 6 0 016.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg> },
-      { label: "Group Policy", path: "/tools/gp",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>,
-        badge: { text: "AD", variant: "ad" }, lockReason: "domain" },
-      { label: "AD Users",     path: "/tools/ad-users",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>,
-        badge: { text: "AD", variant: "ad" }, lockReason: "domain" },
+      {
+        label: "System Info",
+        path: "/tools/system-info",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <rect height="16" rx="2" width="16" x="4" y="4" />
+            <rect height="6" width="6" x="9" y="9" />
+            <line x1="9" x2="9" y1="1" y2="4" />
+            <line x1="15" x2="15" y1="1" y2="4" />
+            <line x1="9" x2="9" y1="20" y2="23" />
+            <line x1="15" x2="15" y1="20" y2="23" />
+            <line x1="20" x2="23" y1="9" y2="9" />
+            <line x1="20" x2="23" y1="14" y2="14" />
+            <line x1="1" x2="4" y1="9" y2="9" />
+            <line x1="1" x2="4" y1="14" y2="14" />
+          </svg>
+        ),
+      },
+      {
+        label: "Processes",
+        path: "/tools/processes",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+          </svg>
+        ),
+      },
+      {
+        label: "Software",
+        path: "/tools/software",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <rect height="7" rx="1" width="7" x="3" y="3" />
+            <rect height="7" rx="1" width="7" x="14" y="3" />
+            <rect height="7" rx="1" width="7" x="3" y="14" />
+            <path d="M17.5 14.5l3 3-3 3M14 17.5h3" />
+          </svg>
+        ),
+      },
+      {
+        label: "Startup",
+        path: "/tools/startup",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <polygon points="5 3 19 12 5 21 5 3" />
+          </svg>
+        ),
+      },
+      {
+        label: "Remote Tools",
+        path: "/tools/remote",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M5 12.55a11 11 0 0114.08 0" />
+            <path d="M1.42 9a16 16 0 0121.16 0" />
+            <path d="M8.53 16.11a6 6 0 016.95 0" />
+            <line x1="12" x2="12.01" y1="20" y2="20" />
+          </svg>
+        ),
+      },
+      {
+        label: "Group Policy",
+        path: "/tools/gp",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <line x1="2" x2="22" y1="12" y2="12" />
+            <path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />
+          </svg>
+        ),
+        badge: { text: "AD", variant: "ad" },
+        lockReason: "domain",
+      },
+      {
+        label: "AD Users",
+        path: "/tools/ad-users",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
+            <circle cx="12" cy="7" r="4" />
+          </svg>
+        ),
+        badge: { text: "AD", variant: "ad" },
+        lockReason: "domain",
+      },
     ],
   },
   {
     title: "SCCM / ConfigMgr",
     items: [
-      { label: "SCCM Updates",     path: "/sccm/updates",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>,
-        badge: { text: "!", variant: "warn" }, lockReason: "sccm" },
-      { label: "Action Items",     path: "/sccm/actions",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>,
-        lockReason: "sccm" },
-      { label: "Software Center",  path: "/sccm/software-center",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>,
-        lockReason: "sccm" },
+      {
+        label: "SCCM Updates",
+        path: "/sccm/updates",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+          </svg>
+        ),
+        badge: { text: "!", variant: "warn" },
+        lockReason: "sccm",
+      },
+      {
+        label: "Action Items",
+        path: "/sccm/actions",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+          </svg>
+        ),
+        lockReason: "sccm",
+      },
+      {
+        label: "Software Center",
+        path: "/sccm/software-center",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <rect height="18" rx="2" width="18" x="3" y="3" />
+            <path d="M9 9h6M9 12h6M9 15h4" />
+          </svg>
+        ),
+        lockReason: "sccm",
+      },
     ],
   },
   {
     title: "AI Assistant",
     items: [
-      { label: "AI Diagnostics", path: "/ai/diagnostics",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>,
-        badge: { text: "LLM", variant: "ai" } },
-      { label: "Fix History",    path: "/ai/fix-history",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg> },
+      {
+        label: "AI Diagnostics",
+        path: "/ai/diagnostics",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
+          </svg>
+        ),
+        badge: { text: "LLM", variant: "ai" },
+      },
+      {
+        label: "Fix History",
+        path: "/ai/fix-history",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+            <polyline points="9 22 9 12 15 12 15 22" />
+          </svg>
+        ),
+      },
     ],
   },
   {
     title: "Integrations",
     items: [
-      { label: "Integrations", path: "/integrations",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 012 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>,
-        badge: { text: "New", variant: "new" } },
-      { label: "Tickets", path: "/integrations/tickets",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M2 9a3 3 0 010-6h20a3 3 0 010 6"/><path d="M2 9v11a2 2 0 002 2h16a2 2 0 002-2V9"/></svg> },
+      {
+        label: "Integrations",
+        path: "/integrations",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <circle cx="18" cy="18" r="3" />
+            <circle cx="6" cy="6" r="3" />
+            <path d="M13 6h3a2 2 0 012 2v7" />
+            <line x1="6" x2="6" y1="9" y2="21" />
+          </svg>
+        ),
+        badge: { text: "New", variant: "new" },
+      },
+      {
+        label: "Tickets",
+        path: "/integrations/tickets",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M2 9a3 3 0 010-6h20a3 3 0 010 6" />
+            <path d="M2 9v11a2 2 0 002 2h16a2 2 0 002-2V9" />
+          </svg>
+        ),
+      },
     ],
   },
   {
     title: "",
     items: [
-      { label: "Settings", path: "/settings",
-        icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg> },
+      {
+        label: "Settings",
+        path: "/settings",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
+          </svg>
+        ),
+      },
     ],
   },
 ];
@@ -133,20 +590,25 @@ const NAV_SECTIONS: NavSectionDef[] = [
 // ─── Badge component ──────────────────────────────────────────
 function NavBadge({ text, variant }: { text: string; variant: string }) {
   const styles: Record<string, React.CSSProperties> = {
-    err:  { background: ss.badgeErrBg,    color: ss.badgeErr    },
-    warn: { background: ss.badgeWarnBg,   color: ss.badgeWarn   },
-    info: { background: ss.badgeInfoBg,   color: ss.badgeInfo   },
-    ai:   { background: ss.badgePurpleBg, color: ss.badgePurple },
-    new:  { background: ss.accentBlueBg,  color: ss.accentBlue  },
-    ad:   { background: ss.accentBlueBg,  color: ss.accentBlue  },
+    err: { background: ss.badgeErrBg, color: ss.badgeErr },
+    warn: { background: ss.badgeWarnBg, color: ss.badgeWarn },
+    info: { background: ss.badgeInfoBg, color: ss.badgeInfo },
+    ai: { background: ss.badgePurpleBg, color: ss.badgePurple },
+    new: { background: ss.accentBlueBg, color: ss.accentBlue },
+    ad: { background: ss.accentBlueBg, color: ss.accentBlue },
   };
 
   return (
-    <span style={{
-      fontSize: 9, padding: "1px 6px", borderRadius: 10,
-      fontWeight: 600, fontFamily: ss.fontMono,
-      ...(styles[variant] ?? styles.info),
-    }}>
+    <span
+      style={{
+        fontSize: 9,
+        padding: "1px 6px",
+        borderRadius: 10,
+        fontWeight: 600,
+        fontFamily: ss.fontMono,
+        ...(styles[variant] ?? styles.info),
+      }}
+    >
       {text}
     </span>
   );
@@ -155,9 +617,17 @@ function NavBadge({ text, variant }: { text: string; variant: string }) {
 // ─── Lock icon ────────────────────────────────────────────────
 function LockIcon() {
   return (
-    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0, color: ss.textMuted }}>
-      <rect x="3" y="11" width="18" height="11" rx="2"/>
-      <path d="M7 11V7a5 5 0 0110 0v4"/>
+    <svg
+      fill="none"
+      height="11"
+      stroke="currentColor"
+      strokeWidth="2"
+      style={{ flexShrink: 0, color: ss.textMuted }}
+      viewBox="0 0 24 24"
+      width="11"
+    >
+      <rect height="11" rx="2" width="18" x="3" y="11" />
+      <path d="M7 11V7a5 5 0 0110 0v4" />
     </svg>
   );
 }
@@ -165,110 +635,144 @@ function LockIcon() {
 // ─── Main Sidenav ─────────────────────────────────────────────
 export function ShiroSidenav() {
   const { env } = useEnvironment();
-  const navigate  = useNavigate();
-  const location  = useLocation();
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  const isDomainLocked = env.envType === "workgroup" || env.envType === "checking";
-  const isSccmLocked   = env.sccm !== "running";
+  const isDomainLocked =
+    env.envType === "workgroup" || env.envType === "checking";
+  const isSccmLocked = env.sccm !== "running";
 
   function isLocked(item: NavItemDef) {
-    if (item.lockReason === "domain") return isDomainLocked;
-    if (item.lockReason === "sccm")   return isSccmLocked;
+    if (item.lockReason === "domain") {
+      return isDomainLocked;
+    }
+    if (item.lockReason === "sccm") {
+      return isSccmLocked;
+    }
     return false;
   }
 
   function lockTooltip(item: NavItemDef) {
-    if (item.lockReason === "domain")
+    if (item.lockReason === "domain") {
       return `Domain-joined environment required\nDetected: ${env.envType === "workgroup" ? "WORKGROUP" : "checking…"}`;
-    if (item.lockReason === "sccm")
+    }
+    if (item.lockReason === "sccm") {
       return env.sccm === "missing"
         ? "SCCM/ConfigMgr client not installed"
         : "CcmExec service not running — start it to unlock";
+    }
     return "";
   }
 
   // SCCM footer status
   const sccmFooterColor = {
     checking: ss.textMuted,
-    missing:  ss.ledRed,
-    stopped:  ss.ledYellow,
-    running:  ss.ledGreen,
+    missing: ss.ledRed,
+    stopped: ss.ledYellow,
+    running: ss.ledGreen,
   }[env.sccm];
 
   const sccmFooterLedColor = {
     checking: ss.ledGrey,
-    missing:  ss.ledRed,
-    stopped:  ss.ledYellow,
-    running:  ss.ledGreen,
+    missing: ss.ledRed,
+    stopped: ss.ledYellow,
+    running: ss.ledGreen,
   }[env.sccm];
 
   const sccmFooterText = {
     checking: "CcmExec: checking…",
-    missing:  "CcmExec: NOT FOUND",
-    stopped:  "CcmExec: STOPPED",
-    running:  "CcmExec: RUNNING",
+    missing: "CcmExec: NOT FOUND",
+    stopped: "CcmExec: STOPPED",
+    running: "CcmExec: RUNNING",
   }[env.sccm];
 
   return (
-    <nav style={{
-      width: ss.navWidth,
-      background: ss.bgSurface,
-      borderRight: `1px solid ${ss.border}`,
-      display: "flex", flexDirection: "column",
-      overflowY: "auto", flexShrink: 0,
-      fontFamily: ss.fontUI,
-    }}>
+    <nav
+      style={{
+        width: ss.navWidth,
+        background: ss.bgSurface,
+        borderRight: `1px solid ${ss.border}`,
+        display: "flex",
+        flexDirection: "column",
+        overflowY: "auto",
+        flexShrink: 0,
+        fontFamily: ss.fontUI,
+      }}
+    >
       {NAV_SECTIONS.map((section, si) => (
         <div key={si}>
           {/* Section header */}
           {section.title && (
-            <div style={{
-              padding: "14px 14px 4px",
-              fontSize: 10, fontWeight: 600,
-              color: ss.textMuted,
-              letterSpacing: ".09em", textTransform: "uppercase",
-            }}>
+            <div
+              style={{
+                padding: "14px 14px 4px",
+                fontSize: 10,
+                fontWeight: 600,
+                color: ss.textMuted,
+                letterSpacing: ".09em",
+                textTransform: "uppercase",
+              }}
+            >
               {section.title}
             </div>
           )}
 
           {/* Items */}
           {section.items.map((item) => {
-            const locked  = isLocked(item);
-            const active  = location.pathname === item.path ||
+            const locked = isLocked(item);
+            const active =
+              location.pathname === item.path ||
               (item.path === "/dashboard" && location.pathname === "/");
             const tooltip = locked ? lockTooltip(item) : "";
 
             return (
               <NavItem
-                key={item.path}
-                item={item}
                 active={active}
+                item={item}
+                key={item.path}
                 locked={locked}
-                tooltip={tooltip}
                 onClick={() => !locked && navigate(item.path)}
+                tooltip={tooltip}
               />
             );
           })}
 
           {/* Section separator */}
           {si < NAV_SECTIONS.length - 1 && (
-            <div style={{ height: 1, background: ss.border, margin: "6px 14px" }} />
+            <div
+              style={{ height: 1, background: ss.border, margin: "6px 14px" }}
+            />
           )}
         </div>
       ))}
 
       {/* Footer */}
-      <div style={{ marginTop: "auto", padding: "10px 14px", borderTop: `1px solid ${ss.border}` }}>
-        <div style={{
-          fontSize: 10, color: sccmFooterColor,
-          fontFamily: ss.fontMono,
-          display: "flex", alignItems: "center", gap: 5,
-        }}>
-          <div style={{
-            width: 6, height: 6, borderRadius: "50%",
-            background: sccmFooterLedColor, flexShrink: 0,
-          }} />
+      <div
+        style={{
+          marginTop: "auto",
+          padding: "10px 14px",
+          borderTop: `1px solid ${ss.border}`,
+        }}
+      >
+        <div
+          style={{
+            fontSize: 10,
+            color: sccmFooterColor,
+            fontFamily: ss.fontMono,
+            display: "flex",
+            alignItems: "center",
+            gap: 5,
+          }}
+        >
+          <div
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: "50%",
+              background: sccmFooterLedColor,
+              flexShrink: 0,
+            }}
+          />
           {sccmFooterText}
         </div>
       </div>
@@ -278,35 +782,45 @@ export function ShiroSidenav() {
 
 // ─── Individual nav item ──────────────────────────────────────
 interface NavItemProps {
-  item:    NavItemDef;
-  active:  boolean;
-  locked:  boolean;
-  tooltip: string;
+  active: boolean;
+  item: NavItemDef;
+  locked: boolean;
   onClick: () => void;
+  tooltip: string;
 }
 
 function NavItem({ item, active, locked, tooltip, onClick }: NavItemProps) {
   const [hovered, setHovered] = useState(false);
   const [tipVisible, setTipVisible] = useState(false);
 
-  const bg = active  ? ss.bgActive
-           : hovered ? ss.bgHover
-           : "transparent";
+  const bg = active ? ss.bgActive : hovered ? ss.bgHover : "transparent";
 
-  const color = active  ? ss.accentBlue
-              : hovered ? ss.textPrimary
-              : ss.textSecondary;
+  const color = active
+    ? ss.accentBlue
+    : hovered
+      ? ss.textPrimary
+      : ss.textSecondary;
 
   const opacity = locked ? 0.45 : 1;
-  const cursor  = locked ? "not-allowed" : "pointer";
+  const cursor = locked ? "not-allowed" : "pointer";
 
   return (
     <div
       onClick={onClick}
-      onMouseEnter={() => { setHovered(true); if (locked) setTipVisible(true); }}
-      onMouseLeave={() => { setHovered(false); setTipVisible(false); }}
+      onMouseEnter={() => {
+        setHovered(true);
+        if (locked) {
+          setTipVisible(true);
+        }
+      }}
+      onMouseLeave={() => {
+        setHovered(false);
+        setTipVisible(false);
+      }}
       style={{
-        display: "flex", alignItems: "center", gap: 8,
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
         padding: "6px 14px",
         background: locked ? "transparent" : bg,
         color: locked ? ss.textSecondary : color,
@@ -320,23 +834,46 @@ function NavItem({ item, active, locked, tooltip, onClick }: NavItemProps) {
     >
       {item.icon}
       <span style={{ flex: 1, fontSize: 12 }}>{item.label}</span>
-      {locked ? <LockIcon /> : item.badge && <NavBadge text={item.badge.text} variant={item.badge.variant} />}
+      {locked ? (
+        <LockIcon />
+      ) : (
+        item.badge && (
+          <NavBadge text={item.badge.text} variant={item.badge.variant} />
+        )
+      )}
 
       {/* Lock tooltip */}
       {locked && tipVisible && tooltip && (
-        <div style={{
-          position: "absolute", left: "calc(100% + 8px)", top: "50%",
-          transform: "translateY(-50%)",
-          background: ss.badgeErrBg,
-          border: `1px solid rgba(248,81,73,.3)`,
-          borderRadius: 5, padding: "6px 10px",
-          fontSize: 11, color: ss.badgeErr,
-          whiteSpace: "pre", zIndex: 9999, pointerEvents: "none",
-          lineHeight: 1.5, maxWidth: 220,
-        }}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ marginRight: 4, verticalAlign: "middle" }}>
-            <rect x="3" y="11" width="18" height="11" rx="2"/>
-            <path d="M7 11V7a5 5 0 0110 0v4"/>
+        <div
+          style={{
+            position: "absolute",
+            left: "calc(100% + 8px)",
+            top: "50%",
+            transform: "translateY(-50%)",
+            background: ss.badgeErrBg,
+            border: "1px solid rgba(248,81,73,.3)",
+            borderRadius: 5,
+            padding: "6px 10px",
+            fontSize: 11,
+            color: ss.badgeErr,
+            whiteSpace: "pre",
+            zIndex: 9999,
+            pointerEvents: "none",
+            lineHeight: 1.5,
+            maxWidth: 220,
+          }}
+        >
+          <svg
+            fill="none"
+            height="11"
+            stroke="currentColor"
+            strokeWidth="2"
+            style={{ marginRight: 4, verticalAlign: "middle" }}
+            viewBox="0 0 24 24"
+            width="11"
+          >
+            <rect height="11" rx="2" width="18" x="3" y="11" />
+            <path d="M7 11V7a5 5 0 0110 0v4" />
           </svg>
           {tooltip}
         </div>

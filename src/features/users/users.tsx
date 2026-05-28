@@ -59,6 +59,7 @@ function StatusBadge({ status }: { status: UserStatus }) {
   );
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: action button with multiple status/variant/hover states
 function ActionBtn({
   label,
   onClick,
@@ -200,6 +201,7 @@ function ActionBtn({
 }
 
 // ─── User row ─────────────────────────────────────────────────
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: user row with expand/collapse, multiple action states, and status display
 function UserRow({
   user,
   actions,

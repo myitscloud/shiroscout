@@ -170,34 +170,136 @@ export async function clearFixHistory(): Promise<number> {
   return invoke<number>("clear_fix_history");
 }
 
-// ─── LLM commands ─────────────────────────────────────────────
+// ─── LLM / AI commands ────────────────────────────────────────
 
-/** Update the provider registry (called when Settings saved). */
-export async function updateLlmProviders(
-  configs: ProviderConfig[],
-  activeId: string
-): Promise<void> {
-  return invoke<void>("update_llm_providers", { configs, activeId });
+/** Send a single-turn chat message to the LLM. */
+export async function aiChat(
+  systemPrompt: string,
+  userMessage: string
+): Promise<string> {
+  return invoke<string>("ai_chat", { systemPrompt, userMessage });
 }
 
-/** Fetch available models for a provider. */
-export async function getProviderModels(
-  config: ProviderConfig
-): Promise<string[]> {
-  return invoke<string[]>("get_provider_models", { config });
+export interface AiAnalysisResult {
+  escalate: boolean;
+  severity: "low" | "medium" | "high" | "critical";
+  suggested_fixes: string[];
+  summary: string;
 }
 
-/** Send a prompt to the active LLM. */
-export async function llmComplete(request: LlmRequest): Promise<LlmResponse> {
-  return invoke<LlmResponse>("llm_complete", { request });
+/**
+ * Analyze a Windows PC session with AI.
+ * Rust fn: ai_analyze_session(computer_name, os_version, events) -> serde_json::Value
+ */
+export async function aiAnalyzeSession(
+  computerName: string,
+  osVersion: string,
+  events: string[]
+): Promise<AiAnalysisResult> {
+  return invoke<AiAnalysisResult>("ai_analyze_session", {
+    computerName,
+    osVersion,
+    events,
+  });
 }
 
-/** Analyze event logs with AI (includes past-fix context injection). */
-export async function aiAnalyzeLogs(
-  machine: string,
-  logData: string
-): Promise<LlmResponse> {
-  return invoke<LlmResponse>("ai_analyze_logs", { machine, logData });
+/** Check whether an OpenRouter API key is stored in the keyring. */
+export async function getApiKeyStatus(): Promise<boolean> {
+  return invoke<boolean>("get_api_key_status");
+}
+
+/**
+ * Test SMTP connectivity by sending a test email.
+ * Rust fn: test_smtp_connection(server, port, from_addr, to_addr, use_tls) -> "OK" | error
+ */
+export async function testSmtpConnection(
+  server: string,
+  port: number,
+  fromAddr: string,
+  toAddr: string,
+  useTls: boolean
+): Promise<string> {
+  return invoke<string>("test_smtp_connection", {
+    server,
+    port,
+    fromAddr,
+    toAddr,
+    useTls,
+  });
+}
+
+// ─── Windows Update ───────────────────────────────────────────
+
+export interface WuStatus {
+  Error?: string;
+  LastChecked: string;
+  LastInstalled: string | null;
+  PendingCount: number;
+  RebootRequired: boolean;
+}
+
+/** Get Windows Update status via COM (Microsoft.Update.Session). */
+export async function getWuStatus(): Promise<WuStatus> {
+  return invoke<WuStatus>("get_wu_status");
+}
+
+/** Check pending reboot via registry keys. */
+export async function getPendingReboot(): Promise<boolean> {
+  return invoke<boolean>("get_pending_reboot");
+}
+
+// ─── Remote Tools ─────────────────────────────────────────────
+
+/** Launch mstsc.exe targeting the given hostname. */
+export async function launchRdp(hostname: string): Promise<string> {
+  return invoke<string>("launch_rdp", { hostname });
+}
+
+/** Send Wake-on-LAN magic packet to a MAC address. */
+export async function sendWol(macAddress: string): Promise<string> {
+  return invoke<string>("send_wol", { macAddress });
+}
+
+export interface PortResult {
+  Latency: number;
+  Open: boolean;
+  Port: number;
+}
+
+/** Test TCP connectivity to a list of ports on a host. */
+export async function testPortConnectivity(
+  hostname: string,
+  ports: number[]
+): Promise<PortResult[]> {
+  return invoke<PortResult[]>("test_port_connectivity", { hostname, ports });
+}
+
+// ─── Disk ─────────────────────────────────────────────────────
+
+export interface DiskPartition {
+  DriveLetter: string;
+  IsBoot: boolean;
+  IsHidden: boolean;
+  IsSystem: boolean;
+  SizeGB: number;
+  Type: string;
+}
+
+/** Get disk partition table. */
+export async function getDiskPartitions(): Promise<DiskPartition[]> {
+  return invoke<DiskPartition[]>("get_disk_partitions");
+}
+
+export interface BitlockerVolume {
+  EncryptionMethod: string;
+  EncryptionPercentage: number;
+  MountPoint: string;
+  ProtectionStatus: number;
+}
+
+/** Get BitLocker encryption status for all volumes. */
+export async function getBitlockerStatus(): Promise<BitlockerVolume[]> {
+  return invoke<BitlockerVolume[]>("get_bitlocker_status");
 }
 
 // ─── API key management ───────────────────────────────────────

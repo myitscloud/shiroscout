@@ -155,6 +155,7 @@ function StatusBadge({ status }: { status: UpdateStatus }) {
   );
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: tool button with multiple status states
 function ToolBtn({
   label,
   cmd,
@@ -224,6 +225,7 @@ function ToolBtn({
         transition: "all .12s",
         fontFamily: ss.fontUI,
       }}
+      type="button"
     >
       {isRunning ? (
         <svg
@@ -394,7 +396,7 @@ export default function WindowsUpdate() {
       const guardedCmd = needsModule ? PSWU_GUARD + cmd : cmd;
 
       setStatus(label, "running");
-      addLog("log-info", `[WU] ${label}: ${cmd.substring(0, 55)}…`);
+      addLog("log-info", `[WU] ${label}: ${cmd.slice(0, 55)}…`);
       try {
         const result = await runPs(guardedCmd, undefined, 180);
         if (!result.success) {

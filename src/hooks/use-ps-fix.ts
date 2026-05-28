@@ -10,24 +10,24 @@
 //   const result = await runFix({ cmd, issue, machine });
 
 import { useCallback, useState } from "react";
-import { runAndRecordFix, type PsResult } from "@/lib/tauri-commands";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { type PsResult, runAndRecordFix } from "@/lib/tauri-commands";
 
 type FixStatus = "idle" | "running" | "done" | "error";
 
 interface FixOptions {
-  cmd:         string;
-  issue:       string;
-  level?:      string;
+  cmd: string;
   confidence?: number;
-  event_ids?:  number[];
-  target?:     string;   // override target PC
+  event_ids?: number[];
+  issue: string;
+  level?: string;
+  target?: string; // override target PC
 }
 
 interface FixState {
-  status:  FixStatus;
+  error?: string;
   result?: PsResult;
-  error?:  string;
+  status: FixStatus;
 }
 
 /**
@@ -49,66 +49,77 @@ export function usePsFix() {
   const { pcName, addLog } = useEnvironment();
   const [states, setStates] = useState<Record<string, FixState>>({});
 
-  const run = useCallback(async (
-    key:  string,
-    opts: FixOptions,
-  ): Promise<PsResult | null> => {
-    // Set running
-    setStates((p) => ({ ...p, [key]: { status: "running" } }));
-    addLog("log-info", `[FIX] ${opts.issue}: ${opts.cmd.substring(0, 55)}…`);
+  const run = useCallback(
+    async (key: string, opts: FixOptions): Promise<PsResult | null> => {
+      // Set running
+      setStates((p) => ({ ...p, [key]: { status: "running" } }));
+      addLog("log-info", `[FIX] ${opts.issue}: ${opts.cmd.slice(0, 55)}…`);
 
-    try {
-      // ── REAL PowerShell execution via Tauri ──────────────────
-      const result = await runAndRecordFix({
-        cmd:        opts.cmd,
-        issue:      opts.issue,
-        machine:    opts.target ?? pcName,
-        level:      opts.level,
-        confidence: opts.confidence,
-        event_ids:  opts.event_ids,
-        source:     "manual",
-        target:     opts.target,  // undefined = localhost
-      });
+      try {
+        // ── REAL PowerShell execution via Tauri ──────────────────
+        const result = await runAndRecordFix({
+          cmd: opts.cmd,
+          issue: opts.issue,
+          machine: opts.target ?? pcName,
+          level: opts.level,
+          confidence: opts.confidence,
+          event_ids: opts.event_ids,
+          source: "manual",
+          target: opts.target, // undefined = localhost
+        });
 
-      if (result.success) {
-        setStates((p) => ({ ...p, [key]: { status: "done", result } }));
-        addLog("log-ok", `[OK] ${opts.issue} completed (${result.duration_ms}ms)`);
-        if (result.stdout) {
-          addLog("log-info", `[OUT] ${result.stdout.substring(0, 120)}`);
+        if (result.success) {
+          setStates((p) => ({ ...p, [key]: { status: "done", result } }));
+          addLog(
+            "log-ok",
+            `[OK] ${opts.issue} completed (${result.duration_ms}ms)`
+          );
+          if (result.stdout) {
+            addLog("log-info", `[OUT] ${result.stdout.slice(0, 120)}`);
+          }
+        } else {
+          const errMsg = result.stderr || `Exit code ${result.exit_code}`;
+          setStates((p) => ({
+            ...p,
+            [key]: { status: "error", result, error: errMsg },
+          }));
+          addLog("log-err", `[ERR] ${opts.issue} failed: ${errMsg}`);
         }
-      } else {
-        const errMsg = result.stderr || `Exit code ${result.exit_code}`;
-        setStates((p) => ({ ...p, [key]: { status: "error", result, error: errMsg } }));
+
+        // Reset to idle after 4 seconds
+        setTimeout(() => {
+          setStates((p) => ({ ...p, [key]: { status: "idle" } }));
+        }, 4000);
+
+        return result;
+      } catch (error) {
+        const errMsg = String(error);
+        setStates((p) => ({ ...p, [key]: { status: "error", error: errMsg } }));
         addLog("log-err", `[ERR] ${opts.issue} failed: ${errMsg}`);
+
+        setTimeout(() => {
+          setStates((p) => ({ ...p, [key]: { status: "idle" } }));
+        }, 5000);
+
+        return null;
       }
+    },
+    [pcName, addLog]
+  );
 
-      // Reset to idle after 4 seconds
-      setTimeout(() => {
-        setStates((p) => ({ ...p, [key]: { status: "idle" } }));
-      }, 4000);
+  const getStatus = useCallback(
+    (key: string): FixStatus => {
+      return states[key]?.status ?? "idle";
+    },
+    [states]
+  );
 
-      return result;
-
-    } catch (error) {
-      const errMsg = String(error);
-      setStates((p) => ({ ...p, [key]: { status: "error", error: errMsg } }));
-      addLog("log-err", `[ERR] ${opts.issue} failed: ${errMsg}`);
-
-      setTimeout(() => {
-        setStates((p) => ({ ...p, [key]: { status: "idle" } }));
-      }, 5000);
-
-      return null;
-    }
-  }, [pcName, addLog]);
-
-  const getStatus = useCallback((key: string): FixStatus => {
-    return states[key]?.status ?? "idle";
-  }, [states]);
-
-  const getResult = useCallback((key: string): PsResult | undefined => {
-    return states[key]?.result;
-  }, [states]);
+  const getResult = useCallback(
+    (key: string): PsResult | undefined => {
+      return states[key]?.result;
+    },
+    [states]
+  );
 
   return { run, getStatus, getResult, states };
 }

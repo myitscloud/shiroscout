@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
+import type { LogEntry } from "@/features/environment/use-environment";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import type { LogEntry } from "@/features/environment/use-environment";
 
 interface ActivityLogBarProps {
   expanded: boolean;
@@ -9,11 +9,11 @@ interface ActivityLogBarProps {
 }
 
 const LOG_COLORS: Record<LogEntry["cls"], string> = {
-  "log-ok":   ss.ledGreen,
+  "log-ok": ss.ledGreen,
   "log-warn": ss.ledYellow,
-  "log-err":  ss.ledRed,
+  "log-err": ss.ledRed,
   "log-info": ss.accentBlue,
-  "log-ai":   "#a371f7",
+  "log-ai": "#a371f7",
 };
 
 export function ActivityLogBar({ expanded, onToggle }: ActivityLogBarProps) {
@@ -23,11 +23,12 @@ export function ActivityLogBar({ expanded, onToggle }: ActivityLogBarProps) {
   const lastLog = logs[0];
 
   // Auto-scroll to top (newest) when expanded
+  // biome-ignore lint/correctness/useExhaustiveDependencies: logs is not needed here; we only scroll on expand toggle
   useEffect(() => {
     if (expanded && entriesRef.current) {
       entriesRef.current.scrollTop = 0;
     }
-  }, [expanded, logs]);
+  }, [expanded]);
 
   return (
     <div
@@ -45,40 +46,61 @@ export function ActivityLogBar({ expanded, onToggle }: ActivityLogBarProps) {
       <div
         onClick={onToggle}
         style={{
-          display: "flex", alignItems: "center", gap: 8,
-          padding: "0 14px", height: ss.logBarH,
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "0 14px",
+          height: ss.logBarH,
           cursor: "pointer",
         }}
       >
         {/* Terminal icon */}
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={ss.textMuted} strokeWidth="2">
-          <polyline points="4 17 10 11 4 5"/>
-          <line x1="12" y1="19" x2="20" y2="19"/>
+        <svg
+          fill="none"
+          height="13"
+          stroke={ss.textMuted}
+          strokeWidth="2"
+          viewBox="0 0 24 24"
+          width="13"
+        >
+          <polyline points="4 17 10 11 4 5" />
+          <line x1="12" x2="20" y1="19" y2="19" />
         </svg>
 
-        <span style={{ fontSize: 11, color: ss.textSecondary, fontWeight: 500 }}>
+        <span
+          style={{ fontSize: 11, color: ss.textSecondary, fontWeight: 500 }}
+        >
           Activity Log
         </span>
 
         {/* Last log preview */}
         {lastLog && (
-          <span style={{
-            marginLeft: 12,
-            fontFamily: ss.fontMono, fontSize: 10,
-            color: LOG_COLORS[lastLog.cls],
-            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-            flex: 1,
-          }}>
+          <span
+            style={{
+              marginLeft: 12,
+              fontFamily: ss.fontMono,
+              fontSize: 10,
+              color: LOG_COLORS[lastLog.cls],
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              flex: 1,
+            }}
+          >
             [ {lastLog.ts} ] {lastLog.msg.replace(/\[.*?\] /, "")}
           </span>
         )}
 
         {/* Toggle arrow */}
-        <span style={{
-          marginLeft: "auto",
-          fontFamily: ss.fontMono, fontSize: 10,
-          color: ss.textMuted, flexShrink: 0,
-        }}>
+        <span
+          style={{
+            marginLeft: "auto",
+            fontFamily: ss.fontMono,
+            fontSize: 10,
+            color: ss.textMuted,
+            flexShrink: 0,
+          }}
+        >
           {expanded ? "▼ collapse" : "▲ expand"}
         </span>
       </div>
@@ -86,8 +108,8 @@ export function ActivityLogBar({ expanded, onToggle }: ActivityLogBarProps) {
       {/* Expanded log entries */}
       {expanded && (
         <div
-          ref={entriesRef}
           className="ss-selectable"
+          ref={entriesRef}
           style={{
             padding: "0 14px 8px",
             overflowY: "auto",
@@ -107,15 +129,14 @@ export function ActivityLogBar({ expanded, onToggle }: ActivityLogBarProps) {
               style={{
                 padding: "2px 0",
                 borderBottom: `1px solid ${ss.borderSubtle}`,
-                display: "flex", gap: 10,
+                display: "flex",
+                gap: 10,
               }}
             >
               <span style={{ color: ss.textMuted, flexShrink: 0 }}>
                 {entry.ts}
               </span>
-              <span style={{ color: LOG_COLORS[entry.cls] }}>
-                {entry.msg}
-              </span>
+              <span style={{ color: LOG_COLORS[entry.cls] }}>{entry.msg}</span>
             </div>
           ))}
         </div>

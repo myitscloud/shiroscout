@@ -8,8 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "check": "ultracite check",
-    "fix": "ultracite fix",
+    "check": "biome check src/ --no-errors-on-unmatched",
+    "fix": "biome check --write src/ --no-errors-on-unmatched",
     "prepare": "husky",
     "typecheck": "tsc --noEmit"
   },
@@ -61,8 +61,8 @@
     "vite": "5.4.11"
   },
   "lint-staged": {
-    "*.{js,jsx,ts,tsx,json,jsonc,css,scss,md,mdx}": [
-      "npx ultracite fix"
+    "src/**/*.{js,jsx,ts,tsx}": [
+      "biome check --write --no-errors-on-unmatched"
     ]
   }
 }

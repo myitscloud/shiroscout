@@ -5,49 +5,64 @@
 
 import {
   createContext,
-  useState,
+  type ReactNode,
   useCallback,
   useEffect,
   useRef,
-  type ReactNode,
+  useState,
 } from "react";
 import {
-  getLocalHostname,
+  defaultEnvState,
+  type EnvState,
+  type EnvType,
+  type OnlineStatus,
+  type SccmStatus,
+} from "@/features/shell/theme";
+import {
   detectEnvironment,
-  pingHost,
   type EnvironmentResult,
+  getLocalHostname,
   type NetworkInfo,
+  pingHost,
 } from "@/lib/tauri-commands";
-import { type EnvState, type EnvType, type SccmStatus, type OnlineStatus, defaultEnvState } from "@/features/shell/theme";
 
 // ─── Types ────────────────────────────────────────────────────
 export interface LogEntry {
-  ts:  string;
   cls: "log-ok" | "log-warn" | "log-err" | "log-info" | "log-ai";
   msg: string;
+  ts: string;
 }
 
-export type { NetworkInfo };
+export type { NetworkInfo } from "@/lib/tauri-commands";
 
 export interface EnvironmentContextValue {
-  env:         EnvState;
-  pcName:      string;
-  setPcName:   (name: string) => void;
+  addLog: (cls: LogEntry["cls"], msg: string) => void;
+  checking: boolean;
+  env: EnvState;
+  logs: LogEntry[];
   networkInfo: NetworkInfo;
-  logs:        LogEntry[];
-  addLog:      (cls: LogEntry["cls"], msg: string) => void;
-  recheck:     () => void;
-  checking:    boolean;
+  pcName: string;
+  recheck: () => void;
+  setPcName: (name: string) => void;
 }
 
-export const EnvironmentContext =
-  createContext<EnvironmentContextValue | null>(null);
+export const EnvironmentContext = createContext<EnvironmentContextValue | null>(
+  null
+);
 
 // ─── Default network info ─────────────────────────────────────
 const defaultNetworkInfo: NetworkInfo = {
-  hostname: "", fqdn: "", ipv4: "", subnet: "",
-  gateway: "", dns1: "", dns2: "", mac: "",
-  adapter: "", ping_ms: 0, is_localhost: true,
+  hostname: "",
+  fqdn: "",
+  ipv4: "",
+  subnet: "",
+  gateway: "",
+  dns1: "",
+  dns2: "",
+  mac: "",
+  adapter: "",
+  ping_ms: 0,
+  is_localhost: true,
 };
 
 // ─── Helpers ──────────────────────────────────────────────────
@@ -57,23 +72,24 @@ function timestamp() {
 
 function envResultToState(result: EnvironmentResult): EnvState {
   return {
-    online:      result.online      as OnlineStatus,
-    latency:     result.latency_ms,
-    envType:     result.env_type    as EnvType,
-    domainName:  result.domain_name,
-    sccm:        result.sccm        as SccmStatus,
+    online: result.online as OnlineStatus,
+    latency: result.latency_ms,
+    envType: result.env_type as EnvType,
+    domainName: result.domain_name,
+    sccm: result.sccm as SccmStatus,
   };
 }
 
 // ─── Provider ─────────────────────────────────────────────────
 export function EnvironmentProvider({ children }: { children: ReactNode }) {
-  const [pcName,       setPcNameState]  = useState("");
-  const [env,          setEnv]          = useState<EnvState>(defaultEnvState);
-  const [networkInfo,  setNetworkInfo]  = useState<NetworkInfo>(defaultNetworkInfo);
-  const [checking,     setChecking]     = useState(false);
-  const [logs,         setLogs]         = useState<LogEntry[]>([]);
-  const heartbeatRef  = useRef<ReturnType<typeof setInterval> | null>(null);
-  const initDoneRef   = useRef(false);
+  const [pcName, setPcNameState] = useState("");
+  const [env, setEnv] = useState<EnvState>(defaultEnvState);
+  const [networkInfo, setNetworkInfo] =
+    useState<NetworkInfo>(defaultNetworkInfo);
+  const [checking, setChecking] = useState(false);
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const initDoneRef = useRef(false);
 
   const addLog = useCallback((cls: LogEntry["cls"], msg: string) => {
     setLogs((prev) => [{ ts: timestamp(), cls, msg }, ...prev].slice(0, 200));
@@ -84,69 +100,94 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // ── Main recheck ────────────────────────────────────────────
-  const recheck = useCallback(async (targetPc?: string, forceLocalhost?: boolean) => {
-    if (checking) return;
-    const pc = targetPc ?? pcName;
-    if (!pc) return;
-
-    setChecking(true);
-    setEnv(defaultEnvState);
-    addLog("log-info", `[RECHECK] Running environment detection on ${pc}…`);
-
-    try {
-      const isLocalhost = forceLocalhost ?? (
-        pc.toLowerCase() === "localhost"          ||
-        pc === "127.0.0.1"                        ||
-        pc === "::1"                              ||
-        pc.toLowerCase() === networkInfo.hostname.toLowerCase()
-      );
-      addLog("log-info", `[NET] Pinging ${pc}…`);
-
-      // ── REAL Tauri call ──────────────────────────────────────
-      const result = await detectEnvironment(pc, isLocalhost);
-
-      const state = envResultToState(result);
-      setEnv(state);
-      setNetworkInfo(result.network);
-
-      // Log the results
-      if (result.online === "offline") {
-        addLog("log-err", `[ERR] ${pc} is unreachable — check network connectivity`);
-      } else {
-        addLog("log-ok", `[OK] Ping ${pc} — ${result.latency_ms}ms`);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: networkInfo.hostname is derived state — adding it would create infinite recheck loops
+  const recheck = useCallback(
+    async (targetPc?: string, forceLocalhost?: boolean) => {
+      if (checking) {
+        return;
+      }
+      const pc = targetPc ?? pcName;
+      if (!pc) {
+        return;
       }
 
-      if (result.env_type === "domain") {
-        addLog("log-ok", `[OK] Domain: ${result.domain_name} — AD joined ✓`);
-      } else if (result.env_type === "azure") {
-        addLog("log-info", `[INFO] Azure AD / Entra ID joined: ${result.domain_name}`);
-      } else if (result.env_type === "workgroup") {
-        addLog("log-warn", "[WARN] Workgroup detected — domain tools locked");
-      }
+      setChecking(true);
+      setEnv(defaultEnvState);
+      addLog("log-info", `[RECHECK] Running environment detection on ${pc}…`);
 
-      if (result.sccm === "running") {
-        addLog("log-ok", "[OK] CcmExec running — SCCM fully available");
-      } else if (result.sccm === "stopped") {
-        addLog("log-warn", "[WARN] CcmExec installed but not running — SCCM degraded");
-      } else if (result.sccm === "missing") {
-        addLog("log-warn", "[WARN] CcmExec not found — SCCM tools locked");
-      }
+      try {
+        const isLocalhost =
+          forceLocalhost ??
+          (pc.toLowerCase() === "localhost" ||
+            pc === "127.0.0.1" ||
+            pc === "::1" ||
+            pc.toLowerCase() === networkInfo.hostname.toLowerCase());
+        addLog("log-info", `[NET] Pinging ${pc}…`);
 
-      if (result.network.ipv4) {
-        addLog("log-info", `[NET] IPv4: ${result.network.ipv4} | GW: ${result.network.gateway} | DNS: ${result.network.dns1}`);
-      }
+        // ── REAL Tauri call ──────────────────────────────────────
+        const result = await detectEnvironment(pc, isLocalhost);
 
-    } catch (error) {
-      addLog("log-err", `[ERR] Environment detection failed: ${String(error)}`);
-    } finally {
-      setChecking(false);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [checking, pcName, addLog]);
+        const state = envResultToState(result);
+        setEnv(state);
+        setNetworkInfo(result.network);
+
+        // Log the results
+        if (result.online === "offline") {
+          addLog(
+            "log-err",
+            `[ERR] ${pc} is unreachable — check network connectivity`
+          );
+        } else {
+          addLog("log-ok", `[OK] Ping ${pc} — ${result.latency_ms}ms`);
+        }
+
+        if (result.env_type === "domain") {
+          addLog("log-ok", `[OK] Domain: ${result.domain_name} — AD joined ✓`);
+        } else if (result.env_type === "azure") {
+          addLog(
+            "log-info",
+            `[INFO] Azure AD / Entra ID joined: ${result.domain_name}`
+          );
+        } else if (result.env_type === "workgroup") {
+          addLog("log-warn", "[WARN] Workgroup detected — domain tools locked");
+        }
+
+        if (result.sccm === "running") {
+          addLog("log-ok", "[OK] CcmExec running — SCCM fully available");
+        } else if (result.sccm === "stopped") {
+          addLog(
+            "log-warn",
+            "[WARN] CcmExec installed but not running — SCCM degraded"
+          );
+        } else if (result.sccm === "missing") {
+          addLog("log-warn", "[WARN] CcmExec not found — SCCM tools locked");
+        }
+
+        if (result.network.ipv4) {
+          addLog(
+            "log-info",
+            `[NET] IPv4: ${result.network.ipv4} | GW: ${result.network.gateway} | DNS: ${result.network.dns1}`
+          );
+        }
+      } catch (error) {
+        addLog(
+          "log-err",
+          `[ERR] Environment detection failed: ${String(error)}`
+        );
+      } finally {
+        setChecking(false);
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    },
+    [checking, pcName, addLog]
+  );
 
   // ── Auto-detect localhost on launch ─────────────────────────
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentionally run once on mount via initDoneRef guard; adding recheck/addLog would break the init-once pattern
   useEffect(() => {
-    if (initDoneRef.current) return;
+    if (initDoneRef.current) {
+      return;
+    }
     initDoneRef.current = true;
 
     async function init() {
@@ -161,25 +202,34 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
         // Run full detection — pass true so Rust uses run_local(), not run_remote()
         await recheck(hostname, true);
       } catch (e) {
-        addLog("log-warn", `[WARN] Auto-detection failed: ${String(e)} — running in browser/dev mode`);
+        addLog(
+          "log-warn",
+          `[WARN] Auto-detection failed: ${String(e)} — running in browser/dev mode`
+        );
         setPcNameState("LOCALHOST");
       }
     }
 
     init();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── Heartbeat ping every 30 seconds ─────────────────────────
+  // biome-ignore lint/correctness/useExhaustiveDependencies: networkInfo.is_localhost is read inside the interval callback; adding it as dep would restart the timer on every ping
   useEffect(() => {
-    if (heartbeatRef.current) clearInterval(heartbeatRef.current);
+    if (heartbeatRef.current) {
+      clearInterval(heartbeatRef.current);
+    }
     heartbeatRef.current = setInterval(async () => {
-      if (!pcName) return;
+      if (!pcName) {
+        return;
+      }
       try {
         // Use 127.0.0.1 for local machine — hostname ping fails on Hyper-V
         const pingTarget = networkInfo.is_localhost ? "127.0.0.1" : pcName;
         const latency = await pingHost(pingTarget);
-        const online = latency === 0 ? "offline" : latency > 100 ? "slow" : "online";
+        const online =
+          latency === 0 ? "offline" : latency > 100 ? "slow" : "online";
         setEnv((p) => ({ ...p, online: online as OnlineStatus, latency }));
         setNetworkInfo((p) => ({ ...p, ping_ms: latency }));
       } catch {
@@ -188,15 +238,25 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
     }, 30_000);
 
     return () => {
-      if (heartbeatRef.current) clearInterval(heartbeatRef.current);
+      if (heartbeatRef.current) {
+        clearInterval(heartbeatRef.current);
+      }
     };
   }, [pcName]);
 
   return (
-    <EnvironmentContext.Provider value={{
-      env, pcName, setPcName, networkInfo,
-      logs, addLog, recheck, checking,
-    }}>
+    <EnvironmentContext.Provider
+      value={{
+        env,
+        pcName,
+        setPcName,
+        networkInfo,
+        logs,
+        addLog,
+        recheck,
+        checking,
+      }}
+    >
       {children}
     </EnvironmentContext.Provider>
   );

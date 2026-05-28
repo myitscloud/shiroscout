@@ -133,15 +133,15 @@
   label,
   select,
   summary {
+    cursor: pointer;
     -webkit-user-select: none;
     user-select: none;
-    cursor: pointer;
   }
   /* Explicit selectable class kept for code/log areas */
   .ss-selectable,
   .ss-selectable * {
+    cursor: text;
     -webkit-user-select: text;
     user-select: text;
-    cursor: text;
   }
 }

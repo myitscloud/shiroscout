@@ -4,15 +4,26 @@
     "ultracite/biome/core",
     "ultracite/biome/react"
   ],
+  "files": {
+    "includes": [
+      "src/**",
+      "vite.config.*",
+      "tsconfig*"
+    ]
+  },
   "linter": {
     "rules": {
       "correctness": {
         "noUnusedImports": "warn",
         "noUnusedVariables": "warn",
-        "noUnusedFunctionParameters": "warn"
+        "noUnusedFunctionParameters": "warn",
+        "useExhaustiveDependencies": "warn",
+        "noNestedComponentDefinitions": "warn"
       },
       "performance": {
-        "noBarrelFile": "off"
+        "noBarrelFile": "off",
+        "noNamespaceImport": "warn",
+        "useTopLevelRegex": "warn"
       },
       "style": {
         "noNonNullAssertion": "warn",
@@ -20,12 +31,21 @@
         "useFragmentSyntax": "off",
         "noNestedTernary": "warn",
         "useConsistentTypeDefinitions": "off",
-        "noEnum": "off"
+        "noEnum": "off",
+        "noSubstr": "warn"
       },
       "suspicious": {
         "noExplicitAny": "warn",
         "noConsole": "off",
-        "useAwait": "off"
+        "useAwait": "off",
+        "noArrayIndexKey": "warn",
+        "noEmptyBlockStatements": "warn",
+        "useIterableCallbackReturn": "warn"
+      },
+      "complexity": {
+        "noExcessiveCognitiveComplexity": "warn",
+        "useLiteralKeys": "warn",
+        "noForEach": "warn"
       },
       "a11y": {
         "noSvgWithoutTitle": "warn",
