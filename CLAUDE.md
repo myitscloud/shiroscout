@@ -160,15 +160,15 @@ const { env, pcName, addLog, recheck } = useEnvironment();
 
 ## Known Issues (Must Fix)
 
-| # | Issue | Location | Severity |
-|---|-------|----------|----------|
-| 1 | Pages crash: Security, AppLogs, NetworkLogs, ExportLogs | `security-logs.tsx`, `log-pages.tsx` | High |
-| 2 | NIC detection picks wrong adapter with Hyper-V | `environment.rs:gather_network_info` | High |
-| 3 | ICMP ping blocked by firewalls → false Offline | `ps.rs:ping_host` | High |
-| 4 | All Users page actions are mocked (no real PS invoke) | `users.tsx` | Medium |
-| 5 | Text selection disabled in WebView | Global CSS | Medium |
-| 6 | Dashboard header "Dashboard" text barely visible | `dashboard.tsx:169` | Low |
-| 7 | React key prop on `<tr>` inside fragment (should be on Fragment) | `security-logs.tsx:259` | Low |
+| # | Issue | Location | Severity | Status |
+|---|-------|----------|----------|--------|
+| 1 | Pages crash: Security, AppLogs, NetworkLogs, ExportLogs | `security-logs.tsx`, `log-pages.tsx` | High | ✅ Fixed PR #79 |
+| 2 | NIC detection picks wrong adapter with Hyper-V | `environment.rs:gather_network_info` | High | ✅ Fixed PR #82 |
+| 3 | ICMP ping blocked by firewalls → false Offline | `ps.rs:ping_host` | High | ✅ Fixed PR #82 |
+| 4 | All Users page actions are mocked (no real PS invoke) | `users.tsx` | Medium | ✅ Fixed PRs #78 #84 |
+| 5 | Text selection disabled in WebView | Global CSS | Medium | ✅ Fixed PR #78 |
+| 6 | Dashboard header "Dashboard" text barely visible | `dashboard.tsx:169` | Low | ✅ Fixed PR #78 |
+| 7 | React key prop on `<tr>` inside fragment (should be on Fragment) | `security-logs.tsx:259` | Low | ✅ Fixed PR #79 |
 
 ---
 
@@ -216,6 +216,48 @@ Locked = grayed out in sidenav + buttons disabled + lock icon shown.
 **netsec-agent triggers**: Any PR touching `src-tauri/src/`, new `#[tauri::command]`, new `invoke()` in `tauri-commands.ts`, PS command with variable interpolation, `llm.rs`/keychain changes. Full spec: `.claude/agents/netsec-agent.md`
 
 **ai-llm-agent triggers**: Any PR touching `src-tauri/src/llm.rs`, `ai_analyze_session`, `ai_chat`, fix library scripts, triage UI components, or LLM system prompt changes. Full spec: `.claude/agents/ai-llm-agent.md`
+
+---
+
+## Multi-Agent Orchestration
+
+> Full spec: `.claude/agents/orchestration.md`
+
+### Hub-and-Spoke Pattern (required for teams of 3+ agents)
+
+```
+User ──► Lead agent ──► frontend-agent (isolated)
+                   ├──► rust-agent     (isolated)
+                   ├──► pr-agent       (isolated)
+                   └──► [others]       (isolated)
+```
+
+**Never** route all agent completions back to the main chat. Each agent runs in its own isolated API session. The `lead` agent is the only hub — it dispatches work, collects results, and reports a single summary to the main conversation. This prevents the main context from being flooded by 12 agents' raw output and hitting token limits in ~2 hours.
+
+### Model Selection
+
+| Task type | Model | Examples |
+|-----------|-------|---------|
+| **Haiku** | Routine, fast | Rebase, lint fix, format, one-file patch, test scaffolding, simple diffs |
+| **Sonnet** | Complex | Feature implementation, multi-file refactors, architecture, orchestration |
+
+Always specify `model: "haiku"` when spawning agents for mechanical tasks.
+
+### Agent Prompt Rules
+
+1. **Output only** — add to every sub-agent system prompt:
+   > "Output unified diffs or JSON only. No commentary, no explanations, no summaries."
+2. **Files on demand** — use `Grep`/`Glob` first; `Read` only the specific files needed. Never dump whole directories into context.
+3. **One task per session** — stateless invocation: system prompt + task + relevant files → output → session ends.
+4. **Isolated worktrees** — use `isolation: "worktree"` for agents that write code, so branches never collide.
+
+### Session State Recovery
+
+Before a session ends, save state:
+```
+memory/session-state-YYYY-MM-DD.md  ← what was done, PRs open/merged, agents running, pending work
+```
+Next session: read that file + `gh pr list` + `git log --oneline -10` to reconstruct context in under 2 minutes.
 
 ---
 
