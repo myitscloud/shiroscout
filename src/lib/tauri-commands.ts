@@ -219,6 +219,8 @@ export interface AppConfig {
   aiProvider?: string;
   autoAnalyze?: boolean;
   autoDetect?: boolean;
+  jiraBaseUrl?: string;
+  jiraProjectKey?: string;
   /** Latency threshold in ms for yellow LED. Sent to Rust as u32. */
   latencyThreshold?: number;
   /** Seconds between heartbeat pings. Sent to Rust as u32. */
