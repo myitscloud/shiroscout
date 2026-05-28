@@ -22,6 +22,18 @@ pub struct AppConfig {
     pub smtp_server: Option<String>,
     pub smtp_from: Option<String>,
     pub snow_instance: Option<String>,
+    /// SMTP port — 465 for implicit TLS, 587 for STARTTLS. Default: 587.
+    pub smtp_port: Option<u16>,
+    /// SMTP login username (usually the full email address for Gmail/Outlook).
+    pub smtp_username: Option<String>,
+    /// SMTP login password or app-specific password. Stored in config for now; future: keyring.
+    pub smtp_password: Option<String>,
+    /// true = implicit TLS on port 465, false = STARTTLS on port 587 (default).
+    pub smtp_use_tls: Option<bool>,
+    /// Provider hint for the UI — "gmail" | "outlook" | "office365" | "custom". Default: "custom".
+    pub smtp_provider: Option<String>,
+    /// Default test-email recipient address.
+    pub smtp_to_addr: Option<String>,
 }
 
 impl AppConfig {
@@ -43,6 +55,12 @@ impl AppConfig {
             smtp_server: incoming.smtp_server.or(self.smtp_server),
             smtp_from: incoming.smtp_from.or(self.smtp_from),
             snow_instance: incoming.snow_instance.or(self.snow_instance),
+            smtp_port: incoming.smtp_port.or(self.smtp_port),
+            smtp_username: incoming.smtp_username.or(self.smtp_username),
+            smtp_password: incoming.smtp_password.or(self.smtp_password),
+            smtp_use_tls: incoming.smtp_use_tls.or(self.smtp_use_tls),
+            smtp_provider: incoming.smtp_provider.or(self.smtp_provider),
+            smtp_to_addr: incoming.smtp_to_addr.or(self.smtp_to_addr),
         }
     }
 }
@@ -98,6 +116,12 @@ mod tests {
             smtp_server: Some("smtp.test".to_string()),
             smtp_from: Some("a@b.com".to_string()),
             snow_instance: Some("myinstance".to_string()),
+            smtp_port: Some(587),
+            smtp_username: Some("u@b.com".to_string()),
+            smtp_password: Some("pw".to_string()),
+            smtp_use_tls: Some(false),
+            smtp_provider: Some("gmail".to_string()),
+            smtp_to_addr: Some("to@b.com".to_string()),
         };
         let incoming = AppConfig::default();
         let merged = existing.clone().merge(incoming);
@@ -114,6 +138,12 @@ mod tests {
         assert_eq!(merged.smtp_server, existing.smtp_server);
         assert_eq!(merged.smtp_from, existing.smtp_from);
         assert_eq!(merged.snow_instance, existing.snow_instance);
+        assert_eq!(merged.smtp_port, existing.smtp_port);
+        assert_eq!(merged.smtp_username, existing.smtp_username);
+        assert_eq!(merged.smtp_password, existing.smtp_password);
+        assert_eq!(merged.smtp_use_tls, existing.smtp_use_tls);
+        assert_eq!(merged.smtp_provider, existing.smtp_provider);
+        assert_eq!(merged.smtp_to_addr, existing.smtp_to_addr);
     }
 
     #[test]
