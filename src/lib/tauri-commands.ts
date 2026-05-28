@@ -302,6 +302,48 @@ export async function getBitlockerStatus(): Promise<BitlockerVolume[]> {
   return invoke<BitlockerVolume[]>("get_bitlocker_status");
 }
 
+// ─── Local user management ────────────────────────────────────
+
+export interface LocalUserRecord {
+  username: string;
+  full_name: string;
+  enabled: boolean;
+  password_locked: boolean;
+  last_logon: string | null;
+  password_age: number;
+  is_admin: boolean;
+  groups: string[];
+  description: string;
+}
+
+/** List all local Windows user accounts with admin-group membership. */
+export async function getLocalUsers(): Promise<LocalUserRecord[]> {
+  return invoke<LocalUserRecord[]>("get_local_users");
+}
+
+/** Disable a local user account. */
+export async function disableLocalUser(username: string): Promise<void> {
+  return invoke<void>("disable_local_user", { username });
+}
+
+/** Enable a local user account. */
+export async function enableLocalUser(username: string): Promise<void> {
+  return invoke<void>("enable_local_user", { username });
+}
+
+/** Reset a local user's password. Optionally force change on next logon. */
+export async function resetLocalUserPassword(
+  username: string,
+  newPassword: string,
+  mustChange = false
+): Promise<void> {
+  return invoke<void>("reset_local_user_password", {
+    username,
+    newPassword,
+    mustChange,
+  });
+}
+
 // ─── API key management ───────────────────────────────────────
 
 /** Save API key to OS keychain. */
