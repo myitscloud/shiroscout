@@ -10,9 +10,8 @@ mod config;
 use ps::{PsOptions, PsResult};
 use environment::{EnvironmentResult};
 use history::{FixRecord, record_fix, get_all_history, get_machine_history, get_similar_fixes, clear_history};
-use llm::{LlmRequest, LlmResponse, ProviderConfig, SharedRegistry, new_registry};
 
-use tauri::{Manager, State};
+use tauri::Manager;
 
 // ─── Log entry (used by export_logs) ─────────────────────────
 #[derive(Debug, serde::Deserialize, serde::Serialize, Clone)]
@@ -26,10 +25,8 @@ pub struct LogEntry {
 }
 
 // ─── App state ────────────────────────────────────────────────
-// current_target removed (dead code, issue #12)
-struct AppState {
-    llm_registry: SharedRegistry,
-}
+// Minimal — LLM state is now stateless (key loaded from keyring per call).
+struct AppState {}
 
 // ═══════════════════════════════════════════════════════════════
 //  POWERSHELL COMMANDS
@@ -115,86 +112,130 @@ async fn clear_fix_history() -> Result<usize, String> {
 }
 
 // ═══════════════════════════════════════════════════════════════
-//  LLM / AI COMMANDS
+//  LLM / AI COMMANDS  (OpenRouter + DeepSeek single provider)
 // ═══════════════════════════════════════════════════════════════
 
+/// General-purpose chat endpoint.  Loads the API key from the OS keyring
+/// (service = "openrouter") on every call so no in-process state is needed.
 #[tauri::command]
-async fn update_llm_providers(
-    configs:   Vec<ProviderConfig>,
-    active_id: String,
-    state:     State<'_, AppState>,
-) -> Result<(), String> {
-    let mut registry = state.llm_registry.write().await;
-    registry.update(configs, active_id);
-    Ok(())
+async fn ai_chat(
+    system_prompt: String,
+    user_message:  String,
+) -> Result<String, String> {
+    let client = llm::LlmClient::from_keyring()?;
+    client.chat(&system_prompt, &user_message).await
 }
 
+/// Build context from the supplied machine info and recent event log lines,
+/// send to DeepSeek via OpenRouter, and return a structured analysis JSON.
+///
+/// Return shape:
+/// ```json
+/// {
+///   "summary":        "One-sentence summary",
+///   "severity":       "low|medium|high|critical",
+///   "suggested_fixes": ["..."],
+///   "escalate":       false
+/// }
+/// ```
 #[tauri::command]
-async fn get_provider_models(config: ProviderConfig) -> Result<Vec<String>, String> {
-    let provider = llm::build_provider(config);
-    provider.list_models().await
-}
+async fn ai_analyze_session(
+    computer_name: String,
+    os_version:    String,
+    events:        Vec<String>,
+) -> Result<serde_json::Value, String> {
+    let client = llm::LlmClient::from_keyring()?;
 
-#[tauri::command]
-async fn llm_complete(
-    request: LlmRequest,
-    state:   State<'_, AppState>,
-) -> Result<LlmResponse, String> {
-    let registry = state.llm_registry.read().await;
-    let provider = registry
-        .get_active_provider()
-        .ok_or_else(|| "No active LLM provider configured. Go to Settings \u{2192} AI Provider.".to_string())?;
-    provider.complete(&request).await
-}
+    let system_prompt = "\
+You are ShiroAI, an expert Windows IT support assistant embedded in ShiroScout. \
+Analyze the provided Windows PC diagnostic data and respond ONLY with valid JSON \
+(no markdown fences, no prose outside the JSON object) in exactly this shape:\n\
+{\n\
+  \"summary\": \"<one-sentence plain-English summary of the machine state>\",\n\
+  \"severity\": \"<low|medium|high|critical>\",\n\
+  \"suggested_fixes\": [\"<actionable fix 1>\", \"<actionable fix 2>\"],\n\
+  \"escalate\": <true|false>\n\
+}\n\
+Rules:\n\
+- severity=critical → escalate=true always.\n\
+- suggested_fixes must be concrete PowerShell commands or UI steps, max 5 items.\n\
+- Respond with ONLY the JSON object — no extra text.";
 
-#[tauri::command]
-async fn ai_analyze_logs(
-    machine:  String,
-    log_data: String,
-    state:    State<'_, AppState>,
-) -> Result<LlmResponse, String> {
-    let past_context = get_similar_fix_context(
-        log_data.chars().take(100).collect::<String>(),
-        vec![],
-        Some(5),
-    ).await.unwrap_or_default();
-
-    let system_prompt = format!(
-        r#"You are ShiroAI, an expert Windows sysadmin AI embedded in ShiroScout.
-Analyze Windows event logs and respond with a JSON array:
-{{
-  "findings": [
-    {{
-      "title":      "Issue title",
-      "summary":    "What is wrong and why",
-      "level":      "L1|L2|L3|L4",
-      "confidence": 95,
-      "command":    "Exact-PS -Command",
-      "event_ids":  [1234]
-    }}
-  ]
-}}
-Levels: L1=safe auto-fix, L2=needs approval, L3=high impact, L4=critical/destructive.
-Machine: {}
-{}"#,
-        machine, past_context
-    );
-
-    let request = LlmRequest {
-        messages: vec![llm::LlmMessage {
-            role:    "user".to_string(),
-            content: format!("Analyze these Windows event logs:\n\n{}", log_data),
-        }],
-        max_tokens:  Some(2000),
-        temperature: Some(0.3),
-        system:      Some(system_prompt),
+    let events_block = if events.is_empty() {
+        "(no recent events supplied)".to_string()
+    } else {
+        events.join("\n")
     };
 
-    let registry = state.llm_registry.read().await;
-    let provider = registry
-        .get_active_provider()
-        .ok_or_else(|| "No LLM provider configured".to_string())?;
-    provider.complete(&request).await
+    let user_message = format!(
+        "Computer: {computer_name}\nOS: {os_version}\n\nRecent event log entries:\n{events_block}"
+    );
+
+    let raw = client.chat(system_prompt, &user_message).await?;
+
+    // Strip optional markdown code fences that some models add despite instructions.
+    let json_str = raw
+        .trim()
+        .trim_start_matches("```json")
+        .trim_start_matches("```")
+        .trim_end_matches("```")
+        .trim();
+
+    serde_json::from_str::<serde_json::Value>(json_str)
+        .map_err(|e| format!("AI returned non-JSON response: {e}\n\nRaw response:\n{raw}"))
+}
+
+/// Attempt an SMTP connection and send a test email using lettre.
+/// Returns "OK" on success or a descriptive error string on failure.
+/// Timeout: 10 seconds.
+#[tauri::command]
+async fn test_smtp_connection(
+    server:    String,
+    port:      u16,
+    from_addr: String,
+    to_addr:   String,
+    use_tls:   bool,
+) -> Result<String, String> {
+    use lettre::{
+        message::header::ContentType,
+        AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
+    };
+    use std::time::Duration;
+
+    // Build the test email.
+    let email = Message::builder()
+        .from(from_addr.parse().map_err(|e| format!("Invalid from address: {e}"))?)
+        .to(to_addr.parse().map_err(|e| format!("Invalid to address: {e}"))?)
+        .subject("ShiroScout SMTP Test")
+        .header(ContentType::TEXT_PLAIN)
+        .body("This is a ShiroScout SMTP connectivity test.".to_string())
+        .map_err(|e| format!("Failed to build email: {e}"))?;
+
+    // Build the appropriate transport.
+    let transport = if use_tls {
+        AsyncSmtpTransport::<Tokio1Executor>::relay(&server)
+            .map_err(|e| format!("SMTP relay error: {e}"))?
+            .port(port)
+            .timeout(Some(Duration::from_secs(10)))
+            .build()
+    } else {
+        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&server)
+            .port(port)
+            .timeout(Some(Duration::from_secs(10)))
+            .build()
+    };
+
+    transport
+        .send(email)
+        .await
+        .map(|_| "OK".to_string())
+        .map_err(|e| format!("SMTP send failed: {e}"))
+}
+
+/// Return `true` if an OpenRouter API key is present in the OS keyring.
+#[tauri::command]
+async fn get_api_key_status() -> Result<bool, String> {
+    Ok(llm::api_key_exists())
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -236,7 +277,7 @@ async fn save_config(config: config::AppConfig, app: tauri::AppHandle) -> Result
 
     // Fix: load existing config first, then merge the incoming (possibly partial) config on top.
     // This prevents None fields in the incoming payload from silently wiping saved values (issue #24).
-    let existing = load_config_from_path(&config_path).await.unwrap_or_default();
+    let existing = load_config_from_path(&config_path).await?;
     let merged = existing.merge(config);
 
     let json = serde_json::to_string_pretty(&merged).map_err(|e| e.to_string())?;
@@ -410,28 +451,34 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(AppState {
-            llm_registry: new_registry(),
-        })
+        .manage(AppState {})
         .invoke_handler(tauri::generate_handler![
+            // PowerShell
             run_ps,
             get_local_hostname,
             ping_host,
+            // Environment
             run_environment_detection,
+            // Fix history
             save_fix_record,
             get_fix_history,
             get_machine_fix_history,
             get_similar_fix_context,
             clear_fix_history,
-            update_llm_providers,
-            get_provider_models,
-            llm_complete,
-            ai_analyze_logs,
+            // AI (OpenRouter + DeepSeek)
+            ai_chat,
+            ai_analyze_session,
+            get_api_key_status,
+            // SMTP
+            test_smtp_connection,
+            // API key management
             save_api_key,
             load_api_key,
             delete_api_key,
+            // App config
             load_config,
             save_config,
+            // Log export
             export_logs,
         ])
         .run(tauri::generate_context!())
