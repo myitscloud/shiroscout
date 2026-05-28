@@ -1,44 +1,249 @@
-import { useState, useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import { runPs } from "@/lib/tauri-commands";
 
 type ToolStatus = "idle" | "running" | "done" | "error";
 
-function Card({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
+function Card({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style?: React.CSSProperties;
+}) {
   return (
-    <div style={{ background: ss.bgSurface, border: `1px solid ${ss.border}`, borderRadius: 8, padding: 12, ...style }}>
+    <div
+      style={{
+        background: ss.bgSurface,
+        border: `1px solid ${ss.border}`,
+        borderRadius: 8,
+        padding: 12,
+        ...style,
+      }}
+    >
       {children}
     </div>
   );
 }
 
-function GroupTitle({ children, color, icon }: { children: React.ReactNode; color?: string; icon: React.ReactNode }) {
+function GroupTitle({
+  children,
+  color,
+  icon,
+}: {
+  children: React.ReactNode;
+  color?: string;
+  icon: React.ReactNode;
+}) {
   return (
-    <div style={{
-      fontSize: 10, fontWeight: 600, color: color ?? ss.textSecondary,
-      textTransform: "uppercase", letterSpacing: ".07em",
-      marginBottom: 8, display: "flex", alignItems: "center", gap: 6,
-    }}>
-      {icon}{children}
+    <div
+      style={{
+        fontSize: 10,
+        fontWeight: 600,
+        color: color ?? ss.textSecondary,
+        textTransform: "uppercase",
+        letterSpacing: ".07em",
+        marginBottom: 8,
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+      }}
+    >
+      {icon}
+      {children}
     </div>
   );
 }
 
-function FixBtn({ label, cmd, status, onRun, variant = "default" }: {
-  label: string; cmd: string; status: ToolStatus;
+// ─── Info tooltip dot ─────────────────────────────────────────
+function InfoDot({ info }: { info: string }) {
+  const [show, setShow] = useState(false);
+  return (
+    <span style={{ position: "relative", flexShrink: 0, marginLeft: 2 }}>
+      <button
+        aria-label="More info"
+        onMouseEnter={() => setShow(true)}
+        onMouseLeave={() => setShow(false)}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: 13,
+          height: 13,
+          borderRadius: "50%",
+          background: ss.bgActive,
+          border: `1px solid ${ss.border}`,
+          color: ss.textMuted,
+          fontSize: 8,
+          fontWeight: 700,
+          cursor: "default",
+          userSelect: "none",
+          fontFamily: ss.fontMono,
+          padding: 0,
+        }}
+        type="button"
+      >
+        i
+      </button>
+      {show && (
+        <div
+          style={{
+            position: "absolute",
+            right: 0,
+            bottom: "calc(100% + 6px)",
+            background: "#1c2128",
+            border: `1px solid ${ss.border}`,
+            borderRadius: 6,
+            padding: "8px 10px",
+            fontSize: 10,
+            color: ss.textSecondary,
+            lineHeight: 1.6,
+            width: 220,
+            zIndex: 200,
+            boxShadow: "0 4px 16px rgba(0,0,0,.5)",
+            pointerEvents: "none",
+            whiteSpace: "normal",
+          }}
+        >
+          {info}
+        </div>
+      )}
+    </span>
+  );
+}
+
+type AdvBtnVariant = "default" | "success" | "warning" | "danger";
+
+const ADV_BTN_HOVER: Record<
+  AdvBtnVariant,
+  { bg: string; color: string; border: string }
+> = {
+  default: { bg: ss.bgActive, color: ss.textPrimary, border: "#444c56" },
+  success: {
+    bg: ss.badgeOkBg,
+    color: ss.badgeOk,
+    border: "rgba(63,185,80,.35)",
+  },
+  warning: {
+    bg: ss.badgeWarnBg,
+    color: ss.badgeWarn,
+    border: "rgba(210,153,34,.35)",
+  },
+  danger: {
+    bg: ss.badgeErrBg,
+    color: ss.badgeErr,
+    border: "rgba(248,81,73,.35)",
+  },
+};
+
+function FixBtnIcon({ status }: { status: ToolStatus }) {
+  if (status === "running") {
+    return (
+      <svg
+        fill="none"
+        height="11"
+        stroke={ss.accentBlue}
+        strokeWidth="2.5"
+        style={{ animation: "ss-spin .8s linear infinite", flexShrink: 0 }}
+        viewBox="0 0 24 24"
+        width="11"
+      >
+        <title>Loading</title>
+        <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
+        <polyline points="21 3 21 9 15 9" />
+      </svg>
+    );
+  }
+  if (status === "done") {
+    return (
+      <svg
+        fill="none"
+        height="11"
+        stroke={ss.badgeOk}
+        strokeWidth="2.5"
+        style={{ flexShrink: 0 }}
+        viewBox="0 0 24 24"
+        width="11"
+      >
+        <title>Done</title>
+        <polyline points="20 6 9 17 4 12" />
+      </svg>
+    );
+  }
+  if (status === "error") {
+    return (
+      <svg
+        fill="none"
+        height="11"
+        stroke={ss.badgeErr}
+        strokeWidth="2.5"
+        style={{ flexShrink: 0 }}
+        viewBox="0 0 24 24"
+        width="11"
+      >
+        <title>Error</title>
+        <line x1="18" x2="6" y1="6" y2="18" />
+        <line x1="6" x2="18" y1="6" y2="18" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      fill="none"
+      height="11"
+      stroke="currentColor"
+      strokeWidth="2"
+      style={{ flexShrink: 0 }}
+      viewBox="0 0 24 24"
+      width="11"
+    >
+      <title>Run</title>
+      <polygon points="5 3 19 12 5 21 5 3" />
+    </svg>
+  );
+}
+
+function FixBtn({
+  label,
+  cmd,
+  status,
+  onRun,
+  variant = "default",
+  info,
+}: {
+  label: string;
+  cmd: string;
+  status: ToolStatus;
   onRun: (l: string, c: string) => void;
-  variant?: "default" | "success" | "warning" | "danger";
+  variant?: AdvBtnVariant;
+  info?: string;
 }) {
   const [hov, setHov] = useState(false);
   const isRunning = status === "running";
-  const isDone    = status === "done";
-  const hoverMap = {
-    default: { bg: ss.bgActive,    color: ss.textPrimary, border: "#444c56"              },
-    success: { bg: ss.badgeOkBg,   color: ss.badgeOk,     border: "rgba(63,185,80,.35)"  },
-    warning: { bg: ss.badgeWarnBg, color: ss.badgeWarn,   border: "rgba(210,153,34,.35)" },
-    danger:  { bg: ss.badgeErrBg,  color: ss.badgeErr,    border: "rgba(248,81,73,.35)"  },
-  };
-  const hc = hoverMap[variant];
+  const hc = ADV_BTN_HOVER[variant];
+
+  let btnBg: string = ss.bgRaised;
+  let btnBorder: string = ss.border;
+  let btnColor: string = ss.textSecondary;
+  if (isRunning) {
+    btnBg = ss.bgActive;
+    btnBorder = ss.accentBlueBorder;
+    btnColor = ss.accentBlue;
+  } else if (status === "done") {
+    btnBg = ss.badgeOkBg;
+    btnBorder = "rgba(63,185,80,.35)";
+    btnColor = ss.badgeOk;
+  } else if (status === "error") {
+    btnBg = ss.badgeErrBg;
+    btnBorder = "rgba(248,81,73,.35)";
+    btnColor = ss.badgeErr;
+  } else if (hov) {
+    btnBg = hc.bg;
+    btnBorder = hc.border;
+    btnColor = hc.color;
+  }
+
   return (
     <button
       disabled={isRunning}
@@ -46,30 +251,26 @@ function FixBtn({ label, cmd, status, onRun, variant = "default" }: {
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
-        display: "flex", alignItems: "center", gap: 7,
-        width: "100%", padding: "7px 9px", marginBottom: 5,
-        background: isRunning ? ss.bgActive : isDone ? ss.badgeOkBg : hov ? hc.bg : ss.bgRaised,
-        border: `1px solid ${isRunning ? ss.accentBlueBorder : isDone ? "rgba(63,185,80,.35)" : hov ? hc.border : ss.border}`,
-        borderRadius: 6, fontSize: 11, cursor: isRunning ? "wait" : "pointer",
-        color: isRunning ? ss.accentBlue : isDone ? ss.badgeOk : hov ? hc.color : ss.textSecondary,
-        transition: "all .12s", fontFamily: ss.fontUI,
+        display: "flex",
+        alignItems: "center",
+        gap: 7,
+        width: "100%",
+        padding: "7px 9px",
+        marginBottom: 5,
+        background: btnBg,
+        border: `1px solid ${btnBorder}`,
+        borderRadius: 6,
+        fontSize: 11,
+        cursor: isRunning ? "wait" : "pointer",
+        color: btnColor,
+        transition: "all .12s",
+        fontFamily: ss.fontUI,
       }}
+      type="button"
     >
-      {isRunning ? (
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2.5"
-          style={{ animation: "ss-spin .8s linear infinite", flexShrink: 0 }}>
-          <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9"/><polyline points="21 3 21 9 15 9"/>
-        </svg>
-      ) : isDone ? (
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={ss.badgeOk} strokeWidth="2.5" style={{ flexShrink: 0 }}>
-          <polyline points="20 6 9 17 4 12"/>
-        </svg>
-      ) : (
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0 }}>
-          <polygon points="5 3 19 12 5 21 5 3"/>
-        </svg>
-      )}
-      {label}
+      <FixBtnIcon status={status} />
+      <span style={{ flex: 1 }}>{label}</span>
+      {info && <InfoDot info={info} />}
     </button>
   );
 }
@@ -78,112 +279,464 @@ export default function Advanced() {
   const { addLog } = useEnvironment();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
 
-  const runTool = useCallback(async (label: string, cmd: string) => {
-    setTools((p) => ({ ...p, [label]: "running" }));
-    addLog("log-info", `[ADV] ${label}: ${cmd.substring(0, 55)}…`);
-    await new Promise((r) => setTimeout(r, 1200 + Math.random() * 600));
-    setTools((p) => ({ ...p, [label]: "done" }));
-    addLog("log-ok", `[OK] ${label} completed`);
-    setTimeout(() => setTools((p) => ({ ...p, [label]: "idle" })), 4000);
-  }, [addLog]);
+  const runTool = useCallback(
+    async (label: string, cmd: string) => {
+      setTools((p) => ({ ...p, [label]: "running" }));
+      addLog("log-info", `[ADV] ${label}: ${cmd.slice(0, 55)}…`);
+      try {
+        const result = await runPs(cmd, undefined, 30);
+        if (result.success) {
+          setTools((p) => ({ ...p, [label]: "done" }));
+          addLog("log-ok", `[OK] ${label} completed`);
+        } else {
+          setTools((p) => ({ ...p, [label]: "error" }));
+          addLog(
+            "log-err",
+            `[ERR] ${label}: ${result.stderr?.split("\n")[0] || "Command failed"}`
+          );
+        }
+      } catch (err) {
+        setTools((p) => ({ ...p, [label]: "error" }));
+        addLog(
+          "log-err",
+          `[ERR] ${label}: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+      setTimeout(() => setTools((p) => ({ ...p, [label]: "idle" })), 4000);
+    },
+    [addLog]
+  );
 
   const t = (name: string): ToolStatus => tools[name] ?? "idle";
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
-      <style>{`@keyframes ss-spin { to { transform: rotate(360deg) } }`}</style>
+      <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
 
       <div style={{ marginBottom: 14 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600 }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2">
-            <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
-            <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
-            <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
-            <line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            fontSize: 15,
+            fontWeight: 600,
+          }}
+        >
+          <svg
+            fill="none"
+            height="18"
+            stroke={ss.accentBlue}
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="18"
+          >
+            <title>Advanced Tools</title>
+            <line x1="4" x2="4" y1="21" y2="14" />
+            <line x1="4" x2="4" y1="10" y2="3" />
+            <line x1="12" x2="12" y1="21" y2="12" />
+            <line x1="12" x2="12" y1="8" y2="3" />
+            <line x1="20" x2="20" y1="21" y2="16" />
+            <line x1="20" x2="20" y1="12" y2="3" />
+            <line x1="1" x2="7" y1="14" y2="14" />
+            <line x1="9" x2="15" y1="8" y2="8" />
+            <line x1="17" x2="23" y1="16" y2="16" />
           </svg>
           Advanced Tools
         </div>
         <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-          Registry, activation, performance, environment variables, and advanced repair
+          Registry, activation, performance, environment variables, and advanced
+          repair
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
-
+      <div
+        style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}
+      >
         {/* Registry */}
         <Card>
-          <GroupTitle color={ss.badgePurple} icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>}>
+          <GroupTitle
+            color={ss.badgePurple}
+            icon={
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <title>Registry</title>
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+              </svg>
+            }
+          >
             Registry
           </GroupTitle>
-          <FixBtn label="Backup Registry"        cmd="reg export HKLM C:\\RegBackup_HKLM.reg /y"                              status={t("Backup Registry")}        onRun={runTool} variant="success" />
-          <FixBtn label="Fix Desktop Icons"      cmd="reg delete 'HKCU\\Software\\Microsoft\\Windows\\Shell' /va /f; Stop-Process explorer; Start-Process explorer" status={t("Fix Desktop Icons")} onRun={runTool} />
-          <FixBtn label="Fix Right-Click Menu"   cmd="reg delete 'HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}' /f" status={t("Fix Right-Click Menu")} onRun={runTool} />
-          <FixBtn label="Rebuild Icon Cache"     cmd="ie4uinit.exe -show; taskkill /IM explorer.exe /F; del /A /Q '%localappdata%\\IconCache.db'; Start-Process explorer" status={t("Rebuild Icon Cache")} onRun={runTool} />
-          <FixBtn label="Enable UAC"             cmd="reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' /v EnableLUA /t REG_DWORD /d 1 /f" status={t("Enable UAC")} onRun={runTool} variant="warning" />
-          <FixBtn label="Clear Run History"      cmd="reg delete 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU' /va /f" status={t("Clear Run History")} onRun={runTool} />
+          <FixBtn
+            cmd="reg export HKLM C:\\RegBackup_HKLM.reg /y"
+            info="Exports the entire HKEY_LOCAL_MACHINE hive to C:\RegBackup_HKLM.reg. Creates a restore point for the registry. Run before making registry changes."
+            label="Backup Registry"
+            onRun={runTool}
+            status={t("Backup Registry")}
+            variant="success"
+          />
+          <FixBtn
+            cmd="reg delete 'HKCU\\Software\\Microsoft\\Windows\\Shell' /va /f; Stop-Process explorer; Start-Process explorer"
+            info="Clears desktop shell settings from the registry and restarts Explorer. Fixes misplaced, invisible, or duplicate desktop icons."
+            label="Fix Desktop Icons"
+            onRun={runTool}
+            status={t("Fix Desktop Icons")}
+          />
+          <FixBtn
+            cmd="reg delete 'HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}' /f"
+            info="Removes the registry key that forces the modern Windows 11 right-click menu. Restores the legacy full context menu immediately without a reboot."
+            label="Fix Right-Click Menu"
+            onRun={runTool}
+            status={t("Fix Right-Click Menu")}
+          />
+          <FixBtn
+            cmd="Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Remove-Item -Path '$env:LOCALAPPDATA\\IconCache.db' -Force -ErrorAction SilentlyContinue; Start-Process explorer"
+            info="Stops Explorer, deletes the icon cache database, then restarts Explorer. Fixes broken, blank, or incorrectly displayed application icons."
+            label="Rebuild Icon Cache"
+            onRun={runTool}
+            status={t("Rebuild Icon Cache")}
+          />
+          <FixBtn
+            cmd="reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' /v EnableLUA /t REG_DWORD /d 1 /f"
+            info="Re-enables User Account Control (UAC) via registry. A reboot is required to take effect. Use after a third-party tool or script disabled UAC."
+            label="Enable UAC"
+            onRun={runTool}
+            status={t("Enable UAC")}
+            variant="warning"
+          />
+          <FixBtn
+            cmd="reg delete 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU' /va /f"
+            info="Clears the list of recently typed commands from the Win+R Run dialog. Safe and instant. Useful for privacy or resolving Run dialog issues."
+            label="Clear Run History"
+            onRun={runTool}
+            status={t("Clear Run History")}
+          />
         </Card>
 
         {/* Windows Activation */}
         <Card>
-          <GroupTitle color={ss.ledYellow} icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>}>
+          <GroupTitle
+            color={ss.ledYellow}
+            icon={
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <title>Activation</title>
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <polyline points="9 12 11 14 15 10" />
+              </svg>
+            }
+          >
             Windows Activation
           </GroupTitle>
-          <FixBtn label="Check Activation"       cmd="slmgr /xpr"                                                               status={t("Check Activation")}       onRun={runTool} />
-          <FixBtn label="View License Info"      cmd="slmgr /dlv"                                                               status={t("View License Info")}      onRun={runTool} />
-          <FixBtn label="Trigger Activation"     cmd="slmgr /ato"                                                               status={t("Trigger Activation")}     onRun={runTool} variant="success" />
-          <FixBtn label="View Product Key"       cmd="(Get-WmiObject -query 'select * from SoftwareLicensingService').OA3xOriginalProductKey" status={t("View Product Key")} onRun={runTool} />
-          <FixBtn label="Activation Troubleshooter" cmd="msdt.exe -id WindowsActivationDiagnostic"                             status={t("Activation Troubleshooter")} onRun={runTool} />
-          <FixBtn label="Remove Product Key"     cmd="slmgr /cpky"                                                              status={t("Remove Product Key")}     onRun={runTool} variant="danger" />
+          <FixBtn
+            cmd="slmgr /xpr"
+            info="Displays a dialog showing whether Windows is permanently activated or shows the activation expiry date. Read-only check, makes no changes."
+            label="Check Activation"
+            onRun={runTool}
+            status={t("Check Activation")}
+          />
+          <FixBtn
+            cmd="slmgr /dlv"
+            info="Displays detailed licensing info: edition, activation type, product key channel, partial product key, and license status. Read-only."
+            label="View License Info"
+            onRun={runTool}
+            status={t("View License Info")}
+          />
+          <FixBtn
+            cmd="slmgr /ato"
+            info="Contacts Microsoft activation servers to activate or re-activate Windows. Requires internet and a valid product key. May change the license state."
+            label="Trigger Activation"
+            onRun={runTool}
+            status={t("Trigger Activation")}
+            variant="success"
+          />
+          <FixBtn
+            cmd="(Get-WmiObject -query 'select * from SoftwareLicensingService').OA3xOriginalProductKey"
+            info="Reads the OEM product key embedded in UEFI firmware (OA3). Only works on OEM machines. Output appears in the activity log."
+            label="View Product Key"
+            onRun={runTool}
+            status={t("View Product Key")}
+          />
+          <FixBtn
+            cmd="Start-Process msdt.exe -ArgumentList '-id WindowsActivationDiagnostic'"
+            info="Opens the built-in Windows Activation troubleshooter wizard. Guides through common activation problems including network and server issues."
+            label="Activation Troubleshooter"
+            onRun={runTool}
+            status={t("Activation Troubleshooter")}
+          />
+          <FixBtn
+            cmd="slmgr /cpky"
+            info="Removes the product key from the registry to prevent theft or extraction. The machine stays activated. Irreversible without re-entering the key."
+            label="Remove Product Key"
+            onRun={runTool}
+            status={t("Remove Product Key")}
+            variant="danger"
+          />
         </Card>
 
         {/* Performance */}
         <Card>
-          <GroupTitle color={ss.accentBlue} icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>}>
+          <GroupTitle
+            color={ss.accentBlue}
+            icon={
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <title>Performance</title>
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+              </svg>
+            }
+          >
             Performance
           </GroupTitle>
-          <FixBtn label="Set High Performance"   cmd="powercfg -setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"               status={t("Set High Performance")}   onRun={runTool} variant="success" />
-          <FixBtn label="Power Diagnostics"      cmd="powercfg /energy /output C:\\PowerReport.html; Start-Process C:\\PowerReport.html" status={t("Power Diagnostics")} onRun={runTool} />
-          <FixBtn label="Disable Visual Effects" cmd="reg add 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' /v VisualFXSetting /t REG_DWORD /d 2 /f" status={t("Disable Visual Effects")} onRun={runTool} />
-          <FixBtn label="Adjust for Performance" cmd="SystemPropertiesPerformance.exe"                                          status={t("Adjust for Performance")} onRun={runTool} />
-          <FixBtn label="Clear Standby Memory"   cmd="RamMap.exe -Ew"                                                          status={t("Clear Standby Memory")}   onRun={runTool} />
-          <FixBtn label="Resource Monitor"       cmd="resmon.exe"                                                               status={t("Resource Monitor")}       onRun={runTool} />
+          <FixBtn
+            cmd="powercfg -setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
+            info="Activates the High Performance power plan, disabling CPU throttling and core parking. Increases responsiveness. Reduces battery life on laptops."
+            label="Set High Performance"
+            onRun={runTool}
+            status={t("Set High Performance")}
+            variant="success"
+          />
+          <FixBtn
+            cmd="powercfg /energy /output C:\\PowerReport.html; Start-Process C:\\PowerReport.html"
+            info="Runs a 60-second power trace and generates an HTML report at C:\PowerReport.html. Identifies battery drain, sleep failure, and efficiency issues."
+            label="Power Diagnostics"
+            onRun={runTool}
+            status={t("Power Diagnostics")}
+          />
+          <FixBtn
+            cmd="reg add 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' /v VisualFXSetting /t REG_DWORD /d 2 /f"
+            info="Sets Windows visual effects to 'Adjust for best performance', disabling animations and shadows. Improves responsiveness on low-spec hardware."
+            label="Disable Visual Effects"
+            onRun={runTool}
+            status={t("Disable Visual Effects")}
+          />
+          <FixBtn
+            cmd="Start-Process SystemPropertiesPerformance.exe"
+            info="Opens the Performance Options dialog where you can manually choose which visual effects to enable or disable. Non-destructive UI tool."
+            label="Adjust for Performance"
+            onRun={runTool}
+            status={t("Adjust for Performance")}
+          />
+          <FixBtn
+            cmd="Start-Process RamMap.exe -ArgumentList '-Ew'"
+            info="Runs Sysinternals RAMMap to empty the standby memory list, reclaiming RAM held by the kernel for recently unused files. Requires RAMMap.exe on PATH."
+            label="Clear Standby Memory"
+            onRun={runTool}
+            status={t("Clear Standby Memory")}
+          />
+          <FixBtn
+            cmd="Start-Process resmon"
+            info="Opens Resource Monitor showing real-time CPU, memory, disk, and network usage per process. Useful for identifying what is consuming resources."
+            label="Resource Monitor"
+            onRun={runTool}
+            status={t("Resource Monitor")}
+          />
         </Card>
 
         {/* Environment Variables */}
         <Card>
-          <GroupTitle color={ss.badgeOk} icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>}>
+          <GroupTitle
+            color={ss.badgeOk}
+            icon={
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <title>Environment Variables</title>
+                <polyline points="4 17 10 11 4 5" />
+                <line x1="12" x2="20" y1="19" y2="19" />
+              </svg>
+            }
+          >
             Environment Variables
           </GroupTitle>
-          <FixBtn label="List All Env Vars"      cmd="Get-ChildItem Env: | Sort-Object Name | Format-Table Name,Value -AutoSize" status={t("List All Env Vars")}     onRun={runTool} />
-          <FixBtn label="View PATH Variable"     cmd="$env:PATH -split ';' | Format-List"                                       status={t("View PATH Variable")}     onRun={runTool} />
-          <FixBtn label="Refresh Env Vars"       cmd="$env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')" status={t("Refresh Env Vars")} onRun={runTool} />
-          <FixBtn label="Open Env Vars Editor"   cmd="rundll32.exe sysdm.cpl,EditEnvironmentVariables"                          status={t("Open Env Vars Editor")}   onRun={runTool} />
+          <FixBtn
+            cmd="Get-ChildItem Env: | Sort-Object Name | Format-Table Name,Value -AutoSize"
+            info="Outputs all current environment variables (system + user + process) sorted alphabetically. Results appear in the activity log. Read-only."
+            label="List All Env Vars"
+            onRun={runTool}
+            status={t("List All Env Vars")}
+          />
+          <FixBtn
+            cmd="$env:PATH -split ';' | Format-List"
+            info="Splits the PATH environment variable and lists each entry on its own line for easy reading. Useful for diagnosing missing tool paths."
+            label="View PATH Variable"
+            onRun={runTool}
+            status={t("View PATH Variable")}
+          />
+          <FixBtn
+            cmd="$env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')"
+            info="Rebuilds the session PATH by merging the Machine and User PATH registry values. Picks up changes made by installers without requiring a logoff."
+            label="Refresh Env Vars"
+            onRun={runTool}
+            status={t("Refresh Env Vars")}
+          />
+          <FixBtn
+            cmd="Start-Process rundll32.exe -ArgumentList 'sysdm.cpl,EditEnvironmentVariables'"
+            info="Opens the System Properties Environment Variables editor dialog. Use to permanently add, edit, or remove user and system environment variables."
+            label="Open Env Vars Editor"
+            onRun={runTool}
+            status={t("Open Env Vars Editor")}
+          />
         </Card>
 
         {/* Windows Features */}
         <Card>
-          <GroupTitle color={ss.badgeWarn} icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M17.5 14.5l3 3-3 3M14 17.5h3"/></svg>}>
+          <GroupTitle
+            color={ss.badgeWarn}
+            icon={
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <title>Windows Features</title>
+                <rect height="7" rx="1" width="7" x="3" y="3" />
+                <rect height="7" rx="1" width="7" x="14" y="3" />
+                <rect height="7" rx="1" width="7" x="3" y="14" />
+                <path d="M17.5 14.5l3 3-3 3M14 17.5h3" />
+              </svg>
+            }
+          >
             Windows Features
           </GroupTitle>
-          <FixBtn label="List Optional Features" cmd="Get-WindowsOptionalFeature -Online | Where State -eq 'Enabled' | Select FeatureName | Sort FeatureName" status={t("List Optional Features")} onRun={runTool} />
-          <FixBtn label="Enable .NET 3.5"        cmd="Enable-WindowsOptionalFeature -Online -FeatureName 'NetFx3' -All"        status={t("Enable .NET 3.5")}        onRun={runTool} variant="warning" />
-          <FixBtn label="Enable Telnet Client"   cmd="Enable-WindowsOptionalFeature -Online -FeatureName 'TelnetClient'"       status={t("Enable Telnet Client")}   onRun={runTool} />
-          <FixBtn label="Enable Hyper-V"         cmd="Enable-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Hyper-V-All' -All" status={t("Enable Hyper-V")} onRun={runTool} variant="warning" />
-          <FixBtn label="Enable WSL"             cmd="wsl --install"                                                            status={t("Enable WSL")}             onRun={runTool} variant="warning" />
-          <FixBtn label="Open Features Wizard"   cmd="optionalfeatures.exe"                                                     status={t("Open Features Wizard")}   onRun={runTool} />
+          <FixBtn
+            cmd="Get-WindowsOptionalFeature -Online | Where State -eq 'Enabled' | Select FeatureName | Sort FeatureName"
+            info="Lists all currently enabled Windows Optional Features. Read-only. Use to audit what is installed before enabling or disabling features."
+            label="List Optional Features"
+            onRun={runTool}
+            status={t("List Optional Features")}
+          />
+          <FixBtn
+            cmd="Enable-WindowsOptionalFeature -Online -FeatureName 'NetFx3' -All"
+            info="Installs the .NET Framework 3.5 (includes 2.0 and 3.0). Required by some legacy applications. May prompt for Windows installation media. Takes 1-5 minutes."
+            label="Enable .NET 3.5"
+            onRun={runTool}
+            status={t("Enable .NET 3.5")}
+            variant="warning"
+          />
+          <FixBtn
+            cmd="Enable-WindowsOptionalFeature -Online -FeatureName 'TelnetClient'"
+            info="Installs the Telnet client for testing raw TCP port connectivity (e.g. telnet host 25). Lightweight, instant install. Telnet is unencrypted — use only for diagnostics."
+            label="Enable Telnet Client"
+            onRun={runTool}
+            status={t("Enable Telnet Client")}
+          />
+          <FixBtn
+            cmd="Enable-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Hyper-V-All' -All"
+            info="Enables Hyper-V hypervisor and management tools. Requires a reboot. Incompatible with some third-party virtualization software. Only for Pro/Enterprise editions."
+            label="Enable Hyper-V"
+            onRun={runTool}
+            status={t("Enable Hyper-V")}
+            variant="warning"
+          />
+          <FixBtn
+            cmd="Start-Process wsl -ArgumentList '--install' -Verb RunAs"
+            info="Installs Windows Subsystem for Linux with the default Ubuntu distribution. Requires a reboot and internet access. Takes 3-10 minutes."
+            label="Enable WSL"
+            onRun={runTool}
+            status={t("Enable WSL")}
+            variant="warning"
+          />
+          <FixBtn
+            cmd="Start-Process optionalfeatures.exe"
+            info="Opens the Turn Windows Features On or Off wizard. Use to enable or disable any optional Windows component via a checkbox UI."
+            label="Open Features Wizard"
+            onRun={runTool}
+            status={t("Open Features Wizard")}
+          />
         </Card>
 
         {/* System Tools */}
         <Card>
-          <GroupTitle color={ss.ledRed} icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>}>
+          <GroupTitle
+            color={ss.ledRed}
+            icon={
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <title>System Tools</title>
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" x2="12" y1="8" y2="12" />
+                <line x1="12" x2="12.01" y1="16" y2="16" />
+              </svg>
+            }
+          >
             System Tools
           </GroupTitle>
-          <FixBtn label="System Configuration"  cmd="msconfig.exe"                                                              status={t("System Configuration")}  onRun={runTool} />
-          <FixBtn label="Computer Management"   cmd="compmgmt.msc"                                                              status={t("Computer Management")}   onRun={runTool} />
-          <FixBtn label="Device Manager"        cmd="devmgmt.msc"                                                               status={t("Device Manager")}        onRun={runTool} />
-          <FixBtn label="Disk Management"       cmd="diskmgmt.msc"                                                              status={t("Disk Management")}       onRun={runTool} />
-          <FixBtn label="Services Console"      cmd="services.msc"                                                              status={t("Services Console")}      onRun={runTool} />
-          <FixBtn label="Reliability Monitor"   cmd="perfmon /rel"                                                              status={t("Reliability Monitor")}   onRun={runTool} />
+          <FixBtn
+            cmd="Start-Process msconfig.exe"
+            info="Opens System Configuration (MSConfig) for managing startup programs, boot options, services, and safe mode settings. Changes take effect after reboot."
+            label="System Configuration"
+            onRun={runTool}
+            status={t("System Configuration")}
+          />
+          <FixBtn
+            cmd="Start-Process compmgmt.msc"
+            info="Opens Computer Management — a unified console for Device Manager, Disk Management, Event Viewer, Shared Folders, Local Users and Groups, and Services."
+            label="Computer Management"
+            onRun={runTool}
+            status={t("Computer Management")}
+          />
+          <FixBtn
+            cmd="Start-Process devmgmt.msc"
+            info="Opens Device Manager to view hardware, update or roll back drivers, disable devices, and check for hardware conflicts and error codes."
+            label="Device Manager"
+            onRun={runTool}
+            status={t("Device Manager")}
+          />
+          <FixBtn
+            cmd="Start-Process diskmgmt.msc"
+            info="Opens Disk Management for viewing partitions, initializing new disks, assigning drive letters, formatting volumes, and creating/deleting partitions."
+            label="Disk Management"
+            onRun={runTool}
+            status={t("Disk Management")}
+          />
+          <FixBtn
+            cmd="Start-Process services.msc"
+            info="Opens the Services console to start, stop, restart, and configure Windows services and their startup type (Automatic, Manual, Disabled)."
+            label="Services Console"
+            onRun={runTool}
+            status={t("Services Console")}
+          />
+          <FixBtn
+            cmd="Start-Process perfmon -ArgumentList '/rel'"
+            info="Opens the Reliability Monitor — a timeline of system events, application crashes, and Windows failures. Use to trace when issues started occurring."
+            label="Reliability Monitor"
+            onRun={runTool}
+            status={t("Reliability Monitor")}
+          />
         </Card>
       </div>
     </div>
