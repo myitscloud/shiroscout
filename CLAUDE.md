@@ -207,8 +207,15 @@ Locked = grayed out in sidenav + buttons disabled + lock icon shown.
 | `pr-agent` | GitHub PR lifecycle | gh CLI, PR creation/update/close |
 | `reviewer` | Code reviewer | Diffs, inline PR comments |
 | `test-writer` | Test generation | Tests for both frontend and Rust |
+| `netsec-agent` | Network & App Security auditor | IPC boundary, PS injection, credential handling, CSP, enterprise hardening, supply chain |
+| `ai-llm-agent` | AI/LLM integration specialist | TriageOS-Engine system prompt, deterministic fix library, approval workflow, audit trail, token management, PII scrubbing |
+| `ux-designer` | UX/UI Designer | Visual design, layout, interaction patterns, accessibility |
 
 **Invoke agents**: `use a subagent` or `ask the frontend-agent to...`
+
+**netsec-agent triggers**: Any PR touching `src-tauri/src/`, new `#[tauri::command]`, new `invoke()` in `tauri-commands.ts`, PS command with variable interpolation, `llm.rs`/keychain changes. Full spec: `.claude/agents/netsec-agent.md`
+
+**ai-llm-agent triggers**: Any PR touching `src-tauri/src/llm.rs`, `ai_analyze_session`, `ai_chat`, fix library scripts, triage UI components, or LLM system prompt changes. Full spec: `.claude/agents/ai-llm-agent.md`
 
 ---
 
