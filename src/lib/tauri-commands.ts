@@ -170,34 +170,109 @@ export async function clearFixHistory(): Promise<number> {
   return invoke<number>("clear_fix_history");
 }
 
-// ─── LLM commands ─────────────────────────────────────────────
+// ─── LLM / AI commands ────────────────────────────────────────
 
-/** Update the provider registry (called when Settings saved). */
-export async function updateLlmProviders(
-  configs: ProviderConfig[],
-  activeId: string
-): Promise<void> {
-  return invoke<void>("update_llm_providers", { configs, activeId });
+/** Send a single-turn chat message to the LLM. */
+export async function aiChat(
+  systemPrompt: string,
+  userMessage: string
+): Promise<string> {
+  return invoke<string>("ai_chat", { systemPrompt, userMessage });
 }
 
-/** Fetch available models for a provider. */
-export async function getProviderModels(
-  config: ProviderConfig
-): Promise<string[]> {
-  return invoke<string[]>("get_provider_models", { config });
-}
-
-/** Send a prompt to the active LLM. */
-export async function llmComplete(request: LlmRequest): Promise<LlmResponse> {
-  return invoke<LlmResponse>("llm_complete", { request });
-}
-
-/** Analyze event logs with AI (includes past-fix context injection). */
-export async function aiAnalyzeLogs(
+/** Analyze a full session log for diagnostics. */
+export async function aiAnalyzeSession(
   machine: string,
-  logData: string
-): Promise<LlmResponse> {
-  return invoke<LlmResponse>("ai_analyze_logs", { machine, logData });
+  sessionLog: string
+): Promise<string> {
+  return invoke<string>("ai_analyze_session", { machine, sessionLog });
+}
+
+/** Check whether an OpenRouter API key is stored in the keyring. */
+export async function getApiKeyStatus(): Promise<boolean> {
+  return invoke<boolean>("get_api_key_status");
+}
+
+/** Test SMTP connectivity (does not send a real email). */
+export async function testSmtpConnection(
+  server: string,
+  fromAddr: string
+): Promise<string> {
+  return invoke<string>("test_smtp_connection", { server, fromAddr });
+}
+
+// ─── Windows Update ───────────────────────────────────────────
+
+export interface WuStatus {
+  PendingCount: number;
+  LastChecked: string;
+  LastInstalled: string | null;
+  RebootRequired: boolean;
+  Error?: string;
+}
+
+/** Get Windows Update status via COM (Microsoft.Update.Session). */
+export async function getWuStatus(): Promise<WuStatus> {
+  return invoke<WuStatus>("get_wu_status");
+}
+
+/** Check pending reboot via registry keys. */
+export async function getPendingReboot(): Promise<boolean> {
+  return invoke<boolean>("get_pending_reboot");
+}
+
+// ─── Remote Tools ─────────────────────────────────────────────
+
+/** Launch mstsc.exe targeting the given hostname. */
+export async function launchRdp(hostname: string): Promise<string> {
+  return invoke<string>("launch_rdp", { hostname });
+}
+
+/** Send Wake-on-LAN magic packet to a MAC address. */
+export async function sendWol(macAddress: string): Promise<string> {
+  return invoke<string>("send_wol", { macAddress });
+}
+
+export interface PortResult {
+  Port: number;
+  Open: boolean;
+  Latency: number;
+}
+
+/** Test TCP connectivity to a list of ports on a host. */
+export async function testPortConnectivity(
+  hostname: string,
+  ports: number[]
+): Promise<PortResult[]> {
+  return invoke<PortResult[]>("test_port_connectivity", { hostname, ports });
+}
+
+// ─── Disk ─────────────────────────────────────────────────────
+
+export interface DiskPartition {
+  DriveLetter: string;
+  SizeGB: number;
+  Type: string;
+  IsSystem: boolean;
+  IsBoot: boolean;
+  IsHidden: boolean;
+}
+
+/** Get disk partition table. */
+export async function getDiskPartitions(): Promise<DiskPartition[]> {
+  return invoke<DiskPartition[]>("get_disk_partitions");
+}
+
+export interface BitlockerVolume {
+  MountPoint: string;
+  ProtectionStatus: number;
+  EncryptionMethod: string;
+  EncryptionPercentage: number;
+}
+
+/** Get BitLocker encryption status for all volumes. */
+export async function getBitlockerStatus(): Promise<BitlockerVolume[]> {
+  return invoke<BitlockerVolume[]>("get_bitlocker_status");
 }
 
 // ─── API key management ───────────────────────────────────────
