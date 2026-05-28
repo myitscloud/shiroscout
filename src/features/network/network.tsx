@@ -124,9 +124,18 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+function statusColor(status: "Up" | "Down" | "Disconnected"): string {
+  if (status === "Up") {
+    return ss.ledGreen;
+  }
+  if (status === "Down") {
+    return ss.ledRed;
+  }
+  return ss.ledGrey;
+}
+
 function StatusDot({ status }: { status: "Up" | "Down" | "Disconnected" }) {
-  const color =
-    status === "Up" ? ss.ledGreen : status === "Down" ? ss.ledRed : ss.ledGrey;
+  const color = statusColor(status);
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
       <div
@@ -143,6 +152,107 @@ function StatusDot({ status }: { status: "Up" | "Down" | "Disconnected" }) {
         {status}
       </span>
     </span>
+  );
+}
+
+// ─── Tool output panel — hoisted outside Network() ────────────
+function ToolOutput({ result }: { result: ToolResult | undefined }) {
+  if (!result?.output?.length || result.status === "idle") {
+    return null;
+  }
+  return (
+    <div
+      style={{
+        background: "#090c10",
+        border: "1px solid #1f2937",
+        borderRadius: 5,
+        padding: "8px 10px",
+        fontFamily: ss.fontMono,
+        fontSize: 10,
+        maxHeight: 90,
+        overflowY: "auto",
+        marginTop: 6,
+      }}
+    >
+      {result.output.map((line, i) => {
+        let lineColor = "#6e7681";
+        if (
+          line.includes("Successfully") ||
+          line.includes("Reply") ||
+          line.includes("received")
+        ) {
+          lineColor = ss.ledGreen;
+        } else if (line.includes("error") || line.includes("failed")) {
+          lineColor = ss.ledRed;
+        }
+        return (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: output lines have no stable id
+            key={i}
+            style={{ color: lineColor, lineHeight: 1.6 }}
+          >
+            {line}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ─── Tool button icon (hoisted to avoid nested component) ─────
+function ToolBtnIcon({
+  isRunning,
+  isDone,
+}: {
+  isRunning: boolean;
+  isDone: boolean;
+}) {
+  if (isRunning) {
+    return (
+      <svg
+        fill="none"
+        height="11"
+        stroke={ss.accentBlue}
+        strokeWidth="2.5"
+        style={{ animation: "ss-spin .8s linear infinite", flexShrink: 0 }}
+        viewBox="0 0 24 24"
+        width="11"
+      >
+        <title>Loading</title>
+        <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
+        <polyline points="21 3 21 9 15 9" />
+      </svg>
+    );
+  }
+  if (isDone) {
+    return (
+      <svg
+        fill="none"
+        height="11"
+        stroke={ss.badgeOk}
+        strokeWidth="2.5"
+        style={{ flexShrink: 0 }}
+        viewBox="0 0 24 24"
+        width="11"
+      >
+        <title>Done</title>
+        <polyline points="20 6 9 17 4 12" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      fill="none"
+      height="11"
+      stroke="currentColor"
+      strokeWidth="2"
+      style={{ flexShrink: 0 }}
+      viewBox="0 0 24 24"
+      width="11"
+    >
+      <title>Run</title>
+      <polygon points="5 3 19 12 5 21 5 3" />
+    </svg>
   );
 }
 
@@ -182,6 +292,32 @@ function ToolBtn({
   };
   const hc = hoverMap[variant];
 
+  let btnBg = ss.bgRaised;
+  let btnBorder = ss.border;
+  let btnColor = ss.textSecondary;
+  if (isRunning) {
+    btnBg = ss.bgActive;
+    btnBorder = ss.accentBlueBorder;
+    btnColor = ss.accentBlue;
+  } else if (isDone) {
+    btnBg = ss.badgeOkBg;
+    btnBorder = "rgba(63,185,80,.35)";
+    btnColor = ss.badgeOk;
+  } else if (isDisabled) {
+    btnColor = ss.textMuted;
+  } else if (hov) {
+    btnBg = hc.bg;
+    btnBorder = hc.border;
+    btnColor = hc.color;
+  }
+
+  let cursor = "pointer";
+  if (isRunning) {
+    cursor = "wait";
+  } else if (isDisabled) {
+    cursor = "not-allowed";
+  }
+
   return (
     <button
       disabled={isDisabled}
@@ -195,69 +331,19 @@ function ToolBtn({
         width: "100%",
         padding: "7px 9px",
         marginBottom: 5,
-        background: isRunning
-          ? ss.bgActive
-          : isDone
-            ? ss.badgeOkBg
-            : hov && !isDisabled
-              ? hc.bg
-              : ss.bgRaised,
-        border: `1px solid ${isRunning ? ss.accentBlueBorder : isDone ? "rgba(63,185,80,.35)" : hov && !isDisabled ? hc.border : ss.border}`,
+        background: btnBg,
+        border: `1px solid ${btnBorder}`,
         borderRadius: 6,
         fontSize: 11,
-        cursor: isRunning ? "wait" : isDisabled ? "not-allowed" : "pointer",
-        color: isRunning
-          ? ss.accentBlue
-          : isDone
-            ? ss.badgeOk
-            : isDisabled
-              ? ss.textMuted
-              : hov
-                ? hc.color
-                : ss.textSecondary,
+        cursor,
+        color: btnColor,
         opacity: disabledProp ? 0.5 : 1,
         transition: "all .12s",
         fontFamily: ss.fontUI,
       }}
+      type="button"
     >
-      {isRunning ? (
-        <svg
-          fill="none"
-          height="11"
-          stroke={ss.accentBlue}
-          strokeWidth="2.5"
-          style={{ animation: "ss-spin .8s linear infinite", flexShrink: 0 }}
-          viewBox="0 0 24 24"
-          width="11"
-        >
-          <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
-          <polyline points="21 3 21 9 15 9" />
-        </svg>
-      ) : isDone ? (
-        <svg
-          fill="none"
-          height="11"
-          stroke={ss.badgeOk}
-          strokeWidth="2.5"
-          style={{ flexShrink: 0 }}
-          viewBox="0 0 24 24"
-          width="11"
-        >
-          <polyline points="20 6 9 17 4 12" />
-        </svg>
-      ) : (
-        <svg
-          fill="none"
-          height="11"
-          stroke="currentColor"
-          strokeWidth="2"
-          style={{ flexShrink: 0 }}
-          viewBox="0 0 24 24"
-          width="11"
-        >
-          <polygon points="5 3 19 12 5 21 5 3" />
-        </svg>
-      )}
+      <ToolBtnIcon isDone={isDone} isRunning={isRunning} />
       {label}
     </button>
   );
@@ -374,47 +460,6 @@ export default function Network() {
     [addLog, setToolStatus]
   );
 
-  function ToolOutput({ name }: { name: string }) {
-    const result = tools[name];
-    if (!result?.output?.length || result.status === "idle") {
-      return null;
-    }
-    return (
-      <div
-        style={{
-          background: "#090c10",
-          border: "1px solid #1f2937",
-          borderRadius: 5,
-          padding: "8px 10px",
-          fontFamily: ss.fontMono,
-          fontSize: 10,
-          maxHeight: 90,
-          overflowY: "auto",
-          marginTop: 6,
-        }}
-      >
-        {result.output.map((line, i) => (
-          <div
-            key={i}
-            style={{
-              color:
-                line.includes("Successfully") ||
-                line.includes("Reply") ||
-                line.includes("received")
-                  ? ss.ledGreen
-                  : line.includes("error") || line.includes("failed")
-                    ? ss.ledRed
-                    : "#6e7681",
-              lineHeight: 1.6,
-            }}
-          >
-            {line}
-          </div>
-        ))}
-      </div>
-    );
-  }
-
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
       <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
@@ -446,6 +491,7 @@ export default function Network() {
               viewBox="0 0 24 24"
               width="18"
             >
+              <title>Network</title>
               <circle cx="12" cy="5" r="3" />
               <circle cx="5" cy="19" r="3" />
               <circle cx="19" cy="19" r="3" />
@@ -483,6 +529,7 @@ export default function Network() {
                 viewBox="0 0 24 24"
                 width="12"
               >
+                <title>Adapter</title>
                 <path d="M5 12.55a11 11 0 0114.08 0" />
                 <path d="M1.42 9a16 16 0 0121.16 0" />
                 <path d="M8.53 16.11a6 6 0 016.95 0" />
@@ -520,6 +567,7 @@ export default function Network() {
               viewBox="0 0 24 24"
               width="12"
             >
+              <title>Ping</title>
               <circle cx="12" cy="12" r="10" />
               <polyline points="12 6 12 12 16 14" />
             </svg>
@@ -572,10 +620,10 @@ export default function Network() {
             onRun={runTool}
             status={tools.Netstat?.status ?? "idle"}
           />
-          <ToolOutput name="Ping Gateway" />
-          <ToolOutput name="Ping Target" />
-          <ToolOutput name="Traceroute" />
-          <ToolOutput name="Netstat" />
+          <ToolOutput result={tools["Ping Gateway"]} />
+          <ToolOutput result={tools["Ping Target"]} />
+          <ToolOutput result={tools.Traceroute} />
+          <ToolOutput result={tools.Netstat} />
         </Card>
 
         {/* DNS tools */}
@@ -589,6 +637,7 @@ export default function Network() {
               viewBox="0 0 24 24"
               width="12"
             >
+              <title>DNS</title>
               <circle cx="11" cy="11" r="8" />
               <line x1="21" x2="16.65" y1="21" y2="16.65" />
             </svg>
@@ -626,8 +675,8 @@ export default function Network() {
             status={tools["Flush DNS"]?.status ?? "idle"}
             variant="success"
           />
-          <ToolOutput name="DNS Lookup" />
-          <ToolOutput name="Flush DNS" />
+          <ToolOutput result={tools["DNS Lookup"]} />
+          <ToolOutput result={tools["Flush DNS"]} />
         </Card>
 
         {/* Repair tools */}
@@ -641,6 +690,7 @@ export default function Network() {
               viewBox="0 0 24 24"
               width="12"
             >
+              <title>Repair</title>
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             </svg>
             Network Repair
@@ -679,11 +729,11 @@ export default function Network() {
             status={tools["Restart NIC"]?.status ?? "idle"}
             variant="warning"
           />
-          <ToolOutput name="Reset TCP/IP" />
-          <ToolOutput name="Reset Winsock" />
-          <ToolOutput name="Release IP" />
-          <ToolOutput name="Renew IP" />
-          <ToolOutput name="Restart NIC" />
+          <ToolOutput result={tools["Reset TCP/IP"]} />
+          <ToolOutput result={tools["Reset Winsock"]} />
+          <ToolOutput result={tools["Release IP"]} />
+          <ToolOutput result={tools["Renew IP"]} />
+          <ToolOutput result={tools["Restart NIC"]} />
         </Card>
       </div>
     </div>

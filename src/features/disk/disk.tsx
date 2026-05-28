@@ -104,17 +104,89 @@ function CardTitle({
   );
 }
 
+// ─── Info tooltip dot ─────────────────────────────────────────
+function InfoDot({ info }: { info: string }) {
+  const [show, setShow] = useState(false);
+  return (
+    <span style={{ position: "relative", flexShrink: 0, marginLeft: 2 }}>
+      <button
+        aria-label="More info"
+        onMouseEnter={() => setShow(true)}
+        onMouseLeave={() => setShow(false)}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: 13,
+          height: 13,
+          borderRadius: "50%",
+          background: ss.bgActive,
+          border: `1px solid ${ss.border}`,
+          color: ss.textMuted,
+          fontSize: 8,
+          fontWeight: 700,
+          cursor: "default",
+          userSelect: "none",
+          fontFamily: ss.fontMono,
+          padding: 0,
+        }}
+        type="button"
+      >
+        i
+      </button>
+      {show && (
+        <div
+          style={{
+            position: "absolute",
+            right: 0,
+            bottom: "calc(100% + 6px)",
+            background: "#1c2128",
+            border: `1px solid ${ss.border}`,
+            borderRadius: 6,
+            padding: "8px 10px",
+            fontSize: 10,
+            color: ss.textSecondary,
+            lineHeight: 1.6,
+            width: 220,
+            zIndex: 200,
+            boxShadow: "0 4px 16px rgba(0,0,0,.5)",
+            pointerEvents: "none",
+            whiteSpace: "normal",
+          }}
+        >
+          {info}
+        </div>
+      )}
+    </span>
+  );
+}
+
 // ─── Drive usage card ─────────────────────────────────────────
+function driveBarColor(pct: number): string {
+  if (pct > 90) {
+    return ss.ledRed;
+  }
+  if (pct > 75) {
+    return ss.ledYellow;
+  }
+  return ss.ledGreen;
+}
+
+function driveTypeColor(type: DriveInfo["type"]): string {
+  if (type === "SSD") {
+    return ss.accentBlue;
+  }
+  if (type === "HDD") {
+    return ss.badgePurple;
+  }
+  return ss.textMuted;
+}
+
 function DriveCard({ drive }: { drive: DriveInfo }) {
   const pct = Math.round((drive.usedGB / drive.totalGB) * 100);
   const freeGB = drive.totalGB - drive.usedGB;
-  const barColor = pct > 90 ? ss.ledRed : pct > 75 ? ss.ledYellow : ss.ledGreen;
-  const typeColor =
-    drive.type === "SSD"
-      ? ss.accentBlue
-      : drive.type === "HDD"
-        ? ss.badgePurple
-        : ss.textMuted;
+  const barColor = driveBarColor(pct);
+  const typeColor = driveTypeColor(drive.type);
 
   const healthBadge = {
     Healthy: { bg: ss.badgeOkBg, color: ss.badgeOk },
@@ -231,6 +303,82 @@ function DriveCard({ drive }: { drive: DriveInfo }) {
   );
 }
 
+// ─── Tool button icon ─────────────────────────────────────────
+function ToolBtnIcon({ status }: { status: ToolStatus }) {
+  if (status === "running") {
+    return (
+      <svg
+        fill="none"
+        height="11"
+        stroke={ss.accentBlue}
+        strokeWidth="2.5"
+        style={{ animation: "ss-spin .8s linear infinite", flexShrink: 0 }}
+        viewBox="0 0 24 24"
+        width="11"
+      >
+        <title>Loading</title>
+        <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
+        <polyline points="21 3 21 9 15 9" />
+      </svg>
+    );
+  }
+  if (status === "done") {
+    return (
+      <svg
+        fill="none"
+        height="11"
+        stroke={ss.badgeOk}
+        strokeWidth="2.5"
+        style={{ flexShrink: 0 }}
+        viewBox="0 0 24 24"
+        width="11"
+      >
+        <title>Done</title>
+        <polyline points="20 6 9 17 4 12" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      fill="none"
+      height="11"
+      stroke="currentColor"
+      strokeWidth="2"
+      style={{ flexShrink: 0 }}
+      viewBox="0 0 24 24"
+      width="11"
+    >
+      <title>Run</title>
+      <polygon points="5 3 19 12 5 21 5 3" />
+    </svg>
+  );
+}
+
+// ─── Tool button styles helper ────────────────────────────────
+type HoverVariant = "default" | "success" | "warning" | "danger";
+
+const TOOL_BTN_HOVER: Record<
+  HoverVariant,
+  { bg: string; color: string; border: string }
+> = {
+  default: { bg: ss.bgActive, color: ss.textPrimary, border: "#444c56" },
+  success: {
+    bg: ss.badgeOkBg,
+    color: ss.badgeOk,
+    border: "rgba(63,185,80,.35)",
+  },
+  warning: {
+    bg: ss.badgeWarnBg,
+    color: ss.badgeWarn,
+    border: "rgba(210,153,34,.35)",
+  },
+  danger: {
+    bg: ss.badgeErrBg,
+    color: ss.badgeErr,
+    border: "rgba(248,81,73,.35)",
+  },
+};
+
 // ─── Tool button ──────────────────────────────────────────────
 function ToolBtn({
   label,
@@ -238,36 +386,36 @@ function ToolBtn({
   status,
   onRun,
   variant = "default",
+  info,
 }: {
   label: string;
   cmd?: string;
   status: ToolStatus;
   onRun: (label: string, cmd: string) => void;
-  variant?: "default" | "success" | "warning" | "danger";
+  variant?: HoverVariant;
+  info?: string;
 }) {
   const [hov, setHov] = useState(false);
   const isRunning = status === "running";
   const isDone = status === "done";
+  const hc = TOOL_BTN_HOVER[variant];
 
-  const hoverMap = {
-    default: { bg: ss.bgActive, color: ss.textPrimary, border: "#444c56" },
-    success: {
-      bg: ss.badgeOkBg,
-      color: ss.badgeOk,
-      border: "rgba(63,185,80,.35)",
-    },
-    warning: {
-      bg: ss.badgeWarnBg,
-      color: ss.badgeWarn,
-      border: "rgba(210,153,34,.35)",
-    },
-    danger: {
-      bg: ss.badgeErrBg,
-      color: ss.badgeErr,
-      border: "rgba(248,81,73,.35)",
-    },
-  };
-  const hc = hoverMap[variant];
+  let btnBg = ss.bgRaised;
+  let btnBorder = ss.border;
+  let btnColor = ss.textSecondary;
+  if (isRunning) {
+    btnBg = ss.bgActive;
+    btnBorder = ss.accentBlueBorder;
+    btnColor = ss.accentBlue;
+  } else if (isDone) {
+    btnBg = ss.badgeOkBg;
+    btnBorder = "rgba(63,185,80,.35)";
+    btnColor = ss.badgeOk;
+  } else if (hov) {
+    btnBg = hc.bg;
+    btnBorder = hc.border;
+    btnColor = hc.color;
+  }
 
   return (
     <button
@@ -282,71 +430,20 @@ function ToolBtn({
         width: "100%",
         padding: "7px 9px",
         marginBottom: 5,
-        background: isRunning
-          ? ss.bgActive
-          : isDone
-            ? ss.badgeOkBg
-            : hov
-              ? hc.bg
-              : ss.bgRaised,
-        border: `1px solid ${isRunning ? ss.accentBlueBorder : isDone ? "rgba(63,185,80,.35)" : hov ? hc.border : ss.border}`,
+        background: btnBg,
+        border: `1px solid ${btnBorder}`,
         borderRadius: 6,
         fontSize: 11,
         cursor: isRunning ? "wait" : "pointer",
-        color: isRunning
-          ? ss.accentBlue
-          : isDone
-            ? ss.badgeOk
-            : hov
-              ? hc.color
-              : ss.textSecondary,
+        color: btnColor,
         transition: "all .12s",
         fontFamily: ss.fontUI,
       }}
       type="button"
     >
-      {isRunning ? (
-        <svg
-          fill="none"
-          height="11"
-          stroke={ss.accentBlue}
-          strokeWidth="2.5"
-          style={{ animation: "ss-spin .8s linear infinite", flexShrink: 0 }}
-          viewBox="0 0 24 24"
-          width="11"
-        >
-          <title>Loading</title>
-          <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
-          <polyline points="21 3 21 9 15 9" />
-        </svg>
-      ) : isDone ? (
-        <svg
-          fill="none"
-          height="11"
-          stroke={ss.badgeOk}
-          strokeWidth="2.5"
-          style={{ flexShrink: 0 }}
-          viewBox="0 0 24 24"
-          width="11"
-        >
-          <title>Done</title>
-          <polyline points="20 6 9 17 4 12" />
-        </svg>
-      ) : (
-        <svg
-          fill="none"
-          height="11"
-          stroke="currentColor"
-          strokeWidth="2"
-          style={{ flexShrink: 0 }}
-          viewBox="0 0 24 24"
-          width="11"
-        >
-          <title>Run</title>
-          <polygon points="5 3 19 12 5 21 5 3" />
-        </svg>
-      )}
-      {label}
+      <ToolBtnIcon status={status} />
+      <span style={{ flex: 1 }}>{label}</span>
+      {info && <InfoDot info={info} />}
     </button>
   );
 }
@@ -410,6 +507,361 @@ function SmartRow({
   );
 }
 
+// ─── SMART helpers ────────────────────────────────────────────
+function fmt(val: number | null, suffix = ""): string {
+  if (val === null) {
+    return "—";
+  }
+  return `${val}${suffix}`;
+}
+
+function smartStatus(
+  data: SmartData | null,
+  key: keyof SmartData,
+  warnThreshold?: number
+): "OK" | "Warning" | "—" {
+  if (data === null) {
+    return "—";
+  }
+  const val = data[key];
+  if (val === null) {
+    return "OK";
+  }
+  if (warnThreshold !== undefined && typeof val === "number") {
+    return val > warnThreshold ? "Warning" : "OK";
+  }
+  return "OK";
+}
+
+function smartErrStatus(
+  data: SmartData | null,
+  key: keyof SmartData
+): "OK" | "Warning" | "—" {
+  if (data === null) {
+    return "—";
+  }
+  const val = data[key];
+  if (val === null) {
+    return "OK";
+  }
+  return typeof val === "number" && val > 0 ? "Warning" : "OK";
+}
+
+// ─── Drive loader (extracted to reduce Disk() complexity) ────────
+const DRIVES_PS =
+  "Get-PSDrive -PSProvider FileSystem | Where-Object {$_.Root -match '^[A-Z]:\\\\'} | " +
+  "Select-Object Name,Used,Free," +
+  "@{n='Label';e={(Get-Volume -DriveLetter $_.Name -ErrorAction SilentlyContinue).FileSystemLabel}}," +
+  "@{n='Type';e={(Get-PhysicalDisk -ErrorAction SilentlyContinue | Where-Object {$_.DeviceId -eq (Get-Disk -ErrorAction SilentlyContinue | Select-Object -First 1).Number}).MediaType}} | ConvertTo-Json -Compress";
+
+async function loadDrives(
+  setDrives: (drives: DriveInfo[]) => void
+): Promise<void> {
+  try {
+    const r = await runPs(DRIVES_PS, undefined, 20);
+    if (!(r.success && r.stdout)) {
+      return;
+    }
+    const raw = JSON.parse(r.stdout.trim());
+    const arr: Array<{
+      Name: string;
+      Used: number;
+      Free: number;
+      Label: string | null;
+      Type: string | null;
+    }> = Array.isArray(raw) ? raw : [raw];
+    const loaded: DriveInfo[] = arr.map((d) => {
+      const totalGB = Math.round((d.Used + d.Free) / 1024 ** 3);
+      const usedGB = Math.round(d.Used / 1024 ** 3);
+      const pct = totalGB ? Math.round((usedGB / totalGB) * 100) : 0;
+      return {
+        letter: `${d.Name}:`,
+        label: d.Label || d.Name,
+        type: (d.Type === "HDD" ? "HDD" : "SSD") as DriveInfo["type"],
+        totalGB,
+        usedGB,
+        filesystem: "NTFS",
+        health: pct > 90 ? "Warning" : "Healthy",
+      };
+    });
+    setDrives(loaded);
+  } catch {
+    /* keep mock */
+  }
+}
+
+// ─── Tool runner impl (extracted to reduce Disk() complexity) ─
+async function execRunTool(
+  label: string,
+  cmd: string,
+  setStatus: (name: string, s: ToolStatus) => void,
+  addLog: (type: string, msg: string) => void
+): Promise<void> {
+  setStatus(label, "running");
+  addLog("log-info", `[DISK] ${label}: ${cmd.slice(0, 55)}…`);
+  try {
+    const result = await runPs(cmd, undefined, 120);
+    if (!result.success) {
+      throw new Error(result.stderr?.split("\n")[0] || "Command failed");
+    }
+    setStatus(label, "done");
+    addLog("log-ok", `[OK] ${label} completed (${result.duration_ms}ms)`);
+    setTimeout(() => setStatus(label, "idle"), 5000);
+  } catch (err) {
+    setStatus(label, "error");
+    addLog(
+      "log-err",
+      `[ERR] ${label}: ${err instanceof Error ? err.message : String(err)}`
+    );
+    setTimeout(() => setStatus(label, "idle"), 6000);
+  }
+}
+
+// ─── SMART check impl (extracted to reduce Disk() complexity) ──
+async function execSmartCheck(
+  setStatus: (name: string, s: ToolStatus) => void,
+  setSmartData: (d: SmartData) => void,
+  setSmartLoading: (v: boolean) => void,
+  addLog: (type: string, msg: string) => void
+): Promise<void> {
+  setSmartLoading(true);
+  setStatus("SMART Status Check", "running");
+  addLog("log-info", "[DISK] SMART Status Check running…");
+  try {
+    const result = await runPs(SMART_PS_CMD, undefined, 30);
+    if (!result.success) {
+      throw new Error(result.stderr?.split("\n")[0] || "SMART query failed");
+    }
+    if (result.stdout) {
+      const raw = JSON.parse(result.stdout.trim()) as {
+        Temperature?: number | null;
+        Wear?: number | null;
+        ReadErrorsTotal?: number | null;
+        WriteErrorsTotal?: number | null;
+        StartStopCycleCount?: number | null;
+        PowerOnHours?: number | null;
+        ReadLatencyMax?: number | null;
+        WriteLatencyMax?: number | null;
+      };
+      setSmartData({
+        temperature: raw.Temperature ?? null,
+        wear: raw.Wear ?? null,
+        readErrorsTotal: raw.ReadErrorsTotal ?? null,
+        writeErrorsTotal: raw.WriteErrorsTotal ?? null,
+        startStopCycleCount: raw.StartStopCycleCount ?? null,
+        powerOnHours: raw.PowerOnHours ?? null,
+        readLatencyMax: raw.ReadLatencyMax ?? null,
+        writeLatencyMax: raw.WriteLatencyMax ?? null,
+      });
+    }
+    setStatus("SMART Status Check", "done");
+    addLog("log-ok", `[OK] SMART check completed (${result.duration_ms}ms)`);
+    setTimeout(() => setStatus("SMART Status Check", "idle"), 5000);
+  } catch (err) {
+    setStatus("SMART Status Check", "error");
+    addLog(
+      "log-err",
+      `[ERR] SMART check: ${err instanceof Error ? err.message : String(err)}`
+    );
+    setTimeout(() => setStatus("SMART Status Check", "idle"), 6000);
+  } finally {
+    setSmartLoading(false);
+  }
+}
+
+// ─── SMART panel (extracted to reduce Disk() complexity) ──────
+function SmartPanel({
+  smartData,
+  smartLoading,
+}: {
+  smartData: SmartData | null;
+  smartLoading: boolean;
+}) {
+  const isSmartUnsupported =
+    smartData !== null &&
+    smartData.readErrorsTotal === null &&
+    smartData.writeErrorsTotal === null &&
+    smartData.temperature === null &&
+    smartData.powerOnHours === null;
+
+  const hasPendingSectors =
+    smartData !== null &&
+    !isSmartUnsupported &&
+    ((smartData.readErrorsTotal !== null && smartData.readErrorsTotal > 0) ||
+      (smartData.writeErrorsTotal !== null && smartData.writeErrorsTotal > 0));
+
+  return (
+    <>
+      {hasPendingSectors && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "7px 10px",
+            marginBottom: 10,
+            background: ss.badgeWarnBg,
+            border: "1px solid rgba(210,153,34,.25)",
+            borderRadius: 5,
+            fontSize: 11,
+            color: ss.badgeWarn,
+          }}
+        >
+          <svg
+            fill="none"
+            height="12"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="12"
+          >
+            <title>Warning</title>
+            <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+            <line x1="12" x2="12" y1="9" y2="13" />
+            <line x1="12" x2="12.01" y1="17" y2="17" />
+          </svg>
+          Read/write errors detected — consider backup and replacement
+        </div>
+      )}
+
+      {!smartLoading && smartData === null && (
+        <div
+          style={{
+            padding: "8px 10px",
+            marginBottom: 10,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.borderSubtle}`,
+            borderRadius: 5,
+            fontSize: 11,
+            color: ss.textMuted,
+          }}
+        >
+          Click "SMART Status Check" to load live disk health data
+        </div>
+      )}
+
+      {isSmartUnsupported && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "10px 12px",
+            marginBottom: 10,
+            background: ss.badgeWarnBg,
+            border: "1px solid rgba(210,153,34,.25)",
+            borderRadius: 5,
+            fontSize: 11,
+            color: ss.badgeWarn,
+          }}
+        >
+          <svg
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="13"
+          >
+            <title>Warning</title>
+            <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+            <line x1="12" x2="12" y1="9" y2="13" />
+            <line x1="12" x2="12.01" y1="17" y2="17" />
+          </svg>
+          SMART counters are not supported on this storage controller
+        </div>
+      )}
+
+      {!isSmartUnsupported && (
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr>
+              {["Attribute", "Value", "Status"].map((h) => (
+                <th
+                  key={h}
+                  style={{
+                    padding: "5px 8px",
+                    textAlign: "left",
+                    fontSize: 9,
+                    fontWeight: 600,
+                    color: ss.textMuted,
+                    textTransform: "uppercase",
+                    letterSpacing: ".06em",
+                    borderBottom: `1px solid ${ss.border}`,
+                    background: ss.bgRaised,
+                  }}
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <SmartRow
+              label="Temperature (°C)"
+              status={smartStatus(smartData, "temperature", 55)}
+              value={fmt(smartData?.temperature ?? null)}
+            />
+            <SmartRow
+              label="Wear Level (%)"
+              status={smartStatus(smartData, "wear", 80)}
+              value={fmt(smartData?.wear ?? null)}
+            />
+            <SmartRow
+              label="Read Errors Total"
+              status={smartErrStatus(smartData, "readErrorsTotal")}
+              value={fmt(smartData?.readErrorsTotal ?? null)}
+            />
+            <SmartRow
+              label="Write Errors Total"
+              status={smartErrStatus(smartData, "writeErrorsTotal")}
+              value={fmt(smartData?.writeErrorsTotal ?? null)}
+            />
+            <SmartRow
+              label="Power On Hours"
+              status={smartStatus(smartData, "powerOnHours")}
+              value={fmt(smartData?.powerOnHours ?? null, " h")}
+            />
+            <SmartRow
+              label="Start/Stop Cycles"
+              status={smartStatus(smartData, "startStopCycleCount")}
+              value={fmt(smartData?.startStopCycleCount ?? null)}
+            />
+            <SmartRow
+              label="Read Latency Max (ms)"
+              status={smartStatus(smartData, "readLatencyMax")}
+              value={fmt(smartData?.readLatencyMax ?? null)}
+            />
+            <SmartRow
+              label="Write Latency Max (ms)"
+              status={smartStatus(smartData, "writeLatencyMax")}
+              value={fmt(smartData?.writeLatencyMax ?? null)}
+            />
+          </tbody>
+        </table>
+      )}
+
+      <div
+        style={{
+          marginTop: 10,
+          padding: "6px 10px",
+          background: "#090c10",
+          border: "1px solid #1f2937",
+          borderRadius: 5,
+          fontFamily: ss.fontMono,
+          fontSize: 9.5,
+        }}
+      >
+        <span style={{ color: ss.accentBlue }}>PS&gt; </span>
+        <span style={{ color: ss.badgeOk }}>
+          Get-Disk | Select-Object -First 1 | Get-StorageReliabilityCounter |
+          Select-Object *
+        </span>
+      </div>
+    </>
+  );
+}
+
 // ─── Main Disk page ───────────────────────────────────────────
 export default function Disk() {
   const { addLog } = useEnvironment();
@@ -419,49 +871,7 @@ export default function Disk() {
   const [smartLoading, setSmartLoading] = useState(false);
 
   useEffect(() => {
-    async function load() {
-      try {
-        const ps =
-          "Get-PSDrive -PSProvider FileSystem | Where-Object {$_.Root -match '^[A-Z]:\\\\'} | " +
-          "Select-Object Name,Used,Free," +
-          "@{n='Label';e={(Get-Volume -DriveLetter $_.Name -ErrorAction SilentlyContinue).FileSystemLabel}}," +
-          "@{n='Type';e={(Get-PhysicalDisk -ErrorAction SilentlyContinue | Where-Object {$_.DeviceId -eq (Get-Disk -ErrorAction SilentlyContinue | Select-Object -First 1).Number}).MediaType}} | ConvertTo-Json -Compress";
-        const r = await runPs(ps, undefined, 20);
-        if (!(r.success && r.stdout)) {
-          return;
-        }
-        const raw = JSON.parse(r.stdout.trim());
-        const arr: Array<{
-          Name: string;
-          Used: number;
-          Free: number;
-          Label: string | null;
-          Type: string | null;
-        }> = Array.isArray(raw) ? raw : [raw];
-        const loaded: DriveInfo[] = arr.map((d) => {
-          const totalGB = Math.round((d.Used + d.Free) / 1024 ** 3);
-          const usedGB = Math.round(d.Used / 1024 ** 3);
-          const pct = totalGB ? Math.round((usedGB / totalGB) * 100) : 0;
-          return {
-            letter: `${d.Name}:`,
-            label: d.Label || d.Name,
-            type: (d.Type === "SSD"
-              ? "SSD"
-              : d.Type === "HDD"
-                ? "HDD"
-                : "SSD") as DriveInfo["type"],
-            totalGB,
-            usedGB,
-            filesystem: "NTFS",
-            health: pct > 90 ? "Warning" : "Healthy",
-          };
-        });
-        setDrives(loaded);
-      } catch {
-        /* keep mock */
-      }
-    }
-    load();
+    loadDrives(setDrives);
   }, []);
 
   const setStatus = useCallback((name: string, status: ToolStatus) => {
@@ -470,96 +880,14 @@ export default function Disk() {
 
   const runTool = useCallback(
     async (label: string, cmd: string) => {
-      setStatus(label, "running");
-      addLog("log-info", `[DISK] ${label}: ${cmd.substring(0, 55)}…`);
-      try {
-        const result = await runPs(cmd, undefined, 120);
-        if (!result.success) {
-          throw new Error(result.stderr?.split("\n")[0] || "Command failed");
-        }
-        setStatus(label, "done");
-        addLog("log-ok", `[OK] ${label} completed (${result.duration_ms}ms)`);
-        setTimeout(() => setStatus(label, "idle"), 5000);
-      } catch (err) {
-        setStatus(label, "error");
-        addLog(
-          "log-err",
-          `[ERR] ${label}: ${err instanceof Error ? err.message : String(err)}`
-        );
-        setTimeout(() => setStatus(label, "idle"), 6000);
-      }
+      await execRunTool(label, cmd, setStatus, addLog);
     },
     [addLog, setStatus]
   );
 
   const runSmartCheck = useCallback(async () => {
-    setSmartLoading(true);
-    setStatus("SMART Status Check", "running");
-    addLog("log-info", "[DISK] SMART Status Check running…");
-    try {
-      const result = await runPs(SMART_PS_CMD, undefined, 30);
-      if (!result.success) {
-        throw new Error(result.stderr?.split("\n")[0] || "SMART query failed");
-      }
-      if (result.stdout) {
-        const raw = JSON.parse(result.stdout.trim()) as {
-          Temperature?: number | null;
-          Wear?: number | null;
-          ReadErrorsTotal?: number | null;
-          WriteErrorsTotal?: number | null;
-          StartStopCycleCount?: number | null;
-          PowerOnHours?: number | null;
-          ReadLatencyMax?: number | null;
-          WriteLatencyMax?: number | null;
-        };
-        setSmartData({
-          temperature: raw.Temperature ?? null,
-          wear: raw.Wear ?? null,
-          readErrorsTotal: raw.ReadErrorsTotal ?? null,
-          writeErrorsTotal: raw.WriteErrorsTotal ?? null,
-          startStopCycleCount: raw.StartStopCycleCount ?? null,
-          powerOnHours: raw.PowerOnHours ?? null,
-          readLatencyMax: raw.ReadLatencyMax ?? null,
-          writeLatencyMax: raw.WriteLatencyMax ?? null,
-        });
-      }
-      setStatus("SMART Status Check", "done");
-      addLog("log-ok", `[OK] SMART check completed (${result.duration_ms}ms)`);
-      setTimeout(() => setStatus("SMART Status Check", "idle"), 5000);
-    } catch (err) {
-      setStatus("SMART Status Check", "error");
-      addLog(
-        "log-err",
-        `[ERR] SMART check: ${err instanceof Error ? err.message : String(err)}`
-      );
-      setTimeout(() => setStatus("SMART Status Check", "idle"), 6000);
-    } finally {
-      setSmartLoading(false);
-    }
+    await execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog);
   }, [addLog, setStatus]);
-
-  // Determine if SMART counters are unsupported on this storage controller
-  // (all key fields come back null/zero — e.g. USB, RAID, or VMware virtual disk)
-  const isSmartUnsupported =
-    smartData !== null &&
-    smartData.readErrorsTotal === null &&
-    smartData.writeErrorsTotal === null &&
-    smartData.temperature === null &&
-    smartData.powerOnHours === null;
-
-  // Determine if there's a SMART problem
-  const hasPendingSectors =
-    smartData !== null &&
-    !isSmartUnsupported &&
-    ((smartData.readErrorsTotal !== null && smartData.readErrorsTotal > 0) ||
-      (smartData.writeErrorsTotal !== null && smartData.writeErrorsTotal > 0));
-
-  function fmt(val: number | null, suffix = ""): string {
-    if (val === null) {
-      return "—";
-    }
-    return `${val}${suffix}`;
-  }
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
@@ -630,6 +958,7 @@ export default function Disk() {
           </CardTitle>
           <ToolBtn
             cmd="cleanmgr /d C: /sageset:65535; cleanmgr /d C: /sagerun:65535"
+            info="Runs Disk Cleanup to remove temporary files, Windows Update cache, Recycle Bin, and other system junk. Safe to run at any time."
             label="Disk Cleanup (C:)"
             onRun={runTool}
             status={tools["Disk Cleanup (C:)"] ?? "idle"}
@@ -637,6 +966,7 @@ export default function Disk() {
           />
           <ToolBtn
             cmd="echo Y | chkdsk C: /f"
+            info="Checks the disk for filesystem errors and attempts auto-repair. Schedules a scan on next reboot for system drives. Results appear in Event Log."
             label="CHKDSK C: /f"
             onRun={runTool}
             status={tools["CHKDSK C: /f"] ?? "idle"}
@@ -644,6 +974,7 @@ export default function Disk() {
           />
           <ToolBtn
             cmd="echo Y | chkdsk C: /f /r /x"
+            info="Full CHKDSK scan including bad sector recovery (/r) and forced dismount (/x). More thorough than /f alone. Takes 30-120 minutes on large drives."
             label="CHKDSK C: /f /r"
             onRun={runTool}
             status={tools["CHKDSK C: /f /r"] ?? "idle"}
@@ -651,11 +982,13 @@ export default function Disk() {
           />
           <ToolBtn
             cmd="Optimize-Volume -DriveLetter C -Verbose"
+            info="Optimizes and defragments the C: drive. On SSDs, this runs TRIM instead of defrag. May take 5-30 minutes depending on fragmentation level."
             label="Optimize / Defrag C:"
             onRun={runTool}
             status={tools["Optimize / Defrag C:"] ?? "idle"}
           />
           <ToolBtn
+            info="Queries the Windows Storage Reliability Counter for SMART health data: temperature, wear level, error counts, and latency. Read-only, instant."
             label="SMART Status Check"
             onRun={() => runSmartCheck()}
             status={tools["SMART Status Check"] ?? "idle"}
@@ -663,18 +996,21 @@ export default function Disk() {
           />
           <ToolBtn
             cmd="Get-PhysicalDisk | Select FriendlyName,MediaType,Size,HealthStatus"
+            info="Lists all physical disks with their model name, media type (SSD/HDD), total size, and reported health status from the storage driver."
             label="Physical Disk Info"
             onRun={runTool}
             status={tools["Physical Disk Info"] ?? "idle"}
           />
           <ToolBtn
             cmd="vssadmin list shadows"
+            info="Lists all Volume Shadow Copy (VSS) snapshots on the system. Use to verify backup shadow copies exist before running disk operations."
             label="Shadow Copy (VSS) List"
             onRun={runTool}
             status={tools["Shadow Copy (VSS) List"] ?? "idle"}
           />
           <ToolBtn
             cmd="Dism.exe /online /Cleanup-Image /StartComponentCleanup /ResetBase"
+            info="Removes superseded Windows component store entries and resets the base, permanently freeing WinSxS disk space. Takes 5-20 minutes. Irreversible — old Windows versions cannot be uninstalled after."
             label="Clear WinSxS Cache"
             onRun={runTool}
             status={tools["Clear WinSxS Cache"] ?? "idle"}
@@ -698,200 +1034,7 @@ export default function Disk() {
             </svg>
             SMART Attributes — C: (Harddisk0)
           </CardTitle>
-
-          {/* Warning banner — only shown when SMART data indicates a problem */}
-          {hasPendingSectors && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "7px 10px",
-                marginBottom: 10,
-                background: ss.badgeWarnBg,
-                border: "1px solid rgba(210,153,34,.25)",
-                borderRadius: 5,
-                fontSize: 11,
-                color: ss.badgeWarn,
-              }}
-            >
-              <svg
-                fill="none"
-                height="12"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="12"
-              >
-                <title>Warning</title>
-                <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                <line x1="12" x2="12" y1="9" y2="13" />
-                <line x1="12" x2="12.01" y1="17" y2="17" />
-              </svg>
-              Read/write errors detected — consider backup and replacement
-            </div>
-          )}
-
-          {/* Loading state hint */}
-          {!smartLoading && smartData === null && (
-            <div
-              style={{
-                padding: "8px 10px",
-                marginBottom: 10,
-                background: ss.bgRaised,
-                border: `1px solid ${ss.borderSubtle}`,
-                borderRadius: 5,
-                fontSize: 11,
-                color: ss.textMuted,
-              }}
-            >
-              Click "SMART Status Check" to load live disk health data
-            </div>
-          )}
-
-          {/* Unsupported hardware banner */}
-          {isSmartUnsupported && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "10px 12px",
-                marginBottom: 10,
-                background: ss.badgeWarnBg,
-                border: "1px solid rgba(210,153,34,.25)",
-                borderRadius: 5,
-                fontSize: 11,
-                color: ss.badgeWarn,
-              }}
-            >
-              <svg
-                fill="none"
-                height="13"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="13"
-              >
-                <title>Warning</title>
-                <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                <line x1="12" x2="12" y1="9" y2="13" />
-                <line x1="12" x2="12.01" y1="17" y2="17" />
-              </svg>
-              SMART counters are not supported on this storage controller
-            </div>
-          )}
-
-          {!isSmartUnsupported && (
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr>
-                  {["Attribute", "Value", "Status"].map((h) => (
-                    <th
-                      key={h}
-                      style={{
-                        padding: "5px 8px",
-                        textAlign: "left",
-                        fontSize: 9,
-                        fontWeight: 600,
-                        color: ss.textMuted,
-                        textTransform: "uppercase",
-                        letterSpacing: ".06em",
-                        borderBottom: `1px solid ${ss.border}`,
-                        background: ss.bgRaised,
-                      }}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <SmartRow
-                  label="Temperature (°C)"
-                  status={
-                    smartData === null
-                      ? "—"
-                      : (smartData.temperature ?? 0) > 55
-                        ? "Warning"
-                        : "OK"
-                  }
-                  value={fmt(smartData?.temperature ?? null)}
-                />
-                <SmartRow
-                  label="Wear Level (%)"
-                  status={
-                    smartData === null
-                      ? "—"
-                      : (smartData.wear ?? 0) > 80
-                        ? "Warning"
-                        : "OK"
-                  }
-                  value={fmt(smartData?.wear ?? null)}
-                />
-                <SmartRow
-                  label="Read Errors Total"
-                  status={
-                    smartData === null
-                      ? "—"
-                      : (smartData.readErrorsTotal ?? 0) > 0
-                        ? "Warning"
-                        : "OK"
-                  }
-                  value={fmt(smartData?.readErrorsTotal ?? null)}
-                />
-                <SmartRow
-                  label="Write Errors Total"
-                  status={
-                    smartData === null
-                      ? "—"
-                      : (smartData.writeErrorsTotal ?? 0) > 0
-                        ? "Warning"
-                        : "OK"
-                  }
-                  value={fmt(smartData?.writeErrorsTotal ?? null)}
-                />
-                <SmartRow
-                  label="Power On Hours"
-                  status={smartData === null ? "—" : "OK"}
-                  value={fmt(smartData?.powerOnHours ?? null, " h")}
-                />
-                <SmartRow
-                  label="Start/Stop Cycles"
-                  status={smartData === null ? "—" : "OK"}
-                  value={fmt(smartData?.startStopCycleCount ?? null)}
-                />
-                <SmartRow
-                  label="Read Latency Max (ms)"
-                  status={smartData === null ? "—" : "OK"}
-                  value={fmt(smartData?.readLatencyMax ?? null)}
-                />
-                <SmartRow
-                  label="Write Latency Max (ms)"
-                  status={smartData === null ? "—" : "OK"}
-                  value={fmt(smartData?.writeLatencyMax ?? null)}
-                />
-              </tbody>
-            </table>
-          )}
-
-          <div
-            style={{
-              marginTop: 10,
-              padding: "6px 10px",
-              background: "#090c10",
-              border: "1px solid #1f2937",
-              borderRadius: 5,
-              fontFamily: ss.fontMono,
-              fontSize: 9.5,
-            }}
-          >
-            <span style={{ color: ss.accentBlue }}>PS&gt; </span>
-            <span style={{ color: ss.badgeOk }}>
-              Get-Disk | Select-Object -First 1 | Get-StorageReliabilityCounter
-              | Select-Object *
-            </span>
-          </div>
+          <SmartPanel smartData={smartData} smartLoading={smartLoading} />
         </Card>
       </div>
     </div>
