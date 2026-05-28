@@ -74,7 +74,10 @@ mod tests {
             ai_provider: Some("keep".to_string()),
             ..Default::default()
         };
-        let incoming = AppConfig { ai_provider: None, ..Default::default() };
+        let incoming = AppConfig {
+            ai_provider: None,
+            ..Default::default()
+        };
         let merged = existing.merge(incoming);
         assert_eq!(merged.ai_provider, Some("keep".to_string()));
     }
