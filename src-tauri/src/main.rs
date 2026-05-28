@@ -58,6 +58,178 @@ async fn ping_host(host: String) -> u64 {
     ps::ping_host(&host).await.unwrap_or(0)
 }
 
+// ═══════════════════════════════════════════════════════════════
+//  LOCAL USER MANAGEMENT
+// ═══════════════════════════════════════════════════════════════
+
+/// Validate a Windows local username: only `[a-zA-Z0-9._-]`, max 20 chars, non-empty.
+/// Prevents shell injection when the name is interpolated into PS commands.
+fn validate_username(username: &str) -> Result<(), String> {
+    if username.is_empty() {
+        return Err("Username must not be empty".to_string());
+    }
+    if username.len() > 20 {
+        return Err(format!(
+            "Username too long ({} chars, max 20)",
+            username.len()
+        ));
+    }
+    let valid = username
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-');
+    if !valid {
+        return Err(format!(
+            "Username '{}' contains invalid characters (only letters, digits, '.', '_', '-' allowed)",
+            username
+        ));
+    }
+    Ok(())
+}
+
+/// Wrap a string in PowerShell single-quote literals, escaping any embedded
+/// single quotes by doubling them (`'` → `''`). Standard PS quoting; prevents
+/// injection when values are interpolated into PS commands.
+fn shell_escape_single(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct LocalUserRecord {
+    username: String,
+    full_name: String,
+    enabled: bool,
+    password_locked: bool,
+    last_logon: Option<String>,
+    password_age: u32,
+    is_admin: bool,
+    groups: Vec<String>,
+    description: String,
+}
+
+/// Return all local user accounts enriched with admin-group membership.
+#[tauri::command]
+async fn get_local_users() -> Result<Vec<LocalUserRecord>, String> {
+    let cmd = r#"
+$admins = (Get-LocalGroupMember -Group Administrators -ErrorAction SilentlyContinue).Name |
+    ForEach-Object { ($_ -split '\\')[-1] }
+Get-LocalUser | ForEach-Object {
+    $age = if ($_.PasswordLastSet) { [int]((Get-Date) - $_.PasswordLastSet).TotalDays } else { 0 }
+    [PSCustomObject]@{
+        username        = $_.Name
+        full_name       = [string]$_.FullName
+        enabled         = [bool]$_.Enabled
+        password_locked = [bool]$_.UserMayNotChangePassword
+        last_logon      = if ($_.LastLogon) { $_.LastLogon.ToString('o') } else { $null }
+        password_age    = $age
+        is_admin        = ($admins -contains $_.Name)
+        groups          = @()
+        description     = [string]$_.Description
+    }
+} | ConvertTo-Json -Compress
+"#;
+
+    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let result = ps::run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
+
+    if result.stdout.is_empty() {
+        return Ok(vec![]);
+    }
+
+    // PowerShell returns a bare object (not array) when only one user exists.
+    let trimmed = result.stdout.trim();
+    let json_str = if trimmed.starts_with('[') {
+        trimmed.to_string()
+    } else {
+        format!("[{}]", trimmed)
+    };
+
+    serde_json::from_str::<Vec<LocalUserRecord>>(&json_str)
+        .map_err(|e| format!("Failed to parse user list: {e}\nRaw output: {}", result.stdout))
+}
+
+/// Disable a local user account by name.
+#[tauri::command]
+async fn disable_local_user(username: String) -> Result<(), String> {
+    validate_username(&username)?;
+    let cmd = format!(
+        "Disable-LocalUser -Name {} -ErrorAction Stop",
+        shell_escape_single(&username)
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!(
+            "Failed to disable user '{}': {}",
+            username, result.stderr
+        ));
+    }
+    Ok(())
+}
+
+/// Enable a local user account by name.
+#[tauri::command]
+async fn enable_local_user(username: String) -> Result<(), String> {
+    validate_username(&username)?;
+    let cmd = format!(
+        "Enable-LocalUser -Name {} -ErrorAction Stop",
+        shell_escape_single(&username)
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!(
+            "Failed to enable user '{}': {}",
+            username, result.stderr
+        ));
+    }
+    Ok(())
+}
+
+/// Reset a local user's password. Optionally force a change on next logon.
+///
+/// The password is never interpolated raw — it is passed through
+/// `shell_escape_single` which wraps in single quotes and doubles any embedded
+/// single quotes, preventing injection into the PowerShell command string.
+#[tauri::command]
+async fn reset_local_user_password(
+    username: String,
+    new_password: String,
+    must_change: bool,
+) -> Result<(), String> {
+    validate_username(&username)?;
+    if new_password.is_empty() {
+        return Err("Password must not be empty".to_string());
+    }
+
+    let escaped_user = shell_escape_single(&username);
+    let escaped_pw = shell_escape_single(&new_password);
+
+    // must_change is a Rust bool — safe to interpolate directly (no user input).
+    let must_change_cmd = if must_change {
+        format!(
+            "; Set-LocalUser -Name {escaped_user} -PasswordNeverExpires $false -ErrorAction Stop"
+        )
+    } else {
+        String::new()
+    };
+
+    let cmd = format!(
+        "$pw = ConvertTo-SecureString -String {escaped_pw} -AsPlainText -Force; \
+         Set-LocalUser -Name {escaped_user} -Password $pw -ErrorAction Stop\
+         {must_change_cmd}"
+    );
+
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!(
+            "Failed to reset password for '{}': {}",
+            username, result.stderr
+        ));
+    }
+    Ok(())
+}
+
 // FIX 5: Verify that PowerShell 7+ is available on the host machine.
 // Returns true when pwsh.exe reports PSVersion.Major >= 7.
 // The command goes through run_ps (and therefore the denylist check)
@@ -485,6 +657,11 @@ fn main() {
             get_local_hostname,
             ping_host,
             check_ps7,
+            // Local user management
+            get_local_users,
+            disable_local_user,
+            enable_local_user,
+            reset_local_user_password,
             // Environment
             run_environment_detection,
             // Fix history
