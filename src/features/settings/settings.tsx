@@ -1,7 +1,15 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { loadConfig, saveApiKey, saveConfig } from "@/lib/tauri-commands";
+import {
+  type AppConfig,
+  loadConfig,
+  saveApiKey,
+  saveConfig,
+} from "@/lib/tauri-commands";
+
+// ─── Local sub-components ─────────────────────────────────────
 
 function Card({
   children,
@@ -233,6 +241,38 @@ function NumberInput({
   );
 }
 
+// Extracted to avoid noNestedTernary in SaveBtn
+function SaveBtnLabel({
+  saved,
+  saving,
+}: {
+  saved: boolean;
+  saving: boolean | undefined;
+}) {
+  if (saved) {
+    return (
+      <>
+        <svg
+          fill="none"
+          height="11"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          viewBox="0 0 24 24"
+          width="11"
+        >
+          <title>Saved</title>
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+        Saved!
+      </>
+    );
+  }
+  if (saving) {
+    return <>Saving…</>;
+  }
+  return <>Save Settings</>;
+}
+
 function SaveBtn({
   onClick,
   saved,
@@ -263,26 +303,7 @@ function SaveBtn({
       }}
       type="button"
     >
-      {saved ? (
-        <>
-          <svg
-            fill="none"
-            height="11"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            viewBox="0 0 24 24"
-            width="11"
-          >
-            <title>Saved</title>
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          Saved!
-        </>
-      ) : saving ? (
-        "Saving…"
-      ) : (
-        "Save Settings"
-      )}
+      <SaveBtnLabel saved={saved} saving={saving} />
     </button>
   );
 }
@@ -310,6 +331,147 @@ function useSaveTimer(setterFn: (v: boolean) => void) {
 
   return flashSaved;
 }
+
+// ─── SMTP provider presets ────────────────────────────────────
+const SMTP_PRESETS = {
+  gmail: { server: "smtp.gmail.com", port: 587, useTls: false },
+  outlook: { server: "smtp-mail.outlook.com", port: 587, useTls: false },
+  office365: { server: "smtp.office365.com", port: 587, useTls: false },
+  custom: { server: "", port: 587, useTls: false },
+} as const;
+
+type SmtpProvider = keyof typeof SMTP_PRESETS;
+
+const SMTP_PRESET_LABELS: Record<SmtpProvider, string> = {
+  gmail: "Gmail",
+  outlook: "Outlook.com",
+  office365: "Office 365",
+  custom: "Custom",
+};
+
+const SMTP_HELP_TEXT: Partial<Record<SmtpProvider, string>> = {
+  gmail:
+    "Gmail requires an App Password. Go to Google Account → Security → 2-Step Verification → App Passwords to generate one.",
+  outlook:
+    "Use your full Microsoft account email and password. For work accounts, contact your IT admin.",
+  office365: "Use your full Microsoft 365 email address and password.",
+};
+
+function ProviderBtn({
+  label,
+  active,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      style={{
+        padding: "5px 12px",
+        fontSize: 11,
+        fontFamily: ss.fontUI,
+        cursor: "pointer",
+        border: `1px solid ${active ? ss.accentBlueBorder : ss.border}`,
+        borderRadius: 5,
+        background: active ? ss.accentBlueBg : ss.bgRaised,
+        color: active ? ss.accentBlue : ss.textSecondary,
+        fontWeight: active ? 600 : 400,
+        transition: "all .15s",
+      }}
+      type="button"
+    >
+      {label}
+    </button>
+  );
+}
+
+// ─── Config hydration (extracted to keep useEffect complexity low) ─
+interface ConfigSetters {
+  setAiModel: (v: string) => void;
+  setAiProvider: (v: string) => void;
+  setAutoAnalyze: (v: boolean) => void;
+  setAutoDetect: (v: boolean) => void;
+  setLatencyThreshold: (v: number) => void;
+  setPingInterval: (v: number) => void;
+  setRecheckOnChange: (v: boolean) => void;
+  setSmtpFrom: (v: string) => void;
+  setSmtpPassword: (v: string) => void;
+  setSmtpPort: (v: number) => void;
+  setSmtpProvider: (v: SmtpProvider) => void;
+  setSmtpServer: (v: string) => void;
+  setSmtpToAddr: (v: string) => void;
+  setSmtpUsername: (v: string) => void;
+  setSmtpUseTls: (v: boolean) => void;
+  setSnowInstance: (v: string) => void;
+  setTextMuted: (v: string) => void;
+  setTextPrimary: (v: string) => void;
+  setTextSecondary: (v: string) => void;
+}
+
+function applyConfig(cfg: AppConfig, s: ConfigSetters) {
+  if (cfg.aiProvider) {
+    s.setAiProvider(cfg.aiProvider);
+  }
+  if (cfg.aiModel) {
+    s.setAiModel(cfg.aiModel);
+  }
+  if (cfg.autoAnalyze !== undefined) {
+    s.setAutoAnalyze(cfg.autoAnalyze);
+  }
+  if (cfg.autoDetect !== undefined) {
+    s.setAutoDetect(cfg.autoDetect);
+  }
+  if (cfg.recheckOnChange !== undefined) {
+    s.setRecheckOnChange(cfg.recheckOnChange);
+  }
+  if (cfg.pingInterval !== undefined) {
+    s.setPingInterval(cfg.pingInterval);
+  }
+  if (cfg.latencyThreshold !== undefined) {
+    s.setLatencyThreshold(cfg.latencyThreshold);
+  }
+  if (cfg.textPrimary) {
+    s.setTextPrimary(cfg.textPrimary);
+  }
+  if (cfg.textSecondary) {
+    s.setTextSecondary(cfg.textSecondary);
+  }
+  if (cfg.textMuted) {
+    s.setTextMuted(cfg.textMuted);
+  }
+  if (cfg.smtpServer) {
+    s.setSmtpServer(cfg.smtpServer);
+  }
+  if (cfg.smtpFrom) {
+    s.setSmtpFrom(cfg.smtpFrom);
+  }
+  if (cfg.smtpProvider) {
+    s.setSmtpProvider(cfg.smtpProvider as SmtpProvider);
+  }
+  if (cfg.smtpPort !== undefined) {
+    s.setSmtpPort(cfg.smtpPort);
+  }
+  if (cfg.smtpUseTls !== undefined) {
+    s.setSmtpUseTls(cfg.smtpUseTls);
+  }
+  if (cfg.smtpUsername) {
+    s.setSmtpUsername(cfg.smtpUsername);
+  }
+  if (cfg.smtpPassword) {
+    s.setSmtpPassword(cfg.smtpPassword);
+  }
+  if (cfg.smtpToAddr) {
+    s.setSmtpToAddr(cfg.smtpToAddr);
+  }
+  if (cfg.snowInstance) {
+    s.setSnowInstance(cfg.snowInstance);
+  }
+}
+
+// ─── Main component ───────────────────────────────────────────
 
 export default function Settings() {
   const { addLog } = useEnvironment();
@@ -340,58 +502,64 @@ export default function Settings() {
   const [dispSaving, setDispSaving] = useState(false);
   const flashDispSaved = useSaveTimer(setDispSaved);
 
-  // Integrations
-  const [smtpServer, setSmtpServer] = useState("smtp.corp.local");
-  const [smtpFrom, setSmtpFrom] = useState("helpdesk@corp.local");
+  // Integrations — base
   const [snowInstance, setSnowInstance] = useState("corp.service-now.com");
   const [intSaved, setIntSaved] = useState(false);
   const [intSaving, setIntSaving] = useState(false);
   const flashIntSaved = useSaveTimer(setIntSaved);
 
-  // Load persisted config on mount so page doesn't show hardcoded defaults
+  // SMTP state
+  const [smtpProvider, setSmtpProvider] = useState<SmtpProvider>("custom");
+  const [smtpServer, setSmtpServer] = useState("smtp.corp.local");
+  const [smtpPort, setSmtpPort] = useState(587);
+  const [smtpUseTls, setSmtpUseTls] = useState(false);
+  const [smtpUsername, setSmtpUsername] = useState("");
+  const [smtpPassword, setSmtpPassword] = useState("");
+  const [smtpFrom, setSmtpFrom] = useState("helpdesk@corp.local");
+  const [smtpToAddr, setSmtpToAddr] = useState("");
+  const [smtpTesting, setSmtpTesting] = useState(false);
+  const [smtpTestResult, setSmtpTestResult] = useState<{
+    ok: boolean;
+    msg: string;
+  } | null>(null);
+
+  // Apply a provider preset (keeps server editable when "custom")
+  const applyPreset = (preset: SmtpProvider) => {
+    const p = SMTP_PRESETS[preset];
+    setSmtpProvider(preset);
+    if (preset !== "custom") {
+      setSmtpServer(p.server);
+      setSmtpPort(p.port);
+      setSmtpUseTls(p.useTls);
+    }
+  };
+
+  // Load persisted config on mount
   useEffect(() => {
     loadConfig()
-      .then((cfg) => {
-        if (cfg.aiProvider) {
-          setAiProvider(cfg.aiProvider);
-        }
-        if (cfg.aiModel) {
-          setAiModel(cfg.aiModel);
-        }
-        if (cfg.autoAnalyze !== undefined) {
-          setAutoAnalyze(cfg.autoAnalyze);
-        }
-        if (cfg.autoDetect !== undefined) {
-          setAutoDetect(cfg.autoDetect);
-        }
-        if (cfg.recheckOnChange !== undefined) {
-          setRecheckOnChange(cfg.recheckOnChange);
-        }
-        if (cfg.pingInterval !== undefined) {
-          setPingInterval(cfg.pingInterval);
-        }
-        if (cfg.latencyThreshold !== undefined) {
-          setLatencyThreshold(cfg.latencyThreshold);
-        }
-        if (cfg.textPrimary) {
-          setTextPrimary(cfg.textPrimary);
-        }
-        if (cfg.textSecondary) {
-          setTextSecondary(cfg.textSecondary);
-        }
-        if (cfg.textMuted) {
-          setTextMuted(cfg.textMuted);
-        }
-        if (cfg.smtpServer) {
-          setSmtpServer(cfg.smtpServer);
-        }
-        if (cfg.smtpFrom) {
-          setSmtpFrom(cfg.smtpFrom);
-        }
-        if (cfg.snowInstance) {
-          setSnowInstance(cfg.snowInstance);
-        }
-      })
+      .then((cfg) =>
+        applyConfig(cfg, {
+          setAiProvider,
+          setAiModel,
+          setAutoAnalyze,
+          setAutoDetect,
+          setRecheckOnChange,
+          setPingInterval,
+          setLatencyThreshold,
+          setTextPrimary,
+          setTextSecondary,
+          setTextMuted,
+          setSmtpServer,
+          setSmtpFrom,
+          setSmtpProvider,
+          setSmtpPort,
+          setSmtpUseTls,
+          setSmtpUsername,
+          setSmtpPassword,
+          setSmtpToAddr,
+          setSnowInstance,
+        })
+      )
       .catch((err) =>
         addLog("log-err", `[ERR] Failed to load config: ${String(err)}`)
       );
@@ -447,7 +615,17 @@ export default function Settings() {
   async function saveIntSection() {
     setIntSaving(true);
     try {
-      await saveConfig({ smtpServer, smtpFrom, snowInstance });
+      await saveConfig({
+        smtpServer,
+        smtpFrom,
+        smtpPort,
+        smtpUsername,
+        smtpPassword,
+        smtpUseTls,
+        smtpProvider,
+        smtpToAddr,
+        snowInstance,
+      });
       flashIntSaved();
       addLog("log-ok", "[SETTINGS] Integration settings saved");
     } catch (err) {
@@ -456,6 +634,39 @@ export default function Settings() {
       setIntSaving(false);
     }
   }
+
+  async function handleTestSmtp() {
+    setSmtpTesting(true);
+    setSmtpTestResult(null);
+    try {
+      await invoke("test_smtp_connection", {
+        server: smtpServer,
+        port: smtpPort,
+        fromAddr: smtpFrom,
+        toAddr: smtpToAddr || smtpUsername,
+        username: smtpUsername,
+        password: smtpPassword,
+        useTls: smtpUseTls,
+      });
+      setSmtpTestResult({
+        ok: true,
+        msg: `Test email sent to ${smtpToAddr || smtpUsername}`,
+      });
+      addLog(
+        "log-ok",
+        `[SMTP] Test email sent to ${smtpToAddr || smtpUsername}`
+      );
+    } catch (e) {
+      const msg = String(e);
+      setSmtpTestResult({ ok: false, msg });
+      addLog("log-err", `[SMTP] Test failed: ${msg}`);
+    } finally {
+      setSmtpTesting(false);
+    }
+  }
+
+  const helpText =
+    smtpProvider === "custom" ? undefined : SMTP_HELP_TEXT[smtpProvider];
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
@@ -721,7 +932,7 @@ export default function Settings() {
           />
         </Card>
 
-        {/* Integrations */}
+        {/* Integrations — SMTP + ServiceNow */}
         <Card>
           <CardTitle color={ss.badgeOk}>
             <svg
@@ -741,8 +952,64 @@ export default function Settings() {
             Integrations
           </CardTitle>
 
+          {/* ── SMTP sub-section ──────────────────────────────── */}
+          <div
+            style={{
+              fontSize: 10,
+              fontWeight: 600,
+              color: ss.textMuted,
+              textTransform: "uppercase",
+              letterSpacing: ".07em",
+              marginBottom: 8,
+            }}
+          >
+            Email / SMTP
+          </div>
+
+          {/* Provider preset selector */}
+          <div style={{ marginBottom: 12 }}>
+            <div
+              style={{
+                fontSize: 11,
+                color: ss.textSecondary,
+                marginBottom: 6,
+              }}
+            >
+              Provider
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {(Object.keys(SMTP_PRESETS) as SmtpProvider[]).map((key) => (
+                <ProviderBtn
+                  active={smtpProvider === key}
+                  key={key}
+                  label={SMTP_PRESET_LABELS[key]}
+                  onClick={() => applyPreset(key)}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Provider help text */}
+          {helpText && (
+            <div
+              style={{
+                marginBottom: 10,
+                padding: "8px 10px",
+                background: ss.accentBlueBg,
+                border: `1px solid ${ss.accentBlueBorder}`,
+                borderRadius: 6,
+                fontSize: 11,
+                color: ss.accentBlue,
+                lineHeight: 1.55,
+                userSelect: "text",
+              }}
+            >
+              {helpText}
+            </div>
+          )}
+
           <SettingRow
-            description="Server for sending email reports"
+            description="Outbound mail server hostname"
             label="SMTP Server"
           >
             <TextInput
@@ -752,7 +1019,80 @@ export default function Settings() {
               wide
             />
           </SettingRow>
-          <SettingRow description="Sender email address" label="From Address">
+
+          <SettingRow description="587 = STARTTLS, 465 = SSL/TLS" label="Port">
+            <NumberInput
+              max={65_535}
+              min={1}
+              onChange={setSmtpPort}
+              value={smtpPort}
+            />
+          </SettingRow>
+
+          <SettingRow
+            description="STARTTLS upgrades plain to encrypted. SSL/TLS connects encrypted from the start."
+            label="Security"
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span
+                style={{
+                  fontSize: 11,
+                  color: smtpUseTls ? ss.textMuted : ss.accentBlue,
+                  fontWeight: smtpUseTls ? 400 : 600,
+                  transition: "color .15s",
+                }}
+              >
+                STARTTLS
+              </span>
+              <Toggle
+                onChange={(v) => {
+                  setSmtpUseTls(v);
+                  setSmtpPort(v ? 465 : 587);
+                }}
+                value={smtpUseTls}
+              />
+              <span
+                style={{
+                  fontSize: 11,
+                  color: smtpUseTls ? ss.accentBlue : ss.textMuted,
+                  fontWeight: smtpUseTls ? 600 : 400,
+                  transition: "color .15s",
+                }}
+              >
+                SSL/TLS
+              </span>
+            </div>
+          </SettingRow>
+
+          <SettingRow
+            description="Email address used to authenticate with the SMTP server"
+            label="Username"
+          >
+            <TextInput
+              onChange={setSmtpUsername}
+              placeholder="user@example.com"
+              value={smtpUsername}
+              wide
+            />
+          </SettingRow>
+
+          <SettingRow
+            description="SMTP authentication password or App Password"
+            label="Password"
+          >
+            <TextInput
+              onChange={setSmtpPassword}
+              placeholder="password"
+              type="password"
+              value={smtpPassword}
+              wide
+            />
+          </SettingRow>
+
+          <SettingRow
+            description="Envelope sender — usually matches your username"
+            label="From Address"
+          >
             <TextInput
               onChange={setSmtpFrom}
               placeholder="helpdesk@corp.local"
@@ -760,6 +1100,154 @@ export default function Settings() {
               wide
             />
           </SettingRow>
+
+          <SettingRow
+            description="Address to send test email to"
+            label="Test Recipient"
+          >
+            <TextInput
+              onChange={setSmtpToAddr}
+              placeholder="you@example.com"
+              value={smtpToAddr}
+              wide
+            />
+          </SettingRow>
+
+          {/* Test-send result alert */}
+          {smtpTestResult && (
+            <div
+              style={{
+                marginTop: 10,
+                padding: "8px 10px",
+                borderRadius: 6,
+                fontSize: 11,
+                lineHeight: 1.55,
+                userSelect: "text",
+                background: smtpTestResult.ok ? ss.badgeOkBg : ss.badgeErrBg,
+                border: `1px solid ${smtpTestResult.ok ? "rgba(63,185,80,.35)" : "rgba(248,81,73,.35)"}`,
+                color: smtpTestResult.ok ? ss.badgeOk : ss.badgeErr,
+              }}
+            >
+              {smtpTestResult.ok ? (
+                <span>
+                  <svg
+                    fill="none"
+                    height="11"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    style={{
+                      verticalAlign: "middle",
+                      marginRight: 5,
+                      marginTop: -2,
+                    }}
+                    viewBox="0 0 24 24"
+                    width="11"
+                  >
+                    <title>OK</title>
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  {smtpTestResult.msg}
+                </span>
+              ) : (
+                <span>
+                  <svg
+                    fill="none"
+                    height="11"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    style={{
+                      verticalAlign: "middle",
+                      marginRight: 5,
+                      marginTop: -2,
+                    }}
+                    viewBox="0 0 24 24"
+                    width="11"
+                  >
+                    <title>Error</title>
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" x2="12" y1="8" y2="12" />
+                    <line x1="12" x2="12.01" y1="16" y2="16" />
+                  </svg>
+                  {smtpTestResult.msg}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Send test email button */}
+          <div style={{ marginTop: 10 }}>
+            <button
+              disabled={smtpTesting}
+              onClick={handleTestSmtp}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "7px 14px",
+                borderRadius: 6,
+                background: smtpTesting ? ss.bgActive : ss.bgRaised,
+                border: `1px solid ${ss.border}`,
+                color: smtpTesting ? ss.textMuted : ss.textSecondary,
+                fontSize: 11,
+                fontFamily: ss.fontUI,
+                cursor: smtpTesting ? "wait" : "pointer",
+                transition: "all .15s",
+              }}
+              type="button"
+            >
+              {smtpTesting ? (
+                <>
+                  <svg
+                    fill="none"
+                    height="11"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    style={{ animation: "spin 1s linear infinite" }}
+                    viewBox="0 0 24 24"
+                    width="11"
+                  >
+                    <title>Sending</title>
+                    <path d="M21 12a9 9 0 11-6.22-8.56" />
+                  </svg>
+                  Sending…
+                </>
+              ) : (
+                <>
+                  <svg
+                    fill="none"
+                    height="11"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    viewBox="0 0 24 24"
+                    width="11"
+                  >
+                    <title>Send</title>
+                    <line x1="22" x2="11" y1="2" y2="13" />
+                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                  </svg>
+                  Send Test Email
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* ── ServiceNow sub-section ────────────────────────── */}
+          <div
+            style={{
+              fontSize: 10,
+              fontWeight: 600,
+              color: ss.textMuted,
+              textTransform: "uppercase",
+              letterSpacing: ".07em",
+              marginTop: 18,
+              marginBottom: 8,
+              paddingTop: 14,
+              borderTop: `1px solid ${ss.border}`,
+            }}
+          >
+            ServiceNow
+          </div>
+
           <SettingRow
             description="Your ServiceNow instance URL"
             label="ServiceNow Instance"
@@ -785,6 +1273,9 @@ export default function Settings() {
           </div>
         </Card>
       </div>
+
+      {/* spin keyframe injected inline */}
+      <style>{"@keyframes spin { to { transform: rotate(360deg); } }"}</style>
 
       {/* App info footer */}
       <div

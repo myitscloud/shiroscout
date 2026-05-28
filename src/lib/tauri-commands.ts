@@ -225,7 +225,14 @@ export interface AppConfig {
   pingInterval?: number;
   recheckOnChange?: boolean;
   smtpFrom?: string;
+  smtpPassword?: string;
+  smtpPort?: number;
+  smtpProvider?: string;
   smtpServer?: string;
+  smtpToAddr?: string;
+  smtpUsername?: string;
+  /** false = STARTTLS (port 587), true = SSL/TLS (port 465) */
+  smtpUseTls?: boolean;
   snowInstance?: string;
   textMuted?: string;
   textPrimary?: string;
