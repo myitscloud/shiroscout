@@ -14,12 +14,14 @@ interface LogEntry {
 }
 
 // ─── PS raw shape returned by ConvertTo-Json ──────────────────
+// Get-WinEvent uses TimeCreated (DateTime), LevelDisplayName for level,
+// ProviderName for source, and Id for EventID.
 interface RawPsEvent {
-  eventId: number | null;
-  level: string;
-  message: string;
-  source: string;
-  timestamp: string;
+  EntryType: string;
+  EventID: number | null;
+  Message: string;
+  Source: string;
+  TimeCreated: string;
 }
 
 function parseLevel(raw: string): "Error" | "Warning" | "Information" {
@@ -33,18 +35,24 @@ function parseLevel(raw: string): "Error" | "Warning" | "Information" {
   return "Information";
 }
 
-function parsePsEvents(stdout: string): LogEntry[] {
+function parsePsEvents(
+  stdout: string,
+  onParseError: (msg: string) => void
+): LogEntry[] {
   try {
     const raw = JSON.parse(stdout.trim()) as RawPsEvent | RawPsEvent[];
     const arr = Array.isArray(raw) ? raw : [raw];
     return arr.map((e) => ({
-      time: e.timestamp ? new Date(e.timestamp).toLocaleString() : "—",
-      level: parseLevel(e.level ?? ""),
-      source: e.source ?? "—",
-      eventId: e.eventId ?? 0,
-      message: e.message ?? "",
+      time: e.TimeCreated ? new Date(e.TimeCreated).toLocaleString() : "—",
+      level: parseLevel(e.EntryType ?? ""),
+      source: e.Source ?? "—",
+      eventId: e.EventID ?? 0,
+      message: e.Message ?? "",
     }));
   } catch {
+    onParseError(
+      `[Logs] Failed to parse event log output — raw: ${stdout.slice(0, 200)}`
+    );
     return [];
   }
 }
@@ -482,9 +490,9 @@ function LogTable({
                                   PS&gt;{" "}
                                 </span>
                                 <span style={{ color: ss.badgeOk }}>
-                                  Get-EventLog -LogName {title.split(" ")[0]}{" "}
-                                  -InstanceId {evt.eventId} -Newest 5 |
-                                  Format-List
+                                  Get-WinEvent -LogName {title.split(" ")[0]}{" "}
+                                  -MaxEvents 5 | Where-Object Id -eq{" "}
+                                  {evt.eventId} | Format-List
                                 </span>
                               </div>
                             </div>
@@ -521,9 +529,12 @@ function LogTable({
 
 // ─── Application Logs ─────────────────────────────────────────
 const APP_PS_CMD =
-  "Get-EventLog -LogName Application -Newest 100 -ErrorAction SilentlyContinue | " +
-  "Select-Object @{n='timestamp';e={$_.TimeGenerated.ToString('o')}},@{n='level';e={$_.EntryType.ToString()}}," +
-  "@{n='source';e={$_.Source}},@{n='eventId';e={$_.EventID}},@{n='message';e={$_.Message -replace '\\r?\\n',' '}} | " +
+  "Get-WinEvent -LogName Application -MaxEvents 100 -ErrorAction SilentlyContinue | " +
+  "Select-Object @{N='TimeCreated';E={$_.TimeCreated.ToString('o')}}," +
+  "@{N='EntryType';E={$_.LevelDisplayName}}," +
+  "@{N='Source';E={$_.ProviderName}}," +
+  "@{N='EventID';E={$_.Id}}," +
+  "@{N='Message';E={$_.Message -replace '\\r?\\n',' '}} | " +
   "ConvertTo-Json -Compress";
 
 export function ApplicationLogs() {
@@ -536,7 +547,7 @@ export function ApplicationLogs() {
     try {
       const r = await runPs(APP_PS_CMD, undefined, 30);
       if (r.success && r.stdout) {
-        setEntries(parsePsEvents(r.stdout));
+        setEntries(parsePsEvents(r.stdout, (msg) => addLog("log-err", msg)));
       } else if (!r.success) {
         addLog(
           "log-err",
@@ -581,10 +592,14 @@ export function ApplicationLogs() {
 
 // ─── Network Logs ─────────────────────────────────────────────
 const NET_PS_CMD =
-  "Get-EventLog -LogName System -Newest 100 -ErrorAction SilentlyContinue | " +
-  "Where-Object { $_.Source -match 'Tcpip|DNS|DHCP|Netlogon|NetworkProfile|WLAN-AutoConfig|Ndisuio|netbt' } | " +
-  "Select-Object @{n='timestamp';e={$_.TimeGenerated.ToString('o')}},@{n='level';e={$_.EntryType.ToString()}}," +
-  "@{n='source';e={$_.Source}},@{n='eventId';e={$_.EventID}},@{n='message';e={$_.Message -replace '\\r?\\n',' '}} | " +
+  "$sources = @('Tcpip','Microsoft-Windows-DNS-Client','dhcp','Netlogon','NetworkProfile','WLAN-AutoConfig','Ndisuio','netbt'); " +
+  "Get-WinEvent -LogName System -MaxEvents 200 -ErrorAction SilentlyContinue | " +
+  "Where-Object { $sources -contains $_.ProviderName } | " +
+  "Select-Object @{N='TimeCreated';E={$_.TimeCreated.ToString('o')}}," +
+  "@{N='EntryType';E={$_.LevelDisplayName}}," +
+  "@{N='Source';E={$_.ProviderName}}," +
+  "@{N='EventID';E={$_.Id}}," +
+  "@{N='Message';E={$_.Message -replace '\\r?\\n',' '}} | " +
   "ConvertTo-Json -Compress";
 
 export function NetworkLogs() {
@@ -597,7 +612,7 @@ export function NetworkLogs() {
     try {
       const r = await runPs(NET_PS_CMD, undefined, 30);
       if (r.success && r.stdout) {
-        setEntries(parsePsEvents(r.stdout));
+        setEntries(parsePsEvents(r.stdout, (msg) => addLog("log-err", msg)));
       } else if (!r.success) {
         addLog(
           "log-err",
@@ -645,13 +660,16 @@ export function NetworkLogs() {
 }
 
 // ─── System Log ──────────────────────────────────────────────
-// Filters to Error and Warning entries only — more useful signal than
-// raw 100 entries that are mostly informational noise.
+// Filters to Critical/Error/Warning entries only (Level <= 3) — more useful
+// signal than raw 100 entries that are mostly informational noise.
 const SYS_PS_CMD =
-  "Get-EventLog -LogName System -Newest 100 -ErrorAction SilentlyContinue | " +
-  "Where-Object { $_.EntryType -match 'Error|Warning' } | " +
-  "Select-Object @{n='timestamp';e={$_.TimeGenerated.ToString('o')}},@{n='level';e={$_.EntryType.ToString()}}," +
-  "@{n='source';e={$_.Source}},@{n='eventId';e={$_.EventID}},@{n='message';e={$_.Message -replace '\\r?\\n',' '}} | " +
+  "Get-WinEvent -LogName System -MaxEvents 200 -ErrorAction SilentlyContinue | " +
+  "Where-Object { $_.Level -le 3 } | " +
+  "Select-Object @{N='TimeCreated';E={$_.TimeCreated.ToString('o')}}," +
+  "@{N='EntryType';E={$_.LevelDisplayName}}," +
+  "@{N='Source';E={$_.ProviderName}}," +
+  "@{N='EventID';E={$_.Id}}," +
+  "@{N='Message';E={$_.Message -replace '\\r?\\n',' '}} | " +
   "ConvertTo-Json -Compress";
 
 export function SystemLog() {
@@ -664,7 +682,7 @@ export function SystemLog() {
     try {
       const r = await runPs(SYS_PS_CMD, undefined, 30);
       if (r.success && r.stdout) {
-        setEntries(parsePsEvents(r.stdout));
+        setEntries(parsePsEvents(r.stdout, (msg) => addLog("log-err", msg)));
       } else if (!r.success) {
         addLog(
           "log-err",
@@ -788,19 +806,19 @@ export function ExportLogs() {
   const psExports = [
     {
       label: "Export System Log",
-      cmd: "Get-EventLog -LogName System -Newest 500 | Export-Csv C:\\ShiroScout_Logs\\System.csv -NoTypeInformation",
+      cmd: "Get-WinEvent -LogName System -MaxEvents 500 -ErrorAction SilentlyContinue | Export-Csv C:\\ShiroScout_Logs\\System.csv -NoTypeInformation",
     },
     {
       label: "Export Application Log",
-      cmd: "Get-EventLog -LogName Application -Newest 500 | Export-Csv C:\\ShiroScout_Logs\\Application.csv -NoTypeInformation",
+      cmd: "Get-WinEvent -LogName Application -MaxEvents 500 -ErrorAction SilentlyContinue | Export-Csv C:\\ShiroScout_Logs\\Application.csv -NoTypeInformation",
     },
     {
       label: "Export Security Log",
-      cmd: "Get-WinEvent -LogName Security -MaxEvents 500 | Export-Csv C:\\ShiroScout_Logs\\Security.csv -NoTypeInformation",
+      cmd: "Get-WinEvent -LogName Security -MaxEvents 500 -ErrorAction SilentlyContinue | Export-Csv C:\\ShiroScout_Logs\\Security.csv -NoTypeInformation",
     },
     {
       label: "Export All + ZIP",
-      cmd: "Get-EventLog -LogName * | Export-Csv C:\\ShiroScout_Logs\\AllEvents.csv; Compress-Archive C:\\ShiroScout_Logs -DestinationPath C:\\ShiroScout_Logs.zip",
+      cmd: "foreach ($log in @('System','Application','Security')) { Get-WinEvent -LogName $log -MaxEvents 500 -EA SilentlyContinue | Export-Csv \"C:\\ShiroScout_Logs\\$log.csv\" -NoTypeInformation }; Compress-Archive C:\\ShiroScout_Logs -DestinationPath C:\\ShiroScout_Logs.zip -Force",
     },
   ];
 
