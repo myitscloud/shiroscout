@@ -162,3 +162,26 @@ mod tests {
         assert_eq!(merged.recheck_on_change, Some(true));
     }
 }
+
+impl AppConfig {
+    /// Merge an incoming (possibly partial) config on top of `self`.
+    /// For every Option field: if `incoming` has Some(v), use it; otherwise keep `self`'s value.
+    /// This prevents a partial save from silently wiping fields the frontend did not send (issue #24).
+    pub fn merge(self, incoming: AppConfig) -> AppConfig {
+        AppConfig {
+            ai_provider:       incoming.ai_provider.or(self.ai_provider),
+            ai_model:          incoming.ai_model.or(self.ai_model),
+            auto_analyze:      incoming.auto_analyze.or(self.auto_analyze),
+            auto_detect:       incoming.auto_detect.or(self.auto_detect),
+            recheck_on_change: incoming.recheck_on_change.or(self.recheck_on_change),
+            ping_interval:     incoming.ping_interval.or(self.ping_interval),
+            latency_threshold: incoming.latency_threshold.or(self.latency_threshold),
+            text_primary:      incoming.text_primary.or(self.text_primary),
+            text_secondary:    incoming.text_secondary.or(self.text_secondary),
+            text_muted:        incoming.text_muted.or(self.text_muted),
+            smtp_server:       incoming.smtp_server.or(self.smtp_server),
+            smtp_from:         incoming.smtp_from.or(self.smtp_from),
+            snow_instance:     incoming.snow_instance.or(self.snow_instance),
+        }
+    }
+}
