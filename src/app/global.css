@@ -114,18 +114,33 @@
     @apply border-border outline-ring/50;
   }
   html {
-    /* For native desktop app feeling disallow text selection. */
-    @apply select-none;
-
     /* Disable overscroll/bouncing */
     @apply h-full overscroll-none;
   }
   body {
     @apply bg-background text-foreground;
   }
-  /* Allow text selection in log/output/code areas */
+  /* Allow text selection everywhere — technicians need to copy hostnames,
+     error messages, IP addresses, and log output. */
+  body,
+  body * {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  /* Buttons and interactive controls should not select text on click */
+  button,
+  [role="button"],
+  label,
+  select,
+  summary {
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: pointer;
+  }
+  /* Explicit selectable class kept for code/log areas */
   .ss-selectable,
   .ss-selectable * {
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
   }

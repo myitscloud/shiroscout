@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import {
+  disableLocalUser,
+  enableLocalUser,
+  getLocalUsers,
+  resetLocalUserPassword,
+  runPs,
+} from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type UserStatus = "Active" | "Locked" | "Disabled" | "PasswordExpired";
@@ -203,7 +209,12 @@ function UserRow({
 }: {
   user: LocalUser;
   actions: Record<string, ActionState>;
-  onAction: (user: LocalUser, action: string, cmd: string) => void;
+  onAction: (
+    user: LocalUser,
+    action: string,
+    cmd: string,
+    extra?: { password?: string; mustChange?: boolean }
+  ) => void;
   onExpand: () => void;
   expanded: boolean;
 }) {
@@ -234,13 +245,7 @@ function UserRow({
     if (!pwdValue.trim()) {
       return;
     }
-    const safePwd = pwdValue.replace(/'/g, "''");
-    const safeUser = user.username.replace(/'/g, "''");
-    let cmd = `$p = ConvertTo-SecureString '${safePwd}' -AsPlainText -Force; Set-LocalUser -Name '${safeUser}' -Password $p -ErrorAction Stop`;
-    if (mustChange) {
-      cmd += `; net user "${safeUser}" /logonpasswordchg:yes`;
-    }
-    onAction(user, "resetpwd", cmd);
+    onAction(user, "resetpwd", "", { password: pwdValue, mustChange });
     setPwdOpen(false);
     setPwdValue("");
   }
@@ -396,7 +401,7 @@ function UserRow({
                     `Unlock-LocalUser -Name "${user.username}"`
                   )
                 }
-                status={actions["unlock"] ?? "idle"}
+                status={actions.unlock ?? "idle"}
                 variant="success"
               />
             )}
@@ -410,7 +415,7 @@ function UserRow({
                     `Enable-LocalUser -Name "${user.username}"`
                   )
                 }
-                status={actions["enable"] ?? "idle"}
+                status={actions.enable ?? "idle"}
                 variant="success"
               />
             )}
@@ -425,7 +430,7 @@ function UserRow({
                     `Disable-LocalUser -Name "${user.username}"`
                   )
                 }
-                status={actions["disable"] ?? "idle"}
+                status={actions.disable ?? "idle"}
                 variant="danger"
               />
             )}
@@ -436,7 +441,7 @@ function UserRow({
                 setPwdValue("");
                 setPwdShow(false);
               }}
-              status={pwdOpen ? "idle" : (actions["resetpwd"] ?? "idle")}
+              status={pwdOpen ? "idle" : (actions.resetpwd ?? "idle")}
               variant={pwdOpen ? "default" : "warning"}
             />
             <ActionBtn
@@ -448,7 +453,7 @@ function UserRow({
                   `Get-LocalUser -Name "${user.username}" | Format-List`
                 )
               }
-              status={actions["props"] ?? "idle"}
+              status={actions.props ?? "idle"}
               variant="default"
             />
           </div>
@@ -584,7 +589,7 @@ function UserRow({
                 disabled={!pwdValue.trim()}
                 label="Apply Reset"
                 onClick={handleResetPwd}
-                status={actions["resetpwd"] ?? "idle"}
+                status={actions.resetpwd ?? "idle"}
                 variant="warning"
               />
             </div>
@@ -661,6 +666,66 @@ function UserRow({
   );
 }
 
+// ─── Action dispatcher (outside component to keep runAction simple) ──────────
+async function dispatchUserAction(
+  username: string,
+  action: string,
+  cmd: string,
+  extra?: { password?: string; mustChange?: boolean }
+): Promise<void> {
+  switch (action) {
+    case "enable":
+      try {
+        await enableLocalUser(username);
+      } catch {
+        const r = await runPs(
+          `Enable-LocalUser -Name "${username}" -ErrorAction Stop`
+        );
+        if (!r.success) {
+          throw new Error(r.stderr?.split("\n")[0] || "Failed");
+        }
+      }
+      break;
+    case "disable":
+      try {
+        await disableLocalUser(username);
+      } catch {
+        const r = await runPs(
+          `Disable-LocalUser -Name "${username}" -ErrorAction Stop`
+        );
+        if (!r.success) {
+          throw new Error(r.stderr?.split("\n")[0] || "Failed");
+        }
+      }
+      break;
+    case "resetpwd": {
+      const pwd = extra?.password ?? "";
+      const mc = extra?.mustChange ?? true;
+      if (!pwd) {
+        throw new Error("Password must not be empty");
+      }
+      try {
+        await resetLocalUserPassword(username, pwd, mc);
+      } catch {
+        const safePwd = pwd.replace(/'/g, "''");
+        const safeUser = username.replace(/'/g, "''");
+        const fallback = `$p = ConvertTo-SecureString '${safePwd}' -AsPlainText -Force; Set-LocalUser -Name '${safeUser}' -Password $p -ErrorAction Stop${mc ? `; net user "${safeUser}" /logonpasswordchg:yes` : ""}`;
+        const r = await runPs(fallback);
+        if (!r.success) {
+          throw new Error(r.stderr?.split("\n")[0] || "Failed");
+        }
+      }
+      break;
+    }
+    default: {
+      const r = await runPs(cmd);
+      if (!r.success) {
+        throw new Error(r.stderr?.split("\n")[0] || "Failed");
+      }
+    }
+  }
+}
+
 // ─── Main Users page ──────────────────────────────────────────
 export default function Users() {
   const { addLog } = useEnvironment();
@@ -676,10 +741,47 @@ export default function Users() {
     password: "",
   });
 
-  useEffect(() => {
-    async function load() {
-      setLoading(true);
+  const loadUsers = useCallback(async () => {
+    setLoading(true);
+    try {
+      // Try the dedicated Tauri command first; fall back to raw PS if the
+      // command is not yet registered (while Rust side is being wired up).
+      let mapped: LocalUser[];
       try {
+        const records = await getLocalUsers();
+        const fmtLogon = (d: string | null) => {
+          if (!d) {
+            return "Never";
+          }
+          const diff = Date.now() - new Date(d).getTime();
+          if (diff < 86_400_000) {
+            return `Today ${new Date(d).toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit" })}`;
+          }
+          if (diff < 172_800_000) {
+            return "Yesterday";
+          }
+          return new Date(d).toLocaleDateString("en-US", {
+            month: "2-digit",
+            day: "2-digit",
+          });
+        };
+        mapped = records.map((rec) => ({
+          username: rec.username,
+          fullName: rec.fullName || rec.username,
+          status: rec.passwordLocked
+            ? ("Locked" as const)
+            : rec.enabled
+              ? ("Active" as const)
+              : ("Disabled" as const),
+          lastLogon: fmtLogon(rec.lastLogon),
+          passwordAge: rec.passwordAge,
+          isAdmin: rec.isAdmin,
+          groups: rec.groups,
+          description: rec.description,
+          passwordLocked: rec.passwordLocked,
+        }));
+      } catch {
+        // Fallback: raw PowerShell until Rust command is registered
         const ps =
           "Get-LocalUser | Select-Object Name,FullName,Enabled,PasswordLocked,LastLogon,PasswordLastSet,Description | ConvertTo-Json -Compress";
         const r = await runPs(ps, undefined, 15);
@@ -716,10 +818,9 @@ export default function Users() {
             return [];
           }
         })();
-
         const daysSince = (d: string | null) =>
           d ? Math.floor((Date.now() - new Date(d).getTime()) / 86_400_000) : 0;
-        const logonLabel = (d: string | null) => {
+        const fmtLogon2 = (d: string | null) => {
           if (!d) {
             return "Never";
           }
@@ -735,37 +836,37 @@ export default function Users() {
             day: "2-digit",
           });
         };
-
-        setUsers(
-          arr.map((u) => ({
-            username: u.Name,
-            fullName: u.FullName || u.Name,
-            status: u.PasswordLocked
-              ? "Locked"
-              : u.Enabled
-                ? "Active"
-                : "Disabled",
-            lastLogon: logonLabel(u.LastLogon),
-            passwordAge: daysSince(u.PasswordLastSet),
-            isAdmin: adminNames.includes(u.Name),
-            groups: adminNames.includes(u.Name)
-              ? ["Administrators"]
-              : ["Users"],
-            description: u.Description || "",
-            passwordLocked: u.PasswordLocked ?? false,
-          }))
-        );
-      } catch (err) {
-        addLog(
-          "log-err",
-          `[USR] Failed to load local users: ${err instanceof Error ? err.message : String(err)}`
-        );
-      } finally {
-        setLoading(false);
+        mapped = arr.map((u) => ({
+          username: u.Name,
+          fullName: u.FullName || u.Name,
+          status: u.PasswordLocked
+            ? ("Locked" as const)
+            : u.Enabled
+              ? ("Active" as const)
+              : ("Disabled" as const),
+          lastLogon: fmtLogon2(u.LastLogon),
+          passwordAge: daysSince(u.PasswordLastSet),
+          isAdmin: adminNames.includes(u.Name),
+          groups: adminNames.includes(u.Name) ? ["Administrators"] : ["Users"],
+          description: u.Description || "",
+          passwordLocked: u.PasswordLocked ?? false,
+        }));
       }
+      setUsers(mapped);
+      addLog("log-ok", `[USR] Loaded ${mapped.length} local user(s)`);
+    } catch (err) {
+      addLog(
+        "log-err",
+        `[USR] Failed to load local users: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setLoading(false);
     }
-    load();
   }, [addLog]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -789,17 +890,16 @@ export default function Users() {
   );
 
   const runAction = useCallback(
-    async (user: LocalUser, action: string, cmd: string) => {
+    async (
+      user: LocalUser,
+      action: string,
+      cmd: string,
+      extra?: { password?: string; mustChange?: boolean }
+    ) => {
       setAction(user.username, action, "running");
-      addLog(
-        "log-info",
-        `[USR] ${action.toUpperCase()} ${user.username}: ${cmd}`
-      );
+      addLog("log-info", `[USR] ${action.toUpperCase()} ${user.username}`);
       try {
-        const result = await runPs(cmd);
-        if (!result.success) {
-          throw new Error(result.stderr?.split("\n")[0] || "Command failed");
-        }
+        await dispatchUserAction(user.username, action, cmd, extra);
 
         setUsers((prev) =>
           prev.map((u) => {
