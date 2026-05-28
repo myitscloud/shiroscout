@@ -294,6 +294,10 @@ export default function Processes() {
       const ps = `Get-Process | Select-Object Id,Name,@{n='CPU';e={[math]::Round($_.CPU,2)}},@{n='RamMB';e={[math]::Round($_.WorkingSet64/1MB)}},Path | ConvertTo-Json -Compress -Depth 2`;
       const r = await runPs(ps, undefined, 30);
       if (!(r.success && r.stdout)) {
+        addLog(
+          "log-err",
+          `[ERR] Failed to refresh processes: ${r.stderr?.split("\n")[0] ?? "No output"}`
+        );
         return;
       }
       const raw = JSON.parse(r.stdout.trim()) as Array<{

@@ -769,18 +769,18 @@ export default function Users() {
         };
         mapped = records.map((rec) => ({
           username: rec.username,
-          fullName: rec.fullName || rec.username,
-          status: rec.passwordLocked
+          fullName: rec.full_name || rec.username,
+          status: rec.password_locked
             ? ("Locked" as const)
             : rec.enabled
               ? ("Active" as const)
               : ("Disabled" as const),
-          lastLogon: fmtLogon(rec.lastLogon),
-          passwordAge: rec.passwordAge,
-          isAdmin: rec.isAdmin,
+          lastLogon: fmtLogon(rec.last_logon),
+          passwordAge: rec.password_age,
+          isAdmin: rec.is_admin,
           groups: rec.groups,
           description: rec.description,
-          passwordLocked: rec.passwordLocked,
+          passwordLocked: rec.password_locked,
         }));
       } catch {
         // Fallback: raw PowerShell until Rust command is registered

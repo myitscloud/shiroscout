@@ -64,6 +64,7 @@ function LogTable({
   icon,
   psCmd,
   loading,
+  parseError,
   onRefresh,
 }: {
   entries: LogEntry[];
@@ -71,6 +72,7 @@ function LogTable({
   icon: React.ReactNode;
   psCmd: string;
   loading: boolean;
+  parseError?: string | null;
   onRefresh: () => void;
 }) {
   const [search, setSearch] = useState("");
@@ -258,6 +260,40 @@ function LogTable({
           {loading ? "Loading…" : "Refresh"}
         </button>
       </div>
+
+      {/* Parse error banner */}
+      {parseError && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "8px 12px",
+            marginBottom: 10,
+            background: ss.badgeErrBg,
+            border: "1px solid rgba(248,81,73,.25)",
+            borderRadius: 5,
+            fontSize: 11,
+            color: ss.badgeErr,
+            fontFamily: ss.fontMono,
+          }}
+        >
+          <svg
+            fill="none"
+            height="12"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="12"
+          >
+            <title>Warning</title>
+            <circle cx="12" cy="12" r="10" />
+            <line x1="15" x2="9" y1="9" y2="15" />
+            <line x1="9" x2="15" y1="9" y2="15" />
+          </svg>
+          {parseError}
+        </div>
+      )}
 
       {/* Table */}
       {loading && entries.length === 0 ? (
@@ -541,13 +577,22 @@ export function ApplicationLogs() {
   const { addLog } = useEnvironment();
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [loading, setLoading] = useState(false);
+  const [parseError, setParseError] = useState<string | null>(null);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
+    setParseError(null);
     try {
       const r = await runPs(APP_PS_CMD, undefined, 30);
       if (r.success && r.stdout) {
-        setEntries(parsePsEvents(r.stdout, (msg) => addLog("log-err", msg)));
+        setEntries(
+          parsePsEvents(r.stdout, (msg) => {
+            addLog("log-err", msg);
+            setParseError(
+              "Failed to parse PowerShell event log output. The data may be malformed. Check the activity log for details."
+            );
+          })
+        );
       } else if (!r.success) {
         addLog(
           "log-err",
@@ -584,6 +629,7 @@ export function ApplicationLogs() {
       }
       loading={loading}
       onRefresh={fetchLogs}
+      parseError={parseError}
       psCmd={APP_PS_CMD}
       title="Application Logs"
     />
@@ -606,13 +652,22 @@ export function NetworkLogs() {
   const { addLog } = useEnvironment();
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [loading, setLoading] = useState(false);
+  const [parseError, setParseError] = useState<string | null>(null);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
+    setParseError(null);
     try {
       const r = await runPs(NET_PS_CMD, undefined, 30);
       if (r.success && r.stdout) {
-        setEntries(parsePsEvents(r.stdout, (msg) => addLog("log-err", msg)));
+        setEntries(
+          parsePsEvents(r.stdout, (msg) => {
+            addLog("log-err", msg);
+            setParseError(
+              "Failed to parse PowerShell event log output. The data may be malformed. Check the activity log for details."
+            );
+          })
+        );
       } else if (!r.success) {
         addLog(
           "log-err",
@@ -653,6 +708,7 @@ export function NetworkLogs() {
       }
       loading={loading}
       onRefresh={fetchLogs}
+      parseError={parseError}
       psCmd={NET_PS_CMD}
       title="Network Logs"
     />
@@ -676,13 +732,22 @@ export function SystemLog() {
   const { addLog } = useEnvironment();
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [loading, setLoading] = useState(false);
+  const [parseError, setParseError] = useState<string | null>(null);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
+    setParseError(null);
     try {
       const r = await runPs(SYS_PS_CMD, undefined, 30);
       if (r.success && r.stdout) {
-        setEntries(parsePsEvents(r.stdout, (msg) => addLog("log-err", msg)));
+        setEntries(
+          parsePsEvents(r.stdout, (msg) => {
+            addLog("log-err", msg);
+            setParseError(
+              "Failed to parse PowerShell event log output. The data may be malformed. Check the activity log for details."
+            );
+          })
+        );
       } else if (!r.success) {
         addLog(
           "log-err",
@@ -718,6 +783,7 @@ export function SystemLog() {
       }
       loading={loading}
       onRefresh={fetchLogs}
+      parseError={parseError}
       psCmd={SYS_PS_CMD}
       title="System Log"
     />

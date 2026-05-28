@@ -400,9 +400,9 @@ function ToolBtn({
   const isDone = status === "done";
   const hc = TOOL_BTN_HOVER[variant];
 
-  let btnBg = ss.bgRaised;
-  let btnBorder = ss.border;
-  let btnColor = ss.textSecondary;
+  let btnBg: string = ss.bgRaised;
+  let btnBorder: string = ss.border;
+  let btnColor: string = ss.textSecondary;
   if (isRunning) {
     btnBg = ss.bgActive;
     btnBorder = ss.accentBlueBorder;
@@ -595,7 +595,10 @@ async function execRunTool(
   label: string,
   cmd: string,
   setStatus: (name: string, s: ToolStatus) => void,
-  addLog: (type: string, msg: string) => void
+  addLog: (
+    cls: "log-ok" | "log-warn" | "log-err" | "log-info" | "log-ai",
+    msg: string
+  ) => void
 ): Promise<void> {
   setStatus(label, "running");
   addLog("log-info", `[DISK] ${label}: ${cmd.slice(0, 55)}…`);
@@ -619,16 +622,20 @@ async function execRunTool(
 
 // ─── SMART check impl (extracted to reduce Disk() complexity) ──
 async function execSmartCheck(
+  cmd: string,
   setStatus: (name: string, s: ToolStatus) => void,
   setSmartData: (d: SmartData) => void,
   setSmartLoading: (v: boolean) => void,
-  addLog: (type: string, msg: string) => void
+  addLog: (
+    cls: "log-ok" | "log-warn" | "log-err" | "log-info" | "log-ai",
+    msg: string
+  ) => void
 ): Promise<void> {
   setSmartLoading(true);
   setStatus("SMART Status Check", "running");
   addLog("log-info", "[DISK] SMART Status Check running…");
   try {
-    const result = await runPs(SMART_PS_CMD, undefined, 30);
+    const result = await runPs(cmd, undefined, 30);
     if (!result.success) {
       throw new Error(result.stderr?.split("\n")[0] || "SMART query failed");
     }
@@ -772,7 +779,7 @@ function SmartPanel({
         </div>
       )}
 
-      {!isSmartUnsupported && (
+      {!isSmartUnsupported && smartData !== null && (
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>
@@ -852,7 +859,7 @@ function SmartPanel({
           fontSize: 9.5,
         }}
       >
-        <span style={{ color: ss.accentBlue }}>PS&gt; </span>
+        <span style={{ color: ss.accentBlue }}>{"PS>"} </span>
         <span style={{ color: ss.badgeOk }}>
           Get-Disk | Select-Object -First 1 | Get-StorageReliabilityCounter |
           Select-Object *
@@ -872,6 +879,14 @@ export default function Disk() {
 
   useEffect(() => {
     loadDrives(setDrives);
+    execSmartCheck(
+      SMART_PS_CMD,
+      setStatus,
+      setSmartData,
+      setSmartLoading,
+      addLog
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const setStatus = useCallback((name: string, status: ToolStatus) => {
@@ -885,9 +900,25 @@ export default function Disk() {
     [addLog, setStatus]
   );
 
-  const runSmartCheck = useCallback(async () => {
-    await execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog);
-  }, [addLog, setStatus]);
+  const runSmartCheck = useCallback(
+    async (cmd: string) => {
+      await execSmartCheck(
+        cmd,
+        setStatus,
+        setSmartData,
+        setSmartLoading,
+        addLog
+      );
+    },
+    [addLog, setStatus]
+  );
+
+  const handleSmartClick = useCallback(
+    (_label: string, cmd: string) => {
+      runSmartCheck(cmd).catch(() => { /* fire-and-forget */ });
+    },
+    [runSmartCheck]
+  );
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
@@ -988,9 +1019,10 @@ export default function Disk() {
             status={tools["Optimize / Defrag C:"] ?? "idle"}
           />
           <ToolBtn
+            cmd={SMART_PS_CMD}
             info="Queries the Windows Storage Reliability Counter for SMART health data: temperature, wear level, error counts, and latency. Read-only, instant."
             label="SMART Status Check"
-            onRun={() => runSmartCheck()}
+            onRun={handleSmartClick}
             status={tools["SMART Status Check"] ?? "idle"}
             variant="default"
           />

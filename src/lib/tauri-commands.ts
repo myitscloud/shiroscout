@@ -431,53 +431,6 @@ export async function saveConfig(config: AppConfig): Promise<void> {
   return invoke<void>("save_config", { config: safe });
 }
 
-// ─── Local user management ────────────────────────────────────
-
-export interface LocalUserRecord {
-  description: string;
-  enabled: boolean;
-  fullName: string;
-  groups: string[];
-  isAdmin: boolean;
-  lastLogon: string | null;
-  passwordAge: number;
-  passwordLocked: boolean;
-  username: string;
-}
-
-/** List all local user accounts with group membership. */
-export async function getLocalUsers(): Promise<LocalUserRecord[]> {
-  return invoke<LocalUserRecord[]>("get_local_users");
-}
-
-/** Disable a local user account. */
-export async function disableLocalUser(username: string): Promise<void> {
-  return invoke<void>("disable_local_user", { username });
-}
-
-/** Enable a local user account. */
-export async function enableLocalUser(username: string): Promise<void> {
-  return invoke<void>("enable_local_user", { username });
-}
-
-/**
- * Reset a local user's password.
- * @param username    - The local account name
- * @param newPassword - The new plaintext password (Rust hashes/sets securely)
- * @param mustChange  - Whether to force password change at next logon
- */
-export async function resetLocalUserPassword(
-  username: string,
-  newPassword: string,
-  mustChange: boolean
-): Promise<void> {
-  return invoke<void>("reset_local_user_password", {
-    username,
-    newPassword,
-    mustChange,
-  });
-}
-
 // ─── Log export ───────────────────────────────────────────────
 
 export interface LogEntry {

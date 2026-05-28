@@ -292,9 +292,9 @@ function ToolBtn({
   };
   const hc = hoverMap[variant];
 
-  let btnBg = ss.bgRaised;
-  let btnBorder = ss.border;
-  let btnColor = ss.textSecondary;
+  let btnBg: string = ss.bgRaised;
+  let btnBorder: string = ss.border;
+  let btnColor: string = ss.textSecondary;
   if (isRunning) {
     btnBg = ss.bgActive;
     btnBorder = ss.accentBlueBorder;

@@ -3,6 +3,7 @@ use chrono::Local;
 use rusqlite::{params, Connection, Result as SqlResult};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use tokio::task;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct FixRecord {
@@ -57,10 +58,10 @@ pub fn init_db() -> SqlResult<Connection> {
     migrate_db_if_needed(&path);
 
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).ok();
+        let _ = task::block_in_place(|| std::fs::create_dir_all(parent));
     }
 
-    let conn = Connection::open(&path)?;
+    let conn = task::block_in_place(|| Connection::open(&path))?;
     conn.execute_batch("PRAGMA journal_mode=WAL;")?;
 
     conn.execute_batch(r#"
