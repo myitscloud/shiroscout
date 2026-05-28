@@ -234,13 +234,13 @@ function DriveCard({ drive }: { drive: DriveInfo }) {
 // ─── Tool button ──────────────────────────────────────────────
 function ToolBtn({
   label,
-  cmd,
+  cmd = "",
   status,
   onRun,
   variant = "default",
 }: {
   label: string;
-  cmd: string;
+  cmd?: string;
   status: ToolStatus;
   onRun: (label: string, cmd: string) => void;
   variant?: "default" | "success" | "warning" | "danger";
@@ -656,7 +656,6 @@ export default function Disk() {
             status={tools["Optimize / Defrag C:"] ?? "idle"}
           />
           <ToolBtn
-            cmd={SMART_PS_CMD}
             label="SMART Status Check"
             onRun={() => runSmartCheck()}
             status={tools["SMART Status Check"] ?? "idle"}
