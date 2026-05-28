@@ -57,6 +57,16 @@ function parsePsEvents(
   }
 }
 
+function getLogLevelClass(cls: string): "Error" | "Warning" | "Information" {
+  if (cls === "log-err") {
+    return "Error";
+  }
+  if (cls === "log-warn") {
+    return "Warning";
+  }
+  return "Information";
+}
+
 // ─── Shared log table component ───────────────────────────────
 function LogTable({
   entries,
@@ -90,9 +100,9 @@ function LogTable({
   const warnCount = entries.filter((e) => e.level === "Warning").length;
 
   const levelMap = {
-    Error: { bg: ss.badgeErrBg, color: ss.badgeErr, label: "✖ ERR" },
-    Warning: { bg: ss.badgeWarnBg, color: ss.badgeWarn, label: "⚡ WARN" },
-    Information: { bg: ss.badgeInfoBg, color: ss.badgeInfo, label: "ℹ INFO" },
+    Error: { bg: ss.badgeErrBg, color: ss.badgeErr, label: "ERR" },
+    Warning: { bg: ss.badgeWarnBg, color: ss.badgeWarn, label: "WARN" },
+    Information: { bg: ss.badgeInfoBg, color: ss.badgeInfo, label: "INFO" },
   };
 
   return (
@@ -480,7 +490,8 @@ function LogTable({
                               <div
                                 style={{
                                   padding: "5px 10px",
-                                  background: "#090c10",
+                                  background: ss.bgBase,
+                                  border: `1px solid ${ss.border}`,
                                   borderRadius: 5,
                                   fontFamily: ss.fontMono,
                                   fontSize: 10,
@@ -512,12 +523,12 @@ function LogTable({
         style={{
           marginTop: 10,
           padding: "7px 12px",
-          background: "#090c10",
-          border: "1px solid #1f2937",
+          background: ss.bgBase,
+          border: `1px solid ${ss.border}`,
           borderRadius: 6,
           fontFamily: ss.fontMono,
           fontSize: 10,
-          color: "#6e7681",
+          color: ss.textMuted,
         }}
       >
         <span style={{ color: ss.accentBlue }}>PS&gt; </span>
@@ -572,7 +583,7 @@ export function ApplicationLogs() {
         <svg
           fill="none"
           height="18"
-          stroke="#58a6ff"
+          stroke={ss.accentBlue}
           strokeWidth="2"
           viewBox="0 0 24 24"
           width="18"
@@ -637,7 +648,7 @@ export function NetworkLogs() {
         <svg
           fill="none"
           height="18"
-          stroke="#58a6ff"
+          stroke={ss.accentBlue}
           strokeWidth="2"
           viewBox="0 0 24 24"
           width="18"
@@ -707,7 +718,7 @@ export function SystemLog() {
         <svg
           fill="none"
           height="18"
-          stroke="#58a6ff"
+          stroke={ss.accentBlue}
           strokeWidth="2"
           viewBox="0 0 24 24"
           width="18"
@@ -749,12 +760,7 @@ export function ExportLogs() {
     try {
       const exportEntries: ExportLogEntry[] = logs.map((l) => ({
         timestamp: l.ts,
-        level:
-          l.cls === "log-err"
-            ? "Error"
-            : l.cls === "log-warn"
-              ? "Warning"
-              : "Information",
+        level: getLogLevelClass(l.cls),
         source: "ShiroScout",
         message: l.msg,
       }));
@@ -797,10 +803,14 @@ export function ExportLogs() {
     icon: string;
     desc: string;
   }[] = [
-    { format: "CSV", icon: "📊", desc: "Comma-separated — opens in Excel" },
-    { format: "TXT", icon: "📄", desc: "Plain text — universal compatibility" },
-    { format: "JSON", icon: "🔧", desc: "JSON — for API integration" },
-    { format: "HTML", icon: "🌐", desc: "HTML report — send via email" },
+    { format: "CSV", icon: "CSV", desc: "Comma-separated — opens in Excel" },
+    {
+      format: "TXT",
+      icon: "TXT",
+      desc: "Plain text — universal compatibility",
+    },
+    { format: "JSON", icon: "JSON", desc: "JSON — for API integration" },
+    { format: "HTML", icon: "HTML", desc: "HTML report — send via email" },
   ];
 
   const psExports = [
@@ -907,7 +917,7 @@ export function ExportLogs() {
               onMouseEnter={(e) => {
                 if (!exporting) {
                   e.currentTarget.style.background = ss.bgActive;
-                  e.currentTarget.style.borderColor = "#444c56";
+                  e.currentTarget.style.borderColor = ss.border;
                 }
               }}
               onMouseLeave={(e) => {
@@ -930,7 +940,18 @@ export function ExportLogs() {
               }}
               type="button"
             >
-              <div style={{ fontSize: 24, marginBottom: 6 }}>{icon}</div>
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: ss.accentBlue,
+                  fontFamily: ss.fontMono,
+                  marginBottom: 6,
+                  letterSpacing: ".05em",
+                }}
+              >
+                {icon}
+              </div>
               <div
                 style={{
                   fontSize: 12,
@@ -979,7 +1000,7 @@ export function ExportLogs() {
               onClick={() => handlePsExport(label, cmd)}
               onMouseEnter={(e) => {
                 e.currentTarget.style.background = ss.bgActive;
-                e.currentTarget.style.borderColor = "#444c56";
+                e.currentTarget.style.borderColor = ss.border;
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.background = ss.bgRaised;
