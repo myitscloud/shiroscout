@@ -237,11 +237,34 @@ function SaveBtn({
   onClick,
   saved,
   saving,
+  errored,
 }: {
   onClick: () => void;
   saved: boolean;
   saving?: boolean;
+  errored?: boolean;
 }) {
+  let bg: string = ss.accentBlueBg;
+  if (errored) {
+    bg = ss.badgeErrBg;
+  } else if (saved) {
+    bg = ss.badgeOkBg;
+  }
+
+  let borderColor: string = ss.accentBlueBorder;
+  if (errored) {
+    borderColor = "rgba(248,81,73,.35)";
+  } else if (saved) {
+    borderColor = "rgba(63,185,80,.35)";
+  }
+
+  let color: string = ss.accentBlue;
+  if (errored) {
+    color = ss.badgeErr;
+  } else if (saved) {
+    color = ss.badgeOk;
+  }
+
   return (
     <button
       disabled={saving}
@@ -253,9 +276,9 @@ function SaveBtn({
         padding: "7px 16px",
         borderRadius: 6,
         marginTop: 14,
-        background: saved ? ss.badgeOkBg : ss.accentBlueBg,
-        border: `1px solid ${saved ? "rgba(63,185,80,.35)" : ss.accentBlueBorder}`,
-        color: saved ? ss.badgeOk : ss.accentBlue,
+        background: bg,
+        border: `1px solid ${borderColor}`,
+        color,
         fontSize: 11,
         cursor: saving ? "wait" : "pointer",
         fontFamily: ss.fontUI,
@@ -263,7 +286,24 @@ function SaveBtn({
       }}
       type="button"
     >
-      {saved ? (
+      {errored && (
+        <>
+          <svg
+            fill="none"
+            height="11"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            viewBox="0 0 24 24"
+            width="11"
+          >
+            <title>Error</title>
+            <line x1="18" x2="6" y1="6" y2="18" />
+            <line x1="6" x2="18" y1="6" y2="18" />
+          </svg>
+          Save Failed
+        </>
+      )}
+      {!errored && saved && (
         <>
           <svg
             fill="none"
@@ -278,17 +318,17 @@ function SaveBtn({
           </svg>
           Saved!
         </>
-      ) : saving ? (
-        "Saving…"
-      ) : (
-        "Save Settings"
       )}
+      {!(errored || saved) && (saving ? "Saving…" : "Save Settings")}
     </button>
   );
 }
 
 // ─── Helper: manage a per-section save timer ──────────────────
-function useSaveTimer(setterFn: (v: boolean) => void) {
+function useSaveTimer(
+  setSaved: (v: boolean) => void,
+  setErrored?: (v: boolean) => void
+) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -301,14 +341,24 @@ function useSaveTimer(setterFn: (v: boolean) => void) {
   );
 
   function flashSaved() {
-    setterFn(true);
+    setErrored?.(false);
+    setSaved(true);
     if (timerRef.current) {
       clearTimeout(timerRef.current);
     }
-    timerRef.current = setTimeout(() => setterFn(false), 2500);
+    timerRef.current = setTimeout(() => setSaved(false), 2500);
   }
 
-  return flashSaved;
+  function flashError() {
+    setSaved(false);
+    setErrored?.(true);
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
+    timerRef.current = setTimeout(() => setErrored?.(false), 4000);
+  }
+
+  return { flashSaved, flashError };
 }
 
 export default function Settings() {
@@ -320,8 +370,12 @@ export default function Settings() {
   const [aiApiKey, setAiApiKey] = useState("sk-ant-••••••••••••4a2f");
   const [autoAnalyze, setAutoAnalyze] = useState(true);
   const [aiSaved, setAiSaved] = useState(false);
+  const [aiErrored, setAiErrored] = useState(false);
   const [aiSaving, setAiSaving] = useState(false);
-  const flashAiSaved = useSaveTimer(setAiSaved);
+  const { flashSaved: flashAiSaved, flashError: flashAiError } = useSaveTimer(
+    setAiSaved,
+    setAiErrored
+  );
 
   // Detection Settings
   const [autoDetect, setAutoDetect] = useState(true);
@@ -329,24 +383,34 @@ export default function Settings() {
   const [pingInterval, setPingInterval] = useState(30);
   const [latencyThreshold, setLatencyThreshold] = useState(100);
   const [detSaved, setDetSaved] = useState(false);
+  const [detErrored, setDetErrored] = useState(false);
   const [detSaving, setDetSaving] = useState(false);
-  const flashDetSaved = useSaveTimer(setDetSaved);
+  const { flashSaved: flashDetSaved, flashError: flashDetError } = useSaveTimer(
+    setDetSaved,
+    setDetErrored
+  );
 
   // Display Settings
   const [textPrimary, setTextPrimary] = useState("#e5e5e6");
   const [textSecondary, setTextSecondary] = useState("#cacaca");
   const [textMuted, setTextMuted] = useState("#888888");
   const [dispSaved, setDispSaved] = useState(false);
+  const [dispErrored, setDispErrored] = useState(false);
   const [dispSaving, setDispSaving] = useState(false);
-  const flashDispSaved = useSaveTimer(setDispSaved);
+  const { flashSaved: flashDispSaved, flashError: flashDispError } =
+    useSaveTimer(setDispSaved, setDispErrored);
 
   // Integrations
   const [smtpServer, setSmtpServer] = useState("smtp.corp.local");
   const [smtpFrom, setSmtpFrom] = useState("helpdesk@corp.local");
   const [snowInstance, setSnowInstance] = useState("corp.service-now.com");
   const [intSaved, setIntSaved] = useState(false);
+  const [intErrored, setIntErrored] = useState(false);
   const [intSaving, setIntSaving] = useState(false);
-  const flashIntSaved = useSaveTimer(setIntSaved);
+  const { flashSaved: flashIntSaved, flashError: flashIntError } = useSaveTimer(
+    setIntSaved,
+    setIntErrored
+  );
 
   // Load persisted config on mount so page doesn't show hardcoded defaults
   useEffect(() => {
@@ -407,6 +471,7 @@ export default function Settings() {
       flashAiSaved();
       addLog("log-ok", "[SETTINGS] AI settings saved");
     } catch (err) {
+      flashAiError();
       addLog("log-err", `[ERR] Save AI settings: ${String(err)}`);
     } finally {
       setAiSaving(false);
@@ -425,6 +490,7 @@ export default function Settings() {
       flashDetSaved();
       addLog("log-ok", "[SETTINGS] Detection settings saved");
     } catch (err) {
+      flashDetError();
       addLog("log-err", `[ERR] Save detection settings: ${String(err)}`);
     } finally {
       setDetSaving(false);
@@ -438,6 +504,7 @@ export default function Settings() {
       flashDispSaved();
       addLog("log-ok", "[SETTINGS] Display settings saved");
     } catch (err) {
+      flashDispError();
       addLog("log-err", `[ERR] Save display settings: ${String(err)}`);
     } finally {
       setDispSaving(false);
@@ -451,6 +518,7 @@ export default function Settings() {
       flashIntSaved();
       addLog("log-ok", "[SETTINGS] Integration settings saved");
     } catch (err) {
+      flashIntError();
       addLog("log-err", `[ERR] Save integration settings: ${String(err)}`);
     } finally {
       setIntSaving(false);
@@ -550,7 +618,12 @@ export default function Settings() {
             <Toggle onChange={setAutoAnalyze} value={autoAnalyze} />
           </SettingRow>
 
-          <SaveBtn onClick={saveAiSection} saved={aiSaved} saving={aiSaving} />
+          <SaveBtn
+            errored={aiErrored}
+            onClick={saveAiSection}
+            saved={aiSaved}
+            saving={aiSaving}
+          />
         </Card>
 
         {/* Detection Settings */}
@@ -607,6 +680,7 @@ export default function Settings() {
           </SettingRow>
 
           <SaveBtn
+            errored={detErrored}
             onClick={saveDetSection}
             saved={detSaved}
             saving={detSaving}
@@ -715,6 +789,7 @@ export default function Settings() {
           </div>
 
           <SaveBtn
+            errored={dispErrored}
             onClick={saveDispSection}
             saved={dispSaved}
             saving={dispSaving}
@@ -778,6 +853,7 @@ export default function Settings() {
               configured on the Integrations page.
             </div>
             <SaveBtn
+              errored={intErrored}
               onClick={saveIntSection}
               saved={intSaved}
               saving={intSaving}
