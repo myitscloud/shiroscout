@@ -24,10 +24,6 @@ pub struct LogEntry {
     pub message:   String,
 }
 
-// ─── App state ────────────────────────────────────────────────
-// Minimal — LLM state is now stateless (key loaded from keyring per call).
-struct AppState {}
-
 // ═══════════════════════════════════════════════════════════════
 //  POWERSHELL COMMANDS
 // ═══════════════════════════════════════════════════════════════
@@ -673,7 +669,6 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(AppState {})
         .invoke_handler(tauri::generate_handler![
             // PowerShell
             run_ps,
