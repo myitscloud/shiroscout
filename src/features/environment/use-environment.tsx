@@ -3,9 +3,9 @@ import { EnvironmentContext } from "./environment-provider";
 
 // ─── Re-export everything so other files import from one place ─
 export type {
+  EnvironmentContextValue,
   LogEntry,
   NetworkInfo,
-  EnvironmentContextValue,
 } from "./environment-provider";
 
 // ─── Hook ─────────────────────────────────────────────────────

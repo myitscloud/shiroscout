@@ -396,7 +396,7 @@ function UserRow({
                     `Unlock-LocalUser -Name "${user.username}"`
                   )
                 }
-                status={actions["unlock"] ?? "idle"}
+                status={actions.unlock ?? "idle"}
                 variant="success"
               />
             )}
@@ -410,7 +410,7 @@ function UserRow({
                     `Enable-LocalUser -Name "${user.username}"`
                   )
                 }
-                status={actions["enable"] ?? "idle"}
+                status={actions.enable ?? "idle"}
                 variant="success"
               />
             )}
@@ -425,7 +425,7 @@ function UserRow({
                     `Disable-LocalUser -Name "${user.username}"`
                   )
                 }
-                status={actions["disable"] ?? "idle"}
+                status={actions.disable ?? "idle"}
                 variant="danger"
               />
             )}
@@ -436,7 +436,7 @@ function UserRow({
                 setPwdValue("");
                 setPwdShow(false);
               }}
-              status={pwdOpen ? "idle" : (actions["resetpwd"] ?? "idle")}
+              status={pwdOpen ? "idle" : (actions.resetpwd ?? "idle")}
               variant={pwdOpen ? "default" : "warning"}
             />
             <ActionBtn
@@ -448,7 +448,7 @@ function UserRow({
                   `Get-LocalUser -Name "${user.username}" | Format-List`
                 )
               }
-              status={actions["props"] ?? "idle"}
+              status={actions.props ?? "idle"}
               variant="default"
             />
           </div>
@@ -584,7 +584,7 @@ function UserRow({
                 disabled={!pwdValue.trim()}
                 label="Apply Reset"
                 onClick={handleResetPwd}
-                status={actions["resetpwd"] ?? "idle"}
+                status={actions.resetpwd ?? "idle"}
                 variant="warning"
               />
             </div>

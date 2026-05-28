@@ -1,2 +1,4 @@
 import Integrations from "@/features/integrations/integrations";
-export function Component() { return <Integrations />; }
+export function Component() {
+  return <Integrations />;
+}

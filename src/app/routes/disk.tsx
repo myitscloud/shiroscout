@@ -1,2 +1,4 @@
 import Disk from "@/features/disk/disk";
-export function Component() { return <Disk />; }
+export function Component() {
+  return <Disk />;
+}

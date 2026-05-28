@@ -1,5 +1,5 @@
-import ShiroLayout from "@/features/shell/layout";
 import Dashboard from "@/features/dashboard/dashboard";
+import ShiroLayout from "@/features/shell/layout";
 
 export function Component() {
   return (

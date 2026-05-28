@@ -1,30 +1,30 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
-import { runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
+import { runPs } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 interface MachineStats {
-  totalRAM:    number;
-  usedRAM:     number;
   diskTotalGB: number;
-  diskUsedGB:  number;
-  uptimeDays:  number;
-  uptimeHours: number;
-  lastBoot:    string;
-  osCaption:   string;
-  loggedUser:  string;
-  lastLogon:   string;
-  ipAddress:   string;
-  serialNum:   string;
+  diskUsedGB: number;
+  ipAddress: string;
+  lastBoot: string;
+  lastLogon: string;
+  loggedUser: string;
   manufacturer: string;
-  model:       string;
+  model: string;
+  osCaption: string;
+  serialNum: string;
+  totalRAM: number;
+  uptimeDays: number;
+  uptimeHours: number;
+  usedRAM: number;
 }
 
 interface Issue {
-  label:   string;
-  badge:   string;
+  badge: string;
+  label: string;
   variant: "ok" | "warn" | "err" | "info" | "purple";
 }
 
@@ -109,95 +109,182 @@ $issues | ConvertTo-Json -Compress
 
 // ─── Issue → nav path mapping ─────────────────────────────────
 function issueNavPath(label: string): string | undefined {
-  if (label.includes("Spooler"))        return "/fix/services";
-  if (label.includes("disk usage"))     return "/fix/disk";
-  if (label.includes("Windows Update")) return "/logs/windows-update";
-  if (label.includes("failed logon"))   return "/logs/security";
-  if (label.includes("Defender"))       return "/fix/quick-fixes";
-  if (label.includes("events") || label.includes("errors in last")) return "/logs/event-logs";
+  if (label.includes("Spooler")) {
+    return "/fix/services";
+  }
+  if (label.includes("disk usage")) {
+    return "/fix/disk";
+  }
+  if (label.includes("Windows Update")) {
+    return "/logs/windows-update";
+  }
+  if (label.includes("failed logon")) {
+    return "/logs/security";
+  }
+  if (label.includes("Defender")) {
+    return "/fix/quick-fixes";
+  }
+  if (label.includes("events") || label.includes("errors in last")) {
+    return "/logs/event-logs";
+  }
   return undefined;
 }
 
 // ─── Shared micro-components ──────────────────────────────────
-function Badge({ text, variant }: { text: string; variant: "ok" | "warn" | "err" | "info" | "purple" }) {
+function Badge({
+  text,
+  variant,
+}: {
+  text: string;
+  variant: "ok" | "warn" | "err" | "info" | "purple";
+}) {
   const map = {
-    ok:     { bg: ss.badgeOkBg,     color: ss.badgeOk     },
-    warn:   { bg: ss.badgeWarnBg,   color: ss.badgeWarn   },
-    err:    { bg: ss.badgeErrBg,    color: ss.badgeErr     },
-    info:   { bg: ss.badgeInfoBg,   color: ss.badgeInfo   },
+    ok: { bg: ss.badgeOkBg, color: ss.badgeOk },
+    warn: { bg: ss.badgeWarnBg, color: ss.badgeWarn },
+    err: { bg: ss.badgeErrBg, color: ss.badgeErr },
+    info: { bg: ss.badgeInfoBg, color: ss.badgeInfo },
     purple: { bg: ss.badgePurpleBg, color: ss.badgePurple },
   }[variant];
 
   return (
-    <span style={{
-      display: "inline-flex", alignItems: "center",
-      padding: "2px 8px", borderRadius: 20,
-      fontSize: 10, fontWeight: 600, fontFamily: ss.fontMono,
-      background: map.bg, color: map.color, flexShrink: 0,
-    }}>
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        padding: "2px 8px",
+        borderRadius: 20,
+        fontSize: 10,
+        fontWeight: 600,
+        fontFamily: ss.fontMono,
+        background: map.bg,
+        color: map.color,
+        flexShrink: 0,
+      }}
+    >
       {text}
     </span>
   );
 }
 
-function Card({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
+function Card({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style?: React.CSSProperties;
+}) {
   return (
-    <div style={{
-      background: ss.bgSurface, border: `1px solid ${ss.border}`,
-      borderRadius: 8, padding: 14, ...style,
-    }}>
+    <div
+      style={{
+        background: ss.bgSurface,
+        border: `1px solid ${ss.border}`,
+        borderRadius: 8,
+        padding: 14,
+        ...style,
+      }}
+    >
       {children}
     </div>
   );
 }
 
-function CardTitle({ children, color }: { children: React.ReactNode; color?: string }) {
+function CardTitle({
+  children,
+  color,
+}: {
+  children: React.ReactNode;
+  color?: string;
+}) {
   return (
-    <div style={{
-      fontSize: 12, fontWeight: 600,
-      color: color ?? ss.textSecondary,
-      marginBottom: 10,
-      display: "flex", alignItems: "center", gap: 6,
-      textTransform: "uppercase", letterSpacing: ".05em",
-      fontFamily: ss.fontUI,
-    }}>
+    <div
+      style={{
+        fontSize: 12,
+        fontWeight: 600,
+        color: color ?? ss.textSecondary,
+        marginBottom: 10,
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        textTransform: "uppercase",
+        letterSpacing: ".05em",
+        fontFamily: ss.fontUI,
+      }}
+    >
       {children}
     </div>
   );
 }
 
-function InfoRow({ label, value, badge, onNav }: {
-  label:  string;
+function InfoRow({
+  label,
+  value,
+  badge,
+  onNav,
+}: {
+  label: string;
   value?: string;
   badge?: { text: string; variant: "ok" | "warn" | "err" | "info" | "purple" };
   onNav?: () => void;
 }) {
   const [hov, setHov] = useState(false);
   return (
-    <div style={{
-      display: "flex", justifyContent: "space-between", alignItems: "center",
-      padding: "5px 0", borderBottom: `1px solid ${ss.borderSubtle}`,
-    }}>
-      <span style={{ color: ss.textSecondary, fontSize: 11, flex: 1, minWidth: 0, marginRight: 8 }}>{label}</span>
-      <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-        {badge
-          ? <Badge text={badge.text} variant={badge.variant} />
-          : <span style={{ fontFamily: ss.fontMono, fontSize: 11, color: ss.textPrimary }}>{value}</span>
-        }
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        padding: "5px 0",
+        borderBottom: `1px solid ${ss.borderSubtle}`,
+      }}
+    >
+      <span
+        style={{
+          color: ss.textSecondary,
+          fontSize: 11,
+          flex: 1,
+          minWidth: 0,
+          marginRight: 8,
+        }}
+      >
+        {label}
+      </span>
+      <div
+        style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}
+      >
+        {badge ? (
+          <Badge text={badge.text} variant={badge.variant} />
+        ) : (
+          <span
+            style={{
+              fontFamily: ss.fontMono,
+              fontSize: 11,
+              color: ss.textPrimary,
+            }}
+          >
+            {value}
+          </span>
+        )}
         {onNav && (
           <button
             onClick={onNav}
             onMouseEnter={() => setHov(true)}
             onMouseLeave={() => setHov(false)}
-            title="Go to related tool"
             style={{
               background: hov ? ss.bgActive : "none",
               border: `1px solid ${hov ? ss.border : "transparent"}`,
-              borderRadius: 4, width: 18, height: 18,
-              display: "flex", alignItems: "center", justifyContent: "center",
-              cursor: "pointer", color: hov ? ss.accentBlue : ss.textMuted,
-              fontSize: 12, transition: "all .12s", flexShrink: 0,
+              borderRadius: 4,
+              width: 18,
+              height: 18,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              color: hov ? ss.accentBlue : ss.textMuted,
+              fontSize: 12,
+              transition: "all .12s",
+              flexShrink: 0,
             }}
+            title="Go to related tool"
           >
             →
           </button>
@@ -209,37 +296,77 @@ function InfoRow({ label, value, badge, onNav }: {
 
 function ProgressBar({ value, color }: { value: number; color: string }) {
   return (
-    <div style={{ height: 3, background: ss.bgActive, borderRadius: 2, marginTop: 8, overflow: "hidden" }}>
-      <div style={{ height: "100%", width: `${Math.min(value, 100)}%`, background: color, borderRadius: 2, transition: "width .4s" }} />
+    <div
+      style={{
+        height: 3,
+        background: ss.bgActive,
+        borderRadius: 2,
+        marginTop: 8,
+        overflow: "hidden",
+      }}
+    >
+      <div
+        style={{
+          height: "100%",
+          width: `${Math.min(value, 100)}%`,
+          background: color,
+          borderRadius: 2,
+          transition: "width .4s",
+        }}
+      />
     </div>
   );
 }
 
 function ActionBtn({
-  children, onClick, variant = "ghost",
-}: { children: React.ReactNode; onClick?: () => void; variant?: "primary" | "ghost" | "checking" }) {
+  children,
+  onClick,
+  variant = "ghost",
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  variant?: "primary" | "ghost" | "checking";
+}) {
   const [hov, setHov] = useState(false);
-  const isPrimary  = variant === "primary";
+  const isPrimary = variant === "primary";
   const isChecking = variant === "checking";
 
   return (
     <button
-      onClick={onClick}
       disabled={isChecking}
+      onClick={onClick}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
-        display: "inline-flex", alignItems: "center", gap: 5,
-        padding: "6px 12px", borderRadius: 6,
-        fontSize: 11, cursor: isChecking ? "default" : "pointer",
-        fontFamily: ss.fontUI, transition: "all .12s",
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 5,
+        padding: "6px 12px",
+        borderRadius: 6,
+        fontSize: 11,
+        cursor: isChecking ? "default" : "pointer",
+        fontFamily: ss.fontUI,
+        transition: "all .12s",
         border: `1px solid ${isPrimary ? ss.accentBlueBorder : isChecking ? ss.accentBlueBorder : ss.border}`,
         background: isPrimary
-          ? hov ? "#1f4a75" : "#1a3a5c"
-          : isChecking ? ss.accentBlueBg
-          : hov ? ss.bgActive : ss.bgRaised,
-        color: isPrimary ? ss.accentBlue : isChecking ? ss.accentBlue : hov ? ss.textPrimary : ss.textSecondary,
-        animation: isChecking ? "recheck-pulse 1s ease-in-out infinite" : "none",
+          ? hov
+            ? "#1f4a75"
+            : "#1a3a5c"
+          : isChecking
+            ? ss.accentBlueBg
+            : hov
+              ? ss.bgActive
+              : ss.bgRaised,
+        color: isPrimary
+          ? ss.accentBlue
+          : isChecking
+            ? ss.accentBlue
+            : hov
+              ? ss.textPrimary
+              : ss.textSecondary,
+        animation: isChecking
+          ? "recheck-pulse 1s ease-in-out infinite"
+          : "none",
       }}
     >
       {children}
@@ -249,35 +376,68 @@ function ActionBtn({
 
 // ─── Stat card ────────────────────────────────────────────────
 function StatCard({
-  label, value, sub, color, progress, alert,
-}: { label: string; value: string; sub: string; color: string; progress: number; alert?: boolean }) {
+  label,
+  value,
+  sub,
+  color,
+  progress,
+  alert,
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  color: string;
+  progress: number;
+  alert?: boolean;
+}) {
   return (
-    <div style={{
-      background: ss.bgSurface,
-      border: `1px solid ${alert ? color : ss.border}`,
-      borderRadius: 8, padding: "12px 14px",
-      transition: "border-color .3s",
-      boxShadow: alert ? `0 0 0 3px ${color}18` : "none",
-    }}>
-      <div style={{ fontSize: 10, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 6 }}>
+    <div
+      style={{
+        background: ss.bgSurface,
+        border: `1px solid ${alert ? color : ss.border}`,
+        borderRadius: 8,
+        padding: "12px 14px",
+        transition: "border-color .3s",
+        boxShadow: alert ? `0 0 0 3px ${color}18` : "none",
+      }}
+    >
+      <div
+        style={{
+          fontSize: 10,
+          color: ss.textMuted,
+          textTransform: "uppercase",
+          letterSpacing: ".07em",
+          marginBottom: 6,
+        }}
+      >
         {label}
       </div>
-      <div style={{ fontSize: 22, fontWeight: 600, fontFamily: ss.fontMono, color }}>
+      <div
+        style={{
+          fontSize: 22,
+          fontWeight: 600,
+          fontFamily: ss.fontMono,
+          color,
+        }}
+      >
         {value}
       </div>
-      <ProgressBar value={progress} color={color} />
-      <div style={{ fontSize: 10, color: ss.textMuted, marginTop: 3 }}>{sub}</div>
+      <ProgressBar color={color} value={progress} />
+      <div style={{ fontSize: 10, color: ss.textMuted, marginTop: 3 }}>
+        {sub}
+      </div>
     </div>
   );
 }
 
 // ─── Main Dashboard ───────────────────────────────────────────
 export default function Dashboard() {
-  const { env, pcName, recheck, checking, addLog, networkInfo } = useEnvironment();
+  const { env, pcName, recheck, checking, addLog, networkInfo } =
+    useEnvironment();
   const navigate = useNavigate();
-  const [stats,         setStats]         = useState<MachineStats | null>(null);
+  const [stats, setStats] = useState<MachineStats | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
-  const [issues,        setIssues]        = useState<Issue[]>([]);
+  const [issues, setIssues] = useState<Issue[]>([]);
   const [issuesLoading, setIssuesLoading] = useState(true);
 
   // Load + poll stats every 30s
@@ -290,12 +450,17 @@ export default function Dashboard() {
           setStats(JSON.parse(r.stdout.trim()));
           setLastRefreshed(new Date());
         }
-      } catch { /* keep null */ }
+      } catch {
+        /* keep null */
+      }
     }
     load();
     const t = setInterval(load, 30_000);
-    return () => { cancelled = true; clearInterval(t); };
-  }, [pcName]);
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
+  }, []);
 
   // Load issues on PC change
   useEffect(() => {
@@ -307,36 +472,42 @@ export default function Dashboard() {
           const raw = JSON.parse(r.stdout.trim());
           setIssues((Array.isArray(raw) ? raw : [raw]) as Issue[]);
         }
-      } catch { /* keep empty */ }
+      } catch {
+        /* keep empty */
+      }
       setIssuesLoading(false);
     }
     loadIssues();
-  }, [pcName]);
+  }, []);
 
   function handleAnalyzeAI() {
     addLog("log-ai", "[AI] Initiating log collection and analysis…");
     navigate("/ai/diagnostics");
   }
 
-  const ramPct  = stats ? Math.round((stats.usedRAM  / stats.totalRAM)  * 100) : 0;
-  const diskPct = stats ? Math.round((stats.diskUsedGB / stats.diskTotalGB) * 100) : 0;
-  const diskColor = diskPct > 90 ? ss.ledRed : diskPct > 75 ? ss.ledYellow : ss.ledGreen;
-  const ramColor  = ramPct  > 90 ? ss.ledRed : ramPct  > 80 ? ss.ledYellow : ss.ledGreen;
+  const ramPct = stats ? Math.round((stats.usedRAM / stats.totalRAM) * 100) : 0;
+  const diskPct = stats
+    ? Math.round((stats.diskUsedGB / stats.diskTotalGB) * 100)
+    : 0;
+  const diskColor =
+    diskPct > 90 ? ss.ledRed : diskPct > 75 ? ss.ledYellow : ss.ledGreen;
+  const ramColor =
+    ramPct > 90 ? ss.ledRed : ramPct > 80 ? ss.ledYellow : ss.ledGreen;
 
   const hardware = stats ? `${stats.manufacturer} ${stats.model}`.trim() : "—";
 
   const envLabel = {
-    checking:  "Checking…",
+    checking: "Checking…",
     workgroup: "Workgroup",
-    domain:    `AD Domain — ${env.domainName}`,
-    azure:     `Azure AD — ${env.domainName}`,
+    domain: `AD Domain — ${env.domainName}`,
+    azure: `Azure AD — ${env.domainName}`,
   }[env.envType];
 
   const envBadgeVariant: "ok" | "warn" | "err" | "info" = {
-    checking:  "info",
+    checking: "info",
     workgroup: "warn",
-    domain:    "ok",
-    azure:     "ok",
+    domain: "ok",
+    azure: "ok",
   }[env.envType] as "ok" | "warn" | "err" | "info";
 
   return (
@@ -350,103 +521,187 @@ export default function Dashboard() {
       `}</style>
 
       {/* Page header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: 14,
+        }}
+      >
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600, color: ss.textPrimary }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2">
-              <rect x="3" y="3" width="7" height="7"/>
-              <rect x="14" y="3" width="7" height="7"/>
-              <rect x="14" y="14" width="7" height="7"/>
-              <rect x="3" y="14" width="7" height="7"/>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 15,
+              fontWeight: 600,
+              color: ss.textPrimary,
+            }}
+          >
+            <svg
+              fill="none"
+              height="18"
+              stroke={ss.accentBlue}
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="18"
+            >
+              <rect height="7" width="7" x="3" y="3" />
+              <rect height="7" width="7" x="14" y="3" />
+              <rect height="7" width="7" x="14" y="14" />
+              <rect height="7" width="7" x="3" y="14" />
             </svg>
             Dashboard
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            {pcName} — {lastRefreshed
+            {pcName} —{" "}
+            {lastRefreshed
               ? `Refreshed ${lastRefreshed.toLocaleTimeString("en-US", { hour12: false })} · auto-updates every 30s`
               : "Loading…"}
           </div>
         </div>
-        <ActionBtn variant={checking ? "checking" : "ghost"} onClick={checking ? undefined : () => recheck()}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-            style={{ animation: checking ? "ss-spin .8s linear infinite" : "none" }}>
-            <polyline points="23 4 23 10 17 10"/>
-            <polyline points="1 20 1 14 7 14"/>
-            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
+        <ActionBtn
+          onClick={checking ? undefined : () => recheck()}
+          variant={checking ? "checking" : "ghost"}
+        >
+          <svg
+            fill="none"
+            height="12"
+            stroke="currentColor"
+            strokeWidth="2"
+            style={{
+              animation: checking ? "ss-spin .8s linear infinite" : "none",
+            }}
+            viewBox="0 0 24 24"
+            width="12"
+          >
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
           </svg>
           {checking ? "Checking…" : "Refresh"}
         </ActionBtn>
       </div>
 
       {/* Stat cards — Memory, Disk, Uptime (CPU removed: snapshot, not useful for L2/L3) */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 14 }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(3,1fr)",
+          gap: 12,
+          marginBottom: 14,
+        }}
+      >
         <StatCard
-          label="Memory"
-          value={stats ? `${stats.usedRAM} GB` : "…"}
-          color={ramColor}
-          progress={ramPct}
-          sub={stats ? `${ramPct}% used of ${stats.totalRAM} GB total` : "Loading…"}
           alert={ramPct > 80}
+          color={ramColor}
+          label="Memory"
+          progress={ramPct}
+          sub={
+            stats ? `${ramPct}% used of ${stats.totalRAM} GB total` : "Loading…"
+          }
+          value={stats ? `${stats.usedRAM} GB` : "…"}
         />
         <StatCard
-          label="Disk C:"
-          value={stats ? `${diskPct}%` : "…"}
-          color={diskColor}
-          progress={diskPct}
-          sub={stats ? `${stats.diskUsedGB} GB / ${stats.diskTotalGB} GB used` : "Loading…"}
           alert={diskPct > 75}
+          color={diskColor}
+          label="Disk C:"
+          progress={diskPct}
+          sub={
+            stats
+              ? `${stats.diskUsedGB} GB / ${stats.diskTotalGB} GB used`
+              : "Loading…"
+          }
+          value={stats ? `${diskPct}%` : "…"}
         />
         <StatCard
-          label="Uptime"
-          value={stats ? `${stats.uptimeDays}d ${stats.uptimeHours}h` : "…"}
           color={ss.textSecondary}
+          label="Uptime"
           progress={0}
           sub={stats ? `Last boot: ${stats.lastBoot}` : "Loading…"}
+          value={stats ? `${stats.uptimeDays}d ${stats.uptimeHours}h` : "…"}
         />
       </div>
 
       {/* Active Issues (60%) + Machine Info (40%) */}
       <div style={{ display: "grid", gridTemplateColumns: "3fr 2fr", gap: 12 }}>
-
         {/* Active Issues */}
         <Card>
           <CardTitle color={ss.ledRed}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
-              <line x1="12" y1="9" x2="12" y2="13"/>
-              <line x1="12" y1="17" x2="12.01" y2="17"/>
+            <svg
+              fill="none"
+              height="13"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="13"
+            >
+              <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+              <line x1="12" x2="12" y1="9" y2="13" />
+              <line x1="12" x2="12.01" y1="17" y2="17" />
             </svg>
             Active Issues
           </CardTitle>
 
           {issuesLoading ? (
-            <div style={{ color: ss.textMuted, fontSize: 11, padding: "8px 0", display: "flex", alignItems: "center", gap: 6 }}>
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={ss.accentBlue} strokeWidth="2"
-                style={{ animation: "ss-spin .8s linear infinite" }}>
-                <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9"/><polyline points="21 3 21 9 15 9"/>
+            <div
+              style={{
+                color: ss.textMuted,
+                fontSize: 11,
+                padding: "8px 0",
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+              }}
+            >
+              <svg
+                fill="none"
+                height="11"
+                stroke={ss.accentBlue}
+                strokeWidth="2"
+                style={{ animation: "ss-spin .8s linear infinite" }}
+                viewBox="0 0 24 24"
+                width="11"
+              >
+                <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
+                <polyline points="21 3 21 9 15 9" />
               </svg>
               Checking system…
             </div>
-          ) : issues.map((issue) => {
-            const path = issueNavPath(issue.label);
-            return (
-              <InfoRow
-                key={issue.label}
-                label={issue.label}
-                badge={{ text: issue.badge, variant: issue.variant }}
-                onNav={path ? () => navigate(path) : undefined}
-              />
-            );
-          })}
+          ) : (
+            issues.map((issue) => {
+              const path = issueNavPath(issue.label);
+              return (
+                <InfoRow
+                  badge={{ text: issue.badge, variant: issue.variant }}
+                  key={issue.label}
+                  label={issue.label}
+                  onNav={path ? () => navigate(path) : undefined}
+                />
+              );
+            })
+          )}
 
           <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
-            <ActionBtn variant="primary" onClick={handleAnalyzeAI}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
+            <ActionBtn onClick={handleAnalyzeAI} variant="primary">
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
               </svg>
               Analyze with AI
             </ActionBtn>
-            <ActionBtn variant="ghost" onClick={() => navigate("/fix/quick-fixes")}>
+            <ActionBtn
+              onClick={() => navigate("/fix/quick-fixes")}
+              variant="ghost"
+            >
               Quick Fix
             </ActionBtn>
           </div>
@@ -455,21 +710,41 @@ export default function Dashboard() {
         {/* Machine Info */}
         <Card>
           <CardTitle>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="12"
+            >
+              <rect height="14" rx="2" width="20" x="2" y="3" />
+              <path d="M8 21h8M12 17v4" />
             </svg>
             Machine Info
           </CardTitle>
-          <InfoRow label="Hostname"       value={pcName || "—"} />
-          <InfoRow label="Hardware"       value={hardware} />
-          <InfoRow label="Serial No."     value={stats?.serialNum || "—"} />
-          <InfoRow label="OS"             value={stats?.osCaption || "—"} />
-          <InfoRow label="Logged-in user" value={stats?.loggedUser  || "—"} />
-          <InfoRow label="Last logon"     value={stats?.lastLogon   || "—"} />
-          <InfoRow label="IP Address"     value={stats?.ipAddress   || networkInfo.ipv4 || "—"} />
-          <InfoRow label="Domain"         value={env.domainName     || "—"} />
-          <div style={{ padding: "5px 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ color: ss.textSecondary, fontSize: 11 }}>Environment</span>
+          <InfoRow label="Hostname" value={pcName || "—"} />
+          <InfoRow label="Hardware" value={hardware} />
+          <InfoRow label="Serial No." value={stats?.serialNum || "—"} />
+          <InfoRow label="OS" value={stats?.osCaption || "—"} />
+          <InfoRow label="Logged-in user" value={stats?.loggedUser || "—"} />
+          <InfoRow label="Last logon" value={stats?.lastLogon || "—"} />
+          <InfoRow
+            label="IP Address"
+            value={stats?.ipAddress || networkInfo.ipv4 || "—"}
+          />
+          <InfoRow label="Domain" value={env.domainName || "—"} />
+          <div
+            style={{
+              padding: "5px 0",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <span style={{ color: ss.textSecondary, fontSize: 11 }}>
+              Environment
+            </span>
             <Badge text={envLabel} variant={envBadgeVariant} />
           </div>
         </Card>
@@ -477,23 +752,35 @@ export default function Dashboard() {
 
       {/* Workgroup warning banner */}
       {env.envType === "workgroup" && (
-        <div style={{
-          marginTop: 14,
-          background: ss.badgeWarnBg,
-          border: `1px solid rgba(210,153,34,.25)`,
-          borderRadius: 8, padding: "12px 14px",
-          display: "flex", alignItems: "center", gap: 10,
-        }}>
-          <div style={{
-            width: 10, height: 10, borderRadius: "50%",
-            background: ss.ledYellow, boxShadow: `0 0 6px ${ss.ledYellowGlow}`, flexShrink: 0,
-          }} />
+        <div
+          style={{
+            marginTop: 14,
+            background: ss.badgeWarnBg,
+            border: "1px solid rgba(210,153,34,.25)",
+            borderRadius: 8,
+            padding: "12px 14px",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <div
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: "50%",
+              background: ss.ledYellow,
+              boxShadow: `0 0 6px ${ss.ledYellowGlow}`,
+              flexShrink: 0,
+            }}
+          />
           <div>
             <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}>
               Workgroup detected — domain-only tools are locked
             </div>
             <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
-              Group Policy, AD Users, and SCCM features require an Active Directory or Azure AD environment.
+              Group Policy, AD Users, and SCCM features require an Active
+              Directory or Azure AD environment.
             </div>
           </div>
         </div>
@@ -501,17 +788,28 @@ export default function Dashboard() {
 
       {/* SCCM degraded banner */}
       {env.sccm === "stopped" && env.envType !== "workgroup" && (
-        <div style={{
-          marginTop: 14,
-          background: ss.badgeWarnBg,
-          border: `1px solid rgba(210,153,34,.3)`,
-          borderRadius: 8, padding: "12px 14px",
-          display: "flex", alignItems: "center", gap: 10,
-        }}>
-          <div style={{
-            width: 10, height: 10, borderRadius: "50%",
-            background: ss.ledYellow, boxShadow: `0 0 6px ${ss.ledYellowGlow}`, flexShrink: 0,
-          }} />
+        <div
+          style={{
+            marginTop: 14,
+            background: ss.badgeWarnBg,
+            border: "1px solid rgba(210,153,34,.3)",
+            borderRadius: 8,
+            padding: "12px 14px",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <div
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: "50%",
+              background: ss.ledYellow,
+              boxShadow: `0 0 6px ${ss.ledYellowGlow}`,
+              flexShrink: 0,
+            }}
+          />
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}>
               CcmExec service installed but not running — SCCM tools degraded
@@ -520,12 +818,11 @@ export default function Dashboard() {
               Start the service to restore full ConfigMgr access.
             </div>
           </div>
-          <ActionBtn variant="ghost" onClick={() => navigate("/fix/services")}>
+          <ActionBtn onClick={() => navigate("/fix/services")} variant="ghost">
             Fix Now
           </ActionBtn>
         </div>
       )}
-
     </div>
   );
 }

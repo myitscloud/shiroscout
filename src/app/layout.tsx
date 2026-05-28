@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
+import { ActivityLogBar } from "./activity-log-bar";
 import { ShiroNavbar } from "./navbar";
 import { ShiroSidenav } from "./sidenav";
-import { ActivityLogBar } from "./activity-log-bar";
 
 interface ShiroLayoutProps {
   children: ReactNode;
@@ -11,7 +11,7 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
   const [logExpanded, setLogExpanded] = useState(false);
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-background">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-background">
       {/* Top Navbar */}
       <ShiroNavbar />
 
@@ -21,7 +21,7 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
         <ShiroSidenav />
 
         {/* Center Content */}
-        <main className="flex-1 overflow-auto p-4 bg-background">
+        <main className="flex-1 overflow-auto bg-background p-4">
           {children}
         </main>
       </div>

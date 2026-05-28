@@ -1,2 +1,4 @@
 import Users from "@/features/users/users";
-export function Component() { return <Users />; }
+export function Component() {
+  return <Users />;
+}
