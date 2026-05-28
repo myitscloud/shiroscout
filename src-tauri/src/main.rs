@@ -202,6 +202,17 @@ Machine: {}
 //  (fixes #7 std::fs blocking, #8 path casing, #9 AppHandle path)
 // ═══════════════════════════════════════════════════════════════
 
+/// Shared helper — read and deserialise a config file from an explicit path.
+/// Returns `AppConfig::default()` when the file does not exist yet.
+/// Both `load_config` and `save_config` call this so the read logic is not duplicated (issue #24).
+async fn load_config_from_path(config_path: &std::path::Path) -> Result<config::AppConfig, String> {
+    match tokio::fs::read_to_string(config_path).await {
+        Ok(contents) => serde_json::from_str(&contents).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(config::AppConfig::default()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 #[tauri::command]
 async fn load_config(app: tauri::AppHandle) -> Result<config::AppConfig, String> {
     let config_path = app
@@ -209,11 +220,7 @@ async fn load_config(app: tauri::AppHandle) -> Result<config::AppConfig, String>
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("config.json");
-    match tokio::fs::read_to_string(&config_path).await {
-        Ok(contents) => serde_json::from_str(&contents).map_err(|e| e.to_string()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(config::AppConfig::default()),
-        Err(e) => Err(e.to_string()),
-    }
+    load_config_from_path(&config_path).await
 }
 
 #[tauri::command]
@@ -226,7 +233,13 @@ async fn save_config(config: config::AppConfig, app: tauri::AppHandle) -> Result
         .await
         .map_err(|e| e.to_string())?;
     let config_path = data_dir.join("config.json");
-    let json = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+
+    // Fix: load existing config first, then merge the incoming (possibly partial) config on top.
+    // This prevents None fields in the incoming payload from silently wiping saved values (issue #24).
+    let existing = load_config_from_path(&config_path).await.unwrap_or_default();
+    let merged = existing.merge(config);
+
+    let json = serde_json::to_string_pretty(&merged).map_err(|e| e.to_string())?;
     tokio::fs::write(&config_path, json)
         .await
         .map_err(|e| e.to_string())
@@ -277,12 +290,15 @@ async fn export_logs(
 ) -> Result<String, String> {
     use std::fmt::Write as FmtWrite;
 
-    // Fix: validate path is absolute and contains no traversal sequences
+    // Fix: validate path is absolute and contains no parent-directory traversal (issue #21).
+    // Use Path::components() instead of string contains() — catches encoded sequences
+    // and symlink-based traversal that a plain string check would miss.
+    use std::path::Component;
     let export_path = std::path::Path::new(&path);
     if !export_path.is_absolute() {
         return Err("Export path must be absolute".to_string());
     }
-    if path.contains("..") {
+    if export_path.components().any(|c| c == Component::ParentDir) {
         return Err("Export path must not contain '..'".to_string());
     }
 

@@ -24,7 +24,8 @@ pub struct PsError {
 
 /// Options for PowerShell execution.
 /// `run_as` and `elevated` have been removed — they were dead code (issue #11).
-#[derive(Debug, Deserialize)]
+/// Deserialize removed — PsOptions is only constructed from Rust, never from JSON (issue #26).
+#[derive(Debug, Clone)]
 pub struct PsOptions {
     pub target:       Option<String>,
     pub timeout_secs: Option<u64>,
