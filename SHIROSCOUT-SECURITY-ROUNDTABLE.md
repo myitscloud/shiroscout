@@ -1,0 +1,209 @@
+# ShiroScout Security & UX Roundtable
+> **Document name:** `SHIROSCOUT-SECURITY-ROUNDTABLE.md`  
+> **Purpose:** Starter document for team roundtable discussions on security, UX, and architectural decisions  
+> **Last updated:** 2026-05-29  
+> **Agents:** UX Designer, NetSec Engineer  
+> **Scope:** Entire codebase (React 18 + TypeScript + MUI v5 + Tauri v2 + Rust)
+
+---
+
+## Table of Contents
+1. [Audit Findings by Severity](#audit-findings-by-severity)
+2. [Core Security & Networking Risks](#core-security--networking-risks)
+3. [Recommended Rules for the Decision Team](#recommended-rules-for-the-decision-team)
+4. [Navigating the Compromise: Security vs. Functionality](#navigating-the-compromise-security-vs-functionality)
+5. [Todo Checklist](#todo-checklist)
+6. [Scorecard](#scorecard)
+7. [GitHub Issue Links](#github-issue-links)
+
+---
+
+## Audit Findings by Severity
+
+### 🔴 Critical — Must Fix Immediately
+
+1. **Arbitrary PowerShell execution exposed to renderer**  
+   `src-tauri/src/main.rs:36-49` — The `run_ps` Tauri command lets the frontend execute any PowerShell command. The denylist (`ps.rs:23-28`) blocks only 4 patterns + standalone `iex`. Bypassable via char-code reconstruction, alternate cmdlets, or encoding. A webview compromise = full system access.
+
+2. **Unescaped command injection in `run_remote`**  
+   `src-tauri/src/ps.rs:117-130` — The `cmd` argument is embedded raw into `Invoke-Command -ScriptBlock { {cmd} }`. A `}` in the command prematurely closes the script block, letting an attacker execute arbitrary code on the *remote* machine.
+
+### 🟠 High — Fix In Next Sprint
+
+3. **SMTP password stored in plaintext JSON**  
+   `src-tauri/src/config.rs:29-30` — Saved to `app_data_dir/config.json` unencrypted. Move to OS keyring.
+
+4. **Sidebar is an 883-line monolith**  
+   `src/app/sidenav.tsx:1-883` — 29 inline SVG icons, hardcoded badge counts. Extract icons to `src/components/icons/`.
+
+5. **Raw Rust error strings shown to users**  
+   `integrations.tsx`, `tickets.tsx` — SMTP errors displayed verbatim. Wrap in user-friendly messages.
+
+6. **`send_wol` MAC address interpolation**  
+   `src-tauri/src/main.rs:329-337` — MAC address interpolated into PS format string; braces could break the script block.
+
+### 🟡 Medium — Fix Within 30 Days
+
+7. **No Content-Security-Policy** — `src-tauri/tauri.conf.json`
+8. **Port 0-65535 accepted blindly in SMTP** — `src-tauri/src/main.rs:543`
+9. **Empty `title: ""` in Settings sidebar** — `src/app/sidenav.tsx:566-587`
+10. **"Fix History" miscategorized under "AI Assistant"** — `src/app/sidenav.tsx:522-523`
+11. **Hardcoded badge counts in sidebar** — `src/app/sidenav.tsx`
+12. **No responsive breakpoints** — All feature files
+13. **Zero accessibility** — All feature files
+14. **Destructive actions lack confirmation dialogs** — `src/features/quick-fixes/quick-fixes.tsx`
+
+### 🟢 Low — Nice to Have
+
+15. **Inline styles dominate every file**
+16. **Empty states use technical logging language**
+17. **AI multi-provider UI is misleading**
+18. ✅ **API key stored in keyring** — Confirmed secure
+19. ✅ **SQLite queries parameterized** — Confirmed secure
+20. ✅ **Dependency versions current** — No known CVEs
+
+---
+
+## Core Security & Networking Risks
+
+> **Enterprise Architecture Dilemma:** When you mix a high-level web interface (React), a systems-level backend (Rust), and deep OS automation (PowerShell), you are essentially building a powerful remote execution engine. If it isn't locked down tightly, it can quickly become a massive security liability.
+
+### Key Attack Vectors
+
+* **PowerShell Injection (Command Injection):** If user input from the React frontend is concatenated directly into a PowerShell string in Rust, an attacker can input malicious characters (like `;`, `&`, or `|`) to execute arbitrary, unauthorized code.
+
+* **Privilege Escalation:** If the backend Rust service runs as `NT AUTHORITY\SYSTEM` or a local Administrator, *every* PowerShell command executed by the app inherits those massive privileges. If a standard user accesses the app, they suddenly have administrative power over the host.
+
+* **Execution Policy Bypass:** Attackers frequently use flags like `-ExecutionPolicy Bypass` to skirt around local script signing rules. The app needs to execute scripts legitimately without completely blinding the OS to malicious external scripts.
+
+* **Logging and Blind Spots:** PowerShell is a prime target for attackers. If script block logging (`Event ID 4104`) isn't enabled on the host, you will have zero visibility into what the application actually executed if a breach occurs.
+
+* **Network Exposure (WinRM/SSH):** If the Rust backend executes commands on *remote* machines, it relies on protocols like WinRM (HTTP/HTTPS) or SSH. Exposing these ports across the network increases the lateral movement risk if the app is compromised.
+
+---
+
+## Recommended Rules for the Decision Team
+
+To keep the application functional without handing over the keys to the kingdom, adopt these five architecture rules:
+
+### Rule 1: Never Pass Raw Strings (Parameterized Inputs Only)
+Do not let the backend construct commands via string interpolation (e.g., `$"Get-Service {userInput}"`). Treat PowerShell like a SQL database. Pass inputs strictly as **arguments** or parameters to a pre-defined script block or script file.
+
+### Rule 2: Decouple the Execution Context (Just Enough Administration)
+Instead of granting the web application broad administrative rights, leverage Windows **JEA (Just Enough Administration)**.
+* JEA allows you to create a specific PowerShell endpoint.
+* The application connects to this endpoint using a non-privileged account.
+* The endpoint *only* allows a strict whitelist of specific cmdlets to run, and it runs them on behalf of the user with elevated privileges safely mapped on the backend.
+
+### Rule 3: Enforce Constrained Language Mode
+Configure the PowerShell sessions opened by the Rust backend to run in **Constrained Language Mode**. This restricts advanced features (like direct .NET framework calls or Windows API access) that malware and advanced exploits use, limiting the environment to basic, safe automation.
+
+### Rule 4: Implement Strict Role-Based Access Control (RBAC)
+* **Standard Users:** Can only trigger read-only or low-impact commands (e.g., checking a service status).
+* **Admin Users:** Can trigger state-changing commands (e.g., restarting a service).
+* The Rust backend must **re-verify** these roles before passing anything to PowerShell—never trust the frontend alone.
+
+### Rule 5: Turn on Deep Auditing
+Ensure that **Script Block Logging** and **Module Logging** are enabled via Group Policy on the execution hosts. Every single line of code passed from Rust into PowerShell should be sent to the Windows Security Event Log and forwarded to a SIEM.
+
+---
+
+## Navigating the Compromise: Security vs. Functionality
+
+When your team hits a wall deciding between locking a feature down or making it usable, use this matrix to isolate risk factors rather than resorting to an all-or-nothing approach:
+
+| Feature Intent | The High-Risk Approach | The Balanced Compromise (Recommended) |
+| --- | --- | --- |
+| **User Access** | Give the app to everyone; run commands as a local domain admin. | Deploy the app via **Intune/SCCM** only to specific IT staff machines. Authenticate users via Entra ID (Azure AD) or local AD groups. |
+| **Target Execution** | Run the Rust backend directly on a critical production server. | Isolate the application backend on a dedicated, hardened management gateway/jump box. Use constrained WinRM to touch target endpoints. |
+| **Command Flexibility** | Allow users to type custom PowerShell syntax into a text box. | Hardcode specific scripts into the Rust binary or an encrypted configuration file. The user only interacts with drop-down menus, toggles, and validated text boxes (e.g., validating that an input is strictly an IP address format). |
+
+### Isolating Risk via Architecture (Worker Queue Model)
+If a specific PowerShell command absolutely *must* run with full local administrative privileges, **do not give those privileges to the web application user.** Instead:
+1. The React app writes a request to a highly secured database or queue.
+2. A separate, decoupled Windows Service (written in Rust) watches that queue.
+3. The service pulls the job, validates it against a strict set of business rules.
+4. The service executes the PowerShell task locally and writes the output back.
+5. This completely cuts off the end-user from direct interaction with the command line interface.
+
+---
+
+### 🔑 First Question for Your Meeting
+**Will this application be running PowerShell commands locally on the app's host machine, or is it intended to manage remote machines across the network?**  
+How your team approaches network isolation and WinRM security will completely depend on that distinction.
+
+---
+
+## 📋 Todo Checklist
+
+### Security (ordered by severity)
+
+- [ ] **CRIT** Tighten `run_ps` denylist + add structured command allowlist (`main.rs:36-49`, `ps.rs:23-28`)
+- [ ] **CRIT** Escape `cmd` before embedding in `Invoke-Command -ScriptBlock` (`ps.rs:117-130`)
+- [ ] **HIGH** Move SMTP password from plaintext `config.json` to OS keyring (`config.rs:29-30`)
+- [ ] **HIGH** Validate brace characters in MAC address for `send_wol` (`main.rs:329-337`)
+- [ ] **MED** Add Content-Security-Policy to `tauri.conf.json`
+- [ ] **MED** Validate SMTP port range (1-65535, reject 0) (`main.rs:543`)
+
+### UX/UI (ordered by severity)
+
+- [ ] **HIGH** Refactor 883-line sidebar — extract icons to `src/components/icons/`, split sections into sub-components (`sidenav.tsx:1-883`)
+- [ ] **HIGH** Wrap SMTP error strings in user-friendly messages (`integrations.tsx`, `tickets.tsx`)
+- [ ] **MED** Fix Settings sidebar section — add label or separator for empty title (`sidenav.tsx:566-587`)
+- [ ] **MED** Move "Fix History" out of "AI Assistant" section into "Logs" (`sidenav.tsx:522-523`)
+- [ ] **MED** Remove or make dynamic the hardcoded sidebar badge counts (`sidenav.tsx`)
+- [ ] **MED** Add confirmation dialogs to destructive quick-fix actions (`quick-fixes.tsx`)
+- [ ] **LOW** Extract reusable styled components to reduce inline style duplication
+- [ ] **LOW** Rewrite empty-state messages in user-friendly language
+- [ ] **MED** Add responsive breakpoints to all pages
+- [ ] **MED** Add aria-labels, focus trapping, and keyboard navigation to all modals and controls
+- [ ] **LOW** Update AI provider UI to reflect actual backend support or implement remaining providers
+
+### Architecture Decisions (for the roundtable)
+
+- [ ] **DISCUSS** Decide: Local execution only, remote management, or both?
+- [ ] **DISCUSS** Evaluate JEA (Just Enough Administration) as an execution boundary
+- [ ] **DISCUSS** Evaluate Constrained Language Mode for PS sessions
+- [ ] **DISCUSS** Define RBAC model: Standard vs Admin user capabilities
+- [ ] **DISCUSS** Enable Script Block Logging (Event ID 4104) on execution hosts
+- [ ] **DISCUSS** Evaluate Worker Queue Model for high-privilege operations
+- [ ] **DISCUSS** Decide authentication mechanism: Entra ID, local AD, or local accounts
+- [ ] **DISCUSS** Determine deployment strategy: Intune, SCCM, or manual MSI
+
+---
+
+## 📊 Scorecard
+
+| Category | Grade | Critical | High | Medium | Low |
+|----------|-------|----------|------|--------|-----|
+| Security | **C+** | 2 | 3 | 3 | 2 |
+| UX / UI  | **C**  | 2 | 6 | 3 | 3 |
+
+---
+
+## 🔗 GitHub Issue Links
+
+| # | Severity | Title | Labels |
+|---|----------|-------|--------|
+| [#97](https://github.com/myitscloud/shiroscout/issues/97) | 🔴 CRITICAL | Arbitrary PowerShell execution exposed to renderer via run_ps | security |
+| [#98](https://github.com/myitscloud/shiroscout/issues/98) | 🔴 CRITICAL | Unescaped command injection in run_remote (Invoke-Command -ScriptBlock) | security |
+| [#99](https://github.com/myitscloud/shiroscout/issues/99) | 🟠 HIGH | SMTP password stored in plaintext JSON (config.json) | security,backend,technical-debt |
+| [#100](https://github.com/myitscloud/shiroscout/issues/100) | 🟠 HIGH | Sidebar is an 883-line monolith — needs refactoring | ux,frontend,technical-debt |
+| [#101](https://github.com/myitscloud/shiroscout/issues/101) | 🟠 HIGH | Raw Rust error strings exposed to users in SMTP flow | ux,frontend |
+| [#102](https://github.com/myitscloud/shiroscout/issues/102) | 🟠 HIGH | send_wol MAC address interpolation risks PS script block escape | security,backend |
+| [#103](https://github.com/myitscloud/shiroscout/issues/103) | 🟡 MEDIUM | No Content-Security-Policy in Tauri config | security,backend |
+| [#104](https://github.com/myitscloud/shiroscout/issues/104) | 🟡 MEDIUM | SMTP port accepts 0-65535 with no validation | security,backend |
+| [#105](https://github.com/myitscloud/shiroscout/issues/105) | 🟡 MEDIUM | Settings sidebar section has empty title | ux,frontend |
+| [#106](https://github.com/myitscloud/shiroscout/issues/106) | 🟡 MEDIUM | Fix History miscategorized under AI Assistant | ux,frontend |
+| [#107](https://github.com/myitscloud/shiroscout/issues/107) | 🟡 MEDIUM | Hardcoded, never-changing badge counts in sidebar | ux,frontend |
+| [#108](https://github.com/myitscloud/shiroscout/issues/108) | 🟡 MEDIUM | No responsive breakpoints — hardcoded pixel widths | ux,frontend,technical-debt |
+| [#109](https://github.com/myitscloud/shiroscout/issues/109) | 🟡 MEDIUM | Zero accessibility — no aria-labels, focus trapping, keyboard nav | ux,frontend |
+| [#110](https://github.com/myitscloud/shiroscout/issues/110) | 🟡 MEDIUM | Destructive quick-fix actions lack confirmation dialogs | ux,frontend |
+| [#111](https://github.com/myitscloud/shiroscout/issues/111) | 🟢 LOW | Inline styles dominate — no reusable styled components | ux,frontend,technical-debt |
+| [#112](https://github.com/myitscloud/shiroscout/issues/112) | 🟢 LOW | Empty states use technical logging language | ux,frontend |
+| [#113](https://github.com/myitscloud/shiroscout/issues/113) | 🟢 LOW | AI multi-provider UI is misleading | ux,ai |
+| [#114](https://github.com/myitscloud/shiroscout/issues/114) | 🟢 LOW | N/A | N/A |
+
+---
+
+> **How to use this document:** Start your meeting with the first question in Section 4 (local vs remote execution). That answer determines how every other security decision cascades. Then walk through the Critical → High → Medium issues, using the "Navigating the Compromise" matrix to decide whether to lock down or keep accessible.
