@@ -219,12 +219,27 @@ export async function getApiKeyStatus(): Promise<boolean> {
  * `useTls = true` → implicit TLS (typically port 465).
  * `useTls = false` → STARTTLS on submission port (typically 587).
  */
+export type SmtpEncryption = "none" | "starttls" | "ssl_tls";
+
+/**
+ * Test SMTP connectivity by sending an email.
+ * Rust fn: test_smtp_connection(server, port, from_addr, to_addr, encryption, username?, password?, subject?, body?) -> "OK" | error
+ *
+ * `encryption`:
+ *   - "none"     → plaintext, no TLS (Mailpit, Docker, internal relays)
+ *   - "starttls" → STARTTLS upgrade on submission port 587
+ *   - "ssl_tls"  → implicit TLS on port 465
+ *
+ * When `username` and `password` are both non-empty, PLAIN/LOGIN auth is used
+ * (works with Gmail app passwords, Outlook/Office 365, custom SMTP). Otherwise
+ * the transport is unauthenticated.
+ */
 export async function testSmtpConnection(
   server: string,
   port: number,
   fromAddr: string,
   toAddr: string,
-  useTls: boolean,
+  encryption: SmtpEncryption,
   username?: string,
   password?: string,
   subject?: string,
@@ -235,7 +250,7 @@ export async function testSmtpConnection(
     port,
     fromAddr,
     toAddr,
-    useTls,
+    encryption,
     username: username ?? null,
     password: password ?? null,
     subject: subject ?? null,

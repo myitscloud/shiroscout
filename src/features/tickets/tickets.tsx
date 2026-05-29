@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { loadConfig, testSmtpConnection, type AppConfig } from "@/lib/tauri-commands";
+import { loadConfig, testSmtpConnection, type AppConfig, type SmtpEncryption } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type TicketStatus = "Draft" | "Sent" | "Failed" | "Skipped";
@@ -145,7 +145,7 @@ function TicketEditor({
         smtpConfig.port,
         smtpConfig.fromAddr,
         smtpConfig.toAddr,
-        smtpConfig.useTls,
+        smtpConfig.encryption,
         smtpConfig.username || undefined,
         smtpConfig.password || undefined,
         subject,
@@ -444,9 +444,19 @@ interface SmtpConfig {
   port: number;
   fromAddr: string;
   toAddr: string;
-  useTls: boolean;
+  encryption: SmtpEncryption;
   username: string;
   password: string;
+}
+
+/** Map the old boolean smtpUseTls + context to the new 3-way encryption string. */
+function resolveEncryption(cfg: AppConfig): SmtpEncryption {
+  if (cfg.smtpUseTls === true) return "ssl_tls";
+  // smtpUseTls false or undefined → could be STARTTLS or plaintext.
+  // Distinguish by port: port 25/1025 → plaintext; everything else → STARTTLS.
+  const port = cfg.smtpPort ?? 587;
+  if (port === 25 || port === 1025) return "none";
+  return "starttls";
 }
 
 function configToSmtp(cfg: AppConfig): SmtpConfig | null {
@@ -456,7 +466,7 @@ function configToSmtp(cfg: AppConfig): SmtpConfig | null {
     port: cfg.smtpPort ?? 587,
     fromAddr: cfg.smtpFrom,
     toAddr: cfg.smtpToAddr,
-    useTls: cfg.smtpUseTls ?? false,
+    encryption: resolveEncryption(cfg),
     username: cfg.smtpUsername ?? "",
     password: cfg.smtpPassword ?? "",
   };

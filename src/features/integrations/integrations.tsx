@@ -6,6 +6,7 @@ import {
   saveConfig,
   testSmtpConnection,
   type AppConfig,
+  type SmtpEncryption,
 } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -149,7 +150,13 @@ function configToValues(cfg: AppConfig): Record<string, string> {
   if (cfg.smtpToAddr) v.to = cfg.smtpToAddr;
   if (cfg.smtpUsername) v.user = cfg.smtpUsername;
   if (cfg.smtpPassword) v.password = cfg.smtpPassword;
-  if (cfg.smtpUseTls !== undefined) v.tls = cfg.smtpUseTls ? "SSL/TLS" : "STARTTLS";
+  if (cfg.smtpUseTls !== undefined) {
+    v.tls = cfg.smtpUseTls ? "SSL/TLS" : "STARTTLS";
+  }
+  // Port hint: if port is 25 or 1025, default to "None" for plaintext relays
+  if (cfg.smtpPort && (cfg.smtpPort === 25 || cfg.smtpPort === 1025)) {
+    v.tls = "None";
+  }
   return v;
 }
 
@@ -165,7 +172,10 @@ function valuesToSmtpConfig(values: Record<string, string>): AppConfig {
   if (values.to) cfg.smtpToAddr = values.to;
   if (values.user) cfg.smtpUsername = values.user;
   if (values.password) cfg.smtpPassword = values.password;
-  if (values.tls) cfg.smtpUseTls = values.tls === "SSL/TLS";
+  if (values.tls) {
+    // Persist old boolean for backward compat, but "None" → smtpUseTls = false
+    cfg.smtpUseTls = values.tls === "SSL/TLS";
+  }
   return cfg;
 }
 
@@ -697,7 +707,13 @@ export default function Integrations() {
       const port = Number(v.port) || 587;
       const fromAddr = v.from;
       const toAddr = v.to;
-      const useTls = v.tls === "SSL/TLS";
+      // Map UI dropdown to encryption string
+      const encMap: Record<string, SmtpEncryption> = {
+        None: "none",
+        STARTTLS: "starttls",
+        "SSL/TLS": "ssl_tls",
+      };
+      const encryption: SmtpEncryption = encMap[v.tls] ?? "starttls";
       const username = v.user || undefined;
       const password = v.password || undefined;
 
@@ -706,10 +722,10 @@ export default function Integrations() {
         throw new Error("Missing required fields: host, from, or to address");
       }
 
-      addLog("log-info", `[INT] Testing SMTP ${server}:${port} (${useTls ? "SSL/TLS" : "STARTTLS"}) → ${toAddr}…`);
+      addLog("log-info", `[INT] Testing SMTP ${server}:${port} (${encryption}) → ${toAddr}…`);
 
       try {
-        const result = await testSmtpConnection(server, port, fromAddr, toAddr, useTls, username, password);
+        const result = await testSmtpConnection(server, port, fromAddr, toAddr, encryption, username, password);
         addLog("log-ok", `[INT] SMTP test succeeded: ${result}`);
         return true;
       } catch (e) {

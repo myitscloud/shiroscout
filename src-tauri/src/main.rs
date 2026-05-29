@@ -519,29 +519,33 @@ Rules:\n\
         .map_err(|e| format!("AI returned non-JSON response: {e}\n\nRaw response:\n{raw}"))
 }
 
-/// Attempt an SMTP connection and send a test email using lettre.
+/// Attempt an SMTP connection and send an email using lettre.
 /// Returns "OK" on success or a descriptive error string on failure.
 /// Timeout: 10 seconds.
 ///
+/// `encryption` must be one of: `"none"` | `"starttls"` | `"ssl_tls"`.
+/// - `"none"` — plaintext (port 25 / Mailpit 1025 / internal relays)
+/// - `"starttls"` — STARTTLS upgrade on submission port 587
+/// - `"ssl_tls"` — implicit TLS on port 465
+///
+/// When `subject` and `body` are provided they override the built-in test
+/// message — this lets the Tickets page send real ticket emails through
+/// the same command instead of needing a separate endpoint.
+///
 /// Authentication: when `username` and `password` are both non-empty, the
 /// transport authenticates via PLAIN/LOGIN (lettre auto-negotiates). When
-/// either is empty, the transport is unauthenticated — only useful for
-/// internal relays that allow anonymous submission.
-///
-/// Transport: `use_tls = true` selects implicit TLS (typically port 465);
-/// `use_tls = false` selects STARTTLS on the standard submission port
-/// (typically 587). Plaintext relays are no longer supported.
+/// either is empty, the transport is unauthenticated.
 #[tauri::command]
 async fn test_smtp_connection(
-    server:    String,
-    port:      u16,
-    from_addr: String,
-    to_addr:   String,
-    use_tls:   bool,
-    username:  Option<String>,
-    password:  Option<String>,
-    subject:   Option<String>,
-    body:      Option<String>,
+    server:     String,
+    port:       u16,
+    from_addr:  String,
+    to_addr:    String,
+    encryption: String,
+    username:   Option<String>,
+    password:   Option<String>,
+    subject:    Option<String>,
+    body:       Option<String>,
 ) -> Result<String, String> {
     use lettre::{
         message::header::ContentType,
@@ -561,17 +565,27 @@ async fn test_smtp_connection(
         .body(body_str)
         .map_err(|e| format!("Failed to build email: {e}"))?;
 
-    // Build the appropriate transport. `use_tls=true` → implicit TLS (465);
-    // `use_tls=false` → STARTTLS on submission port (587 by default).
-    let builder = if use_tls {
-        AsyncSmtpTransport::<Tokio1Executor>::relay(&server)
-            .map_err(|e| format!("SMTP relay error: {e}"))?
-    } else {
-        AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&server)
-            .map_err(|e| format!("SMTP STARTTLS error: {e}"))?
+    // Build transport based on encryption mode.
+    // We get a SmtpTransportBuilder, set port/timeout, set credentials if
+    // needed, THEN call .build() to construct the final transport.
+    let mut builder = match encryption.as_str() {
+        "none" => {
+            // Plaintext — no TLS at all. Useful for Mailpit, Docker, internal relays.
+            AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&server)
+        }
+        "ssl_tls" => {
+            // Implicit TLS on connect (port 465).
+            AsyncSmtpTransport::<Tokio1Executor>::relay(&server)
+                .map_err(|e| format!("SMTP relay error: {e}"))?
+        }
+        _ => {
+            // Default: STARTTLS on submission port (587).
+            AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&server)
+                .map_err(|e| format!("SMTP STARTTLS error: {e}"))?
+        }
     };
 
-    let mut builder = builder.port(port).timeout(Some(Duration::from_secs(10)));
+    builder = builder.port(port).timeout(Some(Duration::from_secs(10)));
 
     // Attach credentials only when both username and password are provided.
     if let (Some(u), Some(p)) = (username.as_deref(), password.as_deref()) {
