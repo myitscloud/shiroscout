@@ -6,11 +6,6 @@ import { runPs, getUpdateHistory, getWuStatus, type WuStatus } from "@/lib/tauri
 type UpdateStatus = "Installed" | "Pending" | "Failed" | "Downloading";
 type ToolStatus = "idle" | "running" | "done" | "error";
 
-// PSWindowsUpdate guard — prepended to any command that depends on the module
-const PSWU_GUARD =
-  "if (-not (Get-Module -ListAvailable -Name PSWindowsUpdate)) { " +
-  'Write-Output \'{"error":"PSWindowsUpdate module not installed"}\'; exit } ';
-
 interface WindowsUpdate {
   category: string;
   installedOn: string;
@@ -340,23 +335,16 @@ export default function WindowsUpdate() {
   useEffect(() => {
     async function load() {
       try {
-        const ps = `Get-HotFix | Select-Object @{n='kb';e={"KB$($_.HotFixID -replace 'KB','')"}},Description,@{n='installedOn';e={if($_.InstalledOn){$_.InstalledOn.ToString('MM/dd/yyyy')}else{'—'}}},@{n='title';e={"$($_.Description) $($_.HotFixID)"}},@{n='category';e={'Security'}},@{n='size';e={'—'}},@{n='status';e={'Installed'}},@{n='severity';e={'Important'}} | Sort-Object installedOn -Descending | ConvertTo-Json -Compress`;
-        const r = await runPs(ps, undefined, 20);
-        if (!(r.success && r.stdout)) {
-          return;
-        }
-        const raw = JSON.parse(r.stdout.trim());
-        const arr: WindowsUpdate[] = (Array.isArray(raw) ? raw : [raw]).map(
-          (u) => ({
-            kb: u.kb as string,
-            title: u.title as string,
-            category: u.category as string,
-            size: u.size as string,
-            status: "Installed" as const,
-            installedOn: u.installedOn as string,
-            severity: "Important" as const,
-          })
-        );
+        const history = await getUpdateHistory();
+        const arr: WindowsUpdate[] = history.map((u) => ({
+          kb: u.kb,
+          title: u.title,
+          category: u.category,
+          size: "—",
+          status: u.installed ? ("Installed" as const) : ("Pending" as const),
+          installedOn: u.date || "—",
+          severity: ("Important" as const),
+        }));
         setUpdates(arr);
       } catch {
         /* keep mock */
@@ -368,10 +356,14 @@ export default function WindowsUpdate() {
   useEffect(() => {
     async function loadSettings() {
       try {
-        const r = await runPs(WU_SETTINGS_PS, undefined, 10);
-        if (r.success && r.stdout) {
-          setWuSettings(JSON.parse(r.stdout.trim()) as WuSettings);
-        }
+        const s = await getWuStatus();
+        setWuSettings({
+          autoUpdate: "Automatic (Default)",
+          lastCheck: s.LastChecked || "…",
+          lastInstall: s.LastInstalled || "…",
+          activeHours: "…",
+          deliveryOpt: "Enabled (Default)",
+        });
       } catch {
         /* keep defaults */
       }
@@ -389,16 +381,10 @@ export default function WindowsUpdate() {
 
   const runTool = useCallback(
     async (label: string, cmd: string) => {
-      // Prepend PSWindowsUpdate guard only for commands that use the module
-      const needsModule =
-        cmd.includes("Get-WindowsUpdate") ||
-        cmd.includes("Install-WindowsUpdate");
-      const guardedCmd = needsModule ? PSWU_GUARD + cmd : cmd;
-
       setStatus(label, "running");
       addLog("log-info", `[WU] ${label}: ${cmd.slice(0, 55)}…`);
       try {
-        const result = await runPs(guardedCmd, undefined, 180);
+        const result = await runPs(cmd, undefined, 180);
         if (!result.success) {
           throw new Error(result.stderr?.split("\n")[0] || "Command failed");
         }
