@@ -547,6 +547,10 @@ async fn test_smtp_connection(
     subject:    Option<String>,
     body:       Option<String>,
 ) -> Result<String, String> {
+    // Reject reserved/invalid port value (port 0 is illegal).
+    if port == 0 {
+        return Err(format!("Invalid SMTP port: {port}. Must be 1 or higher."));
+    }
     use lettre::{
         message::header::ContentType,
         transport::smtp::authentication::Credentials,
