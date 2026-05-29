@@ -246,6 +246,153 @@ async fn check_ps7() -> Result<bool, String> {
 }
 
 // ═══════════════════════════════════════════════════════════════
+//  REMOTE TOOLS — RDP, Wake-on-LAN, port connectivity
+// ═══════════════════════════════════════════════════════════════
+
+/// Validate a hostname: only `[a-zA-Z0-9._-]`, max 253 chars, non-empty.
+/// Returns the trimmed hostname on success, error string on failure.
+fn validate_hostname(host: &str) -> Result<String, String> {
+    let h = host.trim();
+    if h.is_empty() {
+        return Err("Hostname must not be empty".to_string());
+    }
+    if h.len() > 253 {
+        return Err(format!("Hostname too long ({} chars, max 253)", h.len()));
+    }
+    let valid = h
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-');
+    if !valid {
+        return Err(format!(
+            "Hostname '{}' contains invalid characters (only letters, digits, '.', '_', '-' allowed)",
+            h
+        ));
+    }
+    Ok(h.to_string())
+}
+
+/// Launch mstsc.exe RDP client.
+/// When `hostname` is empty, opens a blank window (tech types target manually).
+/// Clears the MRU registry key so the Computer field is always empty on blank launch.
+/// When `hostname` is provided (and passes hostname validation), opens directly to that target.
+#[tauri::command]
+fn launch_rdp(hostname: String) -> Result<String, String> {
+    let host = hostname.trim();
+    if host.is_empty() {
+        // Clear the last-connection MRU so the Computer field is blank.
+        // HKCU\Software\Microsoft\Terminal Server Client\Default\UsernameHint
+        // and MRU* values are under the Default key.
+        let _ = std::process::Command::new("reg")
+            .args([
+                "delete",
+                r"HKCU\Software\Microsoft\Terminal Server Client\Default",
+                "/f",
+            ])
+            .output();
+        // Also clear the servers subkey which stores per-server MRU entries.
+        let _ = std::process::Command::new("reg")
+            .args([
+                "delete",
+                r"HKCU\Software\Microsoft\Terminal Server Client\Servers",
+                "/f",
+            ])
+            .output();
+
+        std::process::Command::new("mstsc.exe")
+            .spawn()
+            .map(|_| "RDP client launched (blank — enter target manually)".to_string())
+            .map_err(|e| format!("Failed to launch mstsc.exe: {e}"))
+    } else {
+        let safe_host = validate_hostname(host)?;
+        std::process::Command::new("mstsc.exe")
+            .arg(format!("/v:{}", safe_host))
+            .spawn()
+            .map(|_| format!("RDP client launched to {}", safe_host))
+            .map_err(|e| format!("Failed to launch mstsc.exe: {e}"))
+    }
+}
+
+/// Send a Wake-on-LAN magic packet to a MAC address via PowerShell.
+#[tauri::command]
+async fn send_wol(mac_address: String) -> Result<String, String> {
+    let mac = mac_address.trim();
+    if mac.is_empty() {
+        return Err("MAC address must not be empty".to_string());
+    }
+    // Basic MAC format validation: 12 hex digits, optionally separated by : or -
+    let clean = mac.replace([':', '-'], "");
+    if clean.len() != 12 || !clean.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(format!("Invalid MAC address format: '{mac}'. Expected 12 hex digits (e.g. AA:BB:CC:DD:EE:FF)"));
+    }
+    // Split into 6 bytes and broadcast via .NET UdpClient
+    let cmd = format!(
+        r#"
+$mac = '{mac}'.Replace(':','').Replace('-','')
+if ($mac.Length -ne 12) {{ throw "Invalid MAC length" }}
+$bytes = for ($i = 0; $i -lt 12; $i += 2) {{ [byte]('0x' + $mac.Substring($i, 2)) }}
+$packet = ([byte[]]@(0xFF) * 6) + ($bytes * 16)
+$udp = New-Object System.Net.Sockets.UdpClient
+$udp.Connect([System.Net.IPAddress]::Broadcast, 9)
+$udp.Send($packet, $packet.Length)
+$udp.Close()
+"Wake-on-LAN packet sent to {mac}"
+"#
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if result.success {
+        Ok(result.stdout.trim().to_string())
+    } else {
+        Err(format!("WoL failed: {}", result.stderr))
+    }
+}
+
+#[derive(Debug, serde::Serialize)]
+struct PortResult {
+    #[serde(rename = "Port")]
+    port: u16,
+    #[serde(rename = "Open")]
+    open: bool,
+    #[serde(rename = "Latency")]
+    latency: u64,
+}
+
+/// Test TCP connectivity to a list of ports on a host via PowerShell Test-NetConnection.
+#[tauri::command]
+async fn test_port_connectivity(
+    hostname: String,
+    ports:    Vec<u16>,
+) -> Result<Vec<PortResult>, String> {
+    let safe_host = validate_hostname(&hostname)?;
+    if ports.is_empty() {
+        return Err("At least one port is required".to_string());
+    }
+    if ports.len() > 20 {
+        return Err("Maximum 20 ports per request".to_string());
+    }
+
+    let mut results = Vec::with_capacity(ports.len());
+    for port in ports {
+        let cmd = format!(
+            "Test-NetConnection -ComputerName {} -Port {} -WarningAction SilentlyContinue | Select-Object -ExpandProperty TcpTestSucceeded",
+            shell_escape_single(&safe_host),
+            port
+        );
+        let opts = PsOptions { target: None, timeout_secs: Some(10) };
+        let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+        let open = result.stdout.trim().eq_ignore_ascii_case("True");
+        let latency = if open {
+            // Quick ping to get latency
+            ps::ping_host(&safe_host).await.unwrap_or(0)
+        } else {
+            0
+        };
+        results.push(PortResult { port, open, latency });
+    }
+    Ok(results)
+}
+
+// ═══════════════════════════════════════════════════════════════
 //  ENVIRONMENT DETECTION
 // ═══════════════════════════════════════════════════════════════
 
@@ -393,6 +540,8 @@ async fn test_smtp_connection(
     use_tls:   bool,
     username:  Option<String>,
     password:  Option<String>,
+    subject:   Option<String>,
+    body:      Option<String>,
 ) -> Result<String, String> {
     use lettre::{
         message::header::ContentType,
@@ -401,13 +550,15 @@ async fn test_smtp_connection(
     };
     use std::time::Duration;
 
-    // Build the test email.
+    // Build the email — use custom subject/body when provided, else test defaults.
+    let subject_str = subject.unwrap_or_else(|| "ShiroScout SMTP Test".into());
+    let body_str = body.unwrap_or_else(|| "This is a ShiroScout SMTP connectivity test.".into());
     let email = Message::builder()
         .from(from_addr.parse().map_err(|e| format!("Invalid from address: {e}"))?)
         .to(to_addr.parse().map_err(|e| format!("Invalid to address: {e}"))?)
-        .subject("ShiroScout SMTP Test")
+        .subject(subject_str)
         .header(ContentType::TEXT_PLAIN)
-        .body("This is a ShiroScout SMTP connectivity test.".to_string())
+        .body(body_str)
         .map_err(|e| format!("Failed to build email: {e}"))?;
 
     // Build the appropriate transport. `use_tls=true` → implicit TLS (465);
@@ -685,6 +836,10 @@ fn main() {
             disable_local_user,
             enable_local_user,
             reset_local_user_password,
+            // Remote tools
+            launch_rdp,
+            send_wol,
+            test_port_connectivity,
             // Environment
             run_environment_detection,
             // Fix history

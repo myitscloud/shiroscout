@@ -226,7 +226,9 @@ export async function testSmtpConnection(
   toAddr: string,
   useTls: boolean,
   username?: string,
-  password?: string
+  password?: string,
+  subject?: string,
+  body?: string
 ): Promise<string> {
   return invoke<string>("test_smtp_connection", {
     server,
@@ -236,6 +238,8 @@ export async function testSmtpConnection(
     useTls,
     username: username ?? null,
     password: password ?? null,
+    subject: subject ?? null,
+    body: body ?? null,
   });
 }
 
@@ -261,9 +265,9 @@ export async function getPendingReboot(): Promise<boolean> {
 
 // ─── Remote Tools ─────────────────────────────────────────────
 
-/** Launch mstsc.exe targeting the given hostname. */
-export async function launchRdp(hostname: string): Promise<string> {
-  return invoke<string>("launch_rdp", { hostname });
+/** Launch mstsc.exe with a blank RDP window (hostname empty = tech types target manually). */
+export async function launchRdp(hostname?: string): Promise<string> {
+  return invoke<string>("launch_rdp", { hostname: hostname ?? "" });
 }
 
 /** Send Wake-on-LAN magic packet to a MAC address. */
@@ -389,8 +393,22 @@ export interface AppConfig {
   /** Seconds between heartbeat pings. Sent to Rust as u32. */
   pingInterval?: number;
   recheckOnChange?: boolean;
-  smtpFrom?: string;
+  /** SMTP server hostname (e.g. smtp.gmail.com). */
   smtpServer?: string;
+  /** SMTP sender "From" address. */
+  smtpFrom?: string;
+  /** SMTP port (465 for implicit TLS, 587 for STARTTLS). */
+  smtpPort?: number;
+  /** SMTP auth username (usually the full email address for Gmail/Outlook). */
+  smtpUsername?: string;
+  /** SMTP auth password or app-specific password. */
+  smtpPassword?: string;
+  /** true = implicit TLS on port 465, false = STARTTLS on port 587. */
+  smtpUseTls?: boolean;
+  /** Provider hint for the UI: "gmail" | "outlook" | "office365" | "custom". */
+  smtpProvider?: string;
+  /** Default test-email recipient / ticket destination address. */
+  smtpToAddr?: string;
   snowInstance?: string;
   textMuted?: string;
   textPrimary?: string;

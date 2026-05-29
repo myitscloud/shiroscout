@@ -1,6 +1,12 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import {
+  loadConfig,
+  saveConfig,
+  testSmtpConnection,
+  type AppConfig,
+} from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type IntegrationId =
@@ -33,250 +39,141 @@ interface ConfigField {
   type: "text" | "password" | "email" | "number" | "select";
 }
 
-// ─── Integration definitions ──────────────────────────────────
-const INITIAL_INTEGRATIONS: IntegrationConfig[] = [
+// ─── Integration definitions (default values only — overridden by loaded config) ─
+const DEFAULT_VALUES: Record<IntegrationId, Record<string, string>> = {
+  smtp: {
+    host: "smtp.corp.local",
+    port: "587",
+    from: "helpdesk@corp.local",
+    to: "tickets@corp.local",
+    tls: "STARTTLS",
+  },
+  servicenow: {},
+  jira: {},
+  zendesk: {},
+  slack: {},
+  teams: {},
+  llm: {},
+};
+
+const INTEGRATION_DEFS: Omit<IntegrationConfig, "state" | "values" | "isWorking">[] = [
   {
     id: "smtp",
     name: "Email / SMTP",
     description: "Send ticket notifications and log reports via email",
     icon: "📧",
-    state: "connected",
-    isWorking: true,
     fields: [
-      {
-        key: "host",
-        label: "SMTP Server",
-        type: "text",
-        placeholder: "smtp.corp.local",
-        required: true,
-      },
-      {
-        key: "port",
-        label: "Port",
-        type: "number",
-        placeholder: "587",
-        required: true,
-      },
-      {
-        key: "from",
-        label: "From Address",
-        type: "email",
-        placeholder: "helpdesk@corp.local",
-        required: true,
-      },
-      {
-        key: "to",
-        label: "Default To",
-        type: "email",
-        placeholder: "tickets@corp.local",
-        required: true,
-      },
-      {
-        key: "user",
-        label: "Username",
-        type: "text",
-        placeholder: "helpdesk@corp.local",
-        required: false,
-      },
-      {
-        key: "password",
-        label: "Password",
-        type: "password",
-        placeholder: "••••••••",
-        required: false,
-      },
-      {
-        key: "tls",
-        label: "Encryption",
-        type: "select",
-        placeholder: "",
-        required: true,
-        options: ["None", "STARTTLS", "SSL/TLS"],
-      },
+      { key: "host", label: "SMTP Server", type: "text", placeholder: "smtp.corp.local", required: true },
+      { key: "port", label: "Port", type: "number", placeholder: "587", required: true },
+      { key: "from", label: "From Address", type: "email", placeholder: "helpdesk@corp.local", required: true },
+      { key: "to", label: "Default To", type: "email", placeholder: "tickets@corp.local", required: true },
+      { key: "user", label: "Username", type: "text", placeholder: "helpdesk@corp.local", required: false },
+      { key: "password", label: "Password", type: "password", placeholder: "••••••••", required: false },
+      { key: "tls", label: "Encryption", type: "select", placeholder: "", required: true, options: ["None", "STARTTLS", "SSL/TLS"] },
     ],
-    values: {
-      host: "smtp.corp.local",
-      port: "587",
-      from: "helpdesk@corp.local",
-      to: "tickets@corp.local",
-      tls: "STARTTLS",
-    },
   },
   {
     id: "servicenow",
     name: "ServiceNow",
     description: "Create and manage incidents in ServiceNow ITSM",
     icon: "🎫",
-    state: "disconnected",
-    isWorking: false,
     fields: [
-      {
-        key: "instance",
-        label: "Instance URL",
-        type: "text",
-        placeholder: "corp.service-now.com",
-        required: true,
-      },
-      {
-        key: "user",
-        label: "Username",
-        type: "text",
-        placeholder: "admin",
-        required: true,
-      },
-      {
-        key: "password",
-        label: "Password",
-        type: "password",
-        placeholder: "••••••••",
-        required: true,
-      },
-      {
-        key: "category",
-        label: "Default Category",
-        type: "text",
-        placeholder: "Hardware",
-        required: false,
-      },
+      { key: "instance", label: "Instance URL", type: "text", placeholder: "corp.service-now.com", required: true },
+      { key: "user", label: "Username", type: "text", placeholder: "admin", required: true },
+      { key: "password", label: "Password", type: "password", placeholder: "••••••••", required: true },
+      { key: "category", label: "Default Category", type: "text", placeholder: "Hardware", required: false },
     ],
-    values: {},
   },
   {
     id: "jira",
     name: "Jira Service Management",
     description: "Create tickets in Jira Service Management",
     icon: "🎯",
-    state: "disconnected",
-    isWorking: false,
     fields: [
-      {
-        key: "url",
-        label: "Jira URL",
-        type: "text",
-        placeholder: "https://corp.atlassian.net",
-        required: true,
-      },
-      {
-        key: "email",
-        label: "Email",
-        type: "email",
-        placeholder: "admin@corp.com",
-        required: true,
-      },
-      {
-        key: "token",
-        label: "API Token",
-        type: "password",
-        placeholder: "••••••••",
-        required: true,
-      },
-      {
-        key: "project",
-        label: "Project Key",
-        type: "text",
-        placeholder: "IT",
-        required: true,
-      },
+      { key: "url", label: "Jira URL", type: "text", placeholder: "https://corp.atlassian.net", required: true },
+      { key: "email", label: "Email", type: "email", placeholder: "admin@corp.com", required: true },
+      { key: "token", label: "API Token", type: "password", placeholder: "••••••••", required: true },
+      { key: "project", label: "Project Key", type: "text", placeholder: "IT", required: true },
     ],
-    values: {},
   },
   {
     id: "zendesk",
     name: "Zendesk",
     description: "Create support tickets in Zendesk",
     icon: "📋",
-    state: "disconnected",
-    isWorking: false,
     fields: [
-      {
-        key: "subdomain",
-        label: "Subdomain",
-        type: "text",
-        placeholder: "corphelp",
-        required: true,
-      },
-      {
-        key: "email",
-        label: "Email",
-        type: "email",
-        placeholder: "admin@corp.com",
-        required: true,
-      },
-      {
-        key: "token",
-        label: "API Token",
-        type: "password",
-        placeholder: "••••••••",
-        required: true,
-      },
+      { key: "subdomain", label: "Subdomain", type: "text", placeholder: "corphelp", required: true },
+      { key: "email", label: "Email", type: "email", placeholder: "admin@corp.com", required: true },
+      { key: "token", label: "API Token", type: "password", placeholder: "••••••••", required: true },
     ],
-    values: {},
   },
   {
     id: "slack",
     name: "Slack",
     description: "Send fix notifications to a Slack channel",
     icon: "💬",
-    state: "disconnected",
-    isWorking: false,
     fields: [
-      {
-        key: "webhook",
-        label: "Webhook URL",
-        type: "text",
-        placeholder: "https://hooks.slack.com/services/…",
-        required: true,
-      },
-      {
-        key: "channel",
-        label: "Channel",
-        type: "text",
-        placeholder: "#it-alerts",
-        required: true,
-      },
+      { key: "webhook", label: "Webhook URL", type: "text", placeholder: "https://hooks.slack.com/services/…", required: true },
+      { key: "channel", label: "Channel", type: "text", placeholder: "#it-alerts", required: true },
     ],
-    values: {},
   },
   {
     id: "teams",
     name: "Microsoft Teams",
     description: "Send alerts to a Teams channel via webhook",
     icon: "🔔",
-    state: "disconnected",
-    isWorking: false,
     fields: [
-      {
-        key: "webhook",
-        label: "Webhook URL",
-        type: "text",
-        placeholder: "https://outlook.office.com/webhook/…",
-        required: true,
-      },
+      { key: "webhook", label: "Webhook URL", type: "text", placeholder: "https://outlook.office.com/webhook/…", required: true },
     ],
-    values: {},
   },
   {
     id: "llm",
     name: "AI / LLM Provider",
-    description:
-      "Configure the AI provider for diagnostics — see Settings → AI Provider",
+    description: "Configure the AI provider for diagnostics — see Settings → AI Provider",
     icon: "🤖",
-    state: "disconnected",
-    isWorking: false,
     fields: [],
-    values: {},
   },
 ];
+
+const WORKING_IDS: Set<IntegrationId> = new Set(["smtp"]);
+
+/**
+ * Merge loaded config into a value map for the SMTP integration.
+ * Maps Rust AppConfig camelCase keys to integration field keys.
+ */
+function configToValues(cfg: AppConfig): Record<string, string> {
+  const v: Record<string, string> = {};
+  if (cfg.smtpServer) v.host = cfg.smtpServer;
+  if (cfg.smtpPort !== undefined) v.port = String(cfg.smtpPort);
+  if (cfg.smtpFrom) v.from = cfg.smtpFrom;
+  if (cfg.smtpToAddr) v.to = cfg.smtpToAddr;
+  if (cfg.smtpUsername) v.user = cfg.smtpUsername;
+  if (cfg.smtpPassword) v.password = cfg.smtpPassword;
+  if (cfg.smtpUseTls !== undefined) v.tls = cfg.smtpUseTls ? "SSL/TLS" : "STARTTLS";
+  return v;
+}
+
+/**
+ * Extract SMTP values from a value map into an AppConfig partial.
+ * Only sets fields that exist in the values map.
+ */
+function valuesToSmtpConfig(values: Record<string, string>): AppConfig {
+  const cfg: AppConfig = {};
+  if (values.host) cfg.smtpServer = values.host;
+  if (values.port) cfg.smtpPort = Number(values.port) || undefined;
+  if (values.from) cfg.smtpFrom = values.from;
+  if (values.to) cfg.smtpToAddr = values.to;
+  if (values.user) cfg.smtpUsername = values.user;
+  if (values.password) cfg.smtpPassword = values.password;
+  if (values.tls) cfg.smtpUseTls = values.tls === "SSL/TLS";
+  return cfg;
+}
 
 // ─── Status badge ─────────────────────────────────────────────
 function StateBadge({ state }: { state: IntegrationState }) {
   const map = {
     connected: { bg: ss.badgeOkBg, color: ss.badgeOk, label: "Connected" },
-    disconnected: {
-      bg: ss.bgRaised,
-      color: ss.textMuted,
-      label: "Not Connected",
-    },
+    disconnected: { bg: ss.bgRaised, color: ss.textMuted, label: "Not Connected" },
     testing: { bg: ss.badgeInfoBg, color: ss.badgeInfo, label: "Testing…" },
     error: { bg: ss.badgeErrBg, color: ss.badgeErr, label: "Error" },
   };
@@ -296,9 +193,7 @@ function StateBadge({ state }: { state: IntegrationState }) {
         color,
       }}
     >
-      <div
-        style={{ width: 5, height: 5, borderRadius: "50%", background: color }}
-      />
+      <div style={{ width: 5, height: 5, borderRadius: "50%", background: color }} />
       {label}
     </span>
   );
@@ -314,13 +209,12 @@ function ConfigModal({
   integration: IntegrationConfig;
   onClose: () => void;
   onSave: (id: IntegrationId, values: Record<string, string>) => void;
-  onTest: (id: IntegrationId) => void;
+  onTest: (id: IntegrationId) => Promise<boolean>;
 }) {
-  const [values, setValues] = useState<Record<string, string>>(
-    integration.values
-  );
+  const [values, setValues] = useState<Record<string, string>>(integration.values);
   const [testing, setTesting] = useState(false);
   const [testOk, setTestOk] = useState<boolean | null>(null);
+  const [testErr, setTestErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -329,16 +223,21 @@ function ConfigModal({
   async function handleTest() {
     setTesting(true);
     setTestOk(null);
-    onTest(integration.id);
-    await new Promise((r) => setTimeout(r, 1400));
-    // Simulate test result — SMTP likely configured
-    setTestOk(integration.id === "smtp" && !!values.host && !!values.from);
-    setTesting(false);
+    setTestErr(null);
+    try {
+      const ok = await onTest(integration.id);
+      setTestOk(ok);
+    } catch (e) {
+      setTestOk(false);
+      setTestErr(String(e));
+    } finally {
+      setTesting(false);
+    }
   }
 
   async function handleSave() {
     setSaving(true);
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 300));
     onSave(integration.id, values);
     setSaving(false);
     setSaved(true);
@@ -386,26 +285,13 @@ function ConfigModal({
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <div style={{ fontSize: 22 }}>{integration.icon}</div>
             <div>
-              <div
-                style={{ fontSize: 14, fontWeight: 600, color: ss.textPrimary }}
-              >
-                {integration.name}
-              </div>
-              <div style={{ fontSize: 11, color: ss.textMuted }}>
-                {integration.description}
-              </div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: ss.textPrimary }}>{integration.name}</div>
+              <div style={{ fontSize: 11, color: ss.textMuted }}>{integration.description}</div>
             </div>
           </div>
           <button
             onClick={onClose}
-            style={{
-              background: "none",
-              border: "none",
-              color: ss.textMuted,
-              cursor: "pointer",
-              fontSize: 20,
-              lineHeight: 1,
-            }}
+            style={{ background: "none", border: "none", color: ss.textMuted, cursor: "pointer", fontSize: 20, lineHeight: 1 }}
           >
             ×
           </button>
@@ -424,32 +310,18 @@ function ConfigModal({
               }}
             >
               <div style={{ fontSize: 32, marginBottom: 10 }}>⚙️</div>
-              <div
-                style={{
-                  fontSize: 13,
-                  fontWeight: 600,
-                  color: ss.textPrimary,
-                  marginBottom: 6,
-                }}
-              >
+              <div style={{ fontSize: 13, fontWeight: 600, color: ss.textPrimary, marginBottom: 6 }}>
                 AI Provider configured in Settings
               </div>
-              <div
-                style={{ fontSize: 12, color: ss.textMuted, lineHeight: 1.6 }}
-              >
-                Go to{" "}
-                <strong style={{ color: ss.accentBlue }}>
-                  Settings → AI / LLM Provider
-                </strong>{" "}
-                to configure Anthropic, OpenAI, Ollama, and other providers.
+              <div style={{ fontSize: 12, color: ss.textMuted, lineHeight: 1.6 }}>
+                Go to <strong style={{ color: ss.accentBlue }}>Settings → AI / LLM Provider</strong> to configure
+                Anthropic, OpenAI, Ollama, and other providers.
               </div>
             </div>
-          ) : integration.isWorking ? (
+          ) : WORKING_IDS.has(integration.id) ? (
             <>
               {/* Fields */}
-              <div
-                style={{ display: "flex", flexDirection: "column", gap: 12 }}
-              >
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 {integration.fields.map((field) => (
                   <div key={field.key}>
                     <div
@@ -463,20 +335,11 @@ function ConfigModal({
                       }}
                     >
                       {field.label}
-                      {field.required && (
-                        <span style={{ color: ss.badgeErr, fontSize: 9 }}>
-                          *
-                        </span>
-                      )}
+                      {field.required && <span style={{ color: ss.badgeErr, fontSize: 9 }}>*</span>}
                     </div>
                     {field.type === "select" ? (
                       <select
-                        onChange={(e) =>
-                          setValues((p) => ({
-                            ...p,
-                            [field.key]: e.target.value,
-                          }))
-                        }
+                        onChange={(e) => setValues((p) => ({ ...p, [field.key]: e.target.value }))}
                         style={{
                           width: "100%",
                           background: ss.bgRaised,
@@ -492,19 +355,12 @@ function ConfigModal({
                       >
                         <option value="">Select…</option>
                         {field.options?.map((o) => (
-                          <option key={o} value={o}>
-                            {o}
-                          </option>
+                          <option key={o} value={o}>{o}</option>
                         ))}
                       </select>
                     ) : (
                       <input
-                        onChange={(e) =>
-                          setValues((p) => ({
-                            ...p,
-                            [field.key]: e.target.value,
-                          }))
-                        }
+                        onChange={(e) => setValues((p) => ({ ...p, [field.key]: e.target.value }))}
                         placeholder={field.placeholder}
                         style={{
                           width: "100%",
@@ -514,8 +370,7 @@ function ConfigModal({
                           padding: "7px 10px",
                           color: ss.textPrimary,
                           fontSize: 12,
-                          fontFamily:
-                            field.type === "password" ? ss.fontMono : ss.fontUI,
+                          fontFamily: field.type === "password" ? ss.fontMono : ss.fontUI,
                           outline: "none",
                           boxSizing: "border-box",
                         }}
@@ -539,13 +394,18 @@ function ConfigModal({
                     fontSize: 11,
                     color: testOk ? ss.badgeOk : ss.badgeErr,
                     display: "flex",
-                    alignItems: "center",
-                    gap: 6,
+                    flexDirection: "column",
+                    gap: 4,
                   }}
                 >
-                  {testOk
-                    ? "✓ Connection test successful — SMTP server reachable"
-                    : "✖ Connection test failed — check server address and credentials"}
+                  {testOk ? (
+                    <span>✓ Connection test successful — SMTP server reachable, test email sent</span>
+                  ) : (
+                    <>
+                      <span>✖ Connection test failed</span>
+                      {testErr && <span style={{ fontFamily: ss.fontMono, fontSize: 10, wordBreak: "break-word" }}>{testErr}</span>}
+                    </>
+                  )}
                 </div>
               )}
             </>
@@ -560,29 +420,17 @@ function ConfigModal({
               }}
             >
               <div style={{ fontSize: 32, marginBottom: 10 }}>🔧</div>
-              <div
-                style={{
-                  fontSize: 13,
-                  fontWeight: 600,
-                  color: ss.textPrimary,
-                  marginBottom: 6,
-                }}
-              >
-                Coming Soon
-              </div>
-              <div
-                style={{ fontSize: 12, color: ss.textMuted, lineHeight: 1.6 }}
-              >
-                {integration.name} integration is planned for a future release.
-                Currently only Email/SMTP is fully functional for ticket
-                creation.
+              <div style={{ fontSize: 13, fontWeight: 600, color: ss.textPrimary, marginBottom: 6 }}>Coming Soon</div>
+              <div style={{ fontSize: 12, color: ss.textMuted, lineHeight: 1.6 }}>
+                {integration.name} integration is planned for a future release. Currently only Email/SMTP is fully
+                functional for ticket creation.
               </div>
             </div>
           )}
         </div>
 
         {/* Modal footer */}
-        {!isLlmRedirect && integration.isWorking && (
+        {!isLlmRedirect && WORKING_IDS.has(integration.id) && (
           <div
             style={{
               display: "flex",
@@ -662,15 +510,8 @@ function ConfigModal({
             </button>
           </div>
         )}
-        {(isLlmRedirect || !integration.isWorking) && (
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "flex-end",
-              padding: "12px 20px",
-              borderTop: `1px solid ${ss.border}`,
-            }}
-          >
+        {(isLlmRedirect || !WORKING_IDS.has(integration.id)) && (
+          <div style={{ display: "flex", justifyContent: "flex-end", padding: "12px 20px", borderTop: `1px solid ${ss.border}` }}>
             <button
               onClick={onClose}
               style={{
@@ -719,8 +560,7 @@ function IntegrationCard({
             width: 42,
             height: 42,
             borderRadius: 8,
-            background:
-              integration.state === "connected" ? ss.badgeOkBg : ss.bgRaised,
+            background: integration.state === "connected" ? ss.badgeOkBg : ss.bgRaised,
             border: `1px solid ${integration.state === "connected" ? "rgba(63,185,80,.2)" : ss.border}`,
             display: "flex",
             alignItems: "center",
@@ -732,16 +572,9 @@ function IntegrationCard({
           {integration.icon}
         </div>
         <div style={{ flex: 1 }}>
-          <div
-            style={{
-              fontSize: 13,
-              fontWeight: 600,
-              color: ss.textPrimary,
-              marginBottom: 2,
-            }}
-          >
+          <div style={{ fontSize: 13, fontWeight: 600, color: ss.textPrimary, marginBottom: 2 }}>
             {integration.name}
-            {!integration.isWorking && integration.id !== "llm" && (
+            {!WORKING_IDS.has(integration.id) && integration.id !== "llm" && (
               <span
                 style={{
                   marginLeft: 6,
@@ -758,9 +591,7 @@ function IntegrationCard({
               </span>
             )}
           </div>
-          <div style={{ fontSize: 11, color: ss.textMuted }}>
-            {integration.description}
-          </div>
+          <div style={{ fontSize: 11, color: ss.textMuted }}>{integration.description}</div>
         </div>
         <StateBadge state={integration.state} />
       </div>
@@ -770,13 +601,9 @@ function IntegrationCard({
         style={{
           padding: "7px",
           borderRadius: 6,
-          background:
-            integration.state === "connected" ? ss.bgRaised : ss.accentBlueBg,
+          background: integration.state === "connected" ? ss.bgRaised : ss.accentBlueBg,
           border: `1px solid ${integration.state === "connected" ? ss.border : ss.accentBlueBorder}`,
-          color:
-            integration.state === "connected"
-              ? ss.textSecondary
-              : ss.accentBlue,
+          color: integration.state === "connected" ? ss.textSecondary : ss.accentBlue,
           fontSize: 11,
           cursor: "pointer",
           fontFamily: ss.fontUI,
@@ -784,9 +611,7 @@ function IntegrationCard({
           width: "100%",
         }}
       >
-        {integration.state === "connected"
-          ? "⚙ Edit Configuration"
-          : "Configure"}
+        {integration.state === "connected" ? "⚙ Edit Configuration" : "Configure"}
       </button>
     </div>
   );
@@ -795,33 +620,107 @@ function IntegrationCard({
 // ─── Main Integrations page ───────────────────────────────────
 export default function Integrations() {
   const { addLog } = useEnvironment();
-  const [integrations, setIntegrations] =
-    useState<IntegrationConfig[]>(INITIAL_INTEGRATIONS);
+  const [integrations, setIntegrations] = useState<IntegrationConfig[]>(() =>
+    INTEGRATION_DEFS.map((def) => ({
+      ...def,
+      isWorking: WORKING_IDS.has(def.id),
+      state: "disconnected" as IntegrationState,
+      values: { ...(DEFAULT_VALUES[def.id] ?? {}) },
+    }))
+  );
   const [modalId, setModalId] = useState<IntegrationId | null>(null);
+  const configLoadedRef = useRef(false);
+
+  // ── Load saved SMTP config from disk on mount ─────────────────
+  useEffect(() => {
+    if (configLoadedRef.current) return;
+    configLoadedRef.current = true;
+
+    async function init() {
+      try {
+        const cfg = await loadConfig();
+        const smtpValues = configToValues(cfg);
+
+        // Only merge if the user previously saved something (at least host is set)
+        if (smtpValues.host) {
+          setIntegrations((prev) =>
+            prev.map((i) =>
+              i.id === "smtp"
+                ? { ...i, values: { ...i.values, ...smtpValues }, state: "connected" }
+                : i
+            )
+          );
+          addLog("log-ok", "[INT] Loaded saved SMTP configuration from disk");
+        }
+      } catch (e) {
+        addLog("log-warn", `[INT] Could not load saved config: ${String(e)}`);
+      }
+    }
+
+    init();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const activeIntegration = integrations.find((i) => i.id === modalId);
 
+  // ── Save to backend config.json ───────────────────────────────
   const handleSave = useCallback(
     (id: IntegrationId, values: Record<string, string>) => {
       setIntegrations((p) =>
         p.map((i) => (i.id === id ? { ...i, values, state: "connected" } : i))
       );
       addLog("log-ok", `[INT] ${id} integration saved and connected`);
+
+      // Persist SMTP values to disk via Tauri
+      if (id === "smtp") {
+        const smtpCfg = valuesToSmtpConfig(values);
+        saveConfig(smtpCfg)
+          .then(() => addLog("log-ok", "[INT] SMTP config persisted to disk"))
+          .catch((e) => addLog("log-err", `[INT] Failed to persist SMTP config: ${String(e)}`));
+      }
+
       setModalId(null);
     },
     [addLog]
   );
 
+  // ── Real SMTP test via Tauri ──────────────────────────────────
   const handleTest = useCallback(
-    (id: IntegrationId) => {
-      addLog("log-info", `[INT] Testing ${id} connection…`);
+    async (id: IntegrationId): Promise<boolean> => {
+      if (id !== "smtp") return false;
+
+      const smtpInt = integrations.find((i) => i.id === "smtp");
+      if (!smtpInt) return false;
+
+      const v = smtpInt.values;
+      const server = v.host;
+      const port = Number(v.port) || 587;
+      const fromAddr = v.from;
+      const toAddr = v.to;
+      const useTls = v.tls === "SSL/TLS";
+      const username = v.user || undefined;
+      const password = v.password || undefined;
+
+      if (!server || !fromAddr || !toAddr) {
+        addLog("log-warn", "[INT] SMTP test skipped — missing required fields (host, from, to)");
+        throw new Error("Missing required fields: host, from, or to address");
+      }
+
+      addLog("log-info", `[INT] Testing SMTP ${server}:${port} (${useTls ? "SSL/TLS" : "STARTTLS"}) → ${toAddr}…`);
+
+      try {
+        const result = await testSmtpConnection(server, port, fromAddr, toAddr, useTls, username, password);
+        addLog("log-ok", `[INT] SMTP test succeeded: ${result}`);
+        return true;
+      } catch (e) {
+        addLog("log-err", `[INT] SMTP test failed: ${String(e)}`);
+        throw e;
+      }
     },
-    [addLog]
+    [integrations, addLog]
   );
 
-  const connectedCount = integrations.filter(
-    (i) => i.state === "connected"
-  ).length;
+  const connectedCount = integrations.filter((i) => i.state === "connected").length;
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
@@ -837,23 +736,8 @@ export default function Integrations() {
         }}
       >
         <div>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontSize: 15,
-              fontWeight: 600,
-            }}
-          >
-            <svg
-              fill="none"
-              height="18"
-              stroke={ss.accentBlue}
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-              width="18"
-            >
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600 }}>
+            <svg fill="none" height="18" stroke={ss.accentBlue} strokeWidth="2" viewBox="0 0 24 24" width="18">
               <circle cx="18" cy="18" r="3" />
               <circle cx="6" cy="6" r="3" />
               <path d="M13 6h3a2 2 0 012 2v7" />
@@ -862,8 +746,7 @@ export default function Integrations() {
             Integrations
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            Connect help desk, ticketing, and notification services ·{" "}
-            {connectedCount} connected
+            Connect help desk, ticketing, and notification services · {connectedCount} connected
           </div>
         </div>
       </div>
@@ -895,23 +778,16 @@ export default function Integrations() {
           <div style={{ fontSize: 12, color: ss.badgeOk }}>
             Email/SMTP connected — ticket emails will be sent to{" "}
             <strong>
-              {integrations.find((i) => i.id === "smtp")?.values.to ||
-                "configured address"}
+              {integrations.find((i) => i.id === "smtp")?.values.to || "configured address"}
             </strong>
           </div>
         </div>
       )}
 
       {/* Grid */}
-      <div
-        style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}
-      >
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
         {integrations.map((integration) => (
-          <IntegrationCard
-            integration={integration}
-            key={integration.id}
-            onConfigure={(id) => setModalId(id)}
-          />
+          <IntegrationCard integration={integration} key={integration.id} onConfigure={(id) => setModalId(id)} />
         ))}
       </div>
 
