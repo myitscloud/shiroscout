@@ -877,26 +877,13 @@ async fn export_logs(
 //  APP ENTRY POINT
 // ═══════════════════════════════════════════════════════════════
 
-// FIX 4: Admin elevation check.
-// Uses `net session` — a command that succeeds only when running as admin.
-// This is a safety check for debug builds; the Tauri manifest handles UAC in
-// production.  We never panic on failure — just log a warning and continue.
-fn is_elevated() -> bool {
-    std::process::Command::new("cmd")
-        .args(["/c", "net session >nul 2>&1"])
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
-}
+// Admin elevation is now enforced by the embedded Windows manifest
+// (ShiroScout.exe.manifest → requireAdministrator).  Windows triggers
+// a single UAC prompt at launch; after that every PS command runs elevated.
+// The old is_elevated() soft warning has been removed — the manifest
+// guarantees the process token is already elevated before main() runs.
 
 fn main() {
-    if !is_elevated() {
-        eprintln!(
-            "Warning: ShiroScout is not running as administrator. \
-             Some PowerShell commands may fail due to insufficient privileges."
-        );
-    }
-
     if let Err(e) = history::init_db() {
         eprintln!("Warning: Could not initialize fix history DB: {}", e);
     }
