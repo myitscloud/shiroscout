@@ -8,6 +8,7 @@ import {
   type AppConfig,
   type SmtpEncryption,
 } from "@/lib/tauri-commands";
+import { friendlySmtpError } from "@/lib/smtp-errors";
 
 // ─── Types ────────────────────────────────────────────────────
 type IntegrationId =
@@ -243,7 +244,7 @@ function ConfigModal({
       setTestOk(ok);
     } catch (e) {
       setTestOk(false);
-      setTestErr(String(e));
+      setTestErr(friendlySmtpError(String(e)));
     } finally {
       setTesting(false);
     }

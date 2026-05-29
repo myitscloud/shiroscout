@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { loadConfig, testSmtpConnection, type AppConfig, type SmtpEncryption } from "@/lib/tauri-commands";
+import { friendlySmtpError } from "@/lib/smtp-errors";
 
 // ─── Types ────────────────────────────────────────────────────
 type TicketStatus = "Draft" | "Sent" | "Failed" | "Skipped";
@@ -154,7 +155,7 @@ function TicketEditor({
       onSend({ ...ticket, subject, body, priority });
       onClose();
     } catch (e) {
-      setSendErr(String(e));
+      setSendErr(friendlySmtpError(String(e)));
     } finally {
       setSending(false);
     }
