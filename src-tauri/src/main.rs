@@ -6,6 +6,7 @@ mod environment;
 mod history;
 mod llm;
 mod config;
+mod attestation;
 
 use ps::{PsOptions, PsResult};
 use environment::{EnvironmentResult};
@@ -750,6 +751,16 @@ async fn run_health_check() -> Result<String, String> {
     Ok(result.stdout)
 }
 
+// ─── Environment attestation (Tier 2.1) ──────────────────────
+
+/// Run environment attestation. Returns whether this machine is authorized.
+/// Uses motherboard UUID + SHA-256 hash stored via DPAPI.
+/// Non-blocking: read-only features still work if attestation fails.
+#[tauri::command]
+async fn run_attestation() -> Result<attestation::AttestResult, String> {
+    Ok(attestation::attest_environment())
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  LOG EXPORT
 // ═══════════════════════════════════════════════════════════════
@@ -933,6 +944,8 @@ fn main() {
             save_config,
             // Health check
             run_health_check,
+            // Attestation
+            run_attestation,
             // Log export
             export_logs,
         ])

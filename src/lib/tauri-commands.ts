@@ -407,6 +407,23 @@ export async function runHealthCheck(): Promise<string> {
   return invoke<string>("run_health_check");
 }
 
+// ─── Environment attestation (Tier 2.1) ─────────────────────
+
+export interface AttestResult {
+  authorized: boolean;
+  fingerprint: string;
+  reason: string;
+}
+
+/**
+ * Run environment attestation — verifies the app is running on an authorized machine.
+ * Uses motherboard UUID + SHA-256 hash stored via DPAPI (Windows Data Protection API).
+ * First run auto-enrolls the machine. Returns AttestResult with authorization status.
+ */
+export async function runAttestation(): Promise<AttestResult> {
+  return invoke<AttestResult>("run_attestation");
+}
+
 // ─── SMTP password keyring management (#99) ──────────────────
 
 /**
