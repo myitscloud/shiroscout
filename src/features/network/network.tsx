@@ -369,49 +369,21 @@ export default function Network() {
   useEffect(() => {
     async function load() {
       try {
-        const ps = `Get-NetIPConfiguration | Where-Object {$_.IPv4Address} | ForEach-Object {
-          $a = $_; $dns = ($a.DNSServer | Where-Object {$_.AddressFamily -eq 2} | Select-Object -ExpandProperty ServerAddresses) -join ','
-          $spd = (Get-NetAdapter -InterfaceIndex $a.InterfaceIndex -ErrorAction SilentlyContinue).LinkSpeed
-          [PSCustomObject]@{
-            name    = $a.InterfaceAlias
-            status  = if((Get-NetAdapter -InterfaceIndex $a.InterfaceIndex -EA SilentlyContinue).Status -eq 'Up'){'Up'}else{'Disconnected'}
-            ipv4    = $a.IPv4Address.IPAddress
-            subnet  = "$($a.IPv4Address.PrefixLength)"
-            gateway = ($a.IPv4DefaultGateway.NextHop -join ',')
-            dns     = $dns
-            mac     = (Get-NetAdapter -InterfaceIndex $a.InterfaceIndex -EA SilentlyContinue).MacAddress
-            speed   = if($spd){"$([math]::Round($spd/1e6)) Mbps"}else{'—'}
-            dhcp    = ($a.NetIPv4Interface.Dhcp -eq 'Enabled')
-          }
-        } | ConvertTo-Json -Compress`;
-        const r = await runPs(ps, undefined, 15);
-        if (!(r.success && r.stdout)) {
+        const raw = await getNetworkAdapters();
+        if (!raw?.length) {
           return;
         }
-        const raw = JSON.parse(r.stdout.trim());
-        const arr: Array<{
-          name: string;
-          status: string;
-          ipv4: string;
-          subnet: string;
-          gateway: string;
-          dns: string;
-          mac: string;
-          speed: string;
-          dhcp: boolean;
-        }> = Array.isArray(raw) ? raw : [raw];
         setAdapters(
-          arr.map((a) => ({
+          raw.map((a) => ({
             name: a.name,
-            status:
-              (a.status as "Up" | "Down" | "Disconnected") || "Disconnected",
+            status: (a.status as "Up" | "Down" | "Disconnected") || "Disconnected",
             ipv4: a.ipv4 || "—",
-            subnet: a.subnet ? `/${a.subnet}` : "—",
+            subnet: a.subnet || "—",
             gateway: a.gateway || "—",
             dns: a.dns ? a.dns.split(",").filter(Boolean) : [],
             mac: a.mac || "—",
             speed: a.speed || "—",
-            dhcp: a.dhcp,
+            dhcp: false,
           }))
         );
       } catch {
