@@ -591,12 +591,15 @@ async fn test_smtp_connection(
 
     builder = builder.port(port).timeout(Some(Duration::from_secs(10)));
 
-    // Attach credentials when both username and password are provided.
-    // When password is None but a keyring password exists, use that instead.
-    let resolved_password = password.or_else(|| load_smtp_password());
-    if let (Some(u), Some(p)) = (username.as_deref(), resolved_password.as_deref()) {
-        if !u.is_empty() && !p.is_empty() {
-            builder = builder.credentials(Credentials::new(u.to_string(), p.to_string()));
+    // Attach credentials only when NOT using plaintext mode.
+    // Plaintext relays (Mailpit, Docker, internal) don't negotiate auth
+    // and will reject credentials with "No compatible authentication mechanism."
+    if encryption.as_str() != "none" {
+        let resolved_password = password.or_else(|| load_smtp_password());
+        if let (Some(u), Some(p)) = (username.as_deref(), resolved_password.as_deref()) {
+            if !u.is_empty() && !p.is_empty() {
+                builder = builder.credentials(Credentials::new(u.to_string(), p.to_string()));
+            }
         }
     }
 
