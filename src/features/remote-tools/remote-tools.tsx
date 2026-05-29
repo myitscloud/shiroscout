@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import { launchRdp } from "@/lib/tauri-commands";
 
 type ToolStatus = "idle" | "running" | "done" | "error";
 
@@ -206,6 +207,25 @@ export default function RemoteTools() {
   const [cmdOutput, setCmdOutput] = useState<string[]>([]);
   const [cmdRunning, setCmdRunning] = useState(false);
 
+  const t = (name: string): ToolStatus => tools[name] ?? "idle";
+
+  const rdpStatus = t("Launch RDP Session");
+
+  const launchRdpSession = useCallback(async () => {
+    setTools((p) => ({ ...p, ["Launch RDP Session"]: "running" }));
+    addLog("log-info", "[RDP] Launching Remote Desktop client…");
+    try {
+      const result = await launchRdp(); // blank window; tech types target
+      setTools((p) => ({ ...p, ["Launch RDP Session"]: "done" }));
+      addLog("log-ok", `[RDP] ${result}`);
+      setTimeout(() => setTools((p) => ({ ...p, ["Launch RDP Session"]: "idle" })), 4000);
+    } catch (err) {
+      setTools((p) => ({ ...p, ["Launch RDP Session"]: "error" }));
+      addLog("log-err", `[RDP] Failed to launch: ${err}`);
+      setTimeout(() => setTools((p) => ({ ...p, ["Launch RDP Session"]: "idle" })), 4000);
+    }
+  }, [addLog]);
+
   const runTool = useCallback(
     async (label: string, cmd: string) => {
       setTools((p) => ({ ...p, [label]: "running" }));
@@ -217,8 +237,6 @@ export default function RemoteTools() {
     },
     [addLog]
   );
-
-  const t = (name: string): ToolStatus => tools[name] ?? "idle";
 
   async function runCustomCmd() {
     if (!customCmd.trim()) {
@@ -350,8 +368,8 @@ export default function RemoteTools() {
           <ToolBtn
             cmd={`mstsc /v:${pcName}`}
             label="Launch RDP Session"
-            onRun={runTool}
-            status={t("Launch RDP Session")}
+            onRun={launchRdpSession}
+            status={rdpStatus}
             variant="success"
           />
           <ToolBtn

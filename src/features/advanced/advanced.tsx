@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import { useTrackPs } from "@/hooks/use-track-ps";
 
 type ToolStatus = "idle" | "running" | "done" | "error";
 
@@ -137,6 +137,20 @@ const ADV_BTN_HOVER: Record<
   },
 };
 
+const RISK_DOT: Record<AdvBtnVariant, string> = {
+  default: "#6e7681",
+  success: ss.ledGreen,
+  warning: ss.ledYellow,
+  danger: ss.ledRed,
+};
+
+const RISK_LABEL: Record<AdvBtnVariant, string> = {
+  default: "LOW RISK",
+  success: "SAFE",
+  warning: "CAUTION",
+  danger: "HIGH RISK",
+};
+
 function FixBtnIcon({ status }: { status: ToolStatus }) {
   if (status === "running") {
     return (
@@ -259,11 +273,13 @@ function FixBtn({
         marginBottom: 5,
         background: btnBg,
         border: `1px solid ${btnBorder}`,
+        borderLeft: `3px solid ${RISK_DOT[variant]}`,
         borderRadius: 6,
         fontSize: 11,
         cursor: isRunning ? "wait" : "pointer",
         color: btnColor,
         transition: "all .12s",
+        textAlign: "left",
         fontFamily: ss.fontUI,
       }}
       type="button"
@@ -278,13 +294,14 @@ function FixBtn({
 export default function Advanced() {
   const { addLog } = useEnvironment();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
+  const trackPs = useTrackPs({ page: "advanced", timeoutSecs: 30 });
 
   const runTool = useCallback(
     async (label: string, cmd: string) => {
       setTools((p) => ({ ...p, [label]: "running" }));
       addLog("log-info", `[ADV] ${label}: ${cmd.slice(0, 55)}…`);
       try {
-        const result = await runPs(cmd, undefined, 30);
+        const result = await trackPs(cmd);
         if (result.success) {
           setTools((p) => ({ ...p, [label]: "done" }));
           addLog("log-ok", `[OK] ${label} completed`);
@@ -303,6 +320,43 @@ export default function Advanced() {
         );
       }
       setTimeout(() => setTools((p) => ({ ...p, [label]: "idle" })), 4000);
+    },
+    [addLog]
+  );
+
+  const runBatch = useCallback(
+    async (label: string, commands: { label: string; cmd: string }[]) => {
+      const batchLabel = `${label} — Run All (${commands.length})`;
+      const script = [
+        `Write-Output "=== ${label} Batch Started ==="`,
+        ...commands.map(
+          (c) =>
+            `Write-Output "--- ${c.label} ---"\ntry { ${c.cmd} } catch { Write-Output "FAILED: $_" }`
+        ),
+        `Write-Output "=== Batch Complete ==="`,
+      ].join("\n");
+      addLog("log-info", `[ADV] ${batchLabel}`);
+      setTools((p) => ({ ...p, [batchLabel]: "running" }));
+      try {
+        const result = await trackPs(script);
+        if (result.success) {
+          setTools((p) => ({ ...p, [batchLabel]: "done" }));
+          addLog("log-ok", `[OK] ${batchLabel} completed`);
+        } else {
+          setTools((p) => ({ ...p, [batchLabel]: "error" }));
+          addLog(
+            "log-err",
+            `[ERR] ${batchLabel}: ${result.stderr?.split("\n")[0] || "Command failed"}`
+          );
+        }
+      } catch (err) {
+        setTools((p) => ({ ...p, [batchLabel]: "error" }));
+        addLog(
+          "log-err",
+          `[ERR] ${batchLabel}: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+      setTimeout(() => setTools((p) => ({ ...p, [batchLabel]: "idle" })), 4000);
     },
     [addLog]
   );
@@ -346,8 +400,39 @@ export default function Advanced() {
         </div>
         <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
           Registry, activation, performance, environment variables, and advanced
-          repair
+          repair · colored left border = risk level
         </div>
+      </div>
+
+      {/* Risk legend */}
+      <div
+        style={{ display: "flex", gap: 14, marginBottom: 12, paddingLeft: 2 }}
+      >
+        {(["success", "warning", "danger"] as AdvBtnVariant[]).map((v) => (
+          <div
+            key={v}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 5,
+              fontSize: 10,
+              color: ss.textMuted,
+            }}
+          >
+            <span
+              style={{
+                width: 3,
+                height: 14,
+                borderRadius: 2,
+                background: RISK_DOT[v],
+                flexShrink: 0,
+              }}
+            />
+            <span style={{ color: RISK_DOT[v], fontWeight: 600 }}>
+              {RISK_LABEL[v]}
+            </span>
+          </div>
+        ))}
       </div>
 
       <div
@@ -355,25 +440,51 @@ export default function Advanced() {
       >
         {/* Registry */}
         <Card>
-          <GroupTitle
-            color={ss.badgePurple}
-            icon={
-              <svg
-                fill="none"
-                height="12"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="12"
-              >
-                <title>Registry</title>
-                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-              </svg>
-            }
-          >
-            Registry
-          </GroupTitle>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+            <GroupTitle
+              color={ss.badgePurple}
+              icon={
+                <svg
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                >
+                  <title>Registry</title>
+                  <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+              }
+            >
+              Registry
+            </GroupTitle>
+            <button
+              onClick={() => runBatch("Registry", [
+                { label: "Backup Registry", cmd: "reg export HKLM C:\\RegBackup_HKLM.reg /y" },
+                { label: "Fix Desktop Icons", cmd: "reg delete 'HKCU\\Software\\Microsoft\\Windows\\Shell' /va /f; Stop-Process explorer; Start-Process explorer" },
+                { label: "Fix Right-Click Menu", cmd: "reg delete 'HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}' /f" },
+                { label: "Rebuild Icon Cache", cmd: "Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Remove-Item -Path '$env:LOCALAPPDATA\\IconCache.db' -Force -ErrorAction SilentlyContinue; Start-Process explorer" },
+                { label: "Enable UAC", cmd: "reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' /v EnableLUA /t REG_DWORD /d 1 /f" },
+                { label: "Clear Run History", cmd: "reg delete 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU' /va /f" },
+              ])}
+              style={{
+                fontSize: 10,
+                padding: "3px 9px",
+                borderRadius: 4,
+                background: ss.bgActive,
+                border: `1px solid ${ss.border}`,
+                color: ss.textMuted,
+                cursor: "pointer",
+                fontFamily: ss.fontUI,
+                whiteSpace: "nowrap",
+              }}
+              title="Run all 6 items as a single script"
+            >
+              ▶▶ Run All (6)
+            </button>
+          </div>
           <FixBtn
             cmd="reg export HKLM C:\\RegBackup_HKLM.reg /y"
             info="Exports the entire HKEY_LOCAL_MACHINE hive to C:\RegBackup_HKLM.reg. Creates a restore point for the registry. Run before making registry changes."
@@ -388,6 +499,7 @@ export default function Advanced() {
             label="Fix Desktop Icons"
             onRun={runTool}
             status={t("Fix Desktop Icons")}
+            variant="success"
           />
           <FixBtn
             cmd="reg delete 'HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}' /f"
@@ -395,6 +507,7 @@ export default function Advanced() {
             label="Fix Right-Click Menu"
             onRun={runTool}
             status={t("Fix Right-Click Menu")}
+            variant="success"
           />
           <FixBtn
             cmd="Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Remove-Item -Path '$env:LOCALAPPDATA\\IconCache.db' -Force -ErrorAction SilentlyContinue; Start-Process explorer"
@@ -402,6 +515,7 @@ export default function Advanced() {
             label="Rebuild Icon Cache"
             onRun={runTool}
             status={t("Rebuild Icon Cache")}
+            variant="success"
           />
           <FixBtn
             cmd="reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' /v EnableLUA /t REG_DWORD /d 1 /f"
@@ -417,36 +531,64 @@ export default function Advanced() {
             label="Clear Run History"
             onRun={runTool}
             status={t("Clear Run History")}
+            variant="success"
           />
         </Card>
 
         {/* Windows Activation */}
         <Card>
-          <GroupTitle
-            color={ss.ledYellow}
-            icon={
-              <svg
-                fill="none"
-                height="12"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="12"
-              >
-                <title>Activation</title>
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <polyline points="9 12 11 14 15 10" />
-              </svg>
-            }
-          >
-            Windows Activation
-          </GroupTitle>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+            <GroupTitle
+              color={ss.ledYellow}
+              icon={
+                <svg
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                >
+                  <title>Activation</title>
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <polyline points="9 12 11 14 15 10" />
+                </svg>
+              }
+            >
+              Windows Activation
+            </GroupTitle>
+            <button
+              onClick={() => runBatch("Windows Activation", [
+                { label: "Check Activation", cmd: "slmgr /xpr" },
+                { label: "View License Info", cmd: "slmgr /dlv" },
+                { label: "Trigger Activation", cmd: "slmgr /ato" },
+                { label: "View Product Key", cmd: "(Get-WmiObject -query 'select * from SoftwareLicensingService').OA3xOriginalProductKey" },
+                { label: "Activation Troubleshooter", cmd: "Start-Process msdt.exe -ArgumentList '-id WindowsActivationDiagnostic'" },
+                { label: "Remove Product Key", cmd: "slmgr /cpky" },
+              ])}
+              style={{
+                fontSize: 10,
+                padding: "3px 9px",
+                borderRadius: 4,
+                background: ss.bgActive,
+                border: `1px solid ${ss.border}`,
+                color: ss.textMuted,
+                cursor: "pointer",
+                fontFamily: ss.fontUI,
+                whiteSpace: "nowrap",
+              }}
+              title="Run all 6 items as a single script"
+            >
+              ▶▶ Run All (6)
+            </button>
+          </div>
           <FixBtn
             cmd="slmgr /xpr"
             info="Displays a dialog showing whether Windows is permanently activated or shows the activation expiry date. Read-only check, makes no changes."
             label="Check Activation"
             onRun={runTool}
             status={t("Check Activation")}
+            variant="success"
           />
           <FixBtn
             cmd="slmgr /dlv"
@@ -454,6 +596,7 @@ export default function Advanced() {
             label="View License Info"
             onRun={runTool}
             status={t("View License Info")}
+            variant="success"
           />
           <FixBtn
             cmd="slmgr /ato"
@@ -469,6 +612,7 @@ export default function Advanced() {
             label="View Product Key"
             onRun={runTool}
             status={t("View Product Key")}
+            variant="success"
           />
           <FixBtn
             cmd="Start-Process msdt.exe -ArgumentList '-id WindowsActivationDiagnostic'"
@@ -476,6 +620,7 @@ export default function Advanced() {
             label="Activation Troubleshooter"
             onRun={runTool}
             status={t("Activation Troubleshooter")}
+            variant="success"
           />
           <FixBtn
             cmd="slmgr /cpky"
@@ -489,24 +634,50 @@ export default function Advanced() {
 
         {/* Performance */}
         <Card>
-          <GroupTitle
-            color={ss.accentBlue}
-            icon={
-              <svg
-                fill="none"
-                height="12"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="12"
-              >
-                <title>Performance</title>
-                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-              </svg>
-            }
-          >
-            Performance
-          </GroupTitle>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+            <GroupTitle
+              color={ss.accentBlue}
+              icon={
+                <svg
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                >
+                  <title>Performance</title>
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                </svg>
+              }
+            >
+              Performance
+            </GroupTitle>
+            <button
+              onClick={() => runBatch("Performance", [
+                { label: "Set High Performance", cmd: "powercfg -setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c" },
+                { label: "Power Diagnostics", cmd: "powercfg /energy /output C:\\PowerReport.html; Start-Process C:\\PowerReport.html" },
+                { label: "Disable Visual Effects", cmd: "reg add 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' /v VisualFXSetting /t REG_DWORD /d 2 /f" },
+                { label: "Adjust for Performance", cmd: "Start-Process SystemPropertiesPerformance.exe" },
+                { label: "Clear Standby Memory", cmd: "Start-Process RamMap.exe -ArgumentList '-Ew'" },
+                { label: "Resource Monitor", cmd: "Start-Process resmon" },
+              ])}
+              style={{
+                fontSize: 10,
+                padding: "3px 9px",
+                borderRadius: 4,
+                background: ss.bgActive,
+                border: `1px solid ${ss.border}`,
+                color: ss.textMuted,
+                cursor: "pointer",
+                fontFamily: ss.fontUI,
+                whiteSpace: "nowrap",
+              }}
+              title="Run all 6 items as a single script"
+            >
+              ▶▶ Run All (6)
+            </button>
+          </div>
           <FixBtn
             cmd="powercfg -setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
             info="Activates the High Performance power plan, disabling CPU throttling and core parking. Increases responsiveness. Reduces battery life on laptops."
@@ -521,6 +692,7 @@ export default function Advanced() {
             label="Power Diagnostics"
             onRun={runTool}
             status={t("Power Diagnostics")}
+            variant="success"
           />
           <FixBtn
             cmd="reg add 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' /v VisualFXSetting /t REG_DWORD /d 2 /f"
@@ -528,6 +700,7 @@ export default function Advanced() {
             label="Disable Visual Effects"
             onRun={runTool}
             status={t("Disable Visual Effects")}
+            variant="success"
           />
           <FixBtn
             cmd="Start-Process SystemPropertiesPerformance.exe"
@@ -535,6 +708,7 @@ export default function Advanced() {
             label="Adjust for Performance"
             onRun={runTool}
             status={t("Adjust for Performance")}
+            variant="success"
           />
           <FixBtn
             cmd="Start-Process RamMap.exe -ArgumentList '-Ew'"
@@ -542,6 +716,7 @@ export default function Advanced() {
             label="Clear Standby Memory"
             onRun={runTool}
             status={t("Clear Standby Memory")}
+            variant="success"
           />
           <FixBtn
             cmd="Start-Process resmon"
@@ -549,36 +724,62 @@ export default function Advanced() {
             label="Resource Monitor"
             onRun={runTool}
             status={t("Resource Monitor")}
+            variant="success"
           />
         </Card>
 
         {/* Environment Variables */}
         <Card>
-          <GroupTitle
-            color={ss.badgeOk}
-            icon={
-              <svg
-                fill="none"
-                height="12"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="12"
-              >
-                <title>Environment Variables</title>
-                <polyline points="4 17 10 11 4 5" />
-                <line x1="12" x2="20" y1="19" y2="19" />
-              </svg>
-            }
-          >
-            Environment Variables
-          </GroupTitle>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+            <GroupTitle
+              color={ss.badgeOk}
+              icon={
+                <svg
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                >
+                  <title>Environment Variables</title>
+                  <polyline points="4 17 10 11 4 5" />
+                  <line x1="12" x2="20" y1="19" y2="19" />
+                </svg>
+              }
+            >
+              Environment Variables
+            </GroupTitle>
+            <button
+              onClick={() => runBatch("Environment Variables", [
+                { label: "List All Env Vars", cmd: "Get-ChildItem Env: | Sort-Object Name | Format-Table Name,Value -AutoSize" },
+                { label: "View PATH Variable", cmd: "$env:PATH -split ';' | Format-List" },
+                { label: "Refresh Env Vars", cmd: "$env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')" },
+                { label: "Open Env Vars Editor", cmd: "Start-Process rundll32.exe -ArgumentList 'sysdm.cpl,EditEnvironmentVariables'" },
+              ])}
+              style={{
+                fontSize: 10,
+                padding: "3px 9px",
+                borderRadius: 4,
+                background: ss.bgActive,
+                border: `1px solid ${ss.border}`,
+                color: ss.textMuted,
+                cursor: "pointer",
+                fontFamily: ss.fontUI,
+                whiteSpace: "nowrap",
+              }}
+              title="Run all 4 items as a single script"
+            >
+              ▶▶ Run All (4)
+            </button>
+          </div>
           <FixBtn
             cmd="Get-ChildItem Env: | Sort-Object Name | Format-Table Name,Value -AutoSize"
             info="Outputs all current environment variables (system + user + process) sorted alphabetically. Results appear in the activity log. Read-only."
             label="List All Env Vars"
             onRun={runTool}
             status={t("List All Env Vars")}
+            variant="success"
           />
           <FixBtn
             cmd="$env:PATH -split ';' | Format-List"
@@ -586,6 +787,7 @@ export default function Advanced() {
             label="View PATH Variable"
             onRun={runTool}
             status={t("View PATH Variable")}
+            variant="success"
           />
           <FixBtn
             cmd="$env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')"
@@ -593,6 +795,7 @@ export default function Advanced() {
             label="Refresh Env Vars"
             onRun={runTool}
             status={t("Refresh Env Vars")}
+            variant="warning"
           />
           <FixBtn
             cmd="Start-Process rundll32.exe -ArgumentList 'sysdm.cpl,EditEnvironmentVariables'"
@@ -600,38 +803,66 @@ export default function Advanced() {
             label="Open Env Vars Editor"
             onRun={runTool}
             status={t("Open Env Vars Editor")}
+            variant="success"
           />
         </Card>
 
         {/* Windows Features */}
         <Card>
-          <GroupTitle
-            color={ss.badgeWarn}
-            icon={
-              <svg
-                fill="none"
-                height="12"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="12"
-              >
-                <title>Windows Features</title>
-                <rect height="7" rx="1" width="7" x="3" y="3" />
-                <rect height="7" rx="1" width="7" x="14" y="3" />
-                <rect height="7" rx="1" width="7" x="3" y="14" />
-                <path d="M17.5 14.5l3 3-3 3M14 17.5h3" />
-              </svg>
-            }
-          >
-            Windows Features
-          </GroupTitle>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+            <GroupTitle
+              color={ss.badgeWarn}
+              icon={
+                <svg
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                >
+                  <title>Windows Features</title>
+                  <rect height="7" rx="1" width="7" x="3" y="3" />
+                  <rect height="7" rx="1" width="7" x="14" y="3" />
+                  <rect height="7" rx="1" width="7" x="3" y="14" />
+                  <path d="M17.5 14.5l3 3-3 3M14 17.5h3" />
+                </svg>
+              }
+            >
+              Windows Features
+            </GroupTitle>
+            <button
+              onClick={() => runBatch("Windows Features", [
+                { label: "List Optional Features", cmd: "Get-WindowsOptionalFeature -Online | Where State -eq 'Enabled' | Select FeatureName | Sort FeatureName" },
+                { label: "Enable .NET 3.5", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'NetFx3' -All" },
+                { label: "Enable Telnet Client", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'TelnetClient'" },
+                { label: "Enable Hyper-V", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Hyper-V-All' -All" },
+                { label: "Enable WSL", cmd: "Start-Process wsl -ArgumentList '--install' -Verb RunAs" },
+                { label: "Open Features Wizard", cmd: "Start-Process optionalfeatures.exe" },
+              ])}
+              style={{
+                fontSize: 10,
+                padding: "3px 9px",
+                borderRadius: 4,
+                background: ss.bgActive,
+                border: `1px solid ${ss.border}`,
+                color: ss.textMuted,
+                cursor: "pointer",
+                fontFamily: ss.fontUI,
+                whiteSpace: "nowrap",
+              }}
+              title="Run all 6 items as a single script"
+            >
+              ▶▶ Run All (6)
+            </button>
+          </div>
           <FixBtn
             cmd="Get-WindowsOptionalFeature -Online | Where State -eq 'Enabled' | Select FeatureName | Sort FeatureName"
             info="Lists all currently enabled Windows Optional Features. Read-only. Use to audit what is installed before enabling or disabling features."
             label="List Optional Features"
             onRun={runTool}
             status={t("List Optional Features")}
+            variant="success"
           />
           <FixBtn
             cmd="Enable-WindowsOptionalFeature -Online -FeatureName 'NetFx3' -All"
@@ -647,6 +878,7 @@ export default function Advanced() {
             label="Enable Telnet Client"
             onRun={runTool}
             status={t("Enable Telnet Client")}
+            variant="success"
           />
           <FixBtn
             cmd="Enable-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Hyper-V-All' -All"
@@ -670,37 +902,65 @@ export default function Advanced() {
             label="Open Features Wizard"
             onRun={runTool}
             status={t("Open Features Wizard")}
+            variant="success"
           />
         </Card>
 
         {/* System Tools */}
         <Card>
-          <GroupTitle
-            color={ss.ledRed}
-            icon={
-              <svg
-                fill="none"
-                height="12"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="12"
-              >
-                <title>System Tools</title>
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" x2="12" y1="8" y2="12" />
-                <line x1="12" x2="12.01" y1="16" y2="16" />
-              </svg>
-            }
-          >
-            System Tools
-          </GroupTitle>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+            <GroupTitle
+              color={ss.ledRed}
+              icon={
+                <svg
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                >
+                  <title>System Tools</title>
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" x2="12" y1="8" y2="12" />
+                  <line x1="12" x2="12.01" y1="16" y2="16" />
+                </svg>
+              }
+            >
+              System Tools
+            </GroupTitle>
+            <button
+              onClick={() => runBatch("System Tools", [
+                { label: "System Configuration", cmd: "Start-Process msconfig.exe" },
+                { label: "Computer Management", cmd: "Start-Process compmgmt.msc" },
+                { label: "Device Manager", cmd: "Start-Process devmgmt.msc" },
+                { label: "Disk Management", cmd: "Start-Process diskmgmt.msc" },
+                { label: "Services Console", cmd: "Start-Process services.msc" },
+                { label: "Reliability Monitor", cmd: "Start-Process perfmon -ArgumentList '/rel'" },
+              ])}
+              style={{
+                fontSize: 10,
+                padding: "3px 9px",
+                borderRadius: 4,
+                background: ss.bgActive,
+                border: `1px solid ${ss.border}`,
+                color: ss.textMuted,
+                cursor: "pointer",
+                fontFamily: ss.fontUI,
+                whiteSpace: "nowrap",
+              }}
+              title="Run all 6 items as a single script"
+            >
+              ▶▶ Run All (6)
+            </button>
+          </div>
           <FixBtn
             cmd="Start-Process msconfig.exe"
             info="Opens System Configuration (MSConfig) for managing startup programs, boot options, services, and safe mode settings. Changes take effect after reboot."
             label="System Configuration"
             onRun={runTool}
             status={t("System Configuration")}
+            variant="success"
           />
           <FixBtn
             cmd="Start-Process compmgmt.msc"
@@ -708,6 +968,7 @@ export default function Advanced() {
             label="Computer Management"
             onRun={runTool}
             status={t("Computer Management")}
+            variant="success"
           />
           <FixBtn
             cmd="Start-Process devmgmt.msc"
@@ -715,6 +976,7 @@ export default function Advanced() {
             label="Device Manager"
             onRun={runTool}
             status={t("Device Manager")}
+            variant="success"
           />
           <FixBtn
             cmd="Start-Process diskmgmt.msc"
@@ -722,6 +984,7 @@ export default function Advanced() {
             label="Disk Management"
             onRun={runTool}
             status={t("Disk Management")}
+            variant="success"
           />
           <FixBtn
             cmd="Start-Process services.msc"
@@ -729,6 +992,7 @@ export default function Advanced() {
             label="Services Console"
             onRun={runTool}
             status={t("Services Console")}
+            variant="success"
           />
           <FixBtn
             cmd="Start-Process perfmon -ArgumentList '/rel'"
@@ -736,6 +1000,7 @@ export default function Advanced() {
             label="Reliability Monitor"
             onRun={runTool}
             status={t("Reliability Monitor")}
+            variant="success"
           />
         </Card>
       </div>
