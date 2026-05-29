@@ -26,7 +26,10 @@ pub struct AppConfig {
     pub smtp_port: Option<u16>,
     /// SMTP login username (usually the full email address for Gmail/Outlook).
     pub smtp_username: Option<String>,
-    /// SMTP login password or app-specific password. Stored in config for now; future: keyring.
+    /// SMTP login password is now stored in the OS keyring (shiroscout/smtp_password).
+    /// This field is kept for deserializing legacy config.json files but is no longer
+    /// populated on save — new password storage uses the keyring.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smtp_password: Option<String>,
     /// true = implicit TLS on port 465, false = STARTTLS on port 587 (default).
     pub smtp_use_tls: Option<bool>,

@@ -688,6 +688,50 @@ async fn delete_api_key(provider_id: String) -> Result<(), String> {
     entry.delete_password().map_err(|e| e.to_string())
 }
 
+// ─── SMTP password keyring management (#99) ──────────────────
+
+/// Store the SMTP password in the OS keyring (service = "shiroscout", account = "smtp_password").
+/// This replaces the old plaintext storage in config.json.
+#[tauri::command]
+async fn save_smtp_password(password: String) -> Result<(), String> {
+    if password.is_empty() {
+        return Err("SMTP password must not be empty".to_string());
+    }
+    let entry = keyring::Entry::new("shiroscout", "smtp_password")
+        .map_err(|e| format!("Keyring error: {e}"))?;
+    entry.set_password(password.trim()).map_err(|e| e.to_string())
+}
+
+/// Delete the SMTP password from the OS keyring.
+#[tauri::command]
+async fn delete_smtp_password() -> Result<(), String> {
+    let entry = keyring::Entry::new("shiroscout", "smtp_password")
+        .map_err(|e| format!("Keyring error: {e}"))?;
+    // Ignore "not found" errors — the goal is to ensure no password remains.
+    let _ = entry.delete_password();
+    Ok(())
+}
+
+/// Check whether an SMTP password is stored in the OS keyring.
+/// Used by the frontend to decide whether to show "password saved" or "set password".
+#[tauri::command]
+async fn smtp_password_exists() -> Result<bool, String> {
+    let entry = keyring::Entry::new("shiroscout", "smtp_password")
+        .map_err(|e| format!("Keyring error: {e}"))?;
+    match entry.get_password() {
+        Ok(pw) => Ok(!pw.is_empty()),
+        Err(_) => Ok(false),
+    }
+}
+
+/// Load the SMTP password from the OS keyring (Rust-side only — never exposed to frontend).
+fn load_smtp_password() -> Option<String> {
+    keyring::Entry::new("shiroscout", "smtp_password")
+        .ok()
+        .and_then(|entry| entry.get_password().ok())
+        .filter(|pw| !pw.is_empty())
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  LOG EXPORT
 // ═══════════════════════════════════════════════════════════════
@@ -875,6 +919,10 @@ fn main() {
             // API key management
             save_api_key,
             delete_api_key,
+            // SMTP password keyring management
+            save_smtp_password,
+            delete_smtp_password,
+            smtp_password_exists,
             // App config
             load_config,
             save_config,
