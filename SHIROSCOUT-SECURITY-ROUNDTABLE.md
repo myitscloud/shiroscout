@@ -1,4 +1,4 @@
-# ShiroScout Security & UX Roundtable
+me other questions might be# ShiroScout Security & UX Roundtable
 > **Document name:** `SHIROSCOUT-SECURITY-ROUNDTABLE.md`  
 > **Purpose:** Starter document for team roundtable discussions on security, UX, and architectural decisions  
 > **Last updated:** 2026-05-29  
@@ -161,7 +161,7 @@ How your team approaches network isolation and WinRM security will completely de
 
 ### Architecture Decisions (for the roundtable)
 
-- [ ] **DISCUSS** Decide: Local execution only, remote management, or both?
+- [x] **RESOLVED** Decide: Local execution only, remote management, or both? → **Both** (see Q&A #1)
 - [ ] **DISCUSS** Evaluate JEA (Just Enough Administration) as an execution boundary
 - [ ] **DISCUSS** Evaluate Constrained Language Mode for PS sessions
 - [ ] **DISCUSS** Define RBAC model: Standard vs Admin user capabilities
@@ -206,4 +206,81 @@ How your team approaches network isolation and WinRM security will completely de
 
 ---
 
-> **How to use this document:** Start your meeting with the first question in Section 4 (local vs remote execution). That answer determines how every other security decision cascades. Then walk through the Critical → High → Medium issues, using the "Navigating the Compromise" matrix to decide whether to lock down or keep accessible.
+> **How to use this document:** Start your meeting by reviewing the Q&A below (already answered by the project lead). That answer determines how every other security decision cascades. Then walk through the Critical → High → Medium issues, using the "Navigating the Compromise" matrix to decide whether to lock down or keep accessible.
+
+---
+
+## 🎤 Roundtable Q&A — Project Lead Answers
+
+### Q1: Will this application be running PowerShell commands locally on the app's host machine, or is it intended to manage remote machines across the network?
+
+**Answer:** All three execution modes are in play:
+- ✅ **Local execution** — The app runs on the technician's local machine (a domain-joined workstation). PowerShell commands execute locally against the technician's own PC for self-diagnostics and system checks.
+- ✅ **Domain context** — The app runs on domain-joined computers. Group Policy, AD user management, SCCM client status, and network detection all operate within the domain environment.
+- ✅ **Remote management** — The app manages remote machines via RDP (`mstsc.exe` launcher), PowerShell Remoting (`Invoke-Command` / `run_remote`), and other tools like Wake-on-LAN and port connectivity testing.
+
+**Security implication:** All three risk surfaces are active simultaneously. The `run_remote` code path (Critical finding #2) is not theoretical — it's an active remote execution path that needs immediate hardening. The app needs layered defenses: local execution hardening, domain-aware RBAC, and WinRM/network isolation for remote targets.
+
+---
+
+### Q2: Are the domain-joined computers in a single forest/domain, or multi-domain/multi-forest?
+
+**Answer:** *(Pending roundtable discussion)*
+
+**Why it matters:** Multi-domain environments require credential delegation, trust boundary validation, and potentially different GPO targets for Script Block Logging. Single-domain simplifies Kerberos authentication and JEA endpoint configuration.
+
+---
+
+### Q3: What authentication mechanism is currently used or planned for the app itself?
+
+**Answer:** *(Pending roundtable discussion)*
+
+**Options on the table:**
+- Current: No authentication — the app runs as whoever launched it
+- Local AD groups (check `whoami /groups` in Rust, gate commands)
+- Entra ID (Azure AD) integration via MSAL
+- Simple local whitelist (only allow specific Windows user accounts)
+
+**Recommendation:** Start with local AD group check (`Get-ADGroupMember` or `net localgroup`) as the MVP authentication layer. This requires zero infrastructure changes and works on all domain-joined machines.
+
+---
+
+### Q4: Will the app be deployed to all IT staff, or only specific support tiers (L1, L2)?
+
+**Answer:** *(Pending roundtable discussion)*
+
+**Why it matters:** If only L1-L2 technicians use the app, the RBAC model can be simpler (all users get the same capabilities). If L3/Admins also use it, role-based restrictions (read-only vs. write/execute) become critical.
+
+---
+
+### Q5: Are there existing SIEM/logging requirements the app must comply with?
+
+**Answer:** *(Pending roundtable discussion)*
+
+**Action item:** Determine if Script Block Logging (Event ID 4104) is already enabled via GPO, or if it needs to be part of the deployment checklist.
+
+---
+
+### Q6: What is the preferred deployment method?
+
+**Answer:** *(Pending roundtable discussion)*
+
+**Options:**
+- Tauri MSI installer (built via `cargo tauri build`) pushed via SCCM/Intune
+- Manual MSI download from GitHub Releases
+- `winget` package
+
+---
+
+### Q7: Should the terminal/console feature allow free-form PowerShell typing, or be restricted to pre-built commands?
+
+**Answer:** *(Pending roundtable discussion)*
+
+**Security note:** The current `Terminal` feature exposes a raw `run_ps` command that accepts arbitrary strings. This is the #1 Critical finding. The roundtable must decide:
+- **Option A:** Keep free-form PS terminal but add constrained language mode + full auditing (high functionality, medium risk)
+- **Option B:** Replace free-form terminal with a curated command palette (medium functionality, low risk)
+- **Option C:** Keep terminal but restrict it to read-only PS commands; require admin escalation for writes (balanced)
+
+---
+
+> **Q&A last updated:** 2026-05-29 — Answers provided by project lead during audit review.
