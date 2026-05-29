@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import { getSecurityLogs } from "@/lib/tauri-commands";
 
 type EventCategory =
   | "Logon"
@@ -170,25 +170,11 @@ export default function SecurityLogs() {
     setAccessState("loading");
     addLog("log-info", "[SEC] Refreshing security event log…");
     try {
-      const r = await runPs(LOAD_SEC_PS, undefined, 30);
-      if (isAccessDenied(r.stdout ?? "", r.stderr ?? "", r.success)) {
-        setAccessState("denied");
-        addLog(
-          "log-warn",
-          "[SEC] Access denied — run as administrator to read Security log"
-        );
-        setRefreshing(false);
-        return;
-      }
-      if (r.success && r.stdout) {
-        const arr = parseSecurityEvents(r.stdout);
-        setEvents(arr);
-        setAccessState(arr.length === 0 ? "empty" : "ok");
-        addLog("log-ok", `[OK] ${arr.length} security events loaded`);
-      } else {
-        setEvents([]);
-        setAccessState("empty");
-      }
+      const raw = await getSecurityLogs();
+      const arr = Array.isArray(raw) ? (raw as unknown as SecurityEvent[]) : [];
+      setEvents(arr);
+      setAccessState(arr.length === 0 ? "empty" : "ok");
+      addLog("log-ok", `[OK] ${arr.length} security events loaded`);
     } catch (err) {
       const msg = String(err).toLowerCase();
       if (msg.includes("access") || msg.includes("privilege")) {

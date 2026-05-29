@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import { getSystemInfo } from "@/lib/tauri-commands";
 
 // ─── Hardware data types ──────────────────────────────────────
 interface SysHardware {
@@ -235,15 +235,9 @@ export default function SystemInfo() {
     if (!pcName) {
       return;
     }
-    runPs(SYSINFO_PS, undefined, 30)
+    getSystemInfo()
       .then((r) => {
-        if (r.success && r.stdout) {
-          try {
-            setHw(JSON.parse(r.stdout.trim()));
-          } catch {
-            /* keep null */
-          }
-        }
+        setHw(r as unknown as SysHardware);
       })
       .catch(() => {});
   }, [pcName]);

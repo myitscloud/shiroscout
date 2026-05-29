@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import { getEvents, type EventLogEntry } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type LogLevel = "Error" | "Warning" | "Information" | "Critical";
@@ -227,27 +227,6 @@ function SourceBadge({ source }: { source: LogSource }) {
   );
 }
 
-// ─── PS command to load events ────────────────────────────────
-const LOAD_EVENTS_PS = `
-$evts = @()
-$evts += Get-WinEvent -LogName System      -MaxEvents 50 -ErrorAction SilentlyContinue
-$evts += Get-WinEvent -LogName Application -MaxEvents 30 -ErrorAction SilentlyContinue
-$evts += Get-WinEvent -LogName Security    -MaxEvents 20 -ErrorAction SilentlyContinue
-$i = 0
-$evts | Sort-Object TimeCreated -Descending | Select-Object -First 100 | ForEach-Object {
-  $i++
-  [PSCustomObject]@{
-    id       = $i
-    eventId  = [int]$_.Id
-    level    = switch ($_.Level) { 1 {'Critical'} 2 {'Error'} 3 {'Warning'} default {'Information'} }
-    source   = if ($_.LogName -eq 'Security') {'Security'} elseif ($_.LogName -eq 'Application') {'Application'} else {'System'}
-    provider = $_.ProviderName
-    message  = ($_.Message -split '\r?\n')[0] -replace '.{0,300}$','$0'
-    time     = $_.TimeCreated.ToString('MM/dd HH:mm:ss')
-  }
-} | ConvertTo-Json -Compress
-`.trim();
-
 // ─── Main Event Viewer page ───────────────────────────────────
 export default function EventViewer() {
   const { addLog } = useEnvironment();
@@ -259,13 +238,9 @@ export default function EventViewer() {
   const [refreshing, setRefreshing] = useState(false);
 
   const loadEvents = useCallback(async () => {
-    const r = await runPs(LOAD_EVENTS_PS, undefined, 30);
-    if (!(r.success && r.stdout)) {
-      throw new Error(r.stderr || "No data");
-    }
-    const raw = JSON.parse(r.stdout.trim());
-    const arr: EventEntry[] = (Array.isArray(raw) ? raw : [raw]).map(
-      (e: EventEntry) => ({
+    const entries = await getEvents();
+    const arr: EventEntry[] = entries.map(
+      (e) => ({
         id: e.id,
         eventId: e.eventId,
         level: e.level as LogLevel,
