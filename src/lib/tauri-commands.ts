@@ -328,7 +328,62 @@ export async function testPortConnectivity(
   return invoke<PortResult[]>("test_port_connectivity", { hostname, ports });
 }
 
+// ─── Dashboard Stats ───────────────────────────────────────
+
+export interface DashboardStats {
+  totalRAM: number;
+  usedRAM: number;
+  diskTotalGB: number;
+  diskUsedGB: number;
+  uptimeDays: number;
+  uptimeHours: number;
+  lastBoot: string;
+  osCaption: string;
+  loggedUser: string;
+  lastLogon: string;
+  ipAddress: string;
+  serialNum: string;
+  manufacturer: string;
+  model: string;
+  biosVer: string;
+  biosDate: string;
+}
+
+export interface DashboardIssue {
+  label: string;
+  badge: string;
+  variant: string;
+}
+
+export async function getDashboardStats(): Promise<DashboardStats> {
+  return invoke<DashboardStats>("get_dashboard_stats");
+}
+
+export async function getDashboardIssues(): Promise<DashboardIssue[]> {
+  return invoke<DashboardIssue[]>("get_dashboard_issues");
+}
+
 // ─── Disk ─────────────────────────────────────────────────────
+
+export interface DriveInfo {
+  letter: string;
+  label: string;
+  type: string;
+  totalGB: number;
+  usedGB: number;
+  filesystem: string;
+  health: string;
+}
+
+/** Get logical drive info with media type detection. */
+export async function getDrives(): Promise<DriveInfo[]> {
+  return invoke<DriveInfo[]>("get_drives");
+}
+
+/** Get SMART data from first physical disk. */
+export async function getSmartData(): Promise<Record<string, unknown>> {
+  return invoke<Record<string, unknown>>("get_smart_data");
+}
 
 export interface DiskPartition {
   DriveLetter: string;
@@ -354,6 +409,158 @@ export interface BitlockerVolume {
 /** Get BitLocker encryption status for all volumes. */
 export async function getBitlockerStatus(): Promise<BitlockerVolume[]> {
   return invoke<BitlockerVolume[]>("get_bitlocker_status");
+}
+
+// ─── Processes ──────────────────────────────────────────────
+
+export interface ProcessInfo {
+  pid: number;
+  name: string;
+  cpu: number;
+  ramMB: number;
+  status: string;
+  user: string;
+  path: string;
+}
+
+export async function getProcesses(): Promise<ProcessInfo[]> {
+  return invoke<ProcessInfo[]>("get_processes");
+}
+
+export async function killProcess(pid: number): Promise<void> {
+  return invoke<void>("kill_process", { pid });
+}
+
+// ─── Services ───────────────────────────────────────────────
+
+export interface ServiceInfo {
+  name: string;
+  display: string;
+  status: string;
+  startup: string;
+}
+
+export async function getServices(): Promise<ServiceInfo[]> {
+  return invoke<ServiceInfo[]>("get_services");
+}
+
+export async function startService(name: string): Promise<void> {
+  return invoke<void>("start_service", { name });
+}
+
+export async function stopService(name: string): Promise<void> {
+  return invoke<void>("stop_service", { name });
+}
+
+export async function restartService(name: string): Promise<void> {
+  return invoke<void>("restart_service", { name });
+}
+
+// ─── Network ──────────────────────────────────────────────────
+
+export interface AdapterInfo {
+  name: string;
+  status: string;
+  ipv4: string;
+  subnet: string;
+  gateway: string;
+  dns: string;
+  mac: string;
+  speed: string;
+}
+
+export async function getNetworkAdapters(): Promise<AdapterInfo[]> {
+  return invoke<AdapterInfo[]>("get_network_adapters");
+}
+
+// ─── Event Viewer ────────────────────────────────────────────
+
+export interface EventLogEntry {
+  id: number;
+  eventId: number;
+  level: string;
+  source: string;
+  provider: string;
+  message: string;
+  time: string;
+}
+
+export async function getEvents(): Promise<EventLogEntry[]> {
+  return invoke<EventLogEntry[]>("get_events");
+}
+
+// ─── System Info ─────────────────────────────────────────────
+
+/** Get full system info (OS, hardware, BIOS, CPU, GPU). */
+export async function getSystemInfo(): Promise<Record<string, unknown>> {
+  return invoke<Record<string, unknown>>("get_system_info");
+}
+
+// ─── Security Logs ───────────────────────────────────────────
+
+export async function getSecurityLogs(): Promise<Record<string, unknown>> {
+  return invoke<Record<string, unknown>>("get_security_logs");
+}
+
+// ─── Software ─────────────────────────────────────────────────
+
+export interface InstalledSoftware {
+  name: string;
+  publisher: string;
+  version: string;
+  install_date: string;
+  size_mb: number;
+}
+
+export async function getInstalledSoftware(): Promise<InstalledSoftware[]> {
+  return invoke<InstalledSoftware[]>("get_installed_software");
+}
+
+// ─── Group Policy ─────────────────────────────────────────────
+
+export interface GpoResult {
+  name: string;
+  applied: boolean;
+  details: string;
+}
+
+export async function getGroupPolicyResults(): Promise<GpoResult[]> {
+  return invoke<GpoResult[]>("get_group_policy_results");
+}
+
+export async function runGpupdate(): Promise<string> {
+  return invoke<string>("run_gpupdate");
+}
+
+// ─── Windows Update ───────────────────────────────────────────
+
+export interface WindowsUpdateInfo {
+  title: string;
+  kb: string;
+  installed: boolean;
+  date: string;
+  category: string;
+}
+
+export async function getUpdateHistory(): Promise<WindowsUpdateInfo[]> {
+  return invoke<WindowsUpdateInfo[]>("get_update_history");
+}
+
+// ─── App Diagnostics ─────────────────────────────────────────
+
+export async function runAppDiagPs(): Promise<Record<string, unknown>> {
+  return invoke<Record<string, unknown>>("run_app_diag_ps");
+}
+
+export async function collectDiagnosticEvents(): Promise<string[]> {
+  return invoke<string[]>("collect_diagnostic_events");
+}
+
+// ─── Quick Fixes ─────────────────────────────────────────────
+
+/** Execute a named system fix by fix_id. */
+export async function executeFix(fixId: string): Promise<string> {
+  return invoke<string>("execute_fix", { fixId });
 }
 
 // ─── Local user management ────────────────────────────────────

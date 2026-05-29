@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import { getProcesses, killProcess as killProcessBackend, type ProcessInfo } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 interface ProcessEntry {
@@ -291,31 +291,16 @@ export default function Processes() {
   const fetchProcesses = useCallback(async () => {
     setLoading(true);
     try {
-      const ps = `Get-Process | Select-Object Id,Name,@{n='CPU';e={[math]::Round($_.CPU,2)}},@{n='RamMB';e={[math]::Round($_.WorkingSet64/1MB)}},Path | ConvertTo-Json -Compress -Depth 2`;
-      const r = await runPs(ps, undefined, 30);
-      if (!(r.success && r.stdout)) {
-        addLog(
-          "log-err",
-          `[ERR] Failed to refresh processes: ${r.stderr?.split("\n")[0] ?? "No output"}`
-        );
-        return;
-      }
-      const raw = JSON.parse(r.stdout.trim()) as Array<{
-        Id: number;
-        Name: string;
-        CPU: number | null;
-        RamMB: number;
-        Path: string | null;
-      }>;
+      const procs = await getProcesses();
       setProcesses(
-        raw.map((p) => ({
-          pid: p.Id,
-          name: p.Name,
-          cpu: p.CPU ?? 0,
-          ramMB: p.RamMB ?? 0,
+        procs.map((p) => ({
+          pid: p.pid,
+          name: p.name,
+          cpu: p.cpu ?? 0,
+          ramMB: p.ramMB ?? 0,
           status: "Running" as const,
-          user: "",
-          path: p.Path ?? "",
+          user: p.user ?? "",
+          path: p.path ?? "",
         }))
       );
     } catch (err) {
@@ -367,16 +352,11 @@ export default function Processes() {
     }
   }
 
-  async function killProcess(proc: ProcessEntry) {
+  async function killProc(proc: ProcessEntry) {
     setKilling(proc.pid);
     addLog("log-warn", `[PROC] Killing ${proc.name} (PID ${proc.pid})…`);
     try {
-      const result = await runPs(
-        `Stop-Process -Id ${proc.pid} -Force -ErrorAction Stop`
-      );
-      if (!result.success) {
-        throw new Error(result.stderr?.split("\n")[0] || "Kill failed");
-      }
+      await killProcessBackend(proc.pid);
       setProcesses((prev) => prev.filter((p) => p.pid !== proc.pid));
       addLog("log-ok", `[OK] ${proc.name} (PID ${proc.pid}) terminated`);
     } catch (err) {
@@ -786,7 +766,7 @@ export default function Processes() {
                 >
                   <button
                     disabled={killing === proc.pid}
-                    onClick={() => killProcess(proc)}
+                    onClick={() => killProc(proc)}
                     onMouseEnter={(e) => {
                       (e.target as HTMLButtonElement).style.background =
                         ss.badgeErrBg;

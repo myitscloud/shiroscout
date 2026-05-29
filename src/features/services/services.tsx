@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import { getServices, startService as startSvc, stopService as stopSvc, restartService as restartSvc, type ServiceInfo } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type ServiceStatus = "Running" | "Stopped" | "Paused" | "Starting" | "Stopping";
@@ -631,7 +631,7 @@ function ServiceRow({
                   color: ss.textMuted,
                 }}
               >
-                PS: Get-Service {svc.name} | Select Name,Status,StartType
+                Service: {svc.name} ({svc.display}) — {svc.description}
               </span>
             </div>
           </td>
@@ -655,13 +655,7 @@ export default function Services() {
   useEffect(() => {
     async function loadServices() {
       try {
-        const ps = `Get-Service | Select-Object Name,DisplayName,@{n='StatusStr';e={$_.Status.ToString()}},@{n='StartStr';e={$_.StartType.ToString()}} | ConvertTo-Json -Compress`;
-        const r = await runPs(ps, undefined, 20);
-        if (!(r.success && r.stdout)) {
-          return;
-        }
-        const raw = JSON.parse(r.stdout.trim());
-        const arr = Array.isArray(raw) ? raw : [raw];
+        const svcList = await getServices();
         const statusMap: Record<string, ServiceStatus> = {
           Running: "Running",
           Stopped: "Stopped",
@@ -679,19 +673,14 @@ export default function Services() {
           Boot: "Automatic",
           System: "Automatic",
         };
-        const loaded: ServiceDef[] = arr.map(
-          (s: {
-            Name: string;
-            DisplayName: string;
-            StatusStr: string;
-            StartStr: string;
-          }) => {
-            const existing = SERVICES.find((svc) => svc.name === s.Name);
+        const loaded: ServiceDef[] = svcList.map(
+          (s) => {
+            const existing = SERVICES.find((svc) => svc.name === s.name);
             return {
-              name: s.Name,
-              display: s.DisplayName,
-              status: statusMap[s.StatusStr] ?? "Stopped",
-              startup: startMap[s.StartStr] ?? "Manual",
+              name: s.name,
+              display: s.display,
+              status: statusMap[s.status] ?? "Stopped",
+              startup: startMap[s.startup] ?? "Manual",
               description: existing?.description ?? "",
               pid: existing?.pid,
               critical: existing?.critical,
@@ -738,13 +727,6 @@ export default function Services() {
   // ── Action runner ────────────────────────────────────────────
   const runAction = useCallback(
     async (svc: ServiceDef, action: "start" | "stop" | "restart") => {
-      const cmds = {
-        start: `Start-Service ${svc.name} -Verbose`,
-        stop: `Stop-Service ${svc.name} -Force`,
-        restart: `Restart-Service ${svc.name} -Force`,
-      };
-      const cmd = cmds[action];
-
       // Set action running
       setActionMap((prev) => ({
         ...prev,
@@ -758,13 +740,12 @@ export default function Services() {
         },
       }));
 
-      addLog("log-info", `[SVC] ${action.toUpperCase()} ${svc.name}: ${cmd}`);
+      addLog("log-info", `[SVC] ${action.toUpperCase()} ${svc.name}`);
 
       try {
-        const result = await runPs(cmd);
-        if (!result.success) {
-          throw new Error(result.stderr?.split("\n")[0] || "Command failed");
-        }
+        if (action === "start") await startSvc(svc.name);
+        else if (action === "stop") await stopSvc(svc.name);
+        else await restartSvc(svc.name);
 
         const newStatus: ServiceStatus =
           action === "start"
