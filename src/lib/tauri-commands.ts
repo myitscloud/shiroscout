@@ -396,6 +396,17 @@ export async function deleteApiKey(providerId: string): Promise<void> {
   return invoke<void>("delete_api_key", { providerId });
 }
 
+// ─── Health check (embedded script, Tier 1.2) ───────────────
+
+/**
+ * Run the embedded health-check.ps1 script and return its JSON output.
+ * The script is compiled into the binary — no file on disk to tamper with.
+ * Returns a JSON array of check objects with Category, Label, Pass, Value, Detail.
+ */
+export async function runHealthCheck(): Promise<string> {
+  return invoke<string>("run_health_check");
+}
+
 // ─── SMTP password keyring management (#99) ──────────────────
 
 /**

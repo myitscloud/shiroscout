@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import { useTrackPs } from "@/hooks/use-track-ps";
+import { ConfirmModal } from "@/features/quick-fixes/quick-fixes-confirm-modal";
 
 type BtnVariant = "default" | "success" | "warning" | "danger";
 type RunStatus = "idle" | "running" | "done" | "error";
@@ -730,6 +731,7 @@ function FixBtn({
   rebootReq?: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
 
   const hoverColors: Record<
     BtnVariant,
@@ -781,7 +783,15 @@ function FixBtn({
   return (
     <button
       disabled={locked || isRunning}
-      onClick={() => !(locked || isRunning) && onRun(label, cmd)}
+      onClick={() => {
+        if (locked || isRunning) return;
+        // For warning/danger variants, show confirmation first
+        if (variant === "warning" || variant === "danger") {
+          setShowConfirm(true);
+          return;
+        }
+        onRun(label, cmd);
+      }}
       onMouseEnter={() => !locked && setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{
@@ -944,6 +954,20 @@ function FixBtn({
       )}
 
       {/* Reboot required chip */}
+      {/* Confirmation modal for destructive actions */}
+      {showConfirm && (
+        <ConfirmModal
+          label={label}
+          variant={variant as "warning" | "danger"}
+          info={info}
+          onConfirm={() => {
+            setShowConfirm(false);
+            onRun(label, cmd);
+          }}
+          onCancel={() => setShowConfirm(false)}
+        />
+      )}
+
       {rebootReq && !isRunning && !isDone && !isError && (
         <span
           style={{
@@ -1143,6 +1167,7 @@ export default function QuickFixes() {
   const { env, addLog } = useEnvironment();
   const [runMap, setRunMap] = useState<RunMap>({});
   const [psLines, setPsLines] = useState<string[]>([]);
+  const trackPs = useTrackPs({ page: "quick-fixes", timeoutSecs: 30 });
 
   const setStatus = useCallback((label: string, status: RunStatus) => {
     setRunMap((prev) => ({ ...prev, [label]: status }));
@@ -1160,7 +1185,7 @@ export default function QuickFixes() {
       appendPs(`> ${cmd.substring(0, 90)}${cmd.length > 90 ? "…" : ""}`);
 
       try {
-        const result = await runPs(cmd);
+        const result = await trackPs(cmd);
         if (result.stdout) {
           result.stdout
             .split("\n")

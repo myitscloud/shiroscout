@@ -737,6 +737,19 @@ fn load_smtp_password() -> Option<String> {
         .filter(|pw| !pw.is_empty())
 }
 
+// ─── Embedded health-check script (Tier 1.2) ────────────────
+
+/// Run the embedded health-check.ps1 script and return its JSON output.
+/// The script is compiled into the binary via include_str!() — no file
+/// on disk to tamper with.
+#[tauri::command]
+async fn run_health_check() -> Result<String, String> {
+    let script = include_str!("../scripts/health-check.ps1");
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = ps::run_ps(script, opts).await.map_err(|e| e.message)?;
+    Ok(result.stdout)
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  LOG EXPORT
 // ═══════════════════════════════════════════════════════════════
@@ -931,6 +944,8 @@ fn main() {
             // App config
             load_config,
             save_config,
+            // Health check
+            run_health_check,
             // Log export
             export_logs,
         ])
