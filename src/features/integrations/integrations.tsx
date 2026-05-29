@@ -148,8 +148,8 @@ function configToValues(cfg: AppConfig): Record<string, string> {
   if (cfg.smtpPort !== undefined) v.port = String(cfg.smtpPort);
   if (cfg.smtpFrom) v.from = cfg.smtpFrom;
   if (cfg.smtpToAddr) v.to = cfg.smtpToAddr;
+  // Only restore non-empty username (never restore password from config — it's in keyring now)
   if (cfg.smtpUsername) v.user = cfg.smtpUsername;
-  if (cfg.smtpPassword) v.password = cfg.smtpPassword;
   if (cfg.smtpUseTls !== undefined) {
     v.tls = cfg.smtpUseTls ? "SSL/TLS" : "STARTTLS";
   }
@@ -170,7 +170,11 @@ function valuesToSmtpConfig(values: Record<string, string>): AppConfig {
   if (values.port) cfg.smtpPort = Number(values.port) || undefined;
   if (values.from) cfg.smtpFrom = values.from;
   if (values.to) cfg.smtpToAddr = values.to;
+  // Only save non-empty values — prevents empty strings from persisting
   if (values.user) cfg.smtpUsername = values.user;
+  // Password is now stored in OS keyring (#99). configToValues no longer
+  // restores it, and saveConfig skips it (skip_serializing_if None).
+  // The `password` field here is kept for legacy migration only.
   if (values.password) cfg.smtpPassword = values.password;
   if (values.tls) {
     // Persist old boolean for backward compat, but "None" → smtpUseTls = false
@@ -676,8 +680,12 @@ export default function Integrations() {
   // ── Save to backend config.json ───────────────────────────────
   const handleSave = useCallback(
     (id: IntegrationId, values: Record<string, string>) => {
+      // Strip empty user/password before saving to local state (password is now keyring-backed)
+      const cleanValues = { ...values };
+      if (!cleanValues.user) delete cleanValues.user;
+      if (!cleanValues.password) delete cleanValues.password;
       setIntegrations((p) =>
-        p.map((i) => (i.id === id ? { ...i, values, state: "connected" } : i))
+        p.map((i) => (i.id === id ? { ...i, values: cleanValues, state: "connected" } : i))
       );
       addLog("log-ok", `[INT] ${id} integration saved and connected`);
 
