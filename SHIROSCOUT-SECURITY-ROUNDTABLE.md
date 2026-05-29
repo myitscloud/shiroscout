@@ -1,4 +1,4 @@
-me other questions might bepersonnel only? b)# ShiroScout Security & UX Roundtable
+# ShiroScout Security & UX Roundtable
 > **Document name:** `SHIROSCOUT-SECURITY-ROUNDTABLE.md`  
 > **Purpose:** Starter document for team roundtable discussions on security, UX, and architectural decisions  
 > **Last updated:** 2026-05-29  
@@ -338,6 +338,39 @@ The app currently runs at **whatever privilege level the user launched it at.** 
 2. **DO add an "Undo Last Action" button** on the Quick Fixes page. Query `history.db` for the most recent fix on this machine, show what it did, and offer a one-click reversal (e.g., if it ran `Stop-Service Spooler`, the undo runs `Start-Service Spooler`).
 3. **DO add a "Session Summary" modal on app close** listing all changes made (user accounts modified, services touched, registry keys written). Read-only report — the technician reviews and closes.
 4. **DO tag destructive actions** (user disable, password reset, registry write) with a ⚠️ icon and confirmation dialog. This is already covered by finding #14.
+
+---
+
+### Q10: Should we have a .ps1 verification script that checks the health/status of settings we decide on?
+
+**Answer:** *(Pending roundtable discussion — proposal below)*
+
+**Yes — a "Pre-Flight / Post-Flight" health check script is an excellent idea.** It serves a different purpose than tear-down: instead of *undoing* changes, it *verifies* that the environment is in a known-good state before and after the technician's session.
+
+**What a verification script could check:**
+
+| Category | Example checks | Why |
+|----------|---------------|-----|
+| **Execution prerequisites** | `$PSVersionTable.PSVersion` ≥ 5.1, WinRM service running, Execution Policy, .NET Framework version | Catch "won't work" situations before the tech wastes time |
+| **Network health** | DNS resolution, gateway reachability, WinRM port (5985/5986) open on target, domain controller reachable | Diagnose "remote tools greyed out" confusion |
+| **Permission gates** | `([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)` | Warn up front that admin-required features will fail |
+| **Security posture** | Script Block Logging enabled (`Get-ItemProperty HKLM:\Software\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging`), Windows Defender status, firewall profile | Compliance checkbox — proves the environment was secure when the work was done |
+| **Session artifacts** | Active WinRM sessions, pending reboots, recent event log errors (Event ID 4104 for PS logging) | Quick "did my session leave anything unusual?" check |
+
+**Implementation approach:**
+
+1. **Create `src-tauri/scripts/health-check.ps1`** — a standalone, signed PowerShell script that runs independent of the app. Can be run manually by techs or invoked by the app.
+2. **Add a "Run Health Check" button** to the Dashboard or a dedicated "Session Tools" section.
+3. **Call it via the existing `run_ps` or `run_local`** infrastructure — the script outputs structured JSON that the frontend renders as a color-coded report.
+4. **Make it optional and non-blocking.** It's a diagnostic aid, not a gate. The app still works if the script fails or is missing.
+
+**Why this is better than a tear-down script:**
+- It's **read-only** — zero risk of unintended changes.
+- It's **valuable at both ends** — run it before a session (pre-flight) to catch issues, and after (post-flight) to confirm cleanup.
+- It's **compliance-friendly** — provides an auditable "the environment was healthy when I started and healthy when I finished" record.
+- It's **shareable outside the app** — techs can run the .ps1 directly in a console for troubleshooting if the app itself won't launch.
+
+**Proposed file:** `src-tauri/scripts/health-check.ps1` — see the companion script committed alongside this document.
 
 ---
 

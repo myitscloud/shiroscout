@@ -81,6 +81,50 @@ export interface ProviderConfig {
   model: string;
 }
 
+// ─── Multi-provider LLM types ─────────────────────────────────
+
+/** A single LLM provider entry — mirrors Rust `LlmProviderEntry`. */
+export interface LlmProviderEntry {
+  /** Unique provider ID: "anthropic", "openai", "gemini", "deepseek", "mistral", "groq", "openrouter", "ollama", "lmstudio" */
+  id: string;
+  /** Human-readable display name: "Anthropic Claude", "OpenAI" */
+  displayName: string;
+  /** API shape: "anthropic" | "openai-compat" | "gemini" | "ollama" */
+  providerType: string;
+  /** Currently selected model name */
+  model?: string;
+  /** Override base URL */
+  baseUrl?: string;
+  /** Whether the provider is enabled and eligible for fallback */
+  enabled: boolean;
+  /** True if this provider has an API key stored in the OS keyring */
+  apiKeySet: boolean;
+  /** Category grouping: "cloud" or "local" */
+  category: string;
+  /** Whether this provider is the user's designated fallback */
+  isFallback: boolean;
+  /** Display order hint (lower = higher in the list) */
+  sortOrder: number;
+}
+
+/** Result from autodetecting a local LLM server via network probing. */
+export interface DetectedLocalProvider {
+  id: string;
+  name: string;
+  url: string;
+  reachable: boolean;
+  models: string[];
+}
+
+/** Connection test result for a single provider. */
+export interface LlmConnectionTest {
+  providerId: string;
+  reachable: boolean;
+  latencyMs: number;
+  error?: string;
+  models?: string[];
+}
+
 // ─── PowerShell commands ──────────────────────────────────────
 
 /**
@@ -209,31 +253,11 @@ export async function getApiKeyStatus(): Promise<boolean> {
 }
 
 /**
- * Test SMTP connectivity by sending a test email.
- * Rust fn: test_smtp_connection(server, port, from_addr, to_addr, use_tls, username?, password?) -> "OK" | error
- *
- * When `username` and `password` are both non-empty, PLAIN/LOGIN auth is used
- * (works with Gmail app passwords, Outlook/Office 365, custom SMTP). Otherwise
- * the transport is unauthenticated.
- *
- * `useTls = true` → implicit TLS (typically port 465).
- * `useTls = false` → STARTTLS on submission port (typically 587).
+ * Test SMTP connectivity by sending an email.
+ * Rust fn: test_smtp_connection(...) -> "OK" | error
  */
 export type SmtpEncryption = "none" | "starttls" | "ssl_tls";
 
-/**
- * Test SMTP connectivity by sending an email.
- * Rust fn: test_smtp_connection(server, port, from_addr, to_addr, encryption, username?, password?, subject?, body?) -> "OK" | error
- *
- * `encryption`:
- *   - "none"     → plaintext, no TLS (Mailpit, Docker, internal relays)
- *   - "starttls" → STARTTLS upgrade on submission port 587
- *   - "ssl_tls"  → implicit TLS on port 465
- *
- * When `username` and `password` are both non-empty, PLAIN/LOGIN auth is used
- * (works with Gmail app passwords, Outlook/Office 365, custom SMTP). Otherwise
- * the transport is unauthenticated.
- */
 export async function testSmtpConnection(
   server: string,
   port: number,
@@ -424,6 +448,14 @@ export async function runAttestation(): Promise<AttestResult> {
   return invoke<AttestResult>("run_attestation");
 }
 
+/**
+ * Return the cached attestation status (set at startup or by runAttestation).
+ * Does not re-run attestation — use runAttestation for that.
+ */
+export async function getAttestationStatus(): Promise<AttestResult> {
+  return invoke<AttestResult>("get_attestation_status");
+}
+
 // ─── SMTP password keyring management (#99) ──────────────────
 
 /**
@@ -490,8 +522,6 @@ export async function loadConfig(): Promise<AppConfig> {
 /**
  * Clamp a number to the u32 range [0, 4294967295].
  * Returns undefined if the input is undefined or non-finite (NaN, Infinity).
- * `Math.max(0, Math.floor(NaN))` silently produces NaN, which would cause
- * Rust u32 deserialization to fail — this guard prevents that.
  */
 function clampU32(v: number | undefined): number | undefined {
   if (v === undefined || !Number.isFinite(v)) {
@@ -502,11 +532,6 @@ function clampU32(v: number | undefined): number | undefined {
 
 /**
  * Persist app config to app_data_dir/shiroscout/config.json.
- *
- * pingInterval and latencyThreshold are typed as `number` in TypeScript
- * but Rust expects `u32`. Values are clamped to [0, 4294967295] and
- * truncated to integers before being sent to avoid Rust deserialization
- * errors on out-of-range inputs.
  */
 export async function saveConfig(config: AppConfig): Promise<void> {
   const safe: AppConfig = {
@@ -515,6 +540,71 @@ export async function saveConfig(config: AppConfig): Promise<void> {
     latencyThreshold: clampU32(config.latencyThreshold),
   };
   return invoke<void>("save_config", { config: safe });
+}
+
+// ─── Multi-provider LLM commands ──────────────────────────────
+
+/**
+ * Autodetect local LLM servers (Ollama, LM Studio) via network probing.
+ * Probes known local ports with 300ms timeout. Returns list of reachable servers.
+ */
+export async function detectLocalLlms(): Promise<DetectedLocalProvider[]> {
+  return invoke<DetectedLocalProvider[]>("detect_local_llms");
+}
+
+/**
+ * Test connection to a specific LLM provider.
+ * Pings the provider's API endpoint and returns reachability + latency.
+ * For local providers, checks the base URL directly.
+ * For cloud providers, tests with the stored API key (key loaded serverside).
+ */
+export async function testLlmConnection(
+  providerId: string
+): Promise<LlmConnectionTest> {
+  return invoke<LlmConnectionTest>("test_llm_connection", { providerId });
+}
+
+/**
+ * Fetch available models from a supported provider's API.
+ * - Ollama: GET /api/tags
+ * - OpenAI-compat: GET /v1/models
+ * - Anthropic/Gemini: returns hardcoded known model list
+ */
+export async function listProviderModels(
+  providerId: string
+): Promise<string[]> {
+  return invoke<string[]>("list_provider_models", { providerId });
+}
+
+/**
+ * Save the full multi-provider LLM config.
+ * Includes all provider entries, primary ID, and fallback settings.
+ */
+export async function saveLlmConfig(config: {
+  providers: LlmProviderEntry[];
+  primaryId: string;
+  fallbackEnabled: boolean;
+  fallbackTimeoutSecs: number;
+}): Promise<void> {
+  return invoke<void>("save_llm_config", { config });
+}
+
+/**
+ * Load just the LLM provider subset of the app config.
+ * Used by the LLM Providers settings panel.
+ */
+export async function loadLlmConfig(): Promise<{
+  providers: LlmProviderEntry[];
+  primaryId: string;
+  fallbackEnabled: boolean;
+  fallbackTimeoutSecs: number;
+}> {
+  return invoke<{
+    providers: LlmProviderEntry[];
+    primaryId: string;
+    fallbackEnabled: boolean;
+    fallbackTimeoutSecs: number;
+  }>("load_llm_config");
 }
 
 // ─── Log export ───────────────────────────────────────────────

@@ -7,12 +7,16 @@ mod history;
 mod llm;
 mod config;
 mod attestation;
+mod dpapi;
+mod ps_audit;
 
 use ps::{PsOptions, PsResult};
 use environment::{EnvironmentResult};
 use history::{FixRecord, record_fix, get_all_history, get_machine_history, get_similar_fixes, clear_history};
+use attestation::AttestResult;
 
 use tauri::Manager;
+use std::sync::Mutex;
 
 // ─── Log entry (used by export_logs) ─────────────────────────
 #[derive(Debug, serde::Deserialize, serde::Serialize, Clone)]
@@ -27,7 +31,10 @@ pub struct LogEntry {
 
 // ─── App state ────────────────────────────────────────────────
 // Minimal — LLM state is now stateless (key loaded from keyring per call).
-struct AppState {}
+// attestation cache stores the result of environment attestation at startup.
+pub(crate) struct AppState {
+    attestation: Mutex<Option<AttestResult>>,
+}
 
 // ═══════════════════════════════════════════════════════════════
 //  POWERSHELL COMMANDS
@@ -150,7 +157,8 @@ Get-LocalUser | ForEach-Object {
 
 /// Disable a local user account by name.
 #[tauri::command]
-async fn disable_local_user(username: String) -> Result<(), String> {
+async fn disable_local_user(state: tauri::State<'_, AppState>, username: String) -> Result<(), String> {
+    check_authorized(&state)?;
     validate_username(&username)?;
     let cmd = format!(
         "Disable-LocalUser -Name {} -ErrorAction Stop",
@@ -169,7 +177,8 @@ async fn disable_local_user(username: String) -> Result<(), String> {
 
 /// Enable a local user account by name.
 #[tauri::command]
-async fn enable_local_user(username: String) -> Result<(), String> {
+async fn enable_local_user(state: tauri::State<'_, AppState>, username: String) -> Result<(), String> {
+    check_authorized(&state)?;
     validate_username(&username)?;
     let cmd = format!(
         "Enable-LocalUser -Name {} -ErrorAction Stop",
@@ -193,10 +202,12 @@ async fn enable_local_user(username: String) -> Result<(), String> {
 /// single quotes, preventing injection into the PowerShell command string.
 #[tauri::command]
 async fn reset_local_user_password(
+    state: tauri::State<'_, AppState>,
     username: String,
     new_password: String,
     must_change: bool,
 ) -> Result<(), String> {
+    check_authorized(&state)?;
     validate_username(&username)?;
     if new_password.is_empty() {
         return Err("Password must not be empty".to_string());
@@ -315,7 +326,8 @@ fn launch_rdp(hostname: String) -> Result<String, String> {
 
 /// Send a Wake-on-LAN magic packet to a MAC address via PowerShell.
 #[tauri::command]
-async fn send_wol(mac_address: String) -> Result<String, String> {
+async fn send_wol(state: tauri::State<'_, AppState>, mac_address: String) -> Result<String, String> {
+    check_authorized(&state)?;
     let mac = mac_address.trim();
     if mac.is_empty() {
         return Err("MAC address must not be empty".to_string());
@@ -442,7 +454,8 @@ async fn get_similar_fix_context(
 }
 
 #[tauri::command]
-async fn clear_fix_history() -> Result<usize, String> {
+async fn clear_fix_history(state: tauri::State<'_, AppState>) -> Result<usize, String> {
+    check_authorized(&state)?;
     clear_history().map_err(|e| e.to_string())
 }
 
@@ -646,7 +659,8 @@ async fn load_config(app: tauri::AppHandle) -> Result<config::AppConfig, String>
 }
 
 #[tauri::command]
-async fn save_config(config: config::AppConfig, app: tauri::AppHandle) -> Result<(), String> {
+async fn save_config(state: tauri::State<'_, AppState>, config: config::AppConfig, app: tauri::AppHandle) -> Result<(), String> {
+    check_authorized(&state)?;
     let data_dir = app
         .path()
         .app_data_dir()
@@ -670,7 +684,8 @@ async fn save_config(config: config::AppConfig, app: tauri::AppHandle) -> Result
 // ─── API key management ───────────────────────────────────────
 
 #[tauri::command]
-async fn save_api_key(provider_id: String, api_key: String) -> Result<(), String> {
+async fn save_api_key(state: tauri::State<'_, AppState>, provider_id: String, api_key: String) -> Result<(), String> {
+    check_authorized(&state)?;
     // Validate the key shape BEFORE writing it to the OS keyring. This catches
     // obvious mistakes (empty, too short, non-ASCII paste, control chars that
     // would break the eventual Authorization header).
@@ -688,7 +703,8 @@ async fn save_api_key(provider_id: String, api_key: String) -> Result<(), String
 
 // FIX: delete_credential → delete_password for keyring v2
 #[tauri::command]
-async fn delete_api_key(provider_id: String) -> Result<(), String> {
+async fn delete_api_key(state: tauri::State<'_, AppState>, provider_id: String) -> Result<(), String> {
+    check_authorized(&state)?;
     let entry = keyring::Entry::new("shiroscout", &provider_id)
         .map_err(|e| e.to_string())?;
     entry.delete_password().map_err(|e| e.to_string())
@@ -699,7 +715,8 @@ async fn delete_api_key(provider_id: String) -> Result<(), String> {
 /// Store the SMTP password in the OS keyring (service = "shiroscout", account = "smtp_password").
 /// This replaces the old plaintext storage in config.json.
 #[tauri::command]
-async fn save_smtp_password(password: String) -> Result<(), String> {
+async fn save_smtp_password(state: tauri::State<'_, AppState>, password: String) -> Result<(), String> {
+    check_authorized(&state)?;
     if password.is_empty() {
         return Err("SMTP password must not be empty".to_string());
     }
@@ -710,7 +727,8 @@ async fn save_smtp_password(password: String) -> Result<(), String> {
 
 /// Delete the SMTP password from the OS keyring.
 #[tauri::command]
-async fn delete_smtp_password() -> Result<(), String> {
+async fn delete_smtp_password(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    check_authorized(&state)?;
     let entry = keyring::Entry::new("shiroscout", "smtp_password")
         .map_err(|e| format!("Keyring error: {e}"))?;
     // Ignore "not found" errors — the goal is to ensure no password remains.
@@ -756,9 +774,45 @@ async fn run_health_check() -> Result<String, String> {
 /// Run environment attestation. Returns whether this machine is authorized.
 /// Uses motherboard UUID + SHA-256 hash stored via DPAPI.
 /// Non-blocking: read-only features still work if attestation fails.
+/// Updates the cached attestation result in AppState.
 #[tauri::command]
-async fn run_attestation() -> Result<attestation::AttestResult, String> {
-    Ok(attestation::attest_environment())
+async fn run_attestation(
+    state: tauri::State<'_, AppState>,
+) -> Result<AttestResult, String> {
+    let result = attestation::attest_environment();
+    *state.attestation.lock().unwrap() = Some(result.clone());
+    Ok(result)
+}
+
+/// Return the cached attestation status (set at startup or by run_attestation).
+/// Does not re-run attestation — use run_attestation for that.
+#[tauri::command]
+async fn get_attestation_status(
+    state: tauri::State<'_, AppState>,
+) -> Result<AttestResult, String> {
+    let guard = state.attestation.lock().unwrap();
+    match guard.as_ref() {
+        Some(r) => Ok(r.clone()),
+        None => Err("Attestation has not been run yet. Call run_attestation first.".to_string()),
+    }
+}
+
+/// Check whether the current machine is authorized for destructive operations.
+/// Returns Ok(()) if authorized, Err with a human-readable message if not.
+/// Used by destructive Tauri commands to gate write/admin actions.
+pub(crate) fn check_authorized(state: &tauri::State<'_, AppState>) -> Result<(), String> {
+    let guard = state.attestation.lock().unwrap();
+    match guard.as_ref() {
+        Some(r) if r.authorized => Ok(()),
+        Some(r) => Err(format!(
+            "Unauthorized machine — {}. Read-only features are still available.",
+            r.reason
+        )),
+        None => Err(
+            "Attestation has not been run yet. Please run attestation before performing destructive actions."
+                .to_string(),
+        ),
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -899,10 +953,22 @@ fn main() {
         eprintln!("Warning: Could not initialize fix history DB: {}", e);
     }
 
+    // Run attestation BEFORE opening the window so destructive commands are gated from the start.
+    // Unauthorized machines get read-only access — this is non-blocking (we never exit).
+    let attest_result = attestation::attest_environment();
+    if !attest_result.authorized {
+        eprintln!(
+            "WARNING: Machine attestation failed — {}. Read-only mode.",
+            attest_result.reason
+        );
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(AppState {})
+        .manage(AppState {
+            attestation: Mutex::new(Some(attest_result)),
+        })
         .invoke_handler(tauri::generate_handler![
             // PowerShell
             run_ps,
@@ -946,6 +1012,7 @@ fn main() {
             run_health_check,
             // Attestation
             run_attestation,
+            get_attestation_status,
             // Log export
             export_logs,
         ])

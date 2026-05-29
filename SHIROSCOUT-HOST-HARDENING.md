@@ -209,4 +209,76 @@ For environments where app distribution needs to be controlled (e.g., "only 50 l
 
 ---
 
-> **Document version:** 1.0.0 | **Last updated:** 2026-05-29 | **Companion to:** `SHIROSCOUT-SECURITY-MEASURES.md`
+## Zero-Trust Consumer Client Strategy
+
+When the target market shifts from a controlled corporate environment to standard retail consumers (the open market), the threat model changes fundamentally. In an enterprise setting, domain admins, Group Policies, and managed networks provide backup. In the consumer space, the software lands on completely unmanaged, unpredictable, and sometimes already-infected machines. Consumers notoriously hate friction — if the app forces them to open advanced Windows settings just to work, they will uninstall it.
+
+To achieve maximum security while selling to standard customers, ShiroScout adopts a **"Zero-Trust Consumer Client"** strategy. Here is how to lock down the client machine while keeping the app functional.
+
+### 1. Rust-Embedded Scripts (Eliminating the File System Vector)
+
+If the app downloads `.ps1` script files to the user's hard drive or a temp folder to execute them, it creates a massive risk factor: a malicious program on the user's computer could swap or modify those scripts right before the app triggers them.
+
+| Rule | Never write PowerShell scripts to disk. |
+|------|------------------------------------------|
+| **Implementation** | Use Rust's built-in `include_str!()` macro at compile time. This bakes PowerShell code directly inside the compiled binary as a string literal. When the user runs the app, Rust pipes the script text straight into the standard input (`stdin`) of the PowerShell process dynamically. |
+| **Security Win** | There is no physical file on the hard drive for an attacker to manipulate or for a nosy user to easily alter. |
+| **Current Status** | ⚠️ Partially implemented — `run_ps` already streams inline PS commands, but `src-tauri/scripts/health-check.ps1` is a file on disk. Should be migrated to `include_str!()` if deployed to consumers. |
+
+### 2. Mandatory Code Signing (Bypassing Windows SmartScreen)
+
+When a consumer downloads an app that runs powerful system commands, Windows Defender SmartScreen is going to immediately flag it as untrusted malware unless a cryptographic identity is established.
+
+| Strategy | Purchase a **Digitally Signed EV (Extended Validation) Certificate** for the development team. |
+|----------|--------------------------------------------------------------------------------------------------|
+| **Why it matters** | Without signing, Windows shows a terrifying bright blue or red box saying "Windows protected your PC" and blocks installation. An EV Certificate gives the application an **immediate trust reputation** with Microsoft SmartScreen, bypassing that warning. |
+| **Auxiliary requirements** | Digitally sign any auxiliary executables or sidecars the app relies on. |
+| **Current Status** | ❌ Not implemented — no code signing certificate in CI pipeline. |
+
+### 3. Strict Input Type-Casting (The Ultimate Injection Defense)
+
+Standard consumers will type random, unpredictable things into input fields. If a text box accepts *anything* and passes it to PowerShell, it invites disaster.
+
+| Action | Create strict **Type Validation Rules** in the backend Rust code. |
+|--------|--------------------------------------------------------------------|
+| **Example** | If a PowerShell command needs a computer name, username, or process ID, the Rust backend must parse that input strictly. If it expects an integer (like a process ID), cast it to a `u32` in Rust *before* passing it to PowerShell. If a user tries to inject malicious characters like `; Drop-Process`, the Rust type check rejects it immediately before it touches a command line. |
+| **Current Status** | ✅ Implemented — `validate_hostname()`, `validate_username()`, MAC hex validation, export path traversal protection, 15-pattern PS denylist, and SMTP port type checking are all Rust-level validations that run before any PS command is constructed. |
+
+### 4. Graceful Privilege Escalation (UAC Manifests)
+
+Because the app runs powerful commands, it will inevitably need administrator privileges on the consumer's machine. If handled poorly, the app silently crashes when a command fails due to permissions.
+
+| Solution | Embed a **UAC (User Account Control) Manifest** into the Rust executable. |
+|----------|----------------------------------------------------------------------------|
+| **How it works** | This tells Windows the application *requires* administrative rights to function. When the consumer double-clicks the app icon, Windows immediately presents the standard, familiar UAC prompt ("Do you want to allow this app to make changes to your device?"). |
+| **Security Win** | Once the user clicks "Yes," the entire Rust backend operates safely inside that elevated token context, ensuring PowerShell scripts don't fail mid-execution due to permissions errors. |
+| **Current Status** | ⚠️ Not implemented — `is_elevated()` only prints a stderr warning. No manifest flag or JIT elevation yet. See Q8 in Roundtable document for privilege model options. |
+
+### 5. Defensive Software Copy-Protection for Consumers
+
+To prevent unauthorized copying or bypassing of security keys, implement a seamless consumer-friendly locking system using hardware architecture.
+
+| Mechanism | **Hardware ID Dynamic Leases** |
+|-----------|-------------------------------|
+| **How it works** | When a customer buys the software, the e-commerce platform generates an activation key. When they input it, the Rust backend grabs the machine's unique **Motherboard UUID and CPU ID**, combines them with the key, and creates a local encrypted token using Windows DPAPI. |
+| **Offline Verification** | The software checks this token on every boot without needing an internet connection. If the entire software folder is copied to another computer, the Motherboard UUID changes, decryption fails, and the app gracefully drops back to an "unlicensed" state, refusing to fire the PowerShell engine. |
+| **Current Status** | ❌ Not implemented — see Implementation Roadmap Phase 3 (Activation Token system). |
+
+---
+
+## Summarized Strategy: Isolation and Immutability
+
+When building for the general public, the ultimate goal is **Isolation and Immutability**. The user's operating system environment cannot be trusted, so the software must be completely self-contained.
+
+| Layer | Strategy | Status |
+|-------|----------|--------|
+| **Packaging** | Tauri (React frontend → strict Rust backend layer) | ✅ Implemented |
+| **Script Delivery** | PowerShell commands baked directly into the compiled binary via `include_str!()` | ⚠️ Partial (health-check.ps1 still on disk) |
+| **Binary Identity** | EV code signing certificate to bypass SmartScreen | ❌ Not implemented |
+| **Input Safety** | Rust-level type validation before any PS command construction | ✅ Implemented |
+| **Privilege** | UAC manifest for seamless elevation on launch | ⚠️ Not implemented |
+| **Copy Protection** | Hardware ID dynamic leases + DPAPI-bound tokens | ❌ Not implemented (Phase 3) |
+
+---
+
+> **Document version:** 1.1.0 | **Last updated:** 2026-05-29 | **Companion to:** `SHIROSCOUT-SECURITY-MEASURES.md` | **New section:** Zero-Trust Consumer Client Strategy

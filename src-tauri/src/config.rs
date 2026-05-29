@@ -4,11 +4,162 @@
 // (issues #7 async I/O, #8 path casing, #9 AppHandle path).
 use serde::{Deserialize, Serialize};
 
+// ─── LLM Provider Entry ───────────────────────────────────────
+
+/// A single LLM provider configuration entry.
+/// Used in the multi-provider settings panel.
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LlmProviderEntry {
+    /// Unique provider ID: "anthropic", "openai", "gemini", "deepseek", "mistral", "groq", "openrouter", "ollama", "lmstudio"
+    pub id: String,
+    /// Human-readable display name: "Anthropic Claude", "OpenAI"
+    pub display_name: String,
+    /// API shape: "anthropic" | "openai-compat" | "gemini" | "ollama"
+    pub provider_type: String,
+    /// Currently selected model name
+    pub model: Option<String>,
+    /// Override base URL (Ollama defaults to http://127.0.0.1:11434, OpenRouter to https://openrouter.ai/api, etc.)
+    pub base_url: Option<String>,
+    /// Whether the provider is enabled and eligible for fallback
+    pub enabled: bool,
+    /// True if this provider has an API key stored in the OS keyring (cloud providers only)
+    pub api_key_set: bool,
+    /// Category grouping: "cloud" or "local"
+    pub category: String,
+    /// Whether this provider is the user's designated fallback (zero or one per category)
+    pub is_fallback: bool,
+    /// Display order hint (lower = higher in the list). Default 0.
+    pub sort_order: i32,
+}
+
+/// Pre-built catalog of known LLM providers.
+/// Used by the frontend to populate the "Add Provider" dropdown and by the backend
+/// to construct the default provider list on first launch.
+pub fn default_provider_catalog() -> Vec<LlmProviderEntry> {
+    vec![
+        // ── Cloud providers ──────────────────────────────────
+        LlmProviderEntry {
+            id: "anthropic".into(),
+            display_name: "Anthropic Claude".into(),
+            provider_type: "anthropic".into(),
+            model: Some("claude-sonnet-4-5-20251022".into()),
+            base_url: Some("https://api.anthropic.com".into()),
+            enabled: true,
+            api_key_set: false,
+            category: "cloud".into(),
+            is_fallback: false,
+            sort_order: 0,
+        },
+        LlmProviderEntry {
+            id: "openai".into(),
+            display_name: "OpenAI".into(),
+            provider_type: "openai-compat".into(),
+            model: Some("gpt-4o".into()),
+            base_url: Some("https://api.openai.com".into()),
+            enabled: false,
+            api_key_set: false,
+            category: "cloud".into(),
+            is_fallback: false,
+            sort_order: 1,
+        },
+        LlmProviderEntry {
+            id: "gemini".into(),
+            display_name: "Google Gemini".into(),
+            provider_type: "gemini".into(),
+            model: Some("gemini-2.0-flash".into()),
+            base_url: Some("https://generativelanguage.googleapis.com".into()),
+            enabled: false,
+            api_key_set: false,
+            category: "cloud".into(),
+            is_fallback: false,
+            sort_order: 2,
+        },
+        LlmProviderEntry {
+            id: "deepseek".into(),
+            display_name: "DeepSeek".into(),
+            provider_type: "openai-compat".into(),
+            model: Some("deepseek-chat".into()),
+            base_url: Some("https://api.deepseek.com".into()),
+            enabled: false,
+            api_key_set: false,
+            category: "cloud".into(),
+            is_fallback: false,
+            sort_order: 3,
+        },
+        LlmProviderEntry {
+            id: "mistral".into(),
+            display_name: "Mistral AI".into(),
+            provider_type: "openai-compat".into(),
+            model: Some("mistral-large-latest".into()),
+            base_url: Some("https://api.mistral.ai".into()),
+            enabled: false,
+            api_key_set: false,
+            category: "cloud".into(),
+            is_fallback: false,
+            sort_order: 4,
+        },
+        LlmProviderEntry {
+            id: "groq".into(),
+            display_name: "Groq".into(),
+            provider_type: "openai-compat".into(),
+            model: Some("llama-3.3-70b-versatile".into()),
+            base_url: Some("https://api.groq.com/openai".into()),
+            enabled: false,
+            api_key_set: false,
+            category: "cloud".into(),
+            is_fallback: false,
+            sort_order: 5,
+        },
+        LlmProviderEntry {
+            id: "openrouter".into(),
+            display_name: "OpenRouter".into(),
+            provider_type: "openai-compat".into(),
+            model: Some("anthropic/claude-sonnet-4-5".into()),
+            base_url: Some("https://openrouter.ai/api".into()),
+            enabled: false,
+            api_key_set: false,
+            category: "cloud".into(),
+            is_fallback: false,
+            sort_order: 6,
+        },
+        // ── Local providers ──────────────────────────────────
+        LlmProviderEntry {
+            id: "ollama".into(),
+            display_name: "Ollama".into(),
+            provider_type: "ollama".into(),
+            model: Some("qwen3:4b".into()),
+            base_url: Some("http://127.0.0.1:11434".into()),
+            enabled: false,
+            api_key_set: false,
+            category: "local".into(),
+            is_fallback: false,
+            sort_order: 7,
+        },
+        LlmProviderEntry {
+            id: "lmstudio".into(),
+            display_name: "LM Studio".into(),
+            provider_type: "openai-compat".into(),
+            model: Some("local-model".into()),
+            base_url: Some("http://127.0.0.1:1234".into()),
+            enabled: false,
+            api_key_set: false,
+            category: "local".into(),
+            is_fallback: false,
+            sort_order: 8,
+        },
+    ]
+}
+
+// ─── App Config ───────────────────────────────────────────────
+
 // All fields are Option<> so older saved configs with missing keys
 // deserialize cleanly without error when new fields are added.
 #[derive(Serialize, Deserialize, Default, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
+    // Deprecated single-provider fields — kept for backward compat with legacy config.json.
+    // New multi-provider config uses `llm_providers` instead.
     pub ai_provider: Option<String>,
     pub ai_model: Option<String>,
     pub auto_analyze: Option<bool>,
@@ -37,6 +188,15 @@ pub struct AppConfig {
     pub smtp_provider: Option<String>,
     /// Default test-email recipient address.
     pub smtp_to_addr: Option<String>,
+    // ── Multi-provider LLM config ─────────────────────────────
+    /// Full list of configured LLM providers (replaces single ai_provider/ai_model).
+    pub llm_providers: Option<Vec<LlmProviderEntry>>,
+    /// ID of the primary (★) provider. Only one provider can be primary at a time.
+    pub llm_primary_id: Option<String>,
+    /// Whether automatic provider fallback is enabled.
+    pub llm_fallback_enabled: Option<bool>,
+    /// Seconds to wait before falling back to the next provider.
+    pub llm_fallback_timeout_secs: Option<u32>,
 }
 
 impl AppConfig {
@@ -64,6 +224,10 @@ impl AppConfig {
             smtp_use_tls: incoming.smtp_use_tls.or(self.smtp_use_tls),
             smtp_provider: incoming.smtp_provider.or(self.smtp_provider),
             smtp_to_addr: incoming.smtp_to_addr.or(self.smtp_to_addr),
+            llm_providers: incoming.llm_providers.or(self.llm_providers),
+            llm_primary_id: incoming.llm_primary_id.or(self.llm_primary_id),
+            llm_fallback_enabled: incoming.llm_fallback_enabled.or(self.llm_fallback_enabled),
+            llm_fallback_timeout_secs: incoming.llm_fallback_timeout_secs.or(self.llm_fallback_timeout_secs),
         }
     }
 }
@@ -125,6 +289,10 @@ mod tests {
             smtp_use_tls: Some(false),
             smtp_provider: Some("gmail".to_string()),
             smtp_to_addr: Some("to@b.com".to_string()),
+            llm_providers: Some(default_provider_catalog()),
+            llm_primary_id: Some("anthropic".to_string()),
+            llm_fallback_enabled: Some(true),
+            llm_fallback_timeout_secs: Some(30),
         };
         let incoming = AppConfig::default();
         let merged = existing.clone().merge(incoming);
@@ -147,6 +315,10 @@ mod tests {
         assert_eq!(merged.smtp_use_tls, existing.smtp_use_tls);
         assert_eq!(merged.smtp_provider, existing.smtp_provider);
         assert_eq!(merged.smtp_to_addr, existing.smtp_to_addr);
+        assert_eq!(merged.llm_providers, existing.llm_providers);
+        assert_eq!(merged.llm_primary_id, existing.llm_primary_id);
+        assert_eq!(merged.llm_fallback_enabled, existing.llm_fallback_enabled);
+        assert_eq!(merged.llm_fallback_timeout_secs, existing.llm_fallback_timeout_secs);
     }
 
     #[test]
@@ -173,6 +345,8 @@ mod tests {
         assert!(merged.ai_model.is_none());
         assert!(merged.smtp_server.is_none());
         assert!(merged.snow_instance.is_none());
+        assert!(merged.llm_providers.is_none());
+        assert!(merged.llm_primary_id.is_none());
     }
 
     #[test]
@@ -193,5 +367,49 @@ mod tests {
         assert_eq!(merged.auto_analyze, Some(true));
         assert_eq!(merged.auto_detect, Some(false));
         assert_eq!(merged.recheck_on_change, Some(true));
+    }
+
+    #[test]
+    fn default_provider_catalog_has_nine_entries() {
+        let catalog = default_provider_catalog();
+        assert_eq!(catalog.len(), 9);
+        // Verify cloud vs local counts
+        let cloud = catalog.iter().filter(|p| p.category == "cloud").count();
+        let local = catalog.iter().filter(|p| p.category == "local").count();
+        assert_eq!(cloud, 7);
+        assert_eq!(local, 2);
+    }
+
+    #[test]
+    fn default_provider_catalog_has_one_primary_candidate() {
+        // Only anthropic is enabled by default
+        let enabled: Vec<_> = default_provider_catalog().into_iter().filter(|p| p.enabled).collect();
+        assert_eq!(enabled.len(), 1);
+        assert_eq!(enabled[0].id, "anthropic");
+    }
+
+    #[test]
+    fn llm_provider_entry_is_serializable() {
+        let entry = LlmProviderEntry {
+            id: "test".into(),
+            display_name: "Test Provider".into(),
+            provider_type: "openai-compat".into(),
+            model: Some("gpt-4o".into()),
+            base_url: Some("https://api.test.com".into()),
+            enabled: true,
+            api_key_set: false,
+            category: "cloud".into(),
+            is_fallback: false,
+            sort_order: 0,
+        };
+        let json = serde_json::to_string(&entry).unwrap();
+        assert!(json.contains("\"id\":\"test\""));
+        assert!(json.contains("\"displayName\":\"Test Provider\""));
+        assert!(json.contains("\"providerType\":\"openai-compat\""));
+        // Round-trip
+        let parsed: LlmProviderEntry = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.id, entry.id);
+        assert_eq!(parsed.display_name, entry.display_name);
+        assert_eq!(parsed.model, entry.model);
     }
 }

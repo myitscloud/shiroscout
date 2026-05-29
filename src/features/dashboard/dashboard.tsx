@@ -2,10 +2,17 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import {
+  runPs,
+  getAttestationStatus,
+  runAttestation,
+  type AttestResult,
+} from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 interface MachineStats {
+  biosDate: string;
+  biosVer: string;
   diskTotalGB: number;
   diskUsedGB: number;
   ipAddress: string;
@@ -58,6 +65,8 @@ $ll  = if ($lu -and $lu.LastLogon) { $lu.LastLogon.ToString('MMM dd HH:mm') } el
   serialNum   = $bio.SerialNumber
   manufacturer = $cs.Manufacturer
   model       = $cs.Model
+  biosVer     = $bio.SMBIOSBIOSVersion
+  biosDate    = $bio.ReleaseDate.ToString('yyyy-MM-dd')
 } | ConvertTo-Json -Compress
 `.trim();
 
@@ -439,6 +448,7 @@ export default function Dashboard() {
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
   const [issues, setIssues] = useState<Issue[]>([]);
   const [issuesLoading, setIssuesLoading] = useState(true);
+  const [attest, setAttest] = useState<AttestResult | null>(null);
 
   // Load + poll stats every 30s
   useEffect(() => {
@@ -478,6 +488,10 @@ export default function Dashboard() {
       setIssuesLoading(false);
     }
     loadIssues();
+    // Load attestation status on mount
+    getAttestationStatus()
+      .then(setAttest)
+      .catch(() => setAttest(null));
   }, [pcName]);
 
   function handleAnalyzeAI() {
@@ -625,8 +639,73 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* Active Issues (60%) + Machine Info (40%) */}
-      <div style={{ display: "grid", gridTemplateColumns: "3fr 2fr", gap: 12 }}>
+      {/* Motherboard / BIOS + Machine Info + Active Issues */}
+      <div style={{ display: "grid", gridTemplateColumns: "2fr 2fr 2.5fr", gap: 12 }}>
+        {/* Motherboard / BIOS */}
+        <Card>
+          <CardTitle color={ss.badgeWarn}>
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="12"
+            >
+              <rect height="18" rx="2" width="20" x="2" y="3" />
+              <path d="M8 3v18M16 3v18M2 12h20" />
+            </svg>
+            Motherboard / BIOS
+          </CardTitle>
+          <InfoRow label="Manufacturer" value={stats?.manufacturer || "—"} />
+          <InfoRow label="Model" value={stats?.model || "—"} />
+          <InfoRow label="BIOS Version" value={stats?.biosVer || "—"} />
+          <InfoRow label="BIOS Date" value={stats?.biosDate || "—"} />
+          <InfoRow label="Serial" value={stats?.serialNum || "—"} />
+        </Card>
+
+        {/* Machine Info */}
+        <Card>
+          <CardTitle>
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="12"
+            >
+              <rect height="14" rx="2" width="20" x="2" y="3" />
+              <path d="M8 21h8M12 17v4" />
+            </svg>
+            Machine Info
+          </CardTitle>
+          <InfoRow label="Hostname" value={pcName || "—"} />
+          <InfoRow label="Hardware" value={hardware} />
+          <InfoRow label="Serial No." value={stats?.serialNum || "—"} />
+          <InfoRow label="OS" value={stats?.osCaption || "—"} />
+          <InfoRow label="Logged-in user" value={stats?.loggedUser || "—"} />
+          <InfoRow label="Last logon" value={stats?.lastLogon || "—"} />
+          <InfoRow
+            label="IP Address"
+            value={stats?.ipAddress || networkInfo.ipv4 || "—"}
+          />
+          <InfoRow label="Domain" value={env.domainName || "—"} />
+          <div
+            style={{
+              padding: "5px 0",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <span style={{ color: ss.textSecondary, fontSize: 11 }}>
+              Environment
+            </span>
+            <Badge text={envLabel} variant={envBadgeVariant} />
+          </div>
+        </Card>
+
         {/* Active Issues */}
         <Card>
           <CardTitle color={ss.ledRed}>
@@ -706,49 +785,73 @@ export default function Dashboard() {
             </ActionBtn>
           </div>
         </Card>
+      </div>
 
-        {/* Machine Info */}
-        <Card>
-          <CardTitle>
-            <svg
-              fill="none"
-              height="12"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-              width="12"
-            >
-              <rect height="14" rx="2" width="20" x="2" y="3" />
-              <path d="M8 21h8M12 17v4" />
-            </svg>
-            Machine Info
-          </CardTitle>
-          <InfoRow label="Hostname" value={pcName || "—"} />
-          <InfoRow label="Hardware" value={hardware} />
-          <InfoRow label="Serial No." value={stats?.serialNum || "—"} />
-          <InfoRow label="OS" value={stats?.osCaption || "—"} />
-          <InfoRow label="Logged-in user" value={stats?.loggedUser || "—"} />
-          <InfoRow label="Last logon" value={stats?.lastLogon || "—"} />
-          <InfoRow
-            label="IP Address"
-            value={stats?.ipAddress || networkInfo.ipv4 || "—"}
-          />
-          <InfoRow label="Domain" value={env.domainName || "—"} />
+      {/* Attestation status card */}
+      {attest && (
+        <div
+          style={{
+            marginTop: 14,
+            background: attest.authorized
+              ? "rgba(40,167,69,.12)"
+              : ss.badgeWarnBg,
+            border: attest.authorized
+              ? "1px solid rgba(40,167,69,.25)"
+              : "1px solid rgba(210,153,34,.25)",
+            borderRadius: 8,
+            padding: "12px 14px",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
           <div
             style={{
-              padding: "5px 0",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
+              width: 10,
+              height: 10,
+              borderRadius: "50%",
+              background: attest.authorized ? ss.ledGreen : ss.ledYellow,
+              boxShadow: attest.authorized
+                ? `0 0 6px ${ss.ledGreen}`
+                : `0 0 6px ${ss.ledYellowGlow}`,
+              flexShrink: 0,
             }}
-          >
-            <span style={{ color: ss.textSecondary, fontSize: 11 }}>
-              Environment
-            </span>
-            <Badge text={envLabel} variant={envBadgeVariant} />
+          />
+          <div style={{ flex: 1 }}>
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 600,
+                color: attest.authorized ? ss.ledGreen : ss.ledYellow,
+              }}
+            >
+              {attest.authorized
+                ? "Machine Authenticated ✅"
+                : "Machine Not Authenticated ⚠️"}
+            </div>
+            <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
+              {attest.reason}
+              {attest.fingerprint &&
+                ` · Fingerprint: ${attest.fingerprint}`}
+            </div>
           </div>
-        </Card>
-      </div>
+          {!attest.authorized && (
+            <ActionBtn
+              onClick={async () => {
+                try {
+                  const r = await runAttestation();
+                  setAttest(r);
+                } catch {
+                  /* keep current */
+                }
+              }}
+              variant="ghost"
+            >
+              Re-check
+            </ActionBtn>
+          )}
+        </div>
+      )}
 
       {/* Workgroup warning banner */}
       {env.envType === "workgroup" && (

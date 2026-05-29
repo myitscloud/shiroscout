@@ -1,13 +1,16 @@
 // src-tauri/src/attestation.rs
 // Environment attestation — verifies the app is running on an authorized machine.
-// Uses motherboard UUID + SHA-256 hash stored via DPAPI (Windows Data Protection API).
+// Uses motherboard UUID + SHA-256 hash stored via DPAPI (pure Rust Win32 FFI).
 // Non-blocking: mismatches show a warning but read-only features still work.
+//
+// Updated 2026-05-29: migrated from PowerShell-based DPAPI to pure Rust dpapi module
+// to eliminate the denylist conflict ([reflection.assembly] blocked by ps.rs).
 
-use crate::ps;
+use crate::{dpapi, ps};
 use sha2::{Digest, Sha256};
 
 /// Attestation result returned to the frontend.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct AttestResult {
     pub authorized: bool,
     pub fingerprint: String,
@@ -19,7 +22,10 @@ pub struct AttestResult {
 /// and driver updates. It only changes when the physical motherboard is replaced.
 fn get_motherboard_uuid() -> Result<String, String> {
     let cmd = "(Get-CimInstance Win32_ComputerSystemProduct).UUID";
-    let opts = ps::PsOptions { target: None, timeout_secs: Some(5) };
+    let opts = ps::PsOptions {
+        target: None,
+        timeout_secs: Some(5),
+    };
     let rt = tokio::runtime::Runtime::new().map_err(|e| format!("Tokio error: {e}"))?;
     let result = rt.block_on(ps::run_ps(cmd, opts)).map_err(|e| e.message)?;
     let uuid = result.stdout.trim().to_string();
@@ -36,50 +42,9 @@ fn hash_uuid(uuid: &str) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-/// Windows DPAPI: encrypt data bound to the current machine.
-/// Only the current machine can decrypt this blob.
-fn dpapi_protect(data: &[u8]) -> Result<Vec<u8>, String> {
-    // Use PowerShell to invoke .NET ProtectedData.Protect with CurrentUser scope.
-    // This binds the blob to this specific machine + user account.
-    // Cross-machine copies fail to decrypt.
-    let b64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, data);
-    let cmd = format!(
-        r#"[System.Reflection.Assembly]::LoadWithPartialName('System.Security') | Out-Null;
-$bytes = [System.Convert]::FromBase64String('{b64}');
-$enc = [System.Security.Cryptography.ProtectedData]::Protect($bytes, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser);
-[System.Convert]::ToBase64String($enc)"#,
-    );
-    let opts = ps::PsOptions { target: None, timeout_secs: Some(5) };
-    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("Tokio error: {e}"))?;
-    let result = rt.block_on(ps::run_ps(&cmd, opts)).map_err(|e| e.message)?;
-    let b64_enc = result.stdout.trim().to_string();
-    base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &b64_enc)
-        .map_err(|e| format!("DPAPI protect decode error: {e}"))
-}
-
-/// Windows DPAPI: decrypt data bound to the current machine.
-/// Will fail if the blob was created on a different machine.
-fn dpapi_unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
-    let b64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, data);
-    let cmd = format!(
-        r#"[System.Reflection.Assembly]::LoadWithPartialName('System.Security') | Out-Null;
-$bytes = [System.Convert]::FromBase64String('{b64}');
-$dec = [System.Security.Cryptography.ProtectedData]::Unprotect($bytes, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser);
-[System.Convert]::ToBase64String($dec)"#,
-    );
-    let opts = ps::PsOptions { target: None, timeout_secs: Some(5) };
-    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("Tokio error: {e}"))?;
-    let result = rt.block_on(ps::run_ps(&cmd, opts)).map_err(|e| e.message)?;
-    let b64_dec = result.stdout.trim().to_string();
-    base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &b64_dec)
-        .map_err(|e| format!("DPAPI unprotect decode error: {e}"))
-}
-
-/// Store the expected fingerprint hash to disk via DPAPI.
+/// Store the expected fingerprint hash to disk via DPAPI (pure Rust, no PS).
 fn store_fingerprint(hash: &str) -> Result<(), String> {
-    let data = hash.as_bytes().to_vec();
-    let encrypted = dpapi_protect(&data)?;
-    // Write to app data directory
+    let encrypted = dpapi::protect(hash.as_bytes())?;
     let data_dir = dirs::data_dir()
         .ok_or("No app data directory")?
         .join("com.shiroscout.app");
@@ -102,7 +67,7 @@ fn load_and_verify(hash: &str) -> Result<bool, String> {
         }
         Err(e) => return Err(format!("Read attest error: {e}")),
     };
-    let decrypted = dpapi_unprotect(&encrypted)?;
+    let decrypted = dpapi::unprotect(&encrypted)?;
     let stored = String::from_utf8_lossy(&decrypted).to_string();
     Ok(stored == hash)
 }
@@ -112,11 +77,13 @@ fn load_and_verify(hash: &str) -> Result<bool, String> {
 pub fn attest_environment() -> AttestResult {
     let uuid = match get_motherboard_uuid() {
         Ok(u) => u,
-        Err(e) => return AttestResult {
-            authorized: false,
-            fingerprint: String::new(),
-            reason: format!("Could not read motherboard UUID: {e}"),
-        },
+        Err(e) => {
+            return AttestResult {
+                authorized: false,
+                fingerprint: String::new(),
+                reason: format!("Could not read motherboard UUID: {e}"),
+            }
+        }
     };
     let hash = hash_uuid(&uuid);
     let short_hash = hash.chars().take(8).collect::<String>();
