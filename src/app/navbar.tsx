@@ -238,7 +238,7 @@ function NavBtn({
 
 // ─── Network info popover ─────────────────────────────────────
 function NetworkPopover({ onClose }: { onClose: () => void }) {
-  const { networkInfo, env } = useEnvironment();
+  const { networkInfo, env, checking } = useEnvironment();
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -251,7 +251,7 @@ function NetworkPopover({ onClose }: { onClose: () => void }) {
     return () => document.removeEventListener("mousedown", handler);
   }, [onClose]);
 
-  const isLoading = !networkInfo.ipv4;
+  const isLoading = checking || (!networkInfo.ipv4 && !networkInfo.hostname);
 
   function Row({ label, value }: { label: string; value: string }) {
     return (

@@ -159,7 +159,7 @@ async fn detect_sccm(target: Option<&str>) -> SccmStatus {
 /// Patterns that identify virtual/non-physical adapters to exclude.
 /// Matched case-insensitively against the adapter's InterfaceDescription.
 const VIRTUAL_PATTERNS: &[&str] = &[
-    "hyper-v", "virtual", "loopback", "tap", "tunnel", "6to4", "isatap",
+    "loopback", "tap", "tunnel", "6to4", "isatap",
 ];
 
 /// Returns true if the adapter description matches a known virtual/software adapter.
