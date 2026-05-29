@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { useTrackPs } from "@/hooks/use-track-ps";
+import { executeFix } from "@/lib/tauri-commands";
 import { ConfirmModal } from "@/features/quick-fixes/quick-fixes-confirm-modal";
 
 type BtnVariant = "default" | "success" | "warning" | "danger";
@@ -10,6 +11,7 @@ type RunMap = Record<string, RunStatus>;
 
 interface FixButton {
   cmd: string;
+  fixId?: string;
   duration?: string; // visible time estimate shown on the button before clicking
   info?: string;
   label: string;
