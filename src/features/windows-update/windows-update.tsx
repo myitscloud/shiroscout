@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import { runPs, getUpdateHistory, getWuStatus, type WuStatus } from "@/lib/tauri-commands";
 
 type UpdateStatus = "Installed" | "Pending" | "Failed" | "Downloading";
 type ToolStatus = "idle" | "running" | "done" | "error";

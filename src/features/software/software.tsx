@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import { runPs, getInstalledSoftware } from "@/lib/tauri-commands";
 
 interface SoftwareEntry {
   installed: string;
