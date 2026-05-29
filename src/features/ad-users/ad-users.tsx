@@ -681,18 +681,6 @@ try {
               Search AD
             </button>
           </div>
-          <div
-            style={{
-              fontSize: 10,
-              color: ss.textMuted,
-              marginTop: 4,
-              fontFamily: ss.fontMono,
-            }}
-          >
-            PS: Get-ADUser -Filter "Name -like '*{adSearch || "query"}*'"
-            -Properties * | Select
-            SamAccountName,DisplayName,Department,Enabled,LockedOut
-          </div>
         </div>
       </div>
 
@@ -1069,25 +1057,6 @@ try {
                                 {user.ou}
                               </span>
                             </div>
-                          </div>
-                          <div
-                            style={{
-                              background: "#090c10",
-                              border: "1px solid #1f2937",
-                              borderRadius: 5,
-                              padding: "7px 10px",
-                              fontFamily: ss.fontMono,
-                              fontSize: 9.5,
-                            }}
-                          >
-                            <span style={{ color: ss.accentBlue }}>
-                              PS&gt;{" "}
-                            </span>
-                            <span style={{ color: ss.badgeOk }}>
-                              Get-ADUser -Identity "{user.samAccount}"
-                              -Properties * | Format-List
-                              SamAccountName,DisplayName,Enabled,LockedOut,PasswordExpired,MemberOf
-                            </span>
                           </div>
                         </div>
                       </td>
