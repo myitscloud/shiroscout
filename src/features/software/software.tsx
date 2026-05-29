@@ -199,19 +199,6 @@ const SOFTWARE: SoftwareEntry[] = [
 type SortKey = "name" | "publisher" | "installed" | "size";
 type SortDir = "asc" | "desc";
 
-const LOAD_SW_PS = `
-$paths = @(
-  'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
-  'HKLM:\\Software\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
-  'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
-)
-Get-ItemProperty $paths -ErrorAction SilentlyContinue |
-  Where-Object { $_.DisplayName -and $_.DisplayName.Trim() } |
-  Select-Object DisplayName,DisplayVersion,Publisher,InstallDate,@{n='SizeMB';e={[math]::Round($_.EstimatedSize/1024)}} |
-  Sort-Object DisplayName |
-  ConvertTo-Json -Compress
-`.trim();
-
 export default function Software() {
   const { addLog } = useEnvironment();
   const [search, setSearch] = useState("");
@@ -226,27 +213,14 @@ export default function Software() {
     async function load() {
       setLoading(true);
       try {
-        const r = await runPs(LOAD_SW_PS, undefined, 30);
-        if (!(r.success && r.stdout)) {
-          return;
-        }
-        const raw = JSON.parse(r.stdout.trim());
-        const arr: Array<{
-          DisplayName: string;
-          DisplayVersion: string | null;
-          Publisher: string | null;
-          InstallDate: string | null;
-          SizeMB: number | null;
-        }> = Array.isArray(raw) ? raw : [raw];
+        const sw = await getInstalledSoftware();
         setApps(
-          arr.map((a) => ({
-            name: a.DisplayName,
-            version: a.DisplayVersion ?? "—",
-            publisher: a.Publisher ?? "—",
-            installed: a.InstallDate
-              ? `${a.InstallDate.slice(0, 4)}-${a.InstallDate.slice(4, 6)}-${a.InstallDate.slice(6, 8)}`
-              : "—",
-            size: a.SizeMB ? `${a.SizeMB} MB` : "—",
+          sw.map((a) => ({
+            name: a.name,
+            version: a.version ?? "—",
+            publisher: a.publisher ?? "—",
+            installed: a.install_date ?? "—",
+            size: a.size_mb ? `${a.size_mb} MB` : "—",
             type: "x64" as const,
             location: "",
           }))
