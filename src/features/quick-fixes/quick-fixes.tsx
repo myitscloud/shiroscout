@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { useTrackPs } from "@/hooks/use-track-ps";
@@ -804,7 +804,9 @@ function FixBtn({
         padding: "6px 9px",
         marginBottom: 5,
         background: bg,
-        border: `1px solid ${border}`,
+        borderTop: `1px solid ${border}`,
+        borderRight: `1px solid ${border}`,
+        borderBottom: `1px solid ${border}`,
         borderLeft: `3px solid ${locked ? ss.border : RISK_DOT[variant]}`,
         borderRadius: 6,
         fontSize: 11,
@@ -1166,8 +1168,13 @@ function PsPanel({ lines }: { lines: string[] }) {
 
 // ─── Main Quick Fixes page ────────────────────────────────────
 export default function QuickFixes() {
-  const { env, addLog } = useEnvironment();
+  const { env, pcName, addLog } = useEnvironment();
   const [runMap, setRunMap] = useState<RunMap>({});
+
+  // Reset run states when hostname changes (new target PC)
+  useEffect(() => {
+    setRunMap({});
+  }, [pcName]);
   const [psLines, setPsLines] = useState<string[]>([]);
   const trackPs = useTrackPs({ page: "quick-fixes", timeoutSecs: 30 });
 
@@ -1208,13 +1215,11 @@ export default function QuickFixes() {
         appendPs(`[OK]  ${label} completed (${result.duration_ms}ms)`);
         addLog("log-ok", `[OK] ${label} completed (${result.duration_ms}ms)`);
         setStatus(label, "done");
-        setTimeout(() => setStatus(label, "idle"), 4000);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         appendPs(`[ERR] ${label}: ${msg}`);
         addLog("log-err", `[ERR] ${label} failed: ${msg}`);
         setStatus(label, "error");
-        setTimeout(() => setStatus(label, "idle"), 6000);
       }
     },
     [addLog, appendPs, setStatus]

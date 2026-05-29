@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { useTrackPs } from "@/hooks/use-track-ps";
@@ -272,7 +272,9 @@ function FixBtn({
         padding: "7px 9px",
         marginBottom: 5,
         background: btnBg,
-        border: `1px solid ${btnBorder}`,
+        borderTop: `1px solid ${btnBorder}`,
+        borderRight: `1px solid ${btnBorder}`,
+        borderBottom: `1px solid ${btnBorder}`,
         borderLeft: `3px solid ${RISK_DOT[variant]}`,
         borderRadius: 6,
         fontSize: 11,
@@ -292,7 +294,12 @@ function FixBtn({
 }
 
 export default function Advanced() {
-  const { addLog } = useEnvironment();
+  const { pcName, addLog } = useEnvironment();
+
+  // Reset tool states when hostname changes (new target PC)
+  useEffect(() => {
+    setTools({});
+  }, [pcName]);
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
   const trackPs = useTrackPs({ page: "advanced", timeoutSecs: 30 });
 
@@ -319,7 +326,6 @@ export default function Advanced() {
           `[ERR] ${label}: ${err instanceof Error ? err.message : String(err)}`
         );
       }
-      setTimeout(() => setTools((p) => ({ ...p, [label]: "idle" })), 4000);
     },
     [addLog]
   );
