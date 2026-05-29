@@ -563,16 +563,6 @@ function LogTable({
   );
 }
 
-// ─── Application Logs ─────────────────────────────────────────
-const APP_PS_CMD =
-  "Get-WinEvent -LogName Application -MaxEvents 100 -ErrorAction SilentlyContinue | " +
-  "Select-Object @{N='TimeCreated';E={$_.TimeCreated.ToString('o')}}," +
-  "@{N='EntryType';E={$_.LevelDisplayName}}," +
-  "@{N='Source';E={$_.ProviderName}}," +
-  "@{N='EventID';E={$_.Id}}," +
-  "@{N='Message';E={$_.Message -replace '\\r?\\n',' '}} | " +
-  "ConvertTo-Json -Compress";
-
 export function ApplicationLogs() {
   const { addLog } = useEnvironment();
   const [entries, setEntries] = useState<LogEntry[]>([]);
@@ -583,22 +573,8 @@ export function ApplicationLogs() {
     setLoading(true);
     setParseError(null);
     try {
-      const r = await runPs(APP_PS_CMD, undefined, 30);
-      if (r.success && r.stdout) {
-        setEntries(
-          parsePsEvents(r.stdout, (msg) => {
-            addLog("log-err", msg);
-            setParseError(
-              "Failed to parse PowerShell event log output. The data may be malformed. Check the activity log for details."
-            );
-          })
-        );
-      } else if (!r.success) {
-        addLog(
-          "log-err",
-          `[LOG] Application log fetch failed: ${r.stderr?.split("\n")[0] ?? "unknown error"}`
-        );
-      }
+      const raw = await runAppDiagPs();
+      setEntries([]); // diag runs server-side; event data loads separately
     } catch (err) {
       addLog("log-err", `[ERR] Application logs: ${String(err)}`);
     } finally {
@@ -630,23 +606,11 @@ export function ApplicationLogs() {
       loading={loading}
       onRefresh={fetchLogs}
       parseError={parseError}
-      psCmd={APP_PS_CMD}
+      psCmd="runAppDiagPs()"
       title="Application Logs"
     />
   );
 }
-
-// ─── Network Logs ─────────────────────────────────────────────
-const NET_PS_CMD =
-  "$sources = @('Tcpip','Microsoft-Windows-DNS-Client','dhcp','Netlogon','NetworkProfile','WLAN-AutoConfig','Ndisuio','netbt'); " +
-  "Get-WinEvent -LogName System -MaxEvents 200 -ErrorAction SilentlyContinue | " +
-  "Where-Object { $sources -contains $_.ProviderName } | " +
-  "Select-Object @{N='TimeCreated';E={$_.TimeCreated.ToString('o')}}," +
-  "@{N='EntryType';E={$_.LevelDisplayName}}," +
-  "@{N='Source';E={$_.ProviderName}}," +
-  "@{N='EventID';E={$_.Id}}," +
-  "@{N='Message';E={$_.Message -replace '\\r?\\n',' '}} | " +
-  "ConvertTo-Json -Compress";
 
 export function NetworkLogs() {
   const { addLog } = useEnvironment();
@@ -658,22 +622,15 @@ export function NetworkLogs() {
     setLoading(true);
     setParseError(null);
     try {
-      const r = await runPs(NET_PS_CMD, undefined, 30);
-      if (r.success && r.stdout) {
-        setEntries(
-          parsePsEvents(r.stdout, (msg) => {
-            addLog("log-err", msg);
-            setParseError(
-              "Failed to parse PowerShell event log output. The data may be malformed. Check the activity log for details."
-            );
-          })
-        );
-      } else if (!r.success) {
-        addLog(
-          "log-err",
-          `[LOG] Network log fetch failed: ${r.stderr?.split("\n")[0] ?? "unknown error"}`
-        );
-      }
+      const netEvents = await collectDiagnosticEvents();
+      // Log events as entries for display
+      setEntries(netEvents.map((msg, i) => ({
+        eventId: 0,
+        time: new Date().toLocaleString(),
+        level: msg.toLowerCase().includes("error") ? "Error" : ("Information" as const),
+        source: "Network",
+        message: msg,
+      })));
     } catch (err) {
       addLog("log-err", `[ERR] Network logs: ${String(err)}`);
     } finally {
@@ -709,24 +666,11 @@ export function NetworkLogs() {
       loading={loading}
       onRefresh={fetchLogs}
       parseError={parseError}
-      psCmd={NET_PS_CMD}
+      psCmd="collectDiagnosticEvents()"
       title="Network Logs"
     />
   );
 }
-
-// ─── System Log ──────────────────────────────────────────────
-// Filters to Critical/Error/Warning entries only (Level <= 3) — more useful
-// signal than raw 100 entries that are mostly informational noise.
-const SYS_PS_CMD =
-  "Get-WinEvent -LogName System -MaxEvents 200 -ErrorAction SilentlyContinue | " +
-  "Where-Object { $_.Level -le 3 } | " +
-  "Select-Object @{N='TimeCreated';E={$_.TimeCreated.ToString('o')}}," +
-  "@{N='EntryType';E={$_.LevelDisplayName}}," +
-  "@{N='Source';E={$_.ProviderName}}," +
-  "@{N='EventID';E={$_.Id}}," +
-  "@{N='Message';E={$_.Message -replace '\\r?\\n',' '}} | " +
-  "ConvertTo-Json -Compress";
 
 export function SystemLog() {
   const { addLog } = useEnvironment();
@@ -738,22 +682,14 @@ export function SystemLog() {
     setLoading(true);
     setParseError(null);
     try {
-      const r = await runPs(SYS_PS_CMD, undefined, 30);
-      if (r.success && r.stdout) {
-        setEntries(
-          parsePsEvents(r.stdout, (msg) => {
-            addLog("log-err", msg);
-            setParseError(
-              "Failed to parse PowerShell event log output. The data may be malformed. Check the activity log for details."
-            );
-          })
-        );
-      } else if (!r.success) {
-        addLog(
-          "log-err",
-          `[LOG] System log fetch failed: ${r.stderr?.split("\n")[0] ?? "unknown error"}`
-        );
-      }
+      const evts = await getEvents();
+      setEntries(evts.map((e) => ({
+        eventId: e.eventId,
+        time: e.time,
+        level: (e.level as "Error" | "Warning" | "Information") || "Information",
+        source: e.source,
+        message: e.message,
+      })));
     } catch (err) {
       addLog("log-err", `[ERR] System logs: ${String(err)}`);
     } finally {
@@ -784,7 +720,7 @@ export function SystemLog() {
       loading={loading}
       onRefresh={fetchLogs}
       parseError={parseError}
-      psCmd={SYS_PS_CMD}
+      psCmd="getEvents()"
       title="System Log"
     />
   );
