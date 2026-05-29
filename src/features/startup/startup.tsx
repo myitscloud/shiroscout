@@ -685,21 +685,6 @@ export default function Startup() {
                         >
                           {entry.command}
                         </div>
-                        <div
-                          style={{
-                            padding: "6px 10px",
-                            background: "#090c10",
-                            borderRadius: 5,
-                            fontFamily: ss.fontMono,
-                            fontSize: 10,
-                          }}
-                        >
-                          <span style={{ color: ss.accentBlue }}>PS&gt; </span>
-                          <span style={{ color: ss.badgeOk }}>
-                            Get-CimInstance Win32_StartupCommand | Where Name
-                            -eq "{entry.name}" | Format-List
-                          </span>
-                        </div>
                       </div>
                     </td>
                   </tr>
@@ -710,25 +695,6 @@ export default function Startup() {
         </table>
       </div>
 
-      {/* PS hint */}
-      <div
-        style={{
-          marginTop: 10,
-          padding: "7px 12px",
-          background: "#090c10",
-          border: "1px solid #1f2937",
-          borderRadius: 6,
-          fontFamily: ss.fontMono,
-          fontSize: 10,
-          color: "#6e7681",
-        }}
-      >
-        <span style={{ color: ss.accentBlue }}>PS&gt; </span>
-        <span style={{ color: ss.badgeOk }}>
-          Get-CimInstance Win32_StartupCommand | Select
-          Name,Command,Location,User | Format-Table -AutoSize
-        </span>
-      </div>
     </div>
   );
 }
