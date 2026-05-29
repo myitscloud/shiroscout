@@ -1,4 +1,4 @@
-me other questions might be# ShiroScout Security & UX Roundtable
+me other questions might bepersonnel only? b)# ShiroScout Security & UX Roundtable
 > **Document name:** `SHIROSCOUT-SECURITY-ROUNDTABLE.md`  
 > **Purpose:** Starter document for team roundtable discussions on security, UX, and architectural decisions  
 > **Last updated:** 2026-05-29  
@@ -280,6 +280,64 @@ How your team approaches network isolation and WinRM security will completely de
 - **Option A:** Keep free-form PS terminal but add constrained language mode + full auditing (high functionality, medium risk)
 - **Option B:** Replace free-form terminal with a curated command palette (medium functionality, low risk)
 - **Option C:** Keep terminal but restrict it to read-only PS commands; require admin escalation for writes (balanced)
+
+---
+
+### Q8: In what privilege context does the app natively run? Non-admin? Run-As? Built-in elevation?
+
+**Answer:** *(Pending roundtable discussion — codebase analysis below)*
+
+**Current state (from code audit):**
+The app currently runs at **whatever privilege level the user launched it at.** There is:
+- **No built-in elevation prompt.** The `is_elevated()` check in `main.rs:814-824` only prints a `stderr` warning if the user is NOT an admin — it does not restart or escalate.
+- **No `Run As Administrator` manifest flag** in `tauri.conf.json` or the Tauri build config.
+- **No UAC compatibility shim.** If launched as a standard user, all PowerShell commands run as that standard user and will fail silently on admin-required operations (user management, service control, registry writes).
+- **Windows subsystem:** The binary is compiled with `#![windows_subsystem = "windows"]` (no console window), so the `stderr` warning about non-elevation is invisible to the user unless they run from terminal.
+
+**The three privilege models to decide between:**
+
+| Model | How it works | Risk level | Best for |
+|-------|-------------|------------|----------|
+| **A — Run-As-User (current)** | App runs as the logged-in technician. Commands that need admin (e.g. `Disable-LocalUser`) fail. | Lowest risk — no privilege escalation. | Read-only diagnostics only. |
+| **B — Run-As-Admin Always** | Add `requestedExecutionLevel = requireAdministrator` to the manifest. UAC prompt at every launch. | Medium risk — full admin for everything. | Small IT teams where all techs are local admins. |
+| **C — Just-In-Time Elevation** | App runs as standard user. When a command needs admin, spawn a separate elevated `powershell.exe` process with `-Verb RunAs` for that single operation. Each elevated command triggers a UAC prompt. | Balanced — standard user most of the time, elevation only when needed. | Mixed environments where techs aren't always local admins. |
+
+**Key observation from audit:** The app already uses `-ExecutionPolicy Bypass` in every PowerShell invocation (`ps.rs:66-73`). Combined with Model A (run-as-user), non-admin technicians can still execute unsigned scripts — they just can't do things that require admin tokens. This is a reasonable default but **must be documented** so L1 techs understand why certain features are greyed out or fail.
+
+**Recommendation:** Start with Model C (Just-In-Time elevation) for Phase 2. Model A is fine for Phase 1 diagnostic-only features. Model B should be avoided unless the deployment is strictly controlled via Intune/SCCM to IT staff machines only.
+
+---
+
+### Q9: Do we need a "Tear-down / Revert" script or method after each use? Is this important or necessary?
+
+**Answer:** *(Pending roundtable discussion — analysis below)*
+
+**What could the app leave behind:**
+| Artifact type | Concrete examples in the current codebase | Persistence |
+|--------------|-------------------------------------------|-------------|
+| **Registry changes** | MRU entries cleared by `launch_rdp` (`main.rs:285-299`), potential service config writes from Quick Fixes | Survives reboot |
+| **User account changes** | `disable_local_user`, `enable_local_user`, `reset_local_user_password` | Survives reboot |
+| **Service state changes** | Quick Fixes can start/stop/restart services | Survives reboot |
+| **SQLite history** | `history.db` — records every fix command, machine, timestamp | App-specific, non-system |
+| **Config files** | `config.json` in `app_data_dir` — SMTP settings, AI provider | App-specific, non-system |
+| **Network artifacts** | WinRM sessions from `run_remote`, RDP history | Session-scoped (mostly) |
+| **Log files** | `export_logs` writes to user-specified path | User-controlled |
+
+**The argument FOR a tear-down method:**
+- If a technician accidentally disables a production user account, the "undo" should be one click away — not a separate PS console session.
+- A "session revert" feature builds trust: technicians can experiment knowing they can roll back.
+- Compliance environments (finance, healthcare, government) may **require** auditable undo trails.
+
+**The argument AGAINST a full tear-down method:**
+- Auto-reverting service changes on app close could undo *intentional* fixes — the technician restarted a stuck service, closed the app, and the tear-down stopped it again.
+- The `history.db` already provides an audit log of what was done; a human can manually revert.
+- Implementation complexity: tracking every PS invocation state change would require a diff engine against the system state.
+
+**Balanced recommendation:**
+1. **Do NOT implement automatic tear-down on close.** It creates more problems than it solves.
+2. **DO add an "Undo Last Action" button** on the Quick Fixes page. Query `history.db` for the most recent fix on this machine, show what it did, and offer a one-click reversal (e.g., if it ran `Stop-Service Spooler`, the undo runs `Start-Service Spooler`).
+3. **DO add a "Session Summary" modal on app close** listing all changes made (user accounts modified, services touched, registry keys written). Read-only report — the technician reviews and closes.
+4. **DO tag destructive actions** (user disable, password reset, registry write) with a ⚠️ icon and confirmation dialog. This is already covered by finding #14.
 
 ---
 
