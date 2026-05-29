@@ -591,8 +591,10 @@ async fn test_smtp_connection(
 
     builder = builder.port(port).timeout(Some(Duration::from_secs(10)));
 
-    // Attach credentials only when both username and password are provided.
-    if let (Some(u), Some(p)) = (username.as_deref(), password.as_deref()) {
+    // Attach credentials when both username and password are provided.
+    // When password is None but a keyring password exists, use that instead.
+    let resolved_password = password.or_else(|| load_smtp_password());
+    if let (Some(u), Some(p)) = (username.as_deref(), resolved_password.as_deref()) {
         if !u.is_empty() && !p.is_empty() {
             builder = builder.credentials(Credentials::new(u.to_string(), p.to_string()));
         }

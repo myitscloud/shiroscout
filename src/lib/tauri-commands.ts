@@ -396,6 +396,31 @@ export async function deleteApiKey(providerId: string): Promise<void> {
   return invoke<void>("delete_api_key", { providerId });
 }
 
+// ─── SMTP password keyring management (#99) ──────────────────
+
+/**
+ * Store the SMTP password in the OS keyring.
+ * Replaces the old plaintext storage in config.json.
+ */
+export async function saveSmtpPassword(password: string): Promise<void> {
+  return invoke<void>("save_smtp_password", { password });
+}
+
+/**
+ * Delete the SMTP password from the OS keyring.
+ */
+export async function deleteSmtpPassword(): Promise<void> {
+  return invoke<void>("delete_smtp_password");
+}
+
+/**
+ * Check whether an SMTP password is saved in the OS keyring.
+ * Used by the frontend to show "password saved" indicator.
+ */
+export async function smtpPasswordExists(): Promise<boolean> {
+  return invoke<boolean>("smtp_password_exists");
+}
+
 // ─── App config (persisted to disk) ──────────────────────────
 
 export interface AppConfig {
