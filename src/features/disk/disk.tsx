@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import { runPs, getDrives, getSmartData, executeFix } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type ToolStatus = "idle" | "running" | "done" | "error";
@@ -48,12 +48,6 @@ const DRIVES: DriveInfo[] = [
     health: "Healthy",
   },
 ];
-
-// ─── SMART PS command ─────────────────────────────────────────
-const SMART_PS_CMD =
-  "Get-Disk | Select-Object -First 1 | Get-StorageReliabilityCounter | " +
-  "Select-Object Temperature,Wear,ReadErrorsTotal,WriteErrorsTotal,StartStopCycleCount," +
-  "PowerOnHours,ReadLatencyMax,WriteLatencyMax | ConvertTo-Json -Compress";
 
 // ─── Shared components ────────────────────────────────────────
 function Card({
@@ -547,40 +541,22 @@ function smartErrStatus(
   return typeof val === "number" && val > 0 ? "Warning" : "OK";
 }
 
-// ─── Drive loader (extracted to reduce Disk() complexity) ────────
-const DRIVES_PS =
-  "Get-PSDrive -PSProvider FileSystem | Where-Object {$_.Root -match '^[A-Z]:\\\\'} | " +
-  "Select-Object Name,Used,Free," +
-  "@{n='Label';e={(Get-Volume -DriveLetter $_.Name -ErrorAction SilentlyContinue).FileSystemLabel}}," +
-  "@{n='Type';e={(Get-PhysicalDisk -ErrorAction SilentlyContinue | Where-Object {$_.DeviceId -eq (Get-Disk -ErrorAction SilentlyContinue | Select-Object -First 1).Number}).MediaType}} | ConvertTo-Json -Compress";
-
 async function loadDrives(
   setDrives: (drives: DriveInfo[]) => void
 ): Promise<void> {
   try {
-    const r = await runPs(DRIVES_PS, undefined, 20);
-    if (!(r.success && r.stdout)) {
-      return;
-    }
-    const raw = JSON.parse(r.stdout.trim());
-    const arr: Array<{
-      Name: string;
-      Used: number;
-      Free: number;
-      Label: string | null;
-      Type: string | null;
-    }> = Array.isArray(raw) ? raw : [raw];
+    const arr = await getDrives();
     const loaded: DriveInfo[] = arr.map((d) => {
-      const totalGB = Math.round((d.Used + d.Free) / 1024 ** 3);
-      const usedGB = Math.round(d.Used / 1024 ** 3);
+      const totalGB = d.totalGB;
+      const usedGB = d.usedGB;
       const pct = totalGB ? Math.round((usedGB / totalGB) * 100) : 0;
       return {
-        letter: `${d.Name}:`,
-        label: d.Label || d.Name,
-        type: (d.Type === "HDD" ? "HDD" : "SSD") as DriveInfo["type"],
+        letter: d.letter,
+        label: d.label || d.letter,
+        type: (d.type === "HDD" ? "HDD" : "SSD") as DriveInfo["type"],
         totalGB,
         usedGB,
-        filesystem: "NTFS",
+        filesystem: d.filesystem || "NTFS",
         health: pct > 90 ? "Warning" : "Healthy",
       };
     });
@@ -622,7 +598,6 @@ async function execRunTool(
 
 // ─── SMART check impl (extracted to reduce Disk() complexity) ──
 async function execSmartCheck(
-  cmd: string,
   setStatus: (name: string, s: ToolStatus) => void,
   setSmartData: (d: SmartData) => void,
   setSmartLoading: (v: boolean) => void,
@@ -635,34 +610,19 @@ async function execSmartCheck(
   setStatus("SMART Status Check", "running");
   addLog("log-info", "[DISK] SMART Status Check running…");
   try {
-    const result = await runPs(cmd, undefined, 30);
-    if (!result.success) {
-      throw new Error(result.stderr?.split("\n")[0] || "SMART query failed");
-    }
-    if (result.stdout) {
-      const raw = JSON.parse(result.stdout.trim()) as {
-        Temperature?: number | null;
-        Wear?: number | null;
-        ReadErrorsTotal?: number | null;
-        WriteErrorsTotal?: number | null;
-        StartStopCycleCount?: number | null;
-        PowerOnHours?: number | null;
-        ReadLatencyMax?: number | null;
-        WriteLatencyMax?: number | null;
-      };
-      setSmartData({
-        temperature: raw.Temperature ?? null,
-        wear: raw.Wear ?? null,
-        readErrorsTotal: raw.ReadErrorsTotal ?? null,
-        writeErrorsTotal: raw.WriteErrorsTotal ?? null,
-        startStopCycleCount: raw.StartStopCycleCount ?? null,
-        powerOnHours: raw.PowerOnHours ?? null,
-        readLatencyMax: raw.ReadLatencyMax ?? null,
-        writeLatencyMax: raw.WriteLatencyMax ?? null,
-      });
-    }
+    const raw = await getSmartData() as Record<string, unknown>;
+    setSmartData({
+      temperature: (raw.Temperature as number) ?? null,
+      wear: (raw.Wear as number) ?? null,
+      readErrorsTotal: (raw.ReadErrorsTotal as number) ?? null,
+      writeErrorsTotal: (raw.WriteErrorsTotal as number) ?? null,
+      startStopCycleCount: (raw.StartStopCycleCount as number) ?? null,
+      powerOnHours: (raw.PowerOnHours as number) ?? null,
+      readLatencyMax: (raw.ReadLatencyMax as number) ?? null,
+      writeLatencyMax: (raw.WriteLatencyMax as number) ?? null,
+    });
     setStatus("SMART Status Check", "done");
-    addLog("log-ok", `[OK] SMART check completed (${result.duration_ms}ms)`);
+    addLog("log-ok", "[OK] SMART check completed");
     setTimeout(() => setStatus("SMART Status Check", "idle"), 5000);
   } catch (err) {
     setStatus("SMART Status Check", "error");
@@ -879,13 +839,7 @@ export default function Disk() {
 
   useEffect(() => {
     loadDrives(setDrives);
-    execSmartCheck(
-      SMART_PS_CMD,
-      setStatus,
-      setSmartData,
-      setSmartLoading,
-      addLog
-    );
+    execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -900,24 +854,11 @@ export default function Disk() {
     [addLog, setStatus]
   );
 
-  const runSmartCheck = useCallback(
-    async (cmd: string) => {
-      await execSmartCheck(
-        cmd,
-        setStatus,
-        setSmartData,
-        setSmartLoading,
-        addLog
-      );
+  const handleSmartClick = useCallback(
+    () => {
+      execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog).catch(() => {});
     },
     [addLog, setStatus]
-  );
-
-  const handleSmartClick = useCallback(
-    (_label: string, cmd: string) => {
-      runSmartCheck(cmd).catch(() => { /* fire-and-forget */ });
-    },
-    [runSmartCheck]
   );
 
   return (
@@ -1019,10 +960,10 @@ export default function Disk() {
             status={tools["Optimize / Defrag C:"] ?? "idle"}
           />
           <ToolBtn
-            cmd={SMART_PS_CMD}
+            cmd=""
             info="Queries the Windows Storage Reliability Counter for SMART health data: temperature, wear level, error counts, and latency. Read-only, instant."
             label="SMART Status Check"
-            onRun={handleSmartClick}
+            onRun={() => handleSmartClick()}
             status={tools["SMART Status Check"] ?? "idle"}
             variant="default"
           />
