@@ -21,10 +21,26 @@ pub fn validate_hostname(hostname: &str) -> bool {
 // Patterns that are never permitted inside a PS command sent through run_ps.
 // Checked case-insensitively via to_ascii_lowercase().
 const DENYLIST: &[&str] = &[
+    // Direct invocation of script evaluation / command execution
     "invoke-expression",
     "downloadstring",
     "-encodedcommand",
     "start-bitstransfer",
+    // Alternate web client methods (bypasses DownloadString detection)
+    "downloadfile",
+    "downloaddata",
+    // Additional .NET-based execution vectors
+    "[net.webclient]",
+    "[system.net.webclient]",
+    "new-object net.webclient",
+    // PowerShell alternate execution wrappers
+    "start-process powershell",
+    "start-process pwsh",
+    // Script block invocation (can reconstruct iex)
+    "[scriptblock]::create(",
+    // .NET method invocation that bypasses naming checks
+    "[reflection.assembly]",
+    "::load(",
 ];
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -122,9 +138,14 @@ pub async fn run_remote(cmd: &str, target: &str, timeout_secs: u64) -> Result<Ps
             command: cmd.to_string(),
         });
     }
+    // Prevent ScriptBlock injection: escape any closing braces in `cmd`
+    // before embedding between the ScriptBlock { } delimiters.
+    // A single } in cmd would prematurely close the ScriptBlock and let
+    // subsequent text execute as raw PS code on the remote machine.
+    let escaped_cmd = cmd.replace('}', "}}");
     let remote_cmd = format!(
         "Invoke-Command -ComputerName '{}' -ScriptBlock {{ {} }} -ErrorAction Stop",
-        target, cmd
+        target, escaped_cmd
     );
     run_local(&remote_cmd, timeout_secs).await
 }
