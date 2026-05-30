@@ -759,6 +759,14 @@ DRIVE PATHS: Always use actual Windows drive letters (C:, D:, etc.) for
 chkdsk/disk commands. NEVER use GLOBALROOT device paths like
 "\\?\GLOBALROOT\Device\Harddisk3\DR3". Use Get-CimInstance Win32_LogicalDisk
 to find the correct drive letter first, then chkdsk C: /f.
+
+REFERENCE: 100 recommended PowerShell 7 cmdlets for standalone workstation
+remediation are documented in the project. When generating remediation steps,
+prefer these cmdlets: Get-CimInstance (not wmic/Get-WmiObject), Test-NetConnection
+(not ping), Get-WinEvent, Get-NetFirewallProfile, Get-MpComputerStatus,
+Start-MpScan, Clear-DnsClientCache, Get-NetTCPConnection, Get-Volume, Get-Disk,
+Optimize-Volume, Restart-Service, Stop-Process, etc. Always use native PS 7+
+cmdlets over legacy commands.
 "#;
 
     let events_block = if events.is_empty() {

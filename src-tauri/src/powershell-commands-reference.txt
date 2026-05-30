@@ -1,0 +1,302 @@
+TOP 100 POWERSHELL 7 COMMANDS FOR STAND-ALONE WORKSTATIONS
+=========================================================
+
+1. Check for available Windows Updates
+Get-WindowsUpdate -MicrosoftUpdate
+
+2. Install all applicable Windows Updates
+Install-WindowsUpdate -MicrosoftUpdate -AcceptAll -AutoReboot
+
+3. View update history
+Get-History -ErrorAction SilentlyContinue # Note: Requires PSWindowsUpdate module for full OS history: Get-WUHistory
+
+4. Get OS version and build details
+Get-CimInstance -ClassName Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber
+
+5. Retrieve computer hardware info (Model, Serial)
+Get-CimInstance -ClassName Win32_ComputerSystemProduct | Select-Object Name, IdentifyingNumber
+
+6. Get BIOS information
+Get-CimInstance -ClassName Win32_Bios
+
+7. Restart the computer immediately
+Restart-Computer -Force
+
+8. Shut down the computer immediately
+Stop-Computer -Force
+
+9. View system uptime
+(Get-Date) - (Get-CimInstance -ClassName Win32_OperatingSystem).LastBootUpTime
+
+10. Get local system time zone
+Get-TimeZone
+
+11. Set local system time zone
+Set-TimeZone -Id "Central Standard Time"
+
+12. Generate a system diagnostic sleep study report
+powercfg /sleepstudy
+
+13. List files and folders in the current directory
+Get-ChildItem
+
+14. Find files matching a specific extension recursively
+Get-ChildItem -Path C:\ -Filter *.log -Recurse -ErrorAction SilentlyContinue
+
+15. Change the current location/directory
+Set-Location -Path C:\Users
+
+16. Create a new directory
+New-Item -Path .\NewFolder -ItemType Directory
+
+17. Create a new empty file
+New-Item -Path .\notes.txt -ItemType File
+
+18. Copy a file to a new destination
+Copy-Item -Path .\notes.txt -Destination C:\Backup\
+
+19. Move a folder to a new destination
+Move-Item -Path .\NewFolder -Destination C:\Archive\
+
+20. Delete a file or directory forcibly
+Remove-Item -Path .\notes.txt -Force
+
+21. Rename a file or folder
+Rename-Item -Path .\oldname.txt -NewName newname.txt
+
+22. Check if a specific file path exists
+Test-Path -Path C:\Windows\explorer.exe
+
+23. View the content of a text file
+Get-Content -Path .\notes.txt
+
+24. View the last 20 lines of a log file in real-time
+Get-Content -Path .\app.log -Tail 20 -Wait
+
+25. Write text directly to a file (overwriting)
+Set-Content -Path .\info.txt -Value "Hello World"
+
+26. Append text to an existing file
+Add-Content -Path .\info.txt -Value "Appended Line"
+
+27. Find specific text string inside files (Grep equivalent)
+Select-String -Path .\*.log -Pattern "Error"
+
+28. Clear content of a file without deleting it
+Clear-Content -Path .\log.txt
+
+29. List all currently running processes
+Get-Process
+
+30. Find a specific process by name
+Get-Process -Name "chrome"
+
+31. Stop/kill a running process by name forcibly
+Stop-Process -Name "notepad" -Force
+
+32. Start a new background process or application
+Start-Process -FilePath "mspaint.exe"
+
+33. List all installed Windows services
+Get-Service
+
+34. Find a specific service and its current status
+Get-Service -Name "wuauserv"
+
+35. Start a stopped service
+Start-Service -Name "wuauserv"
+
+36. Stop a running service
+Stop-Service -Name "wuauserv"
+
+37. Restart a specific service
+Restart-Service -Name "Spooler"
+
+38. Change a service startup type to automatic
+Set-Service -Name "wuauserv" -StartupType Automatic
+
+39. View local IP address details and network adapters
+Get-NetIPAddress -AddressFamily IPv4
+
+40. Get a summary configuration of all network interfaces
+Get-NetIPConfiguration
+
+41. Test network connectivity to a host (Ping alternative)
+Test-NetConnection -ComputerName google.com
+
+42. Test connection to a specific network port
+Test-NetConnection -ComputerName google.com -Port 443
+
+43. Trace the network route to a destination
+Test-NetConnection -ComputerName 8.8.8.8 -TraceRoute
+
+44. Flush DNS client cache
+Clear-DnsClientCache
+
+45. View the local DNS cache entries
+Get-DnsClientCache
+
+46. Resolve a domain name to IP addresses
+Resolve-DnsName -Name github.com
+
+47. List active network connections and listening ports
+Get-NetTCPConnection -State Listen
+
+48. Disable a specific network adapter
+Disable-NetAdapter -Name "Wi-Fi" -Confirm:$false
+
+49. Enable a specific network adapter
+Enable-NetAdapter -Name "Wi-Fi" -Confirm:$false
+
+50. View current routing table info
+Get-NetRoute
+
+51. List all physical and logical disks attached
+Get-Disk
+
+52. View logical volume and drive letter space availability
+Get-Volume
+
+53. Check health status of physical storage drives
+Get-PhysicalDisk | Select-Object DeviceId, FriendlyName, OperationalStatus, HealthStatus
+
+54. Optimize or defragment a logical drive volume
+Optimize-Volume -DriveLetter C -Defrag
+
+55. Clear specific system event log logs to save space
+Clear-EventLog -LogName Application, System
+
+56. Get detailed partition layout information
+Get-Partition
+
+57. Retrieve local battery status and health info (Laptops)
+Get-CimInstance -ClassName Win32_Battery
+
+58. Get total physical memory capacity and modules
+Get-CimInstance -ClassName Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum
+
+59. List all local user accounts
+Get-LocalUser
+
+60. Create a new local user account
+New-LocalUser -Name "TechSupport" -NoPassword
+
+61. Set or change a local user's password
+Set-LocalUser -Name "TechSupport" -Password (Read-Host -AsSecureString "Enter Password")
+
+62. Remove a local user account
+Remove-LocalUser -Name "TechSupport"
+
+63. List all local groups
+Get-LocalGroup
+
+64. Add a local user to the local Administrators group
+Add-LocalGroupMember -Group "Administrators" -Member "TechSupport"
+
+65. List members of a specific local security group
+Get-LocalGroupMember -Group "Administrators"
+
+66. Enable a disabled local user account
+Enable-LocalUser -Name "TechSupport"
+
+67. Search for software in the Windows Package Manager repository
+winget search 7zip
+
+68. Install an application using WinGet package manager
+winget install 7zip.7zip --silent
+
+69. Upgrade all installed WinGet applications to latest versions
+winget upgrade --all
+
+70. List all applications installed via WinGet
+winget list
+
+71. Uninstall a program using WinGet
+winget uninstall 7zip.7zip
+
+72. Search for tools in the PowerShell Gallery repository
+Find-Module -Name NTFSSecurity
+
+73. Install a module from the PowerShell Gallery
+Install-Module -Name Az -Scope CurrentUser -Force
+
+74. Update an installed PowerShell module
+Update-Module -Name Az
+
+75. List all installed PowerShell modules on the system
+Get-Module -ListAvailable
+
+76. Select specific properties to display from an object
+Get-Process | Select-Object Name, Id, CPU
+
+77. Filter objects based on a criteria condition
+Get-Service | Where-Object {$_.Status -eq 'Running'}
+
+78. Sort objects based on properties
+Get-ChildItem | Sort-Object Length -Descending
+
+79. Format command output as a readable grid table
+Get-Process | Format-Table -AutoSize
+
+80. Format command output as a detailed list property block
+Get-Service -Name "wuauserv" | Format-List *
+
+81. Export data objects to a comma-separated values file
+Get-Process | Export-Csv -Path .\processes.csv -NoTypeInformation
+
+82. Import data from a CSV file back into objects
+Import-Csv -Path .\processes.csv
+
+83. Convert PowerShell objects into JSON formatting
+Get-NetworkAdapter | ConvertTo-Json
+
+84. Export objects to an interactive grid view window
+Get-Process | Out-GridView
+
+85. Measure execution time of a command string
+Measure-Command { Get-ChildItem C:\Windows -Recurse -ErrorAction SilentlyContinue }
+
+86. Copy command output string straight to Windows Clipboard
+Get-NetIPAddress | Out-String | Set-Clipboard
+
+87. View the latest 50 system error events from Event Viewer
+Get-WinEvent -LogName System -MaxEvents 50 | Where-Object {$_.LevelDisplayName -eq "Error"}
+
+88. Find modern blue screen or bugcheck errors in event logs
+Get-WinEvent -FilterHashtable @{LogName='System'; Id=1001} -ErrorAction SilentlyContinue
+
+89. Search for application crashes in event log
+Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'}
+
+90. Get the current status of Windows Defender Antivirus
+Get-MpComputerStatus
+
+91. Run a quick malware scan via Windows Defender
+Start-MpScan -ScanType QuickScan
+
+92. Force update Windows Defender signatures
+Update-MpSignature
+
+93. Get current execution policy for script environments
+Get-ExecutionPolicy
+
+94. Change execution policy to allow local scripts to execute
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope LocalMachine -Force
+
+95. Check Windows Firewalls status profile profiles
+Get-NetFirewallProfile
+
+96. Enable Windows Firewall for all profiles
+Set-NetFirewallProfile -All -Enabled True
+
+97. Block an explicit outbound port in Windows Firewall
+New-NetFirewallRule -DisplayName "Block Outbound 80" -Direction Outbound -LocalPort 80 -Protocol TCP -Action Block
+
+98. Download or update PowerShell local help files documentation
+Update-Help -Force -ErrorAction SilentlyContinue
+
+99. View specific help documentation/examples for a cmdlet
+Get-Help Get-Service -Examples
+
+100. View currently running PowerShell version info and environment details
+$PSVersionTable
