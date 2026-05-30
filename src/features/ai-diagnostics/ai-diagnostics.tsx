@@ -6,8 +6,8 @@ import {
   aiAnalyzeSession,
   aiChat,
   collectDiagnosticEvents,
-  runPs,
 } from "@/lib/tauri-commands";
+import { useTrackPs } from "@/hooks/use-track-ps";
 import {
   addTicketAction,
   clearTicketActions,
@@ -691,6 +691,7 @@ export default function AiDiagnostics() {
   const [analyzed, setAnalyzed] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const trackPs = useTrackPs({ page: "AI Diagnostics" });
 
   const ts = () => new Date().toLocaleTimeString("en-US", { hour12: false });
 
@@ -950,7 +951,7 @@ export default function AiDiagnostics() {
     addLog("log-info", `[AI] PS> ${finding.command.substring(0, 60)}…`);
 
     try {
-      const result = await runPs(finding.command, undefined, 3600);
+      const result = await trackPs(finding.command);
       if (result.success) {
         setFindings((p) =>
           p.map((f) =>
