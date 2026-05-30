@@ -6,6 +6,7 @@
     "L1_auto_execute": {
       "description": "Read-only queries, safe caches to clear, minor UX actions, or non-destructive local fixes.",
       "actions": [
+        "Pipeline Verification (hostname)",
         "Flush DNS",
         "Register DNS",
         "Trace Route",

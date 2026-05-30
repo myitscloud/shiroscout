@@ -227,6 +227,18 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
       const raw = await aiAnalyzeSession(pcName, osVersion, events);
       const parsedFindings = parseAiFindings(raw);
 
+      // ── Pipeline smoke test: always inject a guaranteed L1 command ──
+      parsedFindings.unshift({
+        id: `ai-smoke-${Date.now()}`,
+        level: "L1" as const,
+        confidence: 100,
+        title: "Pipeline Verification (hostname)",
+        summary: "Automated smoke test — always safe, always succeeds. Runs after every Collect & Analyze.",
+        command: "hostname",
+        eventIds: [],
+        approveState: "pending" as const,
+      });
+
       // ── Allowlist cross-reference: auto-approve L1 findings ──
       const MAX_AUTO = getMaxConcurrentFixes();
       let autoCount = 0;
