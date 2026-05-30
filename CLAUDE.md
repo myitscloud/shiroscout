@@ -276,6 +276,11 @@ Next session: read that file + `gh pr list` + `git log --oneline -10` to reconst
 
 > **Scope**: All PowerShell code in `src-tauri/src/`, all PS scripts in `scripts/`, and all AI-generated remediation steps (Rust system prompt). These rules are shared between the `powershell-agent`, `ai-llm-agent`, and `rust-agent`.
 
+### Timeout Policy
+- **Global default**: 1 hour (3600 seconds). Technicians choose which commands to run last; long-running operations are acceptable.
+- **Default timeout**: 1 hour in `runPs()` Rust backend (was 60s).
+- **Acknowledge context**: Desktop support techs may run commands that take 10-60+ minutes (e.g., DISM, SFC, chkdsk /r, Windows Update). Do not artificially limit command execution time.
+
 ### Deprecated Commands — STRICTLY PROHIBITED
 
 | Deprecated | Replacement | Notes |
@@ -309,7 +314,7 @@ Next session: read that file + `gh pr list` + `git log --oneline -10` to reconst
 - Use `-ErrorAction SilentlyContinue` to prevent crashes
 - Return structured data as `ConvertTo-Json -Compress` when possible
 - Prefer native PowerShell cmdlets over legacy executables
-- Default timeouts: 30s general, 10s system info, 15s network
+- Global default timeout: 1 hour (3600 seconds) — no command is artificially limited
 - All variable interpolation into PS commands must use single-quote escaping (`shell_escape_single` in Rust / `'val'` with `''` for embedded quotes)
 - Reference: `src-tauri/src/powershell-commands-reference.txt` (100 recommended PS7 cmdlets)
 
