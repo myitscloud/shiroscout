@@ -225,18 +225,15 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
 
       const osVersion = `Windows (${env.envType} environment${env.latency ? `, ${env.latency}ms latency` : ""})`;
       const raw = await aiAnalyzeSession(pcName, osVersion, events);
-      const parsedFindings = parseAiFindings(raw);
+      let parsedFindings = parseAiFindings(raw);
 
-      // ── Pipeline smoke test: always inject a guaranteed L1 command ──
-      parsedFindings.unshift({
-        id: `ai-smoke-${Date.now()}`,
-        level: "L1" as const,
-        confidence: 100,
-        title: "Pipeline Verification (hostname)",
-        summary: "Automated smoke test — always safe, always succeeds. Runs after every Collect & Analyze.",
-        command: "hostname",
-        eventIds: [],
-        approveState: "pending" as const,
+      // ── Re-label known-safe commands as L1 (AI's hostname step inherits parent category) ──
+      parsedFindings = parsedFindings.map((f) => {
+        const cmd = f.command?.trim().toLowerCase() ?? "";
+        if (cmd === "hostname" || cmd === "whoami") {
+          return { ...f, level: "L1" as const, confidence: 100 };
+        }
+        return f;
       });
 
       // ── Allowlist cross-reference: auto-approve L1 findings ──
