@@ -781,6 +781,19 @@ export default function AiDiagnostics() {
       setAnalyzing(false);
       setAnalyzed(true);
 
+      // ── Auto-execute approved L1 findings (zero-click remediation) ──
+      const toAutoRun = allowlistedFindings.filter(
+        (f) => f.approveState === "approved" && f.command
+      );
+      if (toAutoRun.length > 0) {
+        addLog(
+          "log-ai",
+          `[AI] Auto-executing ${toAutoRun.length} approved fix(es)…`
+        );
+        // Fire-and-forget: don't block the UI while fixes run
+        toAutoRun.forEach((f) => runFix(f));
+      }
+
       const l1 = parsedFindings.filter((f) => f.level === "L1").length;
       const l2 = parsedFindings.filter((f) => f.level !== "L1").length;
 
@@ -887,91 +900,106 @@ export default function AiDiagnostics() {
     [findings, addLog]
   );
 
+  // ── Standalone fix runner (closure-free — works with direct finding ref) ──
+  async function runFix(finding: AiFinding): Promise<void> {
+    if (!finding.command) return;
+
+    setFindings((p) =>
+      p.map((f) =>
+        f.id === finding.id ? { ...f, approveState: "running" } : f
+      )
+    );
+    addLog("log-info", `[AI] Running fix: ${finding.title}`);
+    addLog("log-info", `[AI] PS> ${finding.command.substring(0, 60)}…`);
+
+    try {
+      const result = await runPs(finding.command, undefined, 3600);
+      if (result.success) {
+        setFindings((p) =>
+          p.map((f) =>
+            f.id === finding.id
+              ? {
+                  ...f,
+                  approveState: "done",
+                  result: `Completed in ${result.duration_ms}ms`,
+                }
+              : f
+          )
+        );
+        addLog(
+          "log-ok",
+          `[AI] Fix completed: ${finding.title} (${result.duration_ms}ms)`
+        );
+        addTicketAction({
+          action: finding.title,
+          command: finding.command,
+          result: `Completed in ${result.duration_ms}ms`,
+          timestamp: new Date().toISOString(),
+          level: finding.level,
+          success: true,
+        });
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            content: `✓ Fix applied: **${finding.title}**. Command ran successfully (${result.duration_ms}ms).`,
+            ts: ts(),
+          },
+        ]);
+      } else {
+        setFindings((p) =>
+          p.map((f) =>
+            f.id === finding.id
+              ? {
+                  ...f,
+                  approveState: "error",
+                  result: result.stderr || "Command failed",
+                }
+              : f
+          )
+        );
+        addLog(
+          "log-err",
+          `[AI] Fix failed: ${finding.title} — ${result.stderr}`
+        );
+        addTicketAction({
+          action: finding.title,
+          command: finding.command,
+          result: result.stderr || "Command failed",
+          timestamp: new Date().toISOString(),
+          level: finding.level,
+          success: false,
+        });
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "system",
+            content: `✗ Fix failed: **${finding.title}**. Error: ${result.stderr || "Unknown error"}`,
+            ts: ts(),
+          },
+        ]);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setFindings((p) =>
+        p.map((f) =>
+          f.id === finding.id
+            ? { ...f, approveState: "error", result: msg }
+            : f
+        )
+      );
+      addLog("log-err", `[AI] Fix error: ${finding.title} — ${msg}`);
+    }
+  }
+
   // Run fix — real PowerShell execution via Tauri
   const handleRun = useCallback(
     async (id: string) => {
       const finding = findings.find((f) => f.id === id);
-      if (!(finding && finding.command)) {
-        return;
-      }
-
-      setFindings((p) =>
-        p.map((f) => (f.id === id ? { ...f, approveState: "running" } : f))
-      );
-      addLog("log-info", `[AI] Running fix: ${finding.title}`);
-      addLog("log-info", `[AI] PS> ${finding.command.substring(0, 60)}…`);
-
-      try {
-        const result = await runPs(finding.command, undefined, 3600);
-        if (result.success) {
-          setFindings((p) =>
-            p.map((f) =>
-              f.id === id
-                ? {
-                    ...f,
-                    approveState: "done",
-                    result: `Completed in ${result.duration_ms}ms`,
-                  }
-                : f
-            )
-          );
-          addLog(
-            "log-ok",
-            `[AI] Fix completed: ${finding.title} (${result.duration_ms}ms)`
-          );
-          // ── Record in ticket actions accumulator ──
-          addTicketAction({
-            action: finding.title,
-            command: finding.command,
-            result: `Completed in ${result.duration_ms}ms`,
-            timestamp: new Date().toISOString(),
-            level: finding.level,
-            success: true,
-          });
-          setMessages((prev) => [
-            ...prev,
-            {
-              role: "assistant",
-              content: `✓ Fix applied: **${finding.title}**. Command ran successfully (${result.duration_ms}ms).`,
-              ts: ts(),
-            },
-          ]);
-        } else {
-          setFindings((p) =>
-            p.map((f) =>
-              f.id === id
-                ? {
-                    ...f,
-                    approveState: "error",
-                    result: result.stderr || "Command failed",
-                  }
-                : f
-            )
-          );
-          addLog(
-            "log-err",
-            `[AI] Fix failed: ${finding.title} — ${result.stderr}`
-          );
-          setMessages((prev) => [
-            ...prev,
-            {
-              role: "system",
-              content: `✗ Fix failed: **${finding.title}**. Error: ${result.stderr || "Unknown error"}`,
-              ts: ts(),
-            },
-          ]);
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        setFindings((p) =>
-          p.map((f) =>
-            f.id === id ? { ...f, approveState: "error", result: msg } : f
-          )
-        );
-        addLog("log-err", `[AI] Fix error: ${finding.title} — ${msg}`);
-      }
+      if (!finding) return;
+      await runFix(finding);
     },
-    [findings, addLog]
+    [findings]
   );
 
   // Stats
