@@ -1,0 +1,1003 @@
+// src-tauri/src/main.rs
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod ps;
+mod environment;
+mod history;
+mod llm;
+mod config;
+mod attestation;
+
+use ps::{PsOptions, PsResult};
+use environment::{EnvironmentResult};
+use history::{FixRecord, record_fix, get_all_history, get_machine_history, get_similar_fixes, clear_history};
+
+use tauri::Manager;
+
+// ─── Log entry (used by export_logs) ─────────────────────────
+#[derive(Debug, serde::Deserialize, serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct LogEntry {
+    pub timestamp: String,
+    pub level:     String,
+    pub source:    String,
+    pub event_id:  Option<i64>,
+    pub message:   String,
+}
+
+// ─── App state ────────────────────────────────────────────────
+// Minimal — LLM state is now stateless (key loaded from keyring per call).
+struct AppState {}
+
+// ═══════════════════════════════════════════════════════════════
+//  POWERSHELL COMMANDS
+// ═══════════════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn run_ps(
+    cmd:          String,
+    target:       Option<String>,
+    timeout_secs: Option<u64>,
+) -> Result<PsResult, String> {
+    // run_as / elevated removed from PsOptions (dead code, issue #11)
+    let opts = PsOptions {
+        target,
+        timeout_secs: Some(timeout_secs.unwrap_or(60)),
+    };
+    ps::run_ps(&cmd, opts)
+        .await
+        .map_err(|e| e.message)
+}
+
+#[tauri::command]
+async fn get_local_hostname() -> String {
+    ps::get_local_hostname().await
+}
+
+#[tauri::command]
+async fn ping_host(host: String) -> u64 {
+    ps::ping_host(&host).await.unwrap_or(0)
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  LOCAL USER MANAGEMENT
+// ═══════════════════════════════════════════════════════════════
+
+/// Validate a Windows local username: only `[a-zA-Z0-9._-]`, max 20 chars, non-empty.
+/// Prevents shell injection when the name is interpolated into PS commands.
+fn validate_username(username: &str) -> Result<(), String> {
+    if username.is_empty() {
+        return Err("Username must not be empty".to_string());
+    }
+    if username.len() > 20 {
+        return Err(format!(
+            "Username too long ({} chars, max 20)",
+            username.len()
+        ));
+    }
+    let valid = username
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-');
+    if !valid {
+        return Err(format!(
+            "Username '{}' contains invalid characters (only letters, digits, '.', '_', '-' allowed)",
+            username
+        ));
+    }
+    Ok(())
+}
+
+/// Wrap a string in PowerShell single-quote literals, escaping any embedded
+/// single quotes by doubling them (`'` → `''`). Standard PS quoting; prevents
+/// injection when values are interpolated into PS commands.
+fn shell_escape_single(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct LocalUserRecord {
+    username: String,
+    full_name: String,
+    enabled: bool,
+    password_locked: bool,
+    last_logon: Option<String>,
+    password_age: u32,
+    is_admin: bool,
+    groups: Vec<String>,
+    description: String,
+}
+
+/// Return all local user accounts enriched with admin-group membership.
+#[tauri::command]
+async fn get_local_users() -> Result<Vec<LocalUserRecord>, String> {
+    let cmd = r#"
+$admins = (Get-LocalGroupMember -Group Administrators -ErrorAction SilentlyContinue).Name |
+    ForEach-Object { ($_ -split '\\')[-1] }
+Get-LocalUser | ForEach-Object {
+    $age = if ($_.PasswordLastSet) { [int]((Get-Date) - $_.PasswordLastSet).TotalDays } else { 0 }
+    [PSCustomObject]@{
+        username        = $_.Name
+        full_name       = [string]$_.FullName
+        enabled         = [bool]$_.Enabled
+        password_locked = [bool]$_.UserMayNotChangePassword
+        last_logon      = if ($_.LastLogon) { $_.LastLogon.ToString('o') } else { $null }
+        password_age    = $age
+        is_admin        = ($admins -contains $_.Name)
+        groups          = @()
+        description     = [string]$_.Description
+    }
+} | ConvertTo-Json -Compress
+"#;
+
+    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let result = ps::run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
+
+    if result.stdout.is_empty() {
+        return Ok(vec![]);
+    }
+
+    // PowerShell returns a bare object (not array) when only one user exists.
+    let trimmed = result.stdout.trim();
+    let json_str = if trimmed.starts_with('[') {
+        trimmed.to_string()
+    } else {
+        format!("[{}]", trimmed)
+    };
+
+    serde_json::from_str::<Vec<LocalUserRecord>>(&json_str)
+        .map_err(|e| format!("Failed to parse user list: {e}\nRaw output: {}", result.stdout))
+}
+
+/// Disable a local user account by name.
+#[tauri::command]
+async fn disable_local_user(username: String) -> Result<(), String> {
+    validate_username(&username)?;
+    let cmd = format!(
+        "Disable-LocalUser -Name {} -ErrorAction Stop",
+        shell_escape_single(&username)
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!(
+            "Failed to disable user '{}': {}",
+            username, result.stderr
+        ));
+    }
+    Ok(())
+}
+
+/// Enable a local user account by name.
+#[tauri::command]
+async fn enable_local_user(username: String) -> Result<(), String> {
+    validate_username(&username)?;
+    let cmd = format!(
+        "Enable-LocalUser -Name {} -ErrorAction Stop",
+        shell_escape_single(&username)
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!(
+            "Failed to enable user '{}': {}",
+            username, result.stderr
+        ));
+    }
+    Ok(())
+}
+
+/// Reset a local user's password. Optionally force a change on next logon.
+///
+/// The password is never interpolated raw — it is passed through
+/// `shell_escape_single` which wraps in single quotes and doubles any embedded
+/// single quotes, preventing injection into the PowerShell command string.
+#[tauri::command]
+async fn reset_local_user_password(
+    username: String,
+    new_password: String,
+    must_change: bool,
+) -> Result<(), String> {
+    validate_username(&username)?;
+    if new_password.is_empty() {
+        return Err("Password must not be empty".to_string());
+    }
+
+    let escaped_user = shell_escape_single(&username);
+    let escaped_pw = shell_escape_single(&new_password);
+
+    // must_change is a Rust bool — safe to interpolate directly (no user input).
+    let must_change_cmd = if must_change {
+        format!(
+            "; Set-LocalUser -Name {escaped_user} -PasswordNeverExpires $false -ErrorAction Stop"
+        )
+    } else {
+        String::new()
+    };
+
+    let cmd = format!(
+        "$pw = ConvertTo-SecureString -String {escaped_pw} -AsPlainText -Force; \
+         Set-LocalUser -Name {escaped_user} -Password $pw -ErrorAction Stop\
+         {must_change_cmd}"
+    );
+
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!(
+            "Failed to reset password for '{}': {}",
+            username, result.stderr
+        ));
+    }
+    Ok(())
+}
+
+// FIX 5: Verify that PowerShell 7+ is available on the host machine.
+// Returns true when pwsh.exe reports PSVersion.Major >= 7.
+// The command goes through run_ps (and therefore the denylist check)
+// just like every other PS invocation.
+#[tauri::command]
+async fn check_ps7() -> Result<bool, String> {
+    let result = ps::run_ps(
+        "$PSVersionTable.PSVersion.Major -ge 7",
+        PsOptions { target: None, timeout_secs: Some(10) },
+    )
+    .await
+    .map_err(|e| e.message)?;
+    Ok(result.success && result.stdout.trim() == "True")
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  REMOTE TOOLS — RDP, Wake-on-LAN, port connectivity
+// ═══════════════════════════════════════════════════════════════
+
+/// Validate a hostname: only `[a-zA-Z0-9._-]`, max 253 chars, non-empty.
+/// Returns the trimmed hostname on success, error string on failure.
+fn validate_hostname(host: &str) -> Result<String, String> {
+    let h = host.trim();
+    if h.is_empty() {
+        return Err("Hostname must not be empty".to_string());
+    }
+    if h.len() > 253 {
+        return Err(format!("Hostname too long ({} chars, max 253)", h.len()));
+    }
+    let valid = h
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-');
+    if !valid {
+        return Err(format!(
+            "Hostname '{}' contains invalid characters (only letters, digits, '.', '_', '-' allowed)",
+            h
+        ));
+    }
+    Ok(h.to_string())
+}
+
+/// Launch mstsc.exe RDP client.
+/// When `hostname` is empty, opens a blank window (tech types target manually).
+/// Clears the MRU registry key so the Computer field is always empty on blank launch.
+/// When `hostname` is provided (and passes hostname validation), opens directly to that target.
+#[tauri::command]
+fn launch_rdp(hostname: String) -> Result<String, String> {
+    let host = hostname.trim();
+    if host.is_empty() {
+        // Clear the last-connection MRU so the Computer field is blank.
+        // HKCU\Software\Microsoft\Terminal Server Client\Default\UsernameHint
+        // and MRU* values are under the Default key.
+        let _ = std::process::Command::new("reg")
+            .args([
+                "delete",
+                r"HKCU\Software\Microsoft\Terminal Server Client\Default",
+                "/f",
+            ])
+            .output();
+        // Also clear the servers subkey which stores per-server MRU entries.
+        let _ = std::process::Command::new("reg")
+            .args([
+                "delete",
+                r"HKCU\Software\Microsoft\Terminal Server Client\Servers",
+                "/f",
+            ])
+            .output();
+
+        std::process::Command::new("mstsc.exe")
+            .spawn()
+            .map(|_| "RDP client launched (blank — enter target manually)".to_string())
+            .map_err(|e| format!("Failed to launch mstsc.exe: {e}"))
+    } else {
+        let safe_host = validate_hostname(host)?;
+        std::process::Command::new("mstsc.exe")
+            .arg(format!("/v:{}", safe_host))
+            .spawn()
+            .map(|_| format!("RDP client launched to {}", safe_host))
+            .map_err(|e| format!("Failed to launch mstsc.exe: {e}"))
+    }
+}
+
+/// Send a Wake-on-LAN magic packet to a MAC address via PowerShell.
+#[tauri::command]
+async fn send_wol(mac_address: String) -> Result<String, String> {
+    let mac = mac_address.trim();
+    if mac.is_empty() {
+        return Err("MAC address must not be empty".to_string());
+    }
+    // Basic MAC format validation: 12 hex digits, optionally separated by : or -
+    let clean = mac.replace([':', '-'], "");
+    if clean.len() != 12 || !clean.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(format!("Invalid MAC address format: '{mac}'. Expected 12 hex digits (e.g. AA:BB:CC:DD:EE:FF)"));
+    }
+    // Split into 6 bytes and broadcast via .NET UdpClient
+    let cmd = format!(
+        r#"
+$mac = '{mac}'.Replace(':','').Replace('-','')
+if ($mac.Length -ne 12) {{ throw "Invalid MAC length" }}
+$bytes = for ($i = 0; $i -lt 12; $i += 2) {{ [byte]('0x' + $mac.Substring($i, 2)) }}
+$packet = ([byte[]]@(0xFF) * 6) + ($bytes * 16)
+$udp = New-Object System.Net.Sockets.UdpClient
+$udp.Connect([System.Net.IPAddress]::Broadcast, 9)
+$udp.Send($packet, $packet.Length)
+$udp.Close()
+"Wake-on-LAN packet sent to {mac}"
+"#
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if result.success {
+        Ok(result.stdout.trim().to_string())
+    } else {
+        Err(format!("WoL failed: {}", result.stderr))
+    }
+}
+
+#[derive(Debug, serde::Serialize)]
+struct PortResult {
+    #[serde(rename = "Port")]
+    port: u16,
+    #[serde(rename = "Open")]
+    open: bool,
+    #[serde(rename = "Latency")]
+    latency: u64,
+}
+
+/// Test TCP connectivity to a list of ports on a host via PowerShell Test-NetConnection.
+#[tauri::command]
+async fn test_port_connectivity(
+    hostname: String,
+    ports:    Vec<u16>,
+) -> Result<Vec<PortResult>, String> {
+    let safe_host = validate_hostname(&hostname)?;
+    if ports.is_empty() {
+        return Err("At least one port is required".to_string());
+    }
+    if ports.len() > 20 {
+        return Err("Maximum 20 ports per request".to_string());
+    }
+
+    let mut results = Vec::with_capacity(ports.len());
+    for port in ports {
+        let cmd = format!(
+            "Test-NetConnection -ComputerName {} -Port {} -WarningAction SilentlyContinue | Select-Object -ExpandProperty TcpTestSucceeded",
+            shell_escape_single(&safe_host),
+            port
+        );
+        let opts = PsOptions { target: None, timeout_secs: Some(10) };
+        let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+        let open = result.stdout.trim().eq_ignore_ascii_case("True");
+        let latency = if open {
+            // Quick ping to get latency
+            ps::ping_host(&safe_host).await.unwrap_or(0)
+        } else {
+            0
+        };
+        results.push(PortResult { port, open, latency });
+    }
+    Ok(results)
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  ENVIRONMENT DETECTION
+// ═══════════════════════════════════════════════════════════════
+
+// FIX: detect_environment returns EnvironmentResult directly (not Result<>)
+// so no .map_err() or .or_else() needed — just await and return.
+#[tauri::command]
+async fn run_environment_detection(
+    target:       Option<String>,
+    is_localhost: bool,
+) -> EnvironmentResult {
+    let target_ref = target.as_deref();
+    environment::detect_environment(target_ref, is_localhost).await
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  FIX HISTORY DATABASE
+// ═══════════════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn save_fix_record(record: FixRecord) -> Result<i64, String> {
+    record_fix(&record).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_fix_history(limit: Option<usize>) -> Result<Vec<FixRecord>, String> {
+    get_all_history(limit.unwrap_or(100)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_machine_fix_history(
+    machine: String,
+    limit:   Option<usize>,
+) -> Result<Vec<FixRecord>, String> {
+    get_machine_history(&machine, limit.unwrap_or(50)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_similar_fix_context(
+    issue_keywords: String,
+    event_ids:      Vec<i32>,
+    limit:          Option<usize>,
+) -> Result<String, String> {
+    let records = get_similar_fixes(&issue_keywords, &event_ids, limit.unwrap_or(10))
+        .map_err(|e| e.to_string())?;
+    Ok(history::format_as_context(&records))
+}
+
+#[tauri::command]
+async fn clear_fix_history() -> Result<usize, String> {
+    clear_history().map_err(|e| e.to_string())
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  LLM / AI COMMANDS  (OpenRouter + DeepSeek single provider)
+// ═══════════════════════════════════════════════════════════════
+
+/// General-purpose chat endpoint.  Loads the API key from the OS keyring
+/// (service = "openrouter") on every call so no in-process state is needed.
+#[tauri::command]
+async fn ai_chat(
+    system_prompt: String,
+    user_message:  String,
+) -> Result<String, String> {
+    let client = llm::LlmClient::from_keyring()?;
+    client.chat(&system_prompt, &user_message).await
+}
+
+/// Build context from the supplied machine info and recent event log lines,
+/// send to DeepSeek via OpenRouter, and return a structured analysis JSON.
+///
+/// Return shape:
+/// ```json
+/// {
+///   "summary":        "One-sentence summary",
+///   "severity":       "low|medium|high|critical",
+///   "suggested_fixes": ["..."],
+///   "escalate":       false
+/// }
+/// ```
+#[tauri::command]
+async fn ai_analyze_session(
+    computer_name: String,
+    os_version:    String,
+    events:        Vec<String>,
+) -> Result<serde_json::Value, String> {
+    let client = llm::LlmClient::from_keyring()?;
+
+    let system_prompt = "\
+You are ShiroAI, an expert Windows IT support assistant embedded in ShiroScout. \
+Analyze the provided Windows PC diagnostic data and respond ONLY with valid JSON \
+(no markdown fences, no prose outside the JSON object) in exactly this shape:\n\
+{\n\
+  \"summary\": \"<one-sentence plain-English summary of the machine state>\",\n\
+  \"severity\": \"<low|medium|high|critical>\",\n\
+  \"suggested_fixes\": [\"<actionable fix 1>\", \"<actionable fix 2>\"],\n\
+  \"escalate\": <true|false>\n\
+}\n\
+Rules:\n\
+- severity=critical → escalate=true always.\n\
+- suggested_fixes must be concrete PowerShell commands or UI steps, max 5 items.\n\
+- Respond with ONLY the JSON object — no extra text.";
+
+    let events_block = if events.is_empty() {
+        "(no recent events supplied)".to_string()
+    } else {
+        events.join("\n")
+    };
+
+    let user_message = format!(
+        "Computer: {computer_name}\nOS: {os_version}\n\nRecent event log entries:\n{events_block}"
+    );
+
+    let raw = client.chat(system_prompt, &user_message).await?;
+
+    // Strip optional markdown code fences that some models add despite instructions.
+    let json_str = raw
+        .trim()
+        .trim_start_matches("```json")
+        .trim_start_matches("```")
+        .trim_end_matches("```")
+        .trim();
+
+    serde_json::from_str::<serde_json::Value>(json_str)
+        .map_err(|e| format!("AI returned non-JSON response: {e}\n\nRaw response:\n{raw}"))
+}
+
+/// Attempt an SMTP connection and send an email using lettre.
+/// Returns "OK" on success or a descriptive error string on failure.
+/// Timeout: 10 seconds.
+///
+/// `encryption` must be one of: `"none"` | `"starttls"` | `"ssl_tls"`.
+/// - `"none"` — plaintext (port 25 / Mailpit 1025 / internal relays)
+/// - `"starttls"` — STARTTLS upgrade on submission port 587
+/// - `"ssl_tls"` — implicit TLS on port 465
+///
+/// When `subject` and `body` are provided they override the built-in test
+/// message — this lets the Tickets page send real ticket emails through
+/// the same command instead of needing a separate endpoint.
+///
+/// Authentication: when `username` and `password` are both non-empty, the
+/// transport authenticates via PLAIN/LOGIN (lettre auto-negotiates). When
+/// either is empty, the transport is unauthenticated.
+#[tauri::command]
+async fn test_smtp_connection(
+    server:     String,
+    port:       u16,
+    from_addr:  String,
+    to_addr:    String,
+    encryption: String,
+    username:   Option<String>,
+    password:   Option<String>,
+    subject:    Option<String>,
+    body:       Option<String>,
+) -> Result<String, String> {
+    // Reject reserved/invalid port value (port 0 is illegal).
+    if port == 0 {
+        return Err(format!("Invalid SMTP port: {port}. Must be 1 or higher."));
+    }
+    use lettre::{
+        message::header::ContentType,
+        transport::smtp::authentication::Credentials,
+        AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
+    };
+    use std::time::Duration;
+
+    // Build the email — use custom subject/body when provided, else test defaults.
+    let subject_str = subject.unwrap_or_else(|| "ShiroScout SMTP Test".into());
+    let body_str = body.unwrap_or_else(|| "This is a ShiroScout SMTP connectivity test.".into());
+    let email = Message::builder()
+        .from(from_addr.parse().map_err(|e| format!("Invalid from address: {e}"))?)
+        .to(to_addr.parse().map_err(|e| format!("Invalid to address: {e}"))?)
+        .subject(subject_str)
+        .header(ContentType::TEXT_PLAIN)
+        .body(body_str)
+        .map_err(|e| format!("Failed to build email: {e}"))?;
+
+    // Build transport based on encryption mode.
+    // We get a SmtpTransportBuilder, set port/timeout, set credentials if
+    // needed, THEN call .build() to construct the final transport.
+    let mut builder = match encryption.as_str() {
+        "none" => {
+            // Plaintext — no TLS at all. Useful for Mailpit, Docker, internal relays.
+            AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&server)
+        }
+        "ssl_tls" => {
+            // Implicit TLS on connect (port 465).
+            AsyncSmtpTransport::<Tokio1Executor>::relay(&server)
+                .map_err(|e| format!("SMTP relay error: {e}"))?
+        }
+        _ => {
+            // Default: STARTTLS on submission port (587).
+            AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&server)
+                .map_err(|e| format!("SMTP STARTTLS error: {e}"))?
+        }
+    };
+
+    builder = builder.port(port).timeout(Some(Duration::from_secs(10)));
+
+    // Attach credentials only when NOT using plaintext mode.
+    // Plaintext relays (Mailpit, Docker, internal) don't negotiate auth
+    // and will reject credentials with "No compatible authentication mechanism."
+    if encryption.as_str() != "none" {
+        let resolved_password = password.or_else(|| load_smtp_password());
+        if let (Some(u), Some(p)) = (username.as_deref(), resolved_password.as_deref()) {
+            if !u.is_empty() && !p.is_empty() {
+                builder = builder.credentials(Credentials::new(u.to_string(), p.to_string()));
+            }
+        }
+    }
+
+    let transport = builder.build();
+
+    transport
+        .send(email)
+        .await
+        .map(|_| "OK".to_string())
+        .map_err(|e| format!("SMTP send failed: {e}"))
+}
+
+/// Return `true` if an OpenRouter API key is present in the OS keyring.
+#[tauri::command]
+async fn get_api_key_status() -> Result<bool, String> {
+    Ok(llm::api_key_exists())
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  APP CONFIG — async I/O via tokio::fs, path via AppHandle
+//  (fixes #7 std::fs blocking, #8 path casing, #9 AppHandle path)
+// ═══════════════════════════════════════════════════════════════
+
+/// Shared helper — read and deserialise a config file from an explicit path.
+/// Returns `AppConfig::default()` when the file does not exist yet.
+/// Both `load_config` and `save_config` call this so the read logic is not duplicated (issue #24).
+async fn load_config_from_path(config_path: &std::path::Path) -> Result<config::AppConfig, String> {
+    match tokio::fs::read_to_string(config_path).await {
+        Ok(contents) => serde_json::from_str(&contents).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(config::AppConfig::default()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+async fn load_config(app: tauri::AppHandle) -> Result<config::AppConfig, String> {
+    let config_path = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("config.json");
+    load_config_from_path(&config_path).await
+}
+
+#[tauri::command]
+async fn save_config(config: config::AppConfig, app: tauri::AppHandle) -> Result<(), String> {
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?;
+    tokio::fs::create_dir_all(&data_dir)
+        .await
+        .map_err(|e| e.to_string())?;
+    let config_path = data_dir.join("config.json");
+
+    // Fix: load existing config first, then merge the incoming (possibly partial) config on top.
+    // This prevents None fields in the incoming payload from silently wiping saved values (issue #24).
+    let existing = load_config_from_path(&config_path).await?;
+    let merged = existing.merge(config);
+
+    let json = serde_json::to_string_pretty(&merged).map_err(|e| e.to_string())?;
+    tokio::fs::write(&config_path, json)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+// ─── API key management ───────────────────────────────────────
+
+#[tauri::command]
+async fn save_api_key(provider_id: String, api_key: String) -> Result<(), String> {
+    // Validate the key shape BEFORE writing it to the OS keyring. This catches
+    // obvious mistakes (empty, too short, non-ASCII paste, control chars that
+    // would break the eventual Authorization header).
+    llm::validate_api_key(&api_key)?;
+    let entry = keyring::Entry::new("shiroscout", &provider_id)
+        .map_err(|e| e.to_string())?;
+    entry.set_password(api_key.trim()).map_err(|e| e.to_string())
+}
+
+// SECURITY: load_api_key removed from IPC surface to prevent renderer-side
+// extraction of stored secrets. Use api_key_exists/get_api_key_status to check
+// presence; only Rust-side code (llm.rs) reads the actual secret value via
+// keyring directly. If the frontend needs to confirm a key works, route through
+// a backend command that uses the key server-side (e.g. ai_chat, test_smtp_connection).
+
+// FIX: delete_credential → delete_password for keyring v2
+#[tauri::command]
+async fn delete_api_key(provider_id: String) -> Result<(), String> {
+    let entry = keyring::Entry::new("shiroscout", &provider_id)
+        .map_err(|e| e.to_string())?;
+    entry.delete_password().map_err(|e| e.to_string())
+}
+
+// ─── SMTP password keyring management (#99) ──────────────────
+
+/// Store the SMTP password in the OS keyring (service = "shiroscout", account = "smtp_password").
+/// This replaces the old plaintext storage in config.json.
+#[tauri::command]
+async fn save_smtp_password(password: String) -> Result<(), String> {
+    if password.is_empty() {
+        return Err("SMTP password must not be empty".to_string());
+    }
+    let entry = keyring::Entry::new("shiroscout", "smtp_password")
+        .map_err(|e| format!("Keyring error: {e}"))?;
+    entry.set_password(password.trim()).map_err(|e| e.to_string())
+}
+
+/// Delete the SMTP password from the OS keyring.
+#[tauri::command]
+async fn delete_smtp_password() -> Result<(), String> {
+    let entry = keyring::Entry::new("shiroscout", "smtp_password")
+        .map_err(|e| format!("Keyring error: {e}"))?;
+    // Ignore "not found" errors — the goal is to ensure no password remains.
+    let _ = entry.delete_password();
+    Ok(())
+}
+
+/// Check whether an SMTP password is stored in the OS keyring.
+/// Used by the frontend to decide whether to show "password saved" or "set password".
+#[tauri::command]
+async fn smtp_password_exists() -> Result<bool, String> {
+    let entry = keyring::Entry::new("shiroscout", "smtp_password")
+        .map_err(|e| format!("Keyring error: {e}"))?;
+    match entry.get_password() {
+        Ok(pw) => Ok(!pw.is_empty()),
+        Err(_) => Ok(false),
+    }
+}
+
+/// Load the SMTP password from the OS keyring (Rust-side only — never exposed to frontend).
+fn load_smtp_password() -> Option<String> {
+    keyring::Entry::new("shiroscout", "smtp_password")
+        .ok()
+        .and_then(|entry| entry.get_password().ok())
+        .filter(|pw| !pw.is_empty())
+}
+
+// ─── Embedded health-check script (Tier 1.2) ────────────────
+
+/// Run the embedded health-check.ps1 script and return its JSON output.
+/// The script is compiled into the binary via include_str!() — no file
+/// on disk to tamper with.
+#[tauri::command]
+async fn run_health_check() -> Result<String, String> {
+    let script = include_str!("../scripts/health-check.ps1");
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = ps::run_ps(script, opts).await.map_err(|e| e.message)?;
+    Ok(result.stdout)
+}
+
+// ─── Environment attestation (Tier 2.1) ──────────────────────
+
+/// Run environment attestation. Returns whether this machine is authorized.
+/// Uses motherboard UUID + SHA-256 hash stored via DPAPI.
+/// Non-blocking: read-only features still work if attestation fails.
+#[tauri::command]
+async fn run_attestation() -> Result<attestation::AttestResult, String> {
+    Ok(attestation::attest_environment())
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  LOG EXPORT
+// ═══════════════════════════════════════════════════════════════
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+     .replace('<', "&lt;")
+     .replace('>', "&gt;")
+     .replace('"', "&quot;")
+     .replace('\'', "&#39;")
+}
+
+#[tauri::command]
+async fn export_logs(
+    logs:   Vec<LogEntry>,
+    format: String,
+    path:   String,
+) -> Result<String, String> {
+    use std::fmt::Write as FmtWrite;
+
+    // FIX 2: Validate path BEFORE creating any directories to prevent path-traversal
+    // attacks from creating filesystem artefacts prior to the check.
+    // is_safe_export_path() checks for absolute path and absence of '..' components.
+    if !is_safe_export_path(&path) {
+        return Err("Export path must be absolute and must not contain '..'".to_string());
+    }
+
+    tokio::fs::create_dir_all(&path).await.map_err(|e| e.to_string())?;
+
+    let now = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
+
+    match format.to_uppercase().as_str() {
+        "TXT" => {
+            let mut content = String::new();
+            for entry in &logs {
+                let _ = writeln!(
+                    content,
+                    "[{}] [{}] {} (ID:{}) \u{2014} {}",
+                    entry.timestamp,
+                    entry.level,
+                    entry.source,
+                    entry.event_id.map(|i| i.to_string()).unwrap_or_default(),
+                    entry.message
+                );
+            }
+            // Fix: use PathBuf::join instead of hardcoded backslash concatenation
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.txt", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, content).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        "CSV" => {
+            // Fix: quote all fields and strip embedded newlines/carriage returns
+            // from the message so a single log entry cannot inject extra CSV rows.
+            let mut content = String::from("timestamp,level,source,event_id,message\n");
+            for entry in &logs {
+                let clean_msg = entry.message
+                    .replace('\r', "")
+                    .replace('\n', " ")
+                    .replace('"', "\"\"");
+                let clean_ts  = entry.timestamp.replace('"', "\"\"");
+                let clean_lvl = entry.level.replace('"', "\"\"");
+                let clean_src = entry.source.replace('"', "\"\"");
+                let event_id_str = entry.event_id
+                    .map(|i| i.to_string())
+                    .unwrap_or_default();
+                content.push_str(&format!(
+                    "\"{}\",\"{}\",\"{}\",\"{}\",\"{}\"\n",
+                    clean_ts, clean_lvl, clean_src, event_id_str, clean_msg
+                ));
+            }
+            // Fix: use PathBuf::join instead of hardcoded backslash concatenation
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.csv", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, content).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        "JSON" => {
+            let json = serde_json::to_string_pretty(&logs).map_err(|e| e.to_string())?;
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.json", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, json).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        "HTML" => {
+            let mut html = String::from(
+                "<!DOCTYPE html><html><head><meta charset='utf-8'>\
+                <title>ShiroScout Export</title>\
+                <style>body{font-family:monospace;font-size:13px}table{border-collapse:collapse;width:100%}\
+                th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}\
+                th{background:#f0f0f0}.Error{color:#c00}.Warning{color:#a60}</style>\
+                </head><body><h2>ShiroScout Log Export</h2>\
+                <table><thead><tr><th>Timestamp</th><th>Level</th><th>Source</th><th>Event ID</th><th>Message</th></tr></thead><tbody>"
+            );
+            for entry in &logs {
+                html.push_str(&format!(
+                    "<tr class='{}'><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    html_escape(&entry.level),
+                    html_escape(&entry.timestamp),
+                    html_escape(&entry.level),
+                    html_escape(&entry.source),
+                    entry.event_id.map(|i| i.to_string()).unwrap_or_default(),
+                    html_escape(&entry.message),
+                ));
+            }
+            html.push_str("</tbody></table></body></html>");
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.html", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, html).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        _ => Err(format!("Unsupported format: {}", format)),
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  APP ENTRY POINT
+// ═══════════════════════════════════════════════════════════════
+
+// Admin elevation is now enforced by the embedded Windows manifest
+// (ShiroScout.exe.manifest → requireAdministrator).  Windows triggers
+// a single UAC prompt at launch; after that every PS command runs elevated.
+// The old is_elevated() soft warning has been removed — the manifest
+// guarantees the process token is already elevated before main() runs.
+
+fn main() {
+    if let Err(e) = history::init_db() {
+        eprintln!("Warning: Could not initialize fix history DB: {}", e);
+    }
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(AppState {})
+        .invoke_handler(tauri::generate_handler![
+            // PowerShell
+            run_ps,
+            get_local_hostname,
+            ping_host,
+            check_ps7,
+            // Local user management
+            get_local_users,
+            disable_local_user,
+            enable_local_user,
+            reset_local_user_password,
+            // Remote tools
+            launch_rdp,
+            send_wol,
+            test_port_connectivity,
+            // Environment
+            run_environment_detection,
+            // Fix history
+            save_fix_record,
+            get_fix_history,
+            get_machine_fix_history,
+            get_similar_fix_context,
+            clear_fix_history,
+            // AI (OpenRouter + DeepSeek)
+            ai_chat,
+            ai_analyze_session,
+            get_api_key_status,
+            // SMTP
+            test_smtp_connection,
+            // API key management
+            save_api_key,
+            delete_api_key,
+            // SMTP password keyring management
+            save_smtp_password,
+            delete_smtp_password,
+            smtp_password_exists,
+            // App config
+            load_config,
+            save_config,
+            // Health check
+            run_health_check,
+            // Attestation
+            run_attestation,
+            // Log export
+            export_logs,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running ShiroScout");
+}
+
+pub fn is_safe_export_path(path: &str) -> bool {
+    use std::path::{Component, Path};
+    let p = Path::new(path);
+    p.is_absolute() && !p.components().any(|c| c == Component::ParentDir)
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_relative_path() { assert!(!is_safe_export_path("relative/path")); }
+
+    #[test]
+    fn rejects_relative_path_no_slash() { assert!(!is_safe_export_path("export.txt")); }
+
+    #[test]
+    fn rejects_parent_traversal_windows() {
+        assert!(!is_safe_export_path(r"C:\Users\..\Windows\system32"));
+    }
+
+    #[test]
+    fn rejects_parent_traversal_at_root() { assert!(!is_safe_export_path(r"C:\..\Windows")); }
+
+    #[test]
+    fn accepts_absolute_clean_path_windows() {
+        assert!(is_safe_export_path(r"C:\Users\user\Desktop\export.txt"));
+    }
+
+    #[test]
+    fn accepts_absolute_path_no_traversal() {
+        assert!(is_safe_export_path(r"C:\ProgramData\ShiroScout\logs"));
+    }
+
+    #[test]
+    fn accepts_unc_clean_path() { assert!(is_safe_export_path(r"\\server\share\folder")); }
+
+    #[test]
+    fn rejects_empty_string() { assert!(!is_safe_export_path("")); }
+
+    #[test]
+    fn rejects_dotdot_only() { assert!(!is_safe_export_path("..")); }
+
+    #[test]
+    fn rejects_deeply_nested_traversal() {
+        assert!(!is_safe_export_path(r"C:\Users\user\..\..\Windows"));
+    }
+}

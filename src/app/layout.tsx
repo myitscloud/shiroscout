@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { ActivityLogBar } from "./activity-log-bar";
 import { ShiroNavbar } from "./navbar";
 import { ShiroSidenav } from "./sidenav";
+import { TerminalPanel } from "./terminal-panel";
 
 interface ShiroLayoutProps {
   children: ReactNode;
@@ -9,6 +10,7 @@ interface ShiroLayoutProps {
 
 export default function ShiroLayout({ children }: ShiroLayoutProps) {
   const [logExpanded, setLogExpanded] = useState(false);
+  const [termExpanded, setTermExpanded] = useState(false);
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-background">
@@ -26,7 +28,13 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
         </main>
       </div>
 
-      {/* Bottom Activity Log */}
+      {/* Bottom Terminal Panel — full PS command output */}
+      <TerminalPanel
+        expanded={termExpanded}
+        onToggle={() => setTermExpanded(!termExpanded)}
+      />
+
+      {/* Bottom Activity Log — status messages */}
       <ActivityLogBar
         expanded={logExpanded}
         onToggle={() => setLogExpanded(!logExpanded)}

@@ -544,21 +544,6 @@ function LogTable({
         </div>
       )}
 
-      <div
-        style={{
-          marginTop: 10,
-          padding: "7px 12px",
-          background: "#090c10",
-          border: "1px solid #1f2937",
-          borderRadius: 6,
-          fontFamily: ss.fontMono,
-          fontSize: 10,
-          color: "#6e7681",
-        }}
-      >
-        <span style={{ color: ss.accentBlue }}>PS&gt; </span>
-        <span style={{ color: ss.badgeOk }}>{psCmd}</span>
-      </div>
     </div>
   );
 }

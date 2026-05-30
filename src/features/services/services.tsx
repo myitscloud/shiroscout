@@ -1240,25 +1240,6 @@ export default function Services() {
         </div>
       </div>
 
-      {/* PS hint */}
-      <div
-        style={{
-          marginTop: 10,
-          background: "#090c10",
-          border: "1px solid #1f2937",
-          borderRadius: 6,
-          padding: "7px 12px",
-          fontFamily: ss.fontMono,
-          fontSize: 10,
-          color: "#6e7681",
-        }}
-      >
-        <span style={{ color: ss.accentBlue }}>PS&gt; </span>
-        <span style={{ color: ss.badgeOk }}>
-          Get-Service | Where-Object {"{"} $_.StartType -eq 'Automatic' {"}"} |
-          Select Name, DisplayName, Status, StartType | Sort-Object Name
-        </span>
-      </div>
     </div>
   );
 }

@@ -1,0 +1,41 @@
+# ShiroScout — CLAUDE.md / Agent Guidelines
+
+> "Shiro" (白) = Clean | Clear | Precise. "Scout" = Investigate | Discover | Report.
+> A modern Windows 11 desktop app for L1-L2 IT support technicians.
+
+---
+
+## Project Overview
+
+ShiroScout replaces legacy tools (LazyWinAdmin, BatchPatch) with a fast, AI-assisted diagnostic dashboard. Technicians connect to a local or remote Windows PC, diagnose issues, and run PowerShell remediation — all from a single React UI.
+
+**Current phase**: Phase 1 — Workgroup/Standalone PCs (in progress)
+
+---
+
+## Tech Stack
+
+| Layer     | Technology                                                         |
+|-----------|--------------------------------------------------------------------|
+| Frontend  | React 18 + TypeScript + Vite (port 1420 dev)                        |
+| UI        | MUI v5 + TailwindCSS v4                                             |
+| Desktop   | Tauri v2 (Rust backend)                                             |
+| Bridge    | PowerShell via Rust `ps.rs` — `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass` |
+| Database  | SQLite via `rusqlite` — fix history only                            |
+| AI        | Multi-provider LLM (`llm.rs`) — Phase 3                             |
+| Linting   | Biome via `ultracite` (`npm run check` / `npm run fix`) |
+| Git hooks | Husky + lint-staged (pre-commit)                                   |
+
+---
+
+## Repository
+
+- **GitHub**: https://github.com/myitscloud/shiroscout
+- **Account**: myitscloud
+- **Default branch**: main
+- **Remote**: origin (HTTPS)
+- **gh CLI**: installed and authenticated as myitscloud
+
+---
+
+## Key File Map

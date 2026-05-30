@@ -8,7 +8,7 @@ import {
 import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import { launchRdp, runPs } from "@/lib/tauri-commands";
 
 // ─── LED colors ───────────────────────────────────────────────
 // N/A state is DIM GREY — not red. Red = something is wrong.
@@ -1148,9 +1148,12 @@ export function ShiroNavbar() {
 
         {/* RDP */}
         <NavBtn
-          onClick={() =>
-            addLog("log-info", `[RDP] Launching remote session to ${pcName}…`)
-          }
+          onClick={() => {
+            addLog("log-info", "[RDP] Launching Remote Desktop client…");
+            launchRdp().catch((err) =>
+              addLog("log-err", `[RDP] Failed to launch: ${err}`)
+            );
+          }}
           variant="blue"
         >
           <svg

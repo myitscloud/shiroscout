@@ -373,6 +373,20 @@ const TOOL_BTN_HOVER: Record<
   },
 };
 
+const RISK_DOT: Record<HoverVariant, string> = {
+  default: "#6e7681",
+  success: ss.ledGreen,
+  warning: ss.ledYellow,
+  danger: ss.ledRed,
+};
+
+const RISK_LABEL: Record<HoverVariant, string> = {
+  default: "LOW RISK",
+  success: "SAFE",
+  warning: "CAUTION",
+  danger: "HIGH RISK",
+};
+
 // ─── Tool button ──────────────────────────────────────────────
 function ToolBtn({
   label,
@@ -392,6 +406,7 @@ function ToolBtn({
   const [hov, setHov] = useState(false);
   const isRunning = status === "running";
   const isDone = status === "done";
+  const isError = status === "error";
   const hc = TOOL_BTN_HOVER[variant];
 
   let btnBg: string = ss.bgRaised;
@@ -405,6 +420,10 @@ function ToolBtn({
     btnBg = ss.badgeOkBg;
     btnBorder = "rgba(63,185,80,.35)";
     btnColor = ss.badgeOk;
+  } else if (isError) {
+    btnBg = ss.badgeErrBg;
+    btnBorder = "rgba(248,81,73,.35)";
+    btnColor = ss.badgeErr;
   } else if (hov) {
     btnBg = hc.bg;
     btnBorder = hc.border;
@@ -425,12 +444,16 @@ function ToolBtn({
         padding: "7px 9px",
         marginBottom: 5,
         background: btnBg,
-        border: `1px solid ${btnBorder}`,
+        borderTop: `1px solid ${btnBorder}`,
+        borderRight: `1px solid ${btnBorder}`,
+        borderBottom: `1px solid ${btnBorder}`,
+        borderLeft: `3px solid ${RISK_DOT[variant]}`,
         borderRadius: 6,
         fontSize: 11,
         cursor: isRunning ? "wait" : "pointer",
         color: btnColor,
         transition: "all .12s",
+        textAlign: "left",
         fontFamily: ss.fontUI,
       }}
       type="button"
@@ -808,23 +831,6 @@ function SmartPanel({
         </table>
       )}
 
-      <div
-        style={{
-          marginTop: 10,
-          padding: "6px 10px",
-          background: "#090c10",
-          border: "1px solid #1f2937",
-          borderRadius: 5,
-          fontFamily: ss.fontMono,
-          fontSize: 9.5,
-        }}
-      >
-        <span style={{ color: ss.accentBlue }}>{"PS>"} </span>
-        <span style={{ color: ss.badgeOk }}>
-          Get-Disk | Select-Object -First 1 | Get-StorageReliabilityCounter |
-          Select-Object *
-        </span>
-      </div>
     </>
   );
 }
@@ -853,6 +859,10 @@ export default function Disk() {
     },
     [addLog, setStatus]
   );
+
+  const handleResetTools = useCallback(() => {
+    setTools({});
+  }, []);
 
   const handleSmartClick = useCallback(
     () => {
@@ -894,6 +904,95 @@ export default function Disk() {
         <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
           Drive health, usage, SMART status, and disk repair tools
         </div>
+      </div>
+
+      {/* Risk legend + reset */}
+      <div
+        style={{
+          display: "flex",
+          gap: 14,
+          marginBottom: 12,
+          paddingLeft: 2,
+          alignItems: "center",
+        }}
+      >
+        {(["success", "warning", "danger"] as HoverVariant[]).map((v) => (
+          <div
+            key={v}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 5,
+              fontSize: 10,
+              color: ss.textMuted,
+            }}
+          >
+            <span
+              style={{
+                width: 3,
+                height: 14,
+                borderRadius: 2,
+                background: RISK_DOT[v],
+                flexShrink: 0,
+              }}
+            />
+            <span style={{ color: RISK_DOT[v], fontWeight: 600 }}>
+              {RISK_LABEL[v]}
+            </span>
+          </div>
+        ))}
+        <div style={{ flex: 1 }} />
+        <button
+          onClick={handleResetTools}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            background: ss.bgRaised,
+            border: `1px solid ${
+              Object.values(tools).some(
+                (s) => s === "done" || s === "error"
+              )
+                ? ss.accentBlueBorder
+                : ss.border
+            }`,
+            borderRadius: 5,
+            padding: "4px 10px",
+            fontSize: 10,
+            color: Object.values(tools).some(
+              (s) => s === "done" || s === "error"
+            )
+              ? ss.accentBlue
+              : ss.textMuted,
+            cursor: Object.values(tools).some(
+              (s) => s === "done" || s === "error"
+            )
+              ? "pointer"
+              : "default",
+            fontFamily: ss.fontUI,
+            whiteSpace: "nowrap",
+            opacity: Object.values(tools).some(
+              (s) => s === "done" || s === "error"
+            )
+              ? 1
+              : 0.5,
+          }}
+          type="button"
+        >
+          <svg
+            fill="none"
+            height="10"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            viewBox="0 0 24 24"
+            width="10"
+          >
+            <polyline points="23 4 23 10 17 10" />
+            <path d="M20.49 15a9 9 0 11-2.12-9.36L23 10" />
+          </svg>
+          Reset Session
+        </button>
+        <InfoDot info="Green ✓ checkmarks show which tools you have already run this session. They reset automatically when you switch target PCs. Click Reset Session to manually clear all markers." />
       </div>
 
       {/* Drive cards */}
@@ -958,6 +1057,7 @@ export default function Disk() {
             label="Optimize / Defrag C:"
             onRun={runTool}
             status={tools["Optimize / Defrag C:"] ?? "idle"}
+            variant="success"
           />
           <ToolBtn
             cmd=""
@@ -965,7 +1065,7 @@ export default function Disk() {
             label="SMART Status Check"
             onRun={() => handleSmartClick()}
             status={tools["SMART Status Check"] ?? "idle"}
-            variant="default"
+            variant="success"
           />
           <ToolBtn
             cmd="Get-PhysicalDisk | Select FriendlyName,MediaType,Size,HealthStatus"
@@ -973,6 +1073,7 @@ export default function Disk() {
             label="Physical Disk Info"
             onRun={runTool}
             status={tools["Physical Disk Info"] ?? "idle"}
+            variant="success"
           />
           <ToolBtn
             cmd="vssadmin list shadows"
@@ -980,6 +1081,7 @@ export default function Disk() {
             label="Shadow Copy (VSS) List"
             onRun={runTool}
             status={tools["Shadow Copy (VSS) List"] ?? "idle"}
+            variant="success"
           />
           <ToolBtn
             cmd="Dism.exe /online /Cleanup-Image /StartComponentCleanup /ResetBase"

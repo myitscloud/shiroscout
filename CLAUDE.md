@@ -210,6 +210,7 @@ Locked = grayed out in sidenav + buttons disabled + lock icon shown.
 | `netsec-agent` | Network & App Security auditor | IPC boundary, PS injection, credential handling, CSP, enterprise hardening, supply chain |
 | `ai-llm-agent` | AI/LLM integration specialist | TriageOS-Engine system prompt, deterministic fix library, approval workflow, audit trail, token management, PII scrubbing |
 | `ux-designer` | UX/UI Designer | Visual design, layout, interaction patterns, accessibility |
+| `powershell-agent` | Windows PowerShell SME | All PS scripts — diagnostics, remediation, CIM/WMI, networking, security hardening |
 
 **Invoke agents**: `use a subagent` or `ask the frontend-agent to...`
 

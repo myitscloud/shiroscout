@@ -355,6 +355,7 @@ function ToolBtn({
         fontSize: 11,
         cursor,
         color: btnColor,
+        textAlign: "left",
         opacity: disabledProp ? 0.5 : 1,
         transition: "all .12s",
         fontFamily: ss.fontUI,

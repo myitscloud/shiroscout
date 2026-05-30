@@ -51,7 +51,6 @@ impl AnthropicProvider {
 #[async_trait]
 impl LlmProvider for AnthropicProvider {
     async fn complete(&self, req: &LlmRequest) -> Result<LlmResponse, String> {
-        // FIX: removed unused `system` variable assignment
         let system_content = req.system.clone()
             .or_else(|| req.messages.iter().find(|m| m.role == "system").map(|m| m.content.clone()))
             .unwrap_or_default();
@@ -98,7 +97,7 @@ impl LlmProvider for AnthropicProvider {
     fn provider_id(&self) -> &str { "anthropic" }
 }
 
-// ─── OpenAI-compatible (OpenAI / DeepSeek / OpenRouter) ───────
+// ─── OpenAI-compatible (OpenAI / DeepSeek / OpenRouter / Mistral / Groq / LM Studio) ───────
 pub struct OpenAiCompatible { config: ProviderConfig, base_url: String, client: reqwest::Client }
 impl OpenAiCompatible {
     pub fn new(config: ProviderConfig) -> Self {
@@ -145,6 +144,8 @@ impl LlmProvider for OpenAiCompatible {
                 "openai"     => vec!["gpt-4o".to_string(), "gpt-4o-mini".to_string(), "gpt-4-turbo".to_string()],
                 "deepseek"   => vec!["deepseek-chat".to_string(), "deepseek-reasoner".to_string()],
                 "openrouter" => vec!["openai/gpt-4o".to_string(), "anthropic/claude-3.5-sonnet".to_string(), "google/gemini-pro".to_string()],
+                "mistral"    => vec!["mistral-large-latest".to_string(), "mistral-small-latest".to_string()],
+                "groq"       => vec!["llama-3.3-70b-versatile".to_string(), "mixtral-8x7b-32768".to_string()],
                 _            => vec![],
             }),
         }
@@ -243,6 +244,20 @@ pub fn build_provider(config: ProviderConfig) -> Box<dyn LlmProvider> {
     }
 }
 
+pub fn provider_entry_to_config(entry: &crate::config::LlmProviderEntry) -> ProviderConfig {
+    let api_key = keyring::Entry::new("shiroscout", &entry.id)
+        .ok()
+        .and_then(|e| e.get_password().ok())
+        .unwrap_or_default();
+    ProviderConfig {
+        id: entry.id.clone(),
+        api_key,
+        base_url: entry.base_url.clone(),
+        model: entry.model.clone().unwrap_or_default(),
+        enabled: entry.enabled,
+    }
+}
+
 pub struct ProviderRegistry {
     pub configs:   Vec<ProviderConfig>,
     pub active_id: String,
@@ -265,17 +280,142 @@ pub fn new_registry() -> SharedRegistry {
     Arc::new(RwLock::new(ProviderRegistry::new()))
 }
 
+// ─── Local Provider Detection ─────────────────────────────────
+
+#[derive(Debug, serde::Serialize)]
+pub struct DetectedLocalProvider {
+    pub id:       String,
+    pub name:     String,
+    pub url:      String,
+    pub reachable: bool,
+    pub models:   Vec<String>,
+}
+
+pub async fn detect_local_providers() -> Vec<DetectedLocalProvider> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_millis(300))
+        .build()
+        .unwrap();
+
+    let probes = vec![
+        ("ollama",  "Ollama",    "http://127.0.0.1:11434", "/api/tags"),
+        ("lmstudio","LM Studio", "http://127.0.0.1:1234",  "/v1/models"),
+    ];
+
+    let mut results = Vec::new();
+    for (id, name, base_url, endpoint) in probes {
+        let url = format!("{}{}", base_url, endpoint);
+        match client.get(&url).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                let models = parse_local_models(id, resp).await;
+                results.push(DetectedLocalProvider {
+                    id: id.to_string(), name: name.to_string(),
+                    url: base_url.to_string(), reachable: true, models,
+                });
+            }
+            _ => {
+                results.push(DetectedLocalProvider {
+                    id: id.to_string(), name: name.to_string(),
+                    url: base_url.to_string(), reachable: false, models: vec![],
+                });
+            }
+        }
+    }
+    results
+}
+
+async fn parse_local_models(provider_id: &str, resp: reqwest::Response) -> Vec<String> {
+    let data: serde_json::Value = match resp.json().await {
+        Ok(v) => v,
+        Err(_) => return vec![],
+    };
+    match provider_id {
+        "ollama" => data["models"].as_array().unwrap_or(&vec![])
+            .iter().filter_map(|m| m["name"].as_str().map(|s| s.to_string())).collect(),
+        _ => data["data"].as_array().unwrap_or(&vec![])
+            .iter().filter_map(|m| m["id"].as_str().map(|s| s.to_string())).collect(),
+    }
+}
+
+// ─── Connection Testing ───────────────────────────────────────
+
+#[derive(Debug, serde::Serialize)]
+pub struct LlmConnectionTestResult {
+    #[serde(rename = "providerId")]
+    pub provider_id: String,
+    pub reachable: bool,
+    #[serde(rename = "latencyMs")]
+    pub latency_ms: u64,
+    pub error: Option<String>,
+    pub models: Vec<String>,
+}
+
+pub async fn test_provider_connection(entry: &crate::config::LlmProviderEntry) -> LlmConnectionTestResult {
+    let base_url = entry.base_url.as_deref().unwrap_or("");
+    let (endpoint, needs_auth) = match entry.provider_type.as_str() {
+        "ollama" => ("/api/tags", false),
+        "anthropic" => ("", true),
+        "gemini" => ("", true),
+        _ => ("/v1/models", true),
+    };
+
+    let client = reqwest::Client::new();
+    let start = std::time::Instant::now();
+
+    let result = if matches!(entry.provider_type.as_str(), "gemini") {
+        let api_key = keyring::Entry::new("shiroscout", &entry.id).ok()
+            .and_then(|e| e.get_password().ok()).unwrap_or_default();
+        let model = entry.model.as_deref().unwrap_or("gemini-2.0-flash");
+        let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{}?key={}", model, api_key);
+        client.get(&url).timeout(std::time::Duration::from_secs(5)).send().await
+    } else if needs_auth && !endpoint.is_empty() {
+        let mut req = client.get(format!("{}{}", base_url, endpoint))
+            .timeout(std::time::Duration::from_secs(5));
+        let api_key = keyring::Entry::new("shiroscout", &entry.id).ok()
+            .and_then(|e| e.get_password().ok()).unwrap_or_default();
+        if !api_key.is_empty() {
+            req = req.header("Authorization", format!("Bearer {}", api_key));
+        }
+        req.send().await
+    } else {
+        client.get(format!("{}{}", base_url, endpoint))
+            .timeout(std::time::Duration::from_secs(5)).send().await
+    };
+
+    let elapsed = start.elapsed().as_millis() as u64;
+
+    match result {
+        Ok(resp) => {
+            let success = resp.status().is_success();
+            let status_str = resp.status().to_string();
+            let models = if success { parse_local_models(&entry.id, resp).await } else { vec![] };
+            LlmConnectionTestResult {
+                provider_id: entry.id.clone(),
+                reachable: success,
+                latency_ms: elapsed,
+                error: if success { None } else { Some(format!("HTTP {}", status_str)) },
+                models,
+            }
+        }
+        Err(e) => {
+            LlmConnectionTestResult {
+                provider_id: entry.id.clone(),
+                reachable: false,
+                latency_ms: elapsed,
+                error: Some(e.to_string()),
+                models: vec![],
+            }
+        }
+    }
+}
+
 // ─── Keyring-backed single-provider client (OpenRouter) ───────
-// Used by ai_chat and ai_analyze_session in main.rs.
-// Loads the API key from the OS keyring under service "openrouter".
 pub struct LlmClient {
     api_key: String,
     client:  reqwest::Client,
 }
 
 impl LlmClient {
-    /// Load the API key from the OS keyring and return a ready client.
-    /// Returns Err if the key is missing or empty.
     pub fn from_keyring() -> Result<Self, String> {
         let entry = keyring::Entry::new("openrouter", "api_key")
             .map_err(|e| format!("Keyring error: {e}"))?;
@@ -286,7 +426,6 @@ impl LlmClient {
         Ok(Self { api_key, client: reqwest::Client::new() })
     }
 
-    /// Send a chat message to DeepSeek via the OpenRouter API.
     pub async fn chat(&self, system: &str, user: &str) -> Result<String, String> {
         let body = serde_json::json!({
             "model": "deepseek/deepseek-chat",
@@ -299,128 +438,61 @@ impl LlmClient {
             .post("https://openrouter.ai/api/v1/chat/completions")
             .header("Authorization", format!("Bearer {}", self.api_key))
             .header("Content-Type", "application/json")
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| e.to_string())?;
+            .json(&body).send().await.map_err(|e| e.to_string())?;
         if !resp.status().is_success() {
             return Err(format!("OpenRouter error: {}", resp.text().await.unwrap_or_default()));
         }
         let data: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
-        Ok(data["choices"][0]["message"]["content"]
-            .as_str()
-            .unwrap_or("")
-            .to_string())
+        Ok(data["choices"][0]["message"]["content"].as_str().unwrap_or("").to_string())
     }
 }
 
-/// Returns true if an OpenRouter API key is present and non-empty in the keyring.
 pub fn api_key_exists() -> bool {
     keyring::Entry::new("openrouter", "api_key")
-        .ok()
-        .and_then(|e| e.get_password().ok())
-        .map(|k| !k.is_empty())
-        .unwrap_or(false)
+        .ok().and_then(|e| e.get_password().ok())
+        .map(|k| !k.is_empty()).unwrap_or(false)
 }
 
-/// Validate the shape of an API key before it is stored or sent over HTTPS.
-///
-/// Rules:
-/// * Must be non-empty after trimming whitespace
-/// * Length between 16 and 512 characters (catches obvious typos and runaway pastes)
-/// * ASCII-only — provider keys are always printable ASCII; rejecting non-ASCII
-///   catches accidental Unicode lookalikes from copy/paste
-/// * No control characters (newline, tab, etc.) which would break header
-///   construction in `Authorization: Bearer ...`
 pub fn validate_api_key(key: &str) -> Result<(), String> {
     let trimmed = key.trim();
-    if trimmed.is_empty() {
-        return Err("API key must not be empty".to_string());
-    }
-    if trimmed.len() < 16 {
-        return Err(format!(
-            "API key is too short ({} chars, minimum 16)",
-            trimmed.len()
-        ));
-    }
-    if trimmed.len() > 512 {
-        return Err(format!(
-            "API key is too long ({} chars, maximum 512)",
-            trimmed.len()
-        ));
-    }
-    if !trimmed.is_ascii() {
-        return Err("API key must contain ASCII characters only".to_string());
-    }
-    if trimmed.chars().any(|c| c.is_control()) {
-        return Err("API key must not contain control characters".to_string());
-    }
+    if trimmed.is_empty() { return Err("API key must not be empty".to_string()); }
+    if trimmed.len() < 16 { return Err(format!("API key is too short ({} chars, minimum 16)", trimmed.len())); }
+    if trimmed.len() > 512 { return Err(format!("API key is too long ({} chars, maximum 512)", trimmed.len())); }
+    if !trimmed.is_ascii() { return Err("API key must contain ASCII characters only".to_string()); }
+    if trimmed.chars().any(|c| c.is_control()) { return Err("API key must not contain control characters".to_string()); }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // ── validate_api_key ─────────────────────────────────────────
-
     #[test]
     fn validate_api_key_accepts_typical_openrouter_key() {
-        // Real OpenRouter keys are 64+ chars of base64-ish ASCII.
         let key = "sk-or-v1-abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123";
         assert!(validate_api_key(key).is_ok());
     }
-
-    #[test]
-    fn validate_api_key_accepts_minimum_length() {
-        let key = "a".repeat(16);
-        assert!(validate_api_key(&key).is_ok());
-    }
-
-    #[test]
-    fn validate_api_key_rejects_empty() {
-        assert!(validate_api_key("").is_err());
-    }
-
-    #[test]
-    fn validate_api_key_rejects_whitespace_only() {
-        assert!(validate_api_key("   \t  ").is_err());
-    }
-
-    #[test]
-    fn validate_api_key_rejects_too_short() {
-        let key = "a".repeat(15);
-        let err = validate_api_key(&key).unwrap_err();
+    #[test] fn validate_api_key_accepts_minimum_length() { assert!(validate_api_key(&"a".repeat(16)).is_ok()); }
+    #[test] fn validate_api_key_rejects_empty() { assert!(validate_api_key("").is_err()); }
+    #[test] fn validate_api_key_rejects_whitespace_only() { assert!(validate_api_key("   \t  ").is_err()); }
+    #[test] fn validate_api_key_rejects_too_short() {
+        let err = validate_api_key(&"a".repeat(15)).unwrap_err();
         assert!(err.contains("too short"), "unexpected error: {err}");
     }
-
-    #[test]
-    fn validate_api_key_rejects_too_long() {
-        let key = "a".repeat(513);
-        let err = validate_api_key(&key).unwrap_err();
+    #[test] fn validate_api_key_rejects_too_long() {
+        let err = validate_api_key(&"a".repeat(513)).unwrap_err();
         assert!(err.contains("too long"), "unexpected error: {err}");
     }
-
-    #[test]
-    fn validate_api_key_rejects_non_ascii() {
-        // Unicode emoji or accented chars should be caught.
+    #[test] fn validate_api_key_rejects_non_ascii() {
         assert!(validate_api_key("sk-or-v1-aaaaa🔑aaaaaaaaaaa").is_err());
         assert!(validate_api_key("sk-or-v1-aaaaaéaaaaaaaaaaa").is_err());
     }
-
-    #[test]
-    fn validate_api_key_rejects_control_chars() {
-        // Newline in a header value is the classic HTTP header injection vector.
+    #[test] fn validate_api_key_rejects_control_chars() {
         assert!(validate_api_key("sk-or-v1-aaaaaa\naaaaaaaaa").is_err());
         assert!(validate_api_key("sk-or-v1-aaaaaa\raaaaaaaaa").is_err());
         assert!(validate_api_key("sk-or-v1-aaaaaa\taaaaaaaaa").is_err());
         assert!(validate_api_key("sk-or-v1-aaaaaa\0aaaaaaaaa").is_err());
     }
-
-    #[test]
-    fn validate_api_key_trims_before_length_check() {
-        // Surrounding whitespace is stripped; the key itself is the right length.
-        let key = "  sk-or-v1-abcdefghijklmnop  ";
-        assert!(validate_api_key(key).is_ok());
+    #[test] fn validate_api_key_trims_before_length_check() {
+        assert!(validate_api_key("  sk-or-v1-abcdefghijklmnop  ").is_ok());
     }
 }

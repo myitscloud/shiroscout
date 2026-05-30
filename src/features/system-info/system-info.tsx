@@ -206,26 +206,6 @@ function ProgressBar({
   );
 }
 
-// ─── PS snippet ───────────────────────────────────────────────
-function PsSnippet({ cmd }: { cmd: string }) {
-  return (
-    <div
-      style={{
-        marginTop: 10,
-        padding: "6px 10px",
-        background: "#090c10",
-        border: "1px solid #1f2937",
-        borderRadius: 5,
-        fontFamily: ss.fontMono,
-        fontSize: 9.5,
-      }}
-    >
-      <span style={{ color: ss.accentBlue }}>PS&gt; </span>
-      <span style={{ color: ss.badgeOk }}>{cmd}</span>
-    </div>
-  );
-}
-
 // ─── Main System Info page ────────────────────────────────────
 export default function SystemInfo() {
   const { pcName, networkInfo } = useEnvironment();
@@ -281,11 +261,11 @@ export default function SystemInfo() {
         </div>
       </div>
 
-      {/* Top grid — OS + Identity */}
+      {/* Hardware cards — 3 columns */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "1fr 1fr",
+          gridTemplateColumns: "1fr 1fr 1fr",
           gap: 12,
           marginBottom: 12,
         }}
@@ -316,7 +296,6 @@ export default function SystemInfo() {
           <Row label="Last Boot" value={hw?.lastBoot || "…"} />
           <Row label="Uptime" value={hw?.uptime || "…"} />
           <Row label="License" value={hw?.license || "…"} />
-          <PsSnippet cmd="Get-ComputerInfo | Select OsName,OsVersion,OsArchitecture,OsLastBootUpTime" />
         </Card>
 
         <Card>
@@ -345,19 +324,8 @@ export default function SystemInfo() {
           <Row label="Model" value={hw?.model || "…"} />
           <Row label="Serial Number" value={hw?.serial || "…"} />
           <Row label="BIOS Version" value={hw?.biosVer || "…"} />
-          <PsSnippet cmd="Get-CimInstance Win32_ComputerSystem | Select Name,Manufacturer,Model,Domain" />
         </Card>
-      </div>
 
-      {/* CPU + RAM */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: 12,
-          marginBottom: 12,
-        }}
-      >
         <Card>
           <SectionTitle
             color={ss.accentBlue}
@@ -393,7 +361,6 @@ export default function SystemInfo() {
             label="Current Usage"
             value={hw?.cpuUsePct ?? 0}
           />
-          <PsSnippet cmd="Get-CimInstance Win32_Processor | Select Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed" />
         </Card>
 
         <Card>
@@ -427,19 +394,8 @@ export default function SystemInfo() {
             label="Memory Usage"
             value={hw ? Math.round((hw.usedRAMGB / hw.totalRAMGB) * 100) : 0}
           />
-          <PsSnippet cmd="Get-CimInstance Win32_PhysicalMemory | Select Manufacturer,Capacity,Speed,DeviceLocator" />
         </Card>
-      </div>
 
-      {/* GPU + Motherboard */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: 12,
-          marginBottom: 12,
-        }}
-      >
         <Card>
           <SectionTitle
             color={ss.badgePurple}
@@ -471,7 +427,6 @@ export default function SystemInfo() {
             }
           />
           <Row label="Driver" value={hw?.gpuDriver || "…"} />
-          <PsSnippet cmd="Get-CimInstance Win32_VideoController | Select Name,AdapterRAM,DriverVersion,CurrentHorizontalResolution" />
         </Card>
 
         <Card>
@@ -498,51 +453,9 @@ export default function SystemInfo() {
           <Row label="BIOS Version" value={hw?.biosVer || "…"} />
           <Row label="BIOS Date" value={hw?.biosDate || "…"} />
           <Row label="Serial" value={hw?.serial || "…"} />
-          <PsSnippet cmd="Get-CimInstance Win32_BaseBoard | Select Manufacturer,Product,SerialNumber" />
         </Card>
       </div>
 
-      {/* Network summary */}
-      <Card>
-        <SectionTitle
-          color={ss.badgeInfo}
-          icon={
-            <svg
-              fill="none"
-              height="12"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-              width="12"
-            >
-              <circle cx="12" cy="5" r="3" />
-              <circle cx="5" cy="19" r="3" />
-              <circle cx="19" cy="19" r="3" />
-              <line x1="12" x2="12" y1="8" y2="14" />
-              <line x1="12" x2="5" y1="14" y2="16" />
-              <line x1="12" x2="19" y1="14" y2="16" />
-            </svg>
-          }
-        >
-          Network Summary
-        </SectionTitle>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr 1fr 1fr",
-            gap: 8,
-          }}
-        >
-          <Row label="IPv4" value={hw?.ipv4 || networkInfo.ipv4 || "…"} />
-          <Row
-            label="Gateway"
-            value={hw?.gateway || networkInfo.gateway || "…"}
-          />
-          <Row label="DNS" value={hw?.dns1 || networkInfo.dns1 || "…"} />
-          <Row label="MAC" value={hw?.mac || networkInfo.mac || "…"} />
-        </div>
-        <PsSnippet cmd="Get-NetIPConfiguration | Select InterfaceAlias,IPv4Address,IPv4DefaultGateway,DNSServer" />
-      </Card>
     </div>
   );
 }
