@@ -49,7 +49,7 @@ async fn run_ps(
     // run_as / elevated removed from PsOptions (dead code, issue #11)
     let opts = PsOptions {
         target,
-        timeout_secs: Some(timeout_secs.unwrap_or(60)),
+        timeout_secs: Some(timeout_secs.unwrap_or(3600)),
     };
     ps::run_ps(&cmd, opts)
         .await
