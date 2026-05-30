@@ -5,6 +5,19 @@ import { runPs, getNetworkAdapters } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type ToolStatus = "idle" | "running" | "done" | "error";
+type ToolVariant = "default" | "success" | "warning";
+
+const RISK_DOT: Record<ToolVariant, string> = {
+  default: "#6e7681",
+  success: ss.ledGreen,
+  warning: ss.ledYellow,
+};
+
+const RISK_LABEL: Record<ToolVariant, string> = {
+  default: "LOW RISK",
+  success: "SAFE",
+  warning: "CAUTION",
+};
 
 interface AdapterInfo {
   dhcp: boolean;
@@ -264,13 +277,15 @@ function ToolBtn({
   onRun,
   variant = "default",
   disabled: disabledProp = false,
+  info,
 }: {
   label: string;
   cmd: string;
   status: ToolStatus;
   onRun: (label: string, cmd: string) => void;
-  variant?: "default" | "success" | "warning";
+  variant?: ToolVariant;
   disabled?: boolean;
+  info?: string;
 }) {
   const [hov, setHov] = useState(false);
   const isRunning = status === "running";
@@ -332,7 +347,10 @@ function ToolBtn({
         padding: "7px 9px",
         marginBottom: 5,
         background: btnBg,
-        border: `1px solid ${btnBorder}`,
+        borderTop: `1px solid ${btnBorder}`,
+        borderRight: `1px solid ${btnBorder}`,
+        borderBottom: `1px solid ${btnBorder}`,
+        borderLeft: `3px solid ${RISK_DOT[variant]}`,
         borderRadius: 6,
         fontSize: 11,
         cursor,
@@ -344,8 +362,66 @@ function ToolBtn({
       type="button"
     >
       <ToolBtnIcon isDone={isDone} isRunning={isRunning} />
-      {label}
+      <span style={{ flex: 1 }}>{label}</span>
+      {info && <InfoDot info={info} />}
     </button>
+  );
+}
+
+// ─── Info tooltip dot ─────────────────────────────────────────
+function InfoDot({ info }: { info: string }) {
+  const [show, setShow] = useState(false);
+  return (
+    <span style={{ position: "relative", flexShrink: 0, marginLeft: 2 }}>
+      <button
+        aria-label="More info"
+        onMouseEnter={() => setShow(true)}
+        onMouseLeave={() => setShow(false)}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: 13,
+          height: 13,
+          borderRadius: "50%",
+          background: ss.bgActive,
+          border: `1px solid ${ss.border}`,
+          color: ss.textMuted,
+          fontSize: 8,
+          fontWeight: 700,
+          cursor: "default",
+          userSelect: "none",
+          fontFamily: ss.fontMono,
+          padding: 0,
+        }}
+        type="button"
+      >
+        i
+      </button>
+      {show && (
+        <div
+          style={{
+            position: "absolute",
+            right: 0,
+            bottom: "calc(100% + 10px)",
+            background: "#1c2128",
+            border: `1px solid ${ss.border}`,
+            borderRadius: 6,
+            padding: "8px 10px",
+            fontSize: 10,
+            color: ss.textSecondary,
+            lineHeight: 1.6,
+            width: 280,
+            zIndex: 200,
+            boxShadow: "0 4px 16px rgba(0,0,0,.5)",
+            pointerEvents: "none",
+            whiteSpace: "normal",
+          }}
+        >
+          {info}
+        </div>
+      )}
+    </span>
   );
 }
 
@@ -479,6 +555,39 @@ export default function Network() {
         </div>
       </div>
 
+      {/* Risk legend */}
+      <div
+        style={{ display: "flex", gap: 14, marginBottom: 12, paddingLeft: 2, alignItems: "center" }}
+      >
+        {(["success", "warning", "default"] as ToolVariant[]).map((v) => (
+          <div
+            key={v}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 5,
+              fontSize: 10,
+              color: ss.textMuted,
+            }}
+          >
+            <span
+              style={{
+                width: 3,
+                height: 14,
+                borderRadius: 2,
+                background: RISK_DOT[v],
+                flexShrink: 0,
+              }}
+            />
+            <span style={{ color: RISK_DOT[v], fontWeight: 600 }}>
+              {RISK_LABEL[v]}
+            </span>
+          </div>
+        ))}
+        <div style={{ flex: 1 }} />
+        <InfoDot info="Green ✓ markers show which tools you have already run this session. They reset automatically when you switch target PCs. Blue left border = SAFE, Yellow = CAUTION. Reset via Quick Fixes or Advanced page." />
+      </div>
+
       {/* Adapters */}
       <div
         style={{
@@ -554,6 +663,7 @@ export default function Network() {
             onRun={runTool}
             status={tools["Ping Gateway"]?.status ?? "idle"}
             variant="success"
+            info="Sends 4 ICMP echo requests to your active gateway. Verifies local network connectivity. Safe read-only test — no changes made."
           />
           <div style={{ display: "flex", gap: 6, marginBottom: 5 }}>
             <input
@@ -579,18 +689,21 @@ export default function Network() {
             onRun={runTool}
             status={tools["Ping Target"]?.status ?? "idle"}
             variant="success"
+            info={`Sends 4 ICMP echo requests to ${pingTarget}. Safe read-only — verifies connectivity to a specific IP or hostname.`}
           />
           <ToolBtn
             cmd={"Test-NetConnection google.com -TraceRoute"}
             label="Traceroute"
             onRun={runTool}
             status={tools.Traceroute?.status ?? "idle"}
+            info="Traces the network path to google.com, showing each hop. Useful for identifying where latency or packet loss occurs along the route. Read-only."
           />
           <ToolBtn
             cmd={"netstat -ano | Select-Object -First 20"}
             label="Netstat"
             onRun={runTool}
             status={tools.Netstat?.status ?? "idle"}
+            info="Shows active TCP connections and listening ports with owning process IDs. Read-only diagnostic. Use to identify unexpected network activity."
           />
           <ToolOutput result={tools["Ping Gateway"]} />
           <ToolOutput result={tools["Ping Target"]} />
@@ -639,6 +752,7 @@ export default function Network() {
             onRun={runTool}
             status={tools["DNS Lookup"]?.status ?? "idle"}
             variant="success"
+            info={`Resolves ${dnsTarget} to an IP address via DNS. Read-only. Use to verify DNS resolution is functioning correctly.`}
           />
           <ToolBtn
             cmd={"Clear-DnsClientCache; ipconfig /flushdns"}
@@ -646,6 +760,7 @@ export default function Network() {
             onRun={runTool}
             status={tools["Flush DNS"]?.status ?? "idle"}
             variant="success"
+            info="Clears the local DNS resolver cache. Forces Windows to re-query DNS servers for fresh name resolutions. Safe, instant, no connectivity drop."
           />
           <ToolOutput result={tools["DNS Lookup"]} />
           <ToolOutput result={tools["Flush DNS"]} />
@@ -673,6 +788,7 @@ export default function Network() {
             onRun={runTool}
             status={tools["Reset TCP/IP"]?.status ?? "idle"}
             variant="warning"
+            info="Resets the TCP/IP stack to factory defaults. Fixes deep network stack corruption. Brief connectivity loss during reset. No reboot required."
           />
           <ToolBtn
             cmd="netsh winsock reset catalog"
@@ -680,12 +796,14 @@ export default function Network() {
             onRun={runTool}
             status={tools["Reset Winsock"]?.status ?? "idle"}
             variant="warning"
+            info="Resets Windows Sockets catalog. Fixes socket-level network issues. All programs using Winsock must restart after. No reboot required but recommended."
           />
           <ToolBtn
             cmd="ipconfig /release"
             label="Release IP"
             onRun={runTool}
             status={tools["Release IP"]?.status ?? "idle"}
+            info="Releases the current DHCP lease, dropping the IP address. Causes temporary connectivity loss until Renew IP is run. First step in DHCP troubleshooting."
           />
           <ToolBtn
             cmd="ipconfig /renew"
@@ -693,6 +811,7 @@ export default function Network() {
             onRun={runTool}
             status={tools["Renew IP"]?.status ?? "idle"}
             variant="success"
+            info="Requests a fresh IP lease from the DHCP server. Restores connectivity after Release IP. New IP may differ from the previous lease."
           />
           <ToolBtn
             cmd="Get-NetAdapter | Where Status -eq 'Up' | Restart-NetAdapter -Confirm:$false"
@@ -700,6 +819,7 @@ export default function Network() {
             onRun={runTool}
             status={tools["Restart NIC"]?.status ?? "idle"}
             variant="warning"
+            info="Disables then re-enables all active network adapters. 2-5 second connectivity drop. Resolves driver-level NIC hangs. Equivalent to unplug/replug cable."
           />
           <ToolOutput result={tools["Reset TCP/IP"]} />
           <ToolOutput result={tools["Reset Winsock"]} />
