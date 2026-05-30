@@ -324,3 +324,5 @@ The Rust system prompt in `src-tauri/src/main.rs` (function `ai_analyze_session`
 - [ ] Uses native PS cmdlets where available
 - [ ] Syntactically valid (balanced quotes, braces, parens)
 - [ ] No pipe continuation at end of line (incomplete command)
+- [ ] No parenthetical notes or tips appended to commands (return ONLY the exact command)
+- [ ] No GLOBALROOT device paths — use actual drive letters (C:, D:, etc.) for chkdsk/disk commands

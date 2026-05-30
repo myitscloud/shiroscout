@@ -750,6 +750,15 @@ REMEDIATION TEMPLATES (use these, not wmic):
 - Registry:  Set-ItemProperty / Get-ItemProperty (not wmic reg)
 
 AUDIT: If any remediation step contains "wmic" or "Get-WmiObject", it is INVALID. Regenerate.
+
+REMEDIATION FORMAT: Each step MUST be a single exact executable command with no
+parenthetical notes, tips, or advice. NEVER append text like "(if chkdsk fails,
+consider disk replacement)" or "(run as admin)". Return ONLY the command.
+
+DRIVE PATHS: Always use actual Windows drive letters (C:, D:, etc.) for
+chkdsk/disk commands. NEVER use GLOBALROOT device paths like
+"\\?\GLOBALROOT\Device\Harddisk3\DR3". Use Get-CimInstance Win32_LogicalDisk
+to find the correct drive letter first, then chkdsk C: /f.
 "#;
 
     let events_block = if events.is_empty() {

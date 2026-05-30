@@ -767,6 +767,32 @@ export default function AiDiagnostics() {
         return f;
       });
 
+      // ── Strip parenthetical notes/tips from commands ──
+      parsedFindings = parsedFindings.map((f) => {
+        if (f.command) {
+          const cleaned = f.command.replace(/\s*\([^)]*\)\s*$/, "").trim();
+          if (cleaned !== f.command) {
+            addLog("log-warn", `[AI] Stripped note from command: ${f.command.substring(0, 50)}`);
+            return { ...f, command: cleaned };
+          }
+        }
+        return f;
+      });
+
+      // ── Flag GLOBALROOT device paths (must use drive letters) ──
+      parsedFindings = parsedFindings.map((f) => {
+        const cmd = f.command?.trim() ?? "";
+        if (/\\\\\?\\GLOBALROOT/i.test(cmd)) {
+          addLog("log-err", `[AI] GLOBALROOT device path detected. Use drive letter: ${cmd.substring(0, 50)}`);
+          return {
+            ...f,
+            approveState: "error" as const,
+            result: "AI used GLOBALROOT device path instead of drive letter (C:, D:, etc.).",
+          };
+        }
+        return f;
+      });
+
       // ── Allowlist cross-reference: auto-approve L1 findings ──
       const MAX_AUTO = getMaxConcurrentFixes();
       let autoCount = 0;
