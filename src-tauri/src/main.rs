@@ -834,26 +834,87 @@ cmdlets over legacy commands.
 
 // ─── Diagnostic event collection ──────────────────────────────
 
-/// Collect recent error/warning events from System, Application, and Security
-/// event logs for AI analysis. Returns plain-text lines suitable for LLM ingestion.
+/// Collect system context + 48-hour event log data for AI analysis.
+/// Returns plain-text lines (system info first, then event log entries).
 #[tauri::command]
 async fn collect_diagnostic_events() -> Result<Vec<String>, String> {
     let script = r#"
 $ErrorActionPreference = 'Continue'
-$logs   = @('System', 'Application', 'Security')
 $lines  = [System.Collections.Generic.List[string]]::new()
+
+# ── System Context ───────────────────────────────────────────
+$os   = Get-CimInstance -ClassName Win32_OperatingSystem
+$cs   = Get-CimInstance -ClassName Win32_ComputerSystem
+$cpu  = Get-CimInstance -ClassName Win32_Processor | Select-Object -First 1
+$bios = Get-CimInstance -ClassName Win32_Bios
+$mem  = Get-CimInstance -ClassName Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum
+try { $lastBoot = $os.LastBootUpTime.ToString('yyyy-MM-dd HH:mm:ss') } catch { $lastBoot = 'unknown' }
+try { $uptime = [math]::Round(((Get-Date) - $os.LastBootUpTime).TotalDays, 1) } catch { $uptime = 'unknown' }
+
+$lines.Add("=== SYSTEM CONTEXT ===")
+$lines.Add("OS: $($os.Caption) $($os.Version) Build $($os.BuildNumber) [$($os.OSArchitecture)]")
+$lines.Add("Manufacturer: $($cs.Manufacturer) | Model: $($cs.Model)")
+$lines.Add("CPU: $($cpu.Name) ($($cpu.NumberOfCores) cores)")
+$lines.Add("RAM: $([math]::Round($mem.Sum/1GB,1)) GB | System Type: $($cs.SystemType)")
+$lines.Add("BIOS: $($bios.Manufacturer) $($bios.Name) v$($bios.SMBIOSBIOSVersion)")
+$lines.Add("Last Boot: $lastBoot | Uptime: $uptime days")
+try { $lines.Add("Logged User: $((Get-CimInstance -ClassName Win32_ComputerSystem).UserName)") } catch {}
+$lines.Add("Hostname: $env:COMPUTERNAME")
+$lines.Add("")
+
+# ── Disk Summary ─────────────────────────────────────────────
+$lines.Add("=== DISK SUMMARY ===")
+Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object {
+    $freeGB = [math]::Round($_.FreeSpace/1GB, 1)
+    $totalGB = [math]::Round($_.Size/1GB, 1)
+    $pct = [math]::Round(($_.FreeSpace/$_.Size)*100, 1)
+    $lines.Add("Drive $($_.DeviceID): $freeGB GB free / $totalGB GB total ($pct% free)")
+}
+$lines.Add("")
+
+# ── Event Logs (last 48 hours) ───────────────────────────────
+$cutoff  = (Get-Date).AddHours(-48)
+$logs    = @('System', 'Application', 'Security')
+$maxPerLog = 200
+
 foreach ($log in $logs) {
     try {
-        $entries = Get-EventLog -LogName $log -Newest 50 -EntryType Error,Warning -ErrorAction SilentlyContinue
-        foreach ($e in $entries) {
-            $line = "[{0}] {1}/{2} (EventID: {3}) {4}" -f $e.TimeGenerated.ToString('yyyy-MM-dd HH:mm:ss'), $log, $e.EntryType, $e.EventID, ($e.Message -replace '\s+',' ').Substring(0, [Math]::Min(200, $e.Message.Length)).Trim()
-            $lines.Add($line)
+        $count = 0
+        $lines.Add("=== $log EVENT LOG (last 48h) ===")
+        $entries = Get-WinEvent -LogName $log -MaxEvents $maxPerLog -ErrorAction SilentlyContinue |
+            Where-Object { $_.TimeCreated -ge $cutoff -and ($_.LevelDisplayName -match 'Error|Warning|Critical|Failure') }
+
+        if (-not $entries) {
+            $lines.Add("(no Error/Warning/Critical events in $log in last 48h)")
+        } else {
+            foreach ($e in $entries) {
+                if ($count -ge $maxPerLog) { break }
+                $msg = if ($e.Message) { ($e.Message -replace '\s+',' ').Substring(0, [Math]::Min(200, $e.Message.Length)).Trim() } else { '(no message)' }
+                $line = "[{0}] {1} ({2}) EventID:{3} Provider:{4} | {5}" -f $e.TimeCreated.ToString('yyyy-MM-dd HH:mm:ss'), $log, $e.LevelDisplayName, $e.Id, $e.ProviderName, $msg
+                $lines.Add($line)
+                $count++
+            }
         }
-    } catch {}
+        $lines.Add("")
+    } catch {
+        $lines.Add("=== $log EVENT LOG (fallback - Get-EventLog) ===")
+        try {
+            $entries = Get-EventLog -LogName $log -Newest 50 -EntryType Error,Warning -ErrorAction SilentlyContinue
+            foreach ($e in $entries) {
+                $msg = ($e.Message -replace '\s+',' ').Substring(0, [Math]::Min(200, $e.Message.Length)).Trim()
+                $line = "[{0}] {1}/{2} (EventID: {3}) {4}" -f $e.TimeGenerated.ToString('yyyy-MM-dd HH:mm:ss'), $log, $e.EntryType, $e.EventID, $msg
+                $lines.Add($line)
+            }
+        } catch {
+            $lines.Add("(unable to read $log log)")
+        }
+        $lines.Add("")
+    }
 }
+
 $lines | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(60) };
     let result = ps::run_ps(script, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to collect diagnostic events: {}", result.stderr));
