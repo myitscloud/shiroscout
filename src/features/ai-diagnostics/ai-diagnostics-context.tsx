@@ -236,6 +236,20 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
         return f;
       });
 
+      // ── Flag deprecated PowerShell commands (wmic, Get-WmiObject) ──
+      parsedFindings = parsedFindings.map((f) => {
+        const cmd = f.command?.trim() ?? "";
+        if (/\bwmic\b/i.test(cmd) || /\bGet-WmiObject\b/i.test(cmd)) {
+          addLog("log-err", `[AI] Deprecated command detected: ${cmd.substring(0, 50)}. Re-run analysis.`);
+          return {
+            ...f,
+            approveState: "error" as const,
+            result: "AI produced deprecated PowerShell command (wmic/Get-WmiObject). Re-run analysis.",
+          };
+        }
+        return f;
+      });
+
       // ── Allowlist cross-reference: auto-approve L1 findings ──
       const MAX_AUTO = getMaxConcurrentFixes();
       let autoCount = 0;

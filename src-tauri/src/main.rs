@@ -729,6 +729,27 @@ If scanning entire log reveals only exit code 0, success messages, or no FATAL/E
   "remediation_requires_reboot": false,
   "additional_context": "Log scan completed with no non-zero exit codes or fatal errors."
 }
+
+---
+
+[POWERSHELL MODERNIZATION RULES]
+- NEVER use wmic (deprecated since Win10 21H1, removed in Win11 24H2+)
+- NEVER use Get-WmiObject (legacy DCOM, replaced by Get-CimInstance)
+- NEVER use Register-WmiEvent (use Register-CimIndicationEvent)
+- ALWAYS use Get-CimInstance for WMI/Win32 queries
+- Prefer native PowerShell cmdlets: Get-Service, Start-Service, Set-ItemProperty, etc.
+- Assume PowerShell 5.1+ (Get-CimInstance is available)
+
+REMEDIATION TEMPLATES (use these, not wmic):
+- Disk info: Get-CimInstance -ClassName Win32_LogicalDisk
+- CPU info:  Get-CimInstance -ClassName Win32_Processor
+- OS info:   Get-CimInstance -ClassName Win32_OperatingSystem
+- Services:  Get-CimInstance -ClassName Win32_Service | Invoke-CimMethod -MethodName StartService
+- Processes: Get-CimInstance -ClassName Win32_Process (or Stop-Process for termination)
+- Network:   Test-NetConnection (not wmic nicconfig)
+- Registry:  Set-ItemProperty / Get-ItemProperty (not wmic reg)
+
+AUDIT: If any remediation step contains "wmic" or "Get-WmiObject", it is INVALID. Regenerate.
 "#;
 
     let events_block = if events.is_empty() {
