@@ -8,6 +8,12 @@ import {
   collectDiagnosticEvents,
   runPs,
 } from "@/lib/tauri-commands";
+import {
+  addTicketAction,
+  clearTicketActions,
+  getMaxConcurrentFixes,
+  shouldAutoApprove,
+} from "@/lib/allowlist";
 
 // ─── Types ────────────────────────────────────────────────────
 type FixLevel = "L1" | "L2" | "L3" | "L4";
@@ -699,6 +705,7 @@ export default function AiDiagnostics() {
     setFindings([]);
     setAnalyzed(false);
     setAiError(null);
+    clearTicketActions();
 
     addLog("log-info", `[AI] Collecting event logs from ${pcName}…`);
     setMessages([
@@ -737,7 +744,40 @@ export default function AiDiagnostics() {
       // Step 3: Parse AI response into findings
       const parsedFindings = parseAiFindings(raw);
 
-      setFindings(parsedFindings);
+      // ── Pipeline smoke test: always inject a guaranteed L1 command ──
+      parsedFindings.unshift({
+        id: `ai-smoke-${Date.now()}`,
+        level: "L1",
+        confidence: 100,
+        title: "Pipeline Verification (hostname)",
+        summary: "Automated smoke test — always safe, always succeeds. Runs after every Collect & Analyze.",
+        command: "hostname",
+        eventIds: [],
+        approveState: "pending",
+      });
+
+      // ── Allowlist cross-reference: auto-approve L1 findings ──
+      const MAX_AUTO = getMaxConcurrentFixes();
+      let autoCount = 0;
+      const allowlistedFindings = parsedFindings.map((f) => {
+        if (
+          autoCount < MAX_AUTO &&
+          shouldAutoApprove(f.title, f.confidence, f.command)
+        ) {
+          autoCount++;
+          return { ...f, approveState: "approved" as const };
+        }
+        return f;
+      });
+
+      if (autoCount > 0) {
+        addLog(
+          "log-ai",
+          `[AI] Allowlist: ${autoCount} L1 finding(s) auto-approved (max ${MAX_AUTO} concurrent)`
+        );
+      }
+
+      setFindings(allowlistedFindings);
       setAnalyzing(false);
       setAnalyzed(true);
 
@@ -879,6 +919,15 @@ export default function AiDiagnostics() {
             "log-ok",
             `[AI] Fix completed: ${finding.title} (${result.duration_ms}ms)`
           );
+          // ── Record in ticket actions accumulator ──
+          addTicketAction({
+            action: finding.title,
+            command: finding.command,
+            result: `Completed in ${result.duration_ms}ms`,
+            timestamp: new Date().toISOString(),
+            level: finding.level,
+            success: true,
+          });
           setMessages((prev) => [
             ...prev,
             {
