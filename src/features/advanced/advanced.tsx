@@ -412,7 +412,7 @@ export default function Advanced() {
 
       {/* Risk legend */}
       <div
-        style={{ display: "flex", gap: 14, marginBottom: 12, paddingLeft: 2 }}
+        style={{ display: "flex", gap: 14, marginBottom: 12, paddingLeft: 2, alignItems: "center" }}
       >
         {(["success", "warning", "danger"] as AdvBtnVariant[]).map((v) => (
           <div
@@ -439,6 +439,33 @@ export default function Advanced() {
             </span>
           </div>
         ))}
+        <div style={{ flex: 1 }} />
+        {Object.values(tools).some(s => s === "done" || s === "error") && (
+          <button
+            onClick={() => setTools({})}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 4,
+              background: ss.bgRaised,
+              border: `1px solid ${ss.accentBlueBorder}`,
+              borderRadius: 5,
+              padding: "4px 10px",
+              fontSize: 10,
+              color: ss.accentBlue,
+              cursor: "pointer",
+              fontFamily: ss.fontUI,
+              whiteSpace: "nowrap",
+            }}
+          >
+            <svg fill="none" height="10" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="10">
+              <polyline points="23 4 23 10 17 10" />
+              <path d="M20.49 15a9 9 0 11-2.12-9.36L23 10" />
+            </svg>
+            Reset Session
+          </button>
+        )}
+        <InfoDot info="Green ✓ markers show which tools you have already run this session. They reset automatically when you switch target PCs. Click Reset Session to manually clear all markers." />
       </div>
 
       <div
