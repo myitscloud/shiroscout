@@ -585,7 +585,31 @@ export default function Network() {
           </div>
         ))}
         <div style={{ flex: 1 }} />
-        <InfoDot info="Green ✓ markers show which tools you have already run this session. They reset automatically when you switch target PCs. Blue left border = SAFE, Yellow = CAUTION. Reset via Quick Fixes or Advanced page." />
+        <button
+          onClick={() => setTools({})}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            background: ss.bgRaised,
+            border: `1px solid ${Object.values(tools).some(t => t.status === "done") ? ss.accentBlueBorder : ss.border}`,
+            borderRadius: 5,
+            padding: "4px 10px",
+            fontSize: 10,
+            color: Object.values(tools).some(t => t.status === "done") ? ss.accentBlue : ss.textMuted,
+            cursor: Object.values(tools).some(t => t.status === "done") ? "pointer" : "default",
+            fontFamily: ss.fontUI,
+            whiteSpace: "nowrap",
+            opacity: Object.values(tools).some(t => t.status === "done") ? 1 : 0.5,
+          }}
+        >
+          <svg fill="none" height="10" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="10">
+            <polyline points="23 4 23 10 17 10" />
+            <path d="M20.49 15a9 9 0 11-2.12-9.36L23 10" />
+          </svg>
+          Reset Session
+        </button>
+        <InfoDot info="Green ✓ markers show which tools you have already run this session. They reset automatically when you switch target PCs. Click Reset Session to manually clear all markers." />
       </div>
 
       {/* Adapters */}
