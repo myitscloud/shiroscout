@@ -311,6 +311,7 @@ Next session: read that file + `gh pr list` + `git log --oneline -10` to reconst
 - Prefer native PowerShell cmdlets over legacy executables
 - Default timeouts: 30s general, 10s system info, 15s network
 - All variable interpolation into PS commands must use single-quote escaping (`shell_escape_single` in Rust / `'val'` with `''` for embedded quotes)
+- Reference: `src-tauri/src/powershell-commands-reference.txt` (100 recommended PS7 cmdlets)
 
 ### AI LLM System Prompt Alignment
 
