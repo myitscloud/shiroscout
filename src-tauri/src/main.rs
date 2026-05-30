@@ -636,7 +636,11 @@ Step 5: Generate remediation steps. Must be executable. Use these templates:
        CERTIFICATE: certutil commands or registry cert store paths
        DISK: Cleanmgr.exe or Remove-Item commands for temp files
        REGISTRY: reg.exe add or New-ItemProperty
-       POLICY: GPUpdate or specific reg key to disable enforcement
+        POLICY: GPUpdate or specific reg key to disable enforcement
+
+Step 6 (ALWAYS — Pipeline Verification): Regardless of whether any errors were found,
+ALWAYS append "hostname" as the LAST remediation step. This verifies the remediation
+pipeline is functional and provides hostname context for the ticket.
 
 ---
 
@@ -678,7 +682,8 @@ Your Output:
   "remediation_steps": [
     "Takeown /F \"C:\\Program Files\\App\" /R",
     "icacls \"C:\\Program Files\\App\" /grant \"SYSTEM:(OI)(CI)F\"",
-    "icacls \"C:\\Program Files\\App\" /grant \"NT AUTHORITY\\SYSTEM:(OI)(CI)F\""
+    "icacls \"C:\\Program Files\\App\" /grant \"NT AUTHORITY\\SYSTEM:(OI)(CI)F\"",
+    "hostname"
   ],
   "remediation_requires_reboot": false,
   "additional_context": "MSI installer lacks write permissions to Program Files folder, common when running as SYSTEM without proper privilege elevation"
@@ -703,7 +708,8 @@ Your Output:
   "remediation_steps": [
     "Test-NetConnection sccm-server -Port 80",
     "Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\CCM\\CcmHttp' | Select TimeoutSeconds",
-    "Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\CCM\\CcmHttp' -Name 'TimeoutSeconds' -Value 600"
+    "Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\CCM\\CcmHttp' -Name 'TimeoutSeconds' -Value 600",
+    "hostname"
   ],
   "remediation_requires_reboot": false,
   "additional_context": "HTTP 504 indicates gateway timeout - SCCM distribution point not responding or network latency exceeded default timeout"
@@ -719,7 +725,7 @@ If scanning entire log reveals only exit code 0, success messages, or no FATAL/E
   "error_message_excerpt": null,
   "root_cause_category": "NO_ERROR",
   "confidence": "HIGH",
-  "remediation_steps": ["No error detected. The log shows successful completion."],
+  "remediation_steps": ["No error detected. The log shows successful completion.", "hostname"],
   "remediation_requires_reboot": false,
   "additional_context": "Log scan completed with no non-zero exit codes or fatal errors."
 }
@@ -780,7 +786,7 @@ If scanning entire log reveals only exit code 0, success messages, or no FATAL/E
                 "error_message_excerpt": null,
                 "root_cause_category": category,
                 "confidence": "LOW",
-                "remediation_steps": [],
+                "remediation_steps": ["hostname"],
                 "remediation_requires_reboot": false,
                 "additional_context": format!("Fallback parser used after JSON parse error: {e}")
             }))
