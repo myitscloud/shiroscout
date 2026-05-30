@@ -269,3 +269,58 @@ Next session: read that file + `gh pr list` + `git log --oneline -10` to reconst
 - **No mock data in production paths**: Mock data (INITIAL_USERS, SECURITY_EVENTS, etc.) must be replaced with real Tauri invoke calls before features are considered complete.
 - **Error boundaries**: Every route should be wrapped in an error boundary. Crashes should show a recovery UI, not a blank screen.
 - **Biome strict**: The linter is strict. Run `npm run check` before committing. Run `npm run fix` to auto-resolve.
+
+---
+
+## PowerShell Modernization Rules
+
+> **Scope**: All PowerShell code in `src-tauri/src/`, all PS scripts in `scripts/`, and all AI-generated remediation steps (Rust system prompt). These rules are shared between the `powershell-agent`, `ai-llm-agent`, and `rust-agent`.
+
+### Deprecated Commands — STRICTLY PROHIBITED
+
+| Deprecated | Replacement | Notes |
+|-----------|-------------|-------|
+| `wmic` | `Get-CimInstance` | Removed in Windows 11 24H2+ |
+| `Get-WmiObject` | `Get-CimInstance` | Legacy DCOM, deprecated since PS 3.0 |
+| `Register-WmiEvent` | `Register-CimIndicationEvent` | CIM-based eventing |
+| `winmgmt` queries | `Get-CimInstance` | Use CIM cmdlets instead |
+
+### Mandatory Modern Cmdlets
+
+| Category | Legacy (NEVER) | Modern (ALWAYS) |
+|----------|---------------|-----------------|
+| Disk info | `wmic logicaldisk get` | `Get-CimInstance -ClassName Win32_LogicalDisk` |
+| CPU info | `wmic cpu get` | `Get-CimInstance -ClassName Win32_Processor` |
+| OS info | `wmic os get` | `Get-CimInstance -ClassName Win32_OperatingSystem` |
+| Services | `wmic service where "..." call startservice` | `Get-CimInstance -ClassName Win32_Service` then `Invoke-CimMethod -MethodName StartService` — or `Start-Service` |
+| Processes | `wmic process get` | `Get-CimInstance -ClassName Win32_Process` — or `Stop-Process` for termination |
+| Network | `wmic nicconfig` | `Test-NetConnection` / `Get-NetAdapter` |
+| Registry | `wmic reg` | `Set-ItemProperty` / `Get-ItemProperty` (PS registry provider) |
+
+### PowerShell Version Assumptions
+
+- Assume **PowerShell 5.1+** minimum (`Get-CimInstance` available)
+- Prefer **PowerShell 7+** patterns when possible (`pwsh.exe`)
+- Check version when needed: `$PSVersionTable.PSVersion`
+- All PS commands execute via `ps.rs` which uses `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass`
+
+### General PowerShell Standards
+
+- Use `-ErrorAction SilentlyContinue` to prevent crashes
+- Return structured data as `ConvertTo-Json -Compress` when possible
+- Prefer native PowerShell cmdlets over legacy executables
+- Default timeouts: 30s general, 10s system info, 15s network
+- All variable interpolation into PS commands must use single-quote escaping (`shell_escape_single` in Rust / `'val'` with `''` for embedded quotes)
+
+### AI LLM System Prompt Alignment
+
+The Rust system prompt in `src-tauri/src/main.rs` (function `ai_analyze_session`) enforces these same rules for LLM-generated remediation steps. Any AI output containing `wmic` or `Get-WmiObject` is flagged as `ERROR` by the frontend post-processing filter and will not auto-execute. Keep both the agent rules and the AI system prompt synchronized.
+
+### Audit Checklist (per PS command or script)
+
+- [ ] No `wmic` anywhere
+- [ ] No `Get-WmiObject` anywhere
+- [ ] Uses `Get-CimInstance` for WMI/Win32 queries
+- [ ] Uses native PS cmdlets where available
+- [ ] Syntactically valid (balanced quotes, braces, parens)
+- [ ] No pipe continuation at end of line (incomplete command)
