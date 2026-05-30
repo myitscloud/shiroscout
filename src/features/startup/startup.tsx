@@ -694,7 +694,6 @@ export default function Startup() {
           </tbody>
         </table>
       </div>
-
     </div>
   );
 }

@@ -412,7 +412,13 @@ export default function Advanced() {
 
       {/* Risk legend */}
       <div
-        style={{ display: "flex", gap: 14, marginBottom: 12, paddingLeft: 2, alignItems: "center" }}
+        style={{
+          display: "flex",
+          gap: 14,
+          marginBottom: 12,
+          paddingLeft: 2,
+          alignItems: "center",
+        }}
       >
         {(["success", "warning", "danger"] as AdvBtnVariant[]).map((v) => (
           <div
@@ -447,18 +453,37 @@ export default function Advanced() {
             alignItems: "center",
             gap: 4,
             background: ss.bgRaised,
-            border: `1px solid ${Object.values(tools).some(s => s === "done" || s === "error") ? ss.accentBlueBorder : ss.border}`,
+            border: `1px solid ${Object.values(tools).some((s) => s === "done" || s === "error") ? ss.accentBlueBorder : ss.border}`,
             borderRadius: 5,
             padding: "4px 10px",
             fontSize: 10,
-            color: Object.values(tools).some(s => s === "done" || s === "error") ? ss.accentBlue : ss.textMuted,
-            cursor: Object.values(tools).some(s => s === "done" || s === "error") ? "pointer" : "default",
+            color: Object.values(tools).some(
+              (s) => s === "done" || s === "error"
+            )
+              ? ss.accentBlue
+              : ss.textMuted,
+            cursor: Object.values(tools).some(
+              (s) => s === "done" || s === "error"
+            )
+              ? "pointer"
+              : "default",
             fontFamily: ss.fontUI,
             whiteSpace: "nowrap",
-            opacity: Object.values(tools).some(s => s === "done" || s === "error") ? 1 : 0.5,
+            opacity: Object.values(tools).some(
+              (s) => s === "done" || s === "error"
+            )
+              ? 1
+              : 0.5,
           }}
         >
-          <svg fill="none" height="10" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="10">
+          <svg
+            fill="none"
+            height="10"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            viewBox="0 0 24 24"
+            width="10"
+          >
             <polyline points="23 4 23 10 17 10" />
             <path d="M20.49 15a9 9 0 11-2.12-9.36L23 10" />
           </svg>
@@ -472,7 +497,14 @@ export default function Advanced() {
       >
         {/* Registry */}
         <Card>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 8,
+            }}
+          >
             <GroupTitle
               color={ss.badgePurple}
               icon={
@@ -493,14 +525,34 @@ export default function Advanced() {
               Registry
             </GroupTitle>
             <button
-              onClick={() => runBatch("Registry", [
-                { label: "Backup Registry", cmd: "reg export HKLM C:\\RegBackup_HKLM.reg /y" },
-                { label: "Fix Desktop Icons", cmd: "reg delete 'HKCU\\Software\\Microsoft\\Windows\\Shell' /va /f; Stop-Process explorer; Start-Process explorer" },
-                { label: "Fix Right-Click Menu", cmd: "reg delete 'HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}' /f" },
-                { label: "Rebuild Icon Cache", cmd: "Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Remove-Item -Path '$env:LOCALAPPDATA\\IconCache.db' -Force -ErrorAction SilentlyContinue; Start-Process explorer" },
-                { label: "Enable UAC", cmd: "reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' /v EnableLUA /t REG_DWORD /d 1 /f" },
-                { label: "Clear Run History", cmd: "reg delete 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU' /va /f" },
-              ])}
+              onClick={() =>
+                runBatch("Registry", [
+                  {
+                    label: "Backup Registry",
+                    cmd: "reg export HKLM C:\\RegBackup_HKLM.reg /y",
+                  },
+                  {
+                    label: "Fix Desktop Icons",
+                    cmd: "reg delete 'HKCU\\Software\\Microsoft\\Windows\\Shell' /va /f; Stop-Process explorer; Start-Process explorer",
+                  },
+                  {
+                    label: "Fix Right-Click Menu",
+                    cmd: "reg delete 'HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}' /f",
+                  },
+                  {
+                    label: "Rebuild Icon Cache",
+                    cmd: "Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Remove-Item -Path '$env:LOCALAPPDATA\\IconCache.db' -Force -ErrorAction SilentlyContinue; Start-Process explorer",
+                  },
+                  {
+                    label: "Enable UAC",
+                    cmd: "reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' /v EnableLUA /t REG_DWORD /d 1 /f",
+                  },
+                  {
+                    label: "Clear Run History",
+                    cmd: "reg delete 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU' /va /f",
+                  },
+                ])
+              }
               style={{
                 fontSize: 10,
                 padding: "3px 9px",
@@ -569,7 +621,14 @@ export default function Advanced() {
 
         {/* Windows Activation */}
         <Card>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 8,
+            }}
+          >
             <GroupTitle
               color={ss.ledYellow}
               icon={
@@ -590,14 +649,22 @@ export default function Advanced() {
               Windows Activation
             </GroupTitle>
             <button
-              onClick={() => runBatch("Windows Activation", [
-                { label: "Check Activation", cmd: "slmgr /xpr" },
-                { label: "View License Info", cmd: "slmgr /dlv" },
-                { label: "Trigger Activation", cmd: "slmgr /ato" },
-                { label: "View Product Key", cmd: "(Get-WmiObject -query 'select * from SoftwareLicensingService').OA3xOriginalProductKey" },
-                { label: "Activation Troubleshooter", cmd: "Start-Process msdt.exe -ArgumentList '-id WindowsActivationDiagnostic'" },
-                { label: "Remove Product Key", cmd: "slmgr /cpky" },
-              ])}
+              onClick={() =>
+                runBatch("Windows Activation", [
+                  { label: "Check Activation", cmd: "slmgr /xpr" },
+                  { label: "View License Info", cmd: "slmgr /dlv" },
+                  { label: "Trigger Activation", cmd: "slmgr /ato" },
+                  {
+                    label: "View Product Key",
+                    cmd: "(Get-WmiObject -query 'select * from SoftwareLicensingService').OA3xOriginalProductKey",
+                  },
+                  {
+                    label: "Activation Troubleshooter",
+                    cmd: "Start-Process msdt.exe -ArgumentList '-id WindowsActivationDiagnostic'",
+                  },
+                  { label: "Remove Product Key", cmd: "slmgr /cpky" },
+                ])
+              }
               style={{
                 fontSize: 10,
                 padding: "3px 9px",
@@ -666,7 +733,14 @@ export default function Advanced() {
 
         {/* Performance */}
         <Card>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 8,
+            }}
+          >
             <GroupTitle
               color={ss.accentBlue}
               icon={
@@ -686,14 +760,31 @@ export default function Advanced() {
               Performance
             </GroupTitle>
             <button
-              onClick={() => runBatch("Performance", [
-                { label: "Set High Performance", cmd: "powercfg -setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c" },
-                { label: "Power Diagnostics", cmd: "powercfg /energy /output C:\\PowerReport.html; Start-Process C:\\PowerReport.html" },
-                { label: "Disable Visual Effects", cmd: "reg add 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' /v VisualFXSetting /t REG_DWORD /d 2 /f" },
-                { label: "Adjust for Performance", cmd: "Start-Process SystemPropertiesPerformance.exe" },
-                { label: "Clear Standby Memory", cmd: "Start-Process RamMap.exe -ArgumentList '-Ew'" },
-                { label: "Resource Monitor", cmd: "Start-Process resmon" },
-              ])}
+              onClick={() =>
+                runBatch("Performance", [
+                  {
+                    label: "Set High Performance",
+                    cmd: "powercfg -setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
+                  },
+                  {
+                    label: "Power Diagnostics",
+                    cmd: "powercfg /energy /output C:\\PowerReport.html; Start-Process C:\\PowerReport.html",
+                  },
+                  {
+                    label: "Disable Visual Effects",
+                    cmd: "reg add 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' /v VisualFXSetting /t REG_DWORD /d 2 /f",
+                  },
+                  {
+                    label: "Adjust for Performance",
+                    cmd: "Start-Process SystemPropertiesPerformance.exe",
+                  },
+                  {
+                    label: "Clear Standby Memory",
+                    cmd: "Start-Process RamMap.exe -ArgumentList '-Ew'",
+                  },
+                  { label: "Resource Monitor", cmd: "Start-Process resmon" },
+                ])
+              }
               style={{
                 fontSize: 10,
                 padding: "3px 9px",
@@ -762,7 +853,14 @@ export default function Advanced() {
 
         {/* Environment Variables */}
         <Card>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 8,
+            }}
+          >
             <GroupTitle
               color={ss.badgeOk}
               icon={
@@ -783,12 +881,26 @@ export default function Advanced() {
               Environment Variables
             </GroupTitle>
             <button
-              onClick={() => runBatch("Environment Variables", [
-                { label: "List All Env Vars", cmd: "Get-ChildItem Env: | Sort-Object Name | Format-Table Name,Value -AutoSize" },
-                { label: "View PATH Variable", cmd: "$env:PATH -split ';' | Format-List" },
-                { label: "Refresh Env Vars", cmd: "$env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')" },
-                { label: "Open Env Vars Editor", cmd: "Start-Process rundll32.exe -ArgumentList 'sysdm.cpl,EditEnvironmentVariables'" },
-              ])}
+              onClick={() =>
+                runBatch("Environment Variables", [
+                  {
+                    label: "List All Env Vars",
+                    cmd: "Get-ChildItem Env: | Sort-Object Name | Format-Table Name,Value -AutoSize",
+                  },
+                  {
+                    label: "View PATH Variable",
+                    cmd: "$env:PATH -split ';' | Format-List",
+                  },
+                  {
+                    label: "Refresh Env Vars",
+                    cmd: "$env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')",
+                  },
+                  {
+                    label: "Open Env Vars Editor",
+                    cmd: "Start-Process rundll32.exe -ArgumentList 'sysdm.cpl,EditEnvironmentVariables'",
+                  },
+                ])
+              }
               style={{
                 fontSize: 10,
                 padding: "3px 9px",
@@ -841,7 +953,14 @@ export default function Advanced() {
 
         {/* Windows Features */}
         <Card>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 8,
+            }}
+          >
             <GroupTitle
               color={ss.badgeWarn}
               icon={
@@ -864,14 +983,34 @@ export default function Advanced() {
               Windows Features
             </GroupTitle>
             <button
-              onClick={() => runBatch("Windows Features", [
-                { label: "List Optional Features", cmd: "Get-WindowsOptionalFeature -Online | Where State -eq 'Enabled' | Select FeatureName | Sort FeatureName" },
-                { label: "Enable .NET 3.5", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'NetFx3' -All" },
-                { label: "Enable Telnet Client", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'TelnetClient'" },
-                { label: "Enable Hyper-V", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Hyper-V-All' -All" },
-                { label: "Enable WSL", cmd: "Start-Process wsl -ArgumentList '--install' -Verb RunAs" },
-                { label: "Open Features Wizard", cmd: "Start-Process optionalfeatures.exe" },
-              ])}
+              onClick={() =>
+                runBatch("Windows Features", [
+                  {
+                    label: "List Optional Features",
+                    cmd: "Get-WindowsOptionalFeature -Online | Where State -eq 'Enabled' | Select FeatureName | Sort FeatureName",
+                  },
+                  {
+                    label: "Enable .NET 3.5",
+                    cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'NetFx3' -All",
+                  },
+                  {
+                    label: "Enable Telnet Client",
+                    cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'TelnetClient'",
+                  },
+                  {
+                    label: "Enable Hyper-V",
+                    cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Hyper-V-All' -All",
+                  },
+                  {
+                    label: "Enable WSL",
+                    cmd: "Start-Process wsl -ArgumentList '--install' -Verb RunAs",
+                  },
+                  {
+                    label: "Open Features Wizard",
+                    cmd: "Start-Process optionalfeatures.exe",
+                  },
+                ])
+              }
               style={{
                 fontSize: 10,
                 padding: "3px 9px",
@@ -940,7 +1079,14 @@ export default function Advanced() {
 
         {/* System Tools */}
         <Card>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 8,
+            }}
+          >
             <GroupTitle
               color={ss.ledRed}
               icon={
@@ -962,14 +1108,31 @@ export default function Advanced() {
               System Tools
             </GroupTitle>
             <button
-              onClick={() => runBatch("System Tools", [
-                { label: "System Configuration", cmd: "Start-Process msconfig.exe" },
-                { label: "Computer Management", cmd: "Start-Process compmgmt.msc" },
-                { label: "Device Manager", cmd: "Start-Process devmgmt.msc" },
-                { label: "Disk Management", cmd: "Start-Process diskmgmt.msc" },
-                { label: "Services Console", cmd: "Start-Process services.msc" },
-                { label: "Reliability Monitor", cmd: "Start-Process perfmon -ArgumentList '/rel'" },
-              ])}
+              onClick={() =>
+                runBatch("System Tools", [
+                  {
+                    label: "System Configuration",
+                    cmd: "Start-Process msconfig.exe",
+                  },
+                  {
+                    label: "Computer Management",
+                    cmd: "Start-Process compmgmt.msc",
+                  },
+                  { label: "Device Manager", cmd: "Start-Process devmgmt.msc" },
+                  {
+                    label: "Disk Management",
+                    cmd: "Start-Process diskmgmt.msc",
+                  },
+                  {
+                    label: "Services Console",
+                    cmd: "Start-Process services.msc",
+                  },
+                  {
+                    label: "Reliability Monitor",
+                    cmd: "Start-Process perfmon -ArgumentList '/rel'",
+                  },
+                ])
+              }
               style={{
                 fontSize: 10,
                 padding: "3px 9px",

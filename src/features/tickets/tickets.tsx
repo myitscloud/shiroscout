@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { loadConfig, testSmtpConnection, type AppConfig, type SmtpEncryption } from "@/lib/tauri-commands";
 import { friendlySmtpError } from "@/lib/smtp-errors";
+import {
+  type AppConfig,
+  loadConfig,
+  type SmtpEncryption,
+  testSmtpConnection,
+} from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type TicketStatus = "Draft" | "Sent" | "Failed" | "Skipped";
@@ -196,7 +201,9 @@ function TicketEditor({
           }}
         >
           <div>
-            <div style={{ fontSize: 14, fontWeight: 600, color: ss.textPrimary }}>
+            <div
+              style={{ fontSize: 14, fontWeight: 600, color: ss.textPrimary }}
+            >
               Review Ticket — {ticket.id}
             </div>
             <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
@@ -205,17 +212,36 @@ function TicketEditor({
           </div>
           <button
             onClick={onClose}
-            style={{ background: "none", border: "none", color: ss.textMuted, cursor: "pointer", fontSize: 20 }}
+            style={{
+              background: "none",
+              border: "none",
+              color: ss.textMuted,
+              cursor: "pointer",
+              fontSize: 20,
+            }}
           >
             ×
           </button>
         </div>
 
         {/* Body */}
-        <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        <div
+          style={{
+            padding: "16px 20px",
+            display: "flex",
+            flexDirection: "column",
+            gap: 14,
+          }}
+        >
+          <div
+            style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}
+          >
             <div>
-              <div style={{ fontSize: 11, color: ss.textMuted, marginBottom: 4 }}>Ticket ID</div>
+              <div
+                style={{ fontSize: 11, color: ss.textMuted, marginBottom: 4 }}
+              >
+                Ticket ID
+              </div>
               <div
                 style={{
                   padding: "7px 10px",
@@ -231,7 +257,11 @@ function TicketEditor({
               </div>
             </div>
             <div>
-              <div style={{ fontSize: 11, color: ss.textMuted, marginBottom: 4 }}>Machine</div>
+              <div
+                style={{ fontSize: 11, color: ss.textMuted, marginBottom: 4 }}
+              >
+                Machine
+              </div>
               <div
                 style={{
                   padding: "7px 10px",
@@ -250,7 +280,9 @@ function TicketEditor({
 
           {/* Priority */}
           <div>
-            <div style={{ fontSize: 11, color: ss.textMuted, marginBottom: 4 }}>Priority</div>
+            <div style={{ fontSize: 11, color: ss.textMuted, marginBottom: 4 }}>
+              Priority
+            </div>
             <select
               onChange={(e) => setPriority(e.target.value as TicketPriority)}
               style={{
@@ -266,15 +298,26 @@ function TicketEditor({
               }}
               value={priority}
             >
-              {(["P1-Critical", "P2-High", "P3-Medium", "P4-Low"] as TicketPriority[]).map((p) => (
-                <option key={p} value={p}>{p}</option>
+              {(
+                [
+                  "P1-Critical",
+                  "P2-High",
+                  "P3-Medium",
+                  "P4-Low",
+                ] as TicketPriority[]
+              ).map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
               ))}
             </select>
           </div>
 
           {/* Subject */}
           <div>
-            <div style={{ fontSize: 11, color: ss.textMuted, marginBottom: 4 }}>Subject</div>
+            <div style={{ fontSize: 11, color: ss.textMuted, marginBottom: 4 }}>
+              Subject
+            </div>
             <input
               onChange={(e) => setSubject(e.target.value)}
               style={{
@@ -334,8 +377,9 @@ function TicketEditor({
                 gap: 8,
               }}
             >
-              🤖 {ticket.aiFindings} AI finding{ticket.aiFindings > 1 ? "s" : ""} included in ticket body
-              from this session's diagnostics
+              🤖 {ticket.aiFindings} AI finding
+              {ticket.aiFindings > 1 ? "s" : ""} included in ticket body from
+              this session's diagnostics
             </div>
           )}
 
@@ -369,7 +413,10 @@ function TicketEditor({
           }}
         >
           <button
-            onClick={() => { onSkip(ticket.id); onClose(); }}
+            onClick={() => {
+              onSkip(ticket.id);
+              onClose();
+            }}
             style={{
               padding: "7px 14px",
               borderRadius: 6,
@@ -418,14 +465,27 @@ function TicketEditor({
               }}
             >
               {sending ? (
-                <svg fill="none" height="11" stroke="currentColor" strokeWidth="2.5"
-                  style={{ animation: "ss-spin .8s linear infinite" }} viewBox="0 0 24 24" width="11"
+                <svg
+                  fill="none"
+                  height="11"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  style={{ animation: "ss-spin .8s linear infinite" }}
+                  viewBox="0 0 24 24"
+                  width="11"
                 >
                   <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
                   <polyline points="21 3 21 9 15 9" />
                 </svg>
               ) : (
-                <svg fill="none" height="11" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="11">
+                <svg
+                  fill="none"
+                  height="11"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                  width="11"
+                >
                   <line x1="22" x2="11" y1="2" y2="13" />
                   <polygon points="22 2 15 22 11 13 2 9 22 2" />
                 </svg>
@@ -441,27 +501,33 @@ function TicketEditor({
 
 // ─── SMTP config loaded from persisted settings ───────────────
 interface SmtpConfig {
-  server: string;
-  port: number;
-  fromAddr: string;
-  toAddr: string;
   encryption: SmtpEncryption;
-  username: string;
+  fromAddr: string;
   password: string;
+  port: number;
+  server: string;
+  toAddr: string;
+  username: string;
 }
 
 /** Map the old boolean smtpUseTls + context to the new 3-way encryption string. */
 function resolveEncryption(cfg: AppConfig): SmtpEncryption {
-  if (cfg.smtpUseTls === true) return "ssl_tls";
+  if (cfg.smtpUseTls === true) {
+    return "ssl_tls";
+  }
   // smtpUseTls false or undefined → could be STARTTLS or plaintext.
   // Distinguish by port: port 25/1025 → plaintext; everything else → STARTTLS.
   const port = cfg.smtpPort ?? 587;
-  if (port === 25 || port === 1025) return "none";
+  if (port === 25 || port === 1025) {
+    return "none";
+  }
   return "starttls";
 }
 
 function configToSmtp(cfg: AppConfig): SmtpConfig | null {
-  if (!cfg.smtpServer || !cfg.smtpFrom || !cfg.smtpToAddr) return null;
+  if (!(cfg.smtpServer && cfg.smtpFrom && cfg.smtpToAddr)) {
+    return null;
+  }
   return {
     server: cfg.smtpServer,
     port: cfg.smtpPort ?? 587,
@@ -485,7 +551,9 @@ export default function Tickets() {
 
   // ── Load SMTP config on mount ─────────────────────────────────
   useEffect(() => {
-    if (smtpLoadedRef.current) return;
+    if (smtpLoadedRef.current) {
+      return;
+    }
     smtpLoadedRef.current = true;
 
     async function init() {
@@ -494,9 +562,15 @@ export default function Tickets() {
         const smtp = configToSmtp(cfg);
         if (smtp) {
           setSmtpConfig(smtp);
-          addLog("log-ok", `[TICKET] Loaded SMTP config — emails will send via ${smtp.server}`);
+          addLog(
+            "log-ok",
+            `[TICKET] Loaded SMTP config — emails will send via ${smtp.server}`
+          );
         } else {
-          addLog("log-warn", "[TICKET] No SMTP config saved — configure Email/SMTP in Integrations first");
+          addLog(
+            "log-warn",
+            "[TICKET] No SMTP config saved — configure Email/SMTP in Integrations first"
+          );
         }
       } catch (e) {
         addLog("log-warn", `[TICKET] Could not load SMTP config: ${String(e)}`);
@@ -509,11 +583,16 @@ export default function Tickets() {
 
   // ── Auto-create a ticket when pcName changes (new connection) ─
   useEffect(() => {
-    if (!pcName || pcName === prevPcName) return;
+    if (!pcName || pcName === prevPcName) {
+      return;
+    }
     setPrevPcName(pcName);
 
     if (!autoCreate) {
-      addLog("log-info", `[TICKET] Auto-create disabled — skipping ticket for ${pcName}`);
+      addLog(
+        "log-info",
+        `[TICKET] Auto-create disabled — skipping ticket for ${pcName}`
+      );
       return;
     }
 
@@ -536,7 +615,10 @@ export default function Tickets() {
     };
 
     setTickets((p) => [newTicket, ...p]);
-    addLog("log-info", `[TICKET] Auto-created draft ticket ${newTicket.id} for ${pcName}`);
+    addLog(
+      "log-info",
+      `[TICKET] Auto-created draft ticket ${newTicket.id} for ${pcName}`
+    );
     setEditingId(newTicket.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pcName, autoCreate]);
@@ -546,18 +628,27 @@ export default function Tickets() {
       setTickets((p) =>
         p.map((t) =>
           t.id === updated.id
-            ? { ...updated, status: "Sent", sentAt: new Date().toLocaleString() }
+            ? {
+                ...updated,
+                status: "Sent",
+                sentAt: new Date().toLocaleString(),
+              }
             : t
         )
       );
-      addLog("log-ok", `[TICKET] Email sent for ticket ${updated.id} — ${updated.machine}`);
+      addLog(
+        "log-ok",
+        `[TICKET] Email sent for ticket ${updated.id} — ${updated.machine}`
+      );
     },
     [addLog]
   );
 
   const handleSkip = useCallback(
     (id: string) => {
-      setTickets((p) => p.map((t) => (t.id === id ? { ...t, status: "Skipped" } : t)));
+      setTickets((p) =>
+        p.map((t) => (t.id === id ? { ...t, status: "Skipped" } : t))
+      );
       addLog("log-info", `[TICKET] Ticket ${id} skipped`);
     },
     [addLog]
@@ -596,41 +687,87 @@ export default function Tickets() {
 
       {/* Header */}
       <div
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: 14,
+        }}
       >
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600 }}>
-            <svg fill="none" height="18" stroke={ss.accentBlue} strokeWidth="2" viewBox="0 0 24 24" width="18">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 15,
+              fontWeight: 600,
+            }}
+          >
+            <svg
+              fill="none"
+              height="18"
+              stroke={ss.accentBlue}
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="18"
+            >
               <path d="M2 9a3 3 0 010-6h20a3 3 0 010 6" />
               <path d="M2 9v11a2 2 0 002 2h16a2 2 0 002-2V9" />
             </svg>
             Tickets
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            Session tickets only — auto-created on each PC connection · {tickets.length} total
+            Session tickets only — auto-created on each PC connection ·{" "}
+            {tickets.length} total
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           {/* Auto-create override toggle */}
           <div
             style={{
-              display: "flex", alignItems: "center", gap: 8, padding: "6px 12px",
-              borderRadius: 6, background: ss.bgRaised, border: `1px solid ${ss.border}`,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "6px 12px",
+              borderRadius: 6,
+              background: ss.bgRaised,
+              border: `1px solid ${ss.border}`,
             }}
           >
-            <span style={{ fontSize: 11, color: ss.textSecondary }}>Auto-create tickets</span>
+            <span style={{ fontSize: 11, color: ss.textSecondary }}>
+              Auto-create tickets
+            </span>
             <button
-              onClick={() => { setAutoCreate((p) => !p); addLog("log-info", `[TICKET] Auto-create ${autoCreate ? "disabled" : "enabled"}`); }}
+              onClick={() => {
+                setAutoCreate((p) => !p);
+                addLog(
+                  "log-info",
+                  `[TICKET] Auto-create ${autoCreate ? "disabled" : "enabled"}`
+                );
+              }}
               style={{
-                width: 36, height: 20, borderRadius: 10, background: autoCreate ? ss.ledGreen : ss.bgActive,
-                border: "none", cursor: "pointer", position: "relative", transition: "background .2s",
+                width: 36,
+                height: 20,
+                borderRadius: 10,
+                background: autoCreate ? ss.ledGreen : ss.bgActive,
+                border: "none",
+                cursor: "pointer",
+                position: "relative",
+                transition: "background .2s",
               }}
             >
               <div
                 style={{
-                  position: "absolute", top: 2, left: autoCreate ? 18 : 2,
-                  width: 16, height: 16, borderRadius: "50%", background: "white",
-                  transition: "left .2s", boxShadow: "0 1px 3px rgba(0,0,0,.3)",
+                  position: "absolute",
+                  top: 2,
+                  left: autoCreate ? 18 : 2,
+                  width: 16,
+                  height: 16,
+                  borderRadius: "50%",
+                  background: "white",
+                  transition: "left .2s",
+                  boxShadow: "0 1px 3px rgba(0,0,0,.3)",
                 }}
               />
             </button>
@@ -639,12 +776,28 @@ export default function Tickets() {
           <button
             onClick={handleNewManual}
             style={{
-              display: "flex", alignItems: "center", gap: 5, padding: "7px 14px", borderRadius: 6,
-              background: ss.accentBlueBg, border: `1px solid ${ss.accentBlueBorder}`,
-              color: ss.accentBlue, fontSize: 11, cursor: "pointer", fontFamily: ss.fontUI, fontWeight: 600,
+              display: "flex",
+              alignItems: "center",
+              gap: 5,
+              padding: "7px 14px",
+              borderRadius: 6,
+              background: ss.accentBlueBg,
+              border: `1px solid ${ss.accentBlueBorder}`,
+              color: ss.accentBlue,
+              fontSize: 11,
+              cursor: "pointer",
+              fontFamily: ss.fontUI,
+              fontWeight: 600,
             }}
           >
-            <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="12"
+            >
               <line x1="12" x2="12" y1="5" y2="19" />
               <line x1="5" x2="19" y1="12" y2="12" />
             </svg>
@@ -657,18 +810,32 @@ export default function Tickets() {
       {!autoCreate && (
         <div
           style={{
-            display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", marginBottom: 14,
-            background: ss.badgeWarnBg, border: "1px solid rgba(210,153,34,.25)", borderRadius: 8,
-            fontSize: 12, color: ss.badgeWarn,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            padding: "10px 14px",
+            marginBottom: 14,
+            background: ss.badgeWarnBg,
+            border: "1px solid rgba(210,153,34,.25)",
+            borderRadius: 8,
+            fontSize: 12,
+            color: ss.badgeWarn,
           }}
         >
-          <svg fill="none" height="14" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="14">
+          <svg
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="14"
+          >
             <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
             <line x1="12" x2="12" y1="9" y2="13" />
             <line x1="12" x2="12.01" y1="17" y2="17" />
           </svg>
-          <strong>Auto-create override is ON</strong> — tickets will NOT be auto-created on connection.
-          Use for testing/training only.
+          <strong>Auto-create override is ON</strong> — tickets will NOT be
+          auto-created on connection. Use for testing/training only.
         </div>
       )}
 
@@ -676,19 +843,35 @@ export default function Tickets() {
       {!smtpConfig && (
         <div
           style={{
-            display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", marginBottom: 14,
-            background: ss.badgeInfoBg, border: "1px solid rgba(88,166,255,.25)", borderRadius: 8,
-            fontSize: 12, color: ss.badgeInfo,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            padding: "10px 14px",
+            marginBottom: 14,
+            background: ss.badgeInfoBg,
+            border: "1px solid rgba(88,166,255,.25)",
+            borderRadius: 8,
+            fontSize: 12,
+            color: ss.badgeInfo,
           }}
         >
-          <svg fill="none" height="14" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="14">
+          <svg
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="14"
+          >
             <circle cx="12" cy="12" r="10" />
             <line x1="12" x2="12" y1="8" y2="12" />
             <line x1="12" x2="12.01" y1="16" y2="16" />
           </svg>
           SMTP not configured yet — go to{" "}
-          <strong style={{ color: ss.accentBlue }}>Integrations → Email/SMTP</strong> to set up
-          email delivery. Until then, tickets are draft-only.
+          <strong style={{ color: ss.accentBlue }}>
+            Integrations → Email/SMTP
+          </strong>{" "}
+          to set up email delivery. Until then, tickets are draft-only.
         </div>
       )}
 
@@ -696,9 +879,24 @@ export default function Tickets() {
       {tickets.length > 0 && (
         <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
           {[
-            { label: "Total", count: tickets.length, color: ss.badgeInfo, bg: ss.badgeInfoBg },
-            { label: "Draft", count: draftCount, color: ss.badgeWarn, bg: ss.badgeWarnBg },
-            { label: "Sent", count: sentCount, color: ss.badgeOk, bg: ss.badgeOkBg },
+            {
+              label: "Total",
+              count: tickets.length,
+              color: ss.badgeInfo,
+              bg: ss.badgeInfoBg,
+            },
+            {
+              label: "Draft",
+              count: draftCount,
+              color: ss.badgeWarn,
+              bg: ss.badgeWarnBg,
+            },
+            {
+              label: "Sent",
+              count: sentCount,
+              color: ss.badgeOk,
+              bg: ss.badgeOkBg,
+            },
             {
               label: "Skipped",
               count: tickets.filter((t) => t.status === "Skipped").length,
@@ -709,16 +907,36 @@ export default function Tickets() {
             <div
               key={label}
               style={{
-                background: ss.bgSurface, border: `1px solid ${ss.border}`,
-                borderRadius: 7, padding: "7px 12px", display: "flex", alignItems: "center", gap: 8,
+                background: ss.bgSurface,
+                border: `1px solid ${ss.border}`,
+                borderRadius: 7,
+                padding: "7px 12px",
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
               }}
             >
-              <div style={{ width: 6, height: 6, borderRadius: "50%", background: color, flexShrink: 0 }} />
-              <span style={{ fontSize: 11, color: ss.textSecondary }}>{label}</span>
+              <div
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: "50%",
+                  background: color,
+                  flexShrink: 0,
+                }}
+              />
+              <span style={{ fontSize: 11, color: ss.textSecondary }}>
+                {label}
+              </span>
               <span
                 style={{
-                  fontFamily: ss.fontMono, fontSize: 12, fontWeight: 600, color,
-                  background: bg, padding: "0 6px", borderRadius: 10,
+                  fontFamily: ss.fontMono,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color,
+                  background: bg,
+                  padding: "0 6px",
+                  borderRadius: 10,
                 }}
               >
                 {count}
@@ -732,28 +950,49 @@ export default function Tickets() {
       {tickets.length === 0 && (
         <div
           style={{
-            background: ss.bgSurface, border: `1px solid ${ss.border}`, borderRadius: 8,
-            padding: "40px 20px", display: "flex", flexDirection: "column", alignItems: "center",
-            gap: 14, textAlign: "center",
+            background: ss.bgSurface,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 8,
+            padding: "40px 20px",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 14,
+            textAlign: "center",
           }}
         >
           <div style={{ fontSize: 40 }}>🎫</div>
-          <div style={{ fontSize: 14, fontWeight: 600, color: ss.textPrimary }}>No tickets yet</div>
-          <div style={{ fontSize: 12, color: ss.textMuted, maxWidth: 380, lineHeight: 1.7 }}>
-            A ticket is automatically created every time you connect to a new PC. The ticket is
-            auto-populated with session data and is editable before sending. You can also create one
-            manually using the button above.
+          <div style={{ fontSize: 14, fontWeight: 600, color: ss.textPrimary }}>
+            No tickets yet
           </div>
           <div
             style={{
-              padding: "8px 14px", borderRadius: 6,
+              fontSize: 12,
+              color: ss.textMuted,
+              maxWidth: 380,
+              lineHeight: 1.7,
+            }}
+          >
+            A ticket is automatically created every time you connect to a new
+            PC. The ticket is auto-populated with session data and is editable
+            before sending. You can also create one manually using the button
+            above.
+          </div>
+          <div
+            style={{
+              padding: "8px 14px",
+              borderRadius: 6,
               background: autoCreate ? ss.badgeOkBg : ss.badgeWarnBg,
               border: `1px solid ${autoCreate ? "rgba(63,185,80,.2)" : "rgba(210,153,34,.2)"}`,
-              fontSize: 11, fontFamily: ss.fontMono,
+              fontSize: 11,
+              fontFamily: ss.fontMono,
               color: autoCreate ? ss.badgeOk : ss.badgeWarn,
             }}
           >
-            Auto-create: {autoCreate ? "ON — will trigger on next connection" : "OFF — override active"}
+            Auto-create:{" "}
+            {autoCreate
+              ? "ON — will trigger on next connection"
+              : "OFF — override active"}
           </div>
         </div>
       )}
@@ -762,19 +1001,34 @@ export default function Tickets() {
       {tickets.length > 0 && (
         <div
           style={{
-            background: ss.bgSurface, border: `1px solid ${ss.border}`,
-            borderRadius: 8, overflow: "hidden",
+            background: ss.bgSurface,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 8,
+            overflow: "hidden",
           }}
         >
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr style={{ background: ss.bgRaised }}>
-                {["Ticket ID", "Machine", "Subject", "Priority", "Status", "Created", "Actions"].map((h) => (
+                {[
+                  "Ticket ID",
+                  "Machine",
+                  "Subject",
+                  "Priority",
+                  "Status",
+                  "Created",
+                  "Actions",
+                ].map((h) => (
                   <th
                     key={h}
                     style={{
-                      padding: "7px 10px", textAlign: "left", fontSize: 10, fontWeight: 600,
-                      color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".06em",
+                      padding: "7px 10px",
+                      textAlign: "left",
+                      fontSize: 10,
+                      fontWeight: 600,
+                      color: ss.textMuted,
+                      textTransform: "uppercase",
+                      letterSpacing: ".06em",
                       borderBottom: `1px solid ${ss.border}`,
                     }}
                   >
@@ -786,63 +1040,147 @@ export default function Tickets() {
             <tbody>
               {tickets.map((ticket) => (
                 <tr key={ticket.id}>
-                  <td style={{ padding: "8px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
-                    <span style={{ fontFamily: ss.fontMono, fontSize: 11, color: ss.accentBlue, fontWeight: 600 }}>
+                  <td
+                    style={{
+                      padding: "8px 10px",
+                      borderBottom: `1px solid ${ss.borderSubtle}`,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontFamily: ss.fontMono,
+                        fontSize: 11,
+                        color: ss.accentBlue,
+                        fontWeight: 600,
+                      }}
+                    >
                       {ticket.id}
                     </span>
                   </td>
-                  <td style={{ padding: "8px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
-                    <span style={{ fontFamily: ss.fontMono, fontSize: 11, color: ss.textPrimary }}>
+                  <td
+                    style={{
+                      padding: "8px 10px",
+                      borderBottom: `1px solid ${ss.borderSubtle}`,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontFamily: ss.fontMono,
+                        fontSize: 11,
+                        color: ss.textPrimary,
+                      }}
+                    >
                       {ticket.machine}
                     </span>
                   </td>
-                  <td style={{ padding: "8px 10px", borderBottom: `1px solid ${ss.borderSubtle}`, maxWidth: 220 }}>
+                  <td
+                    style={{
+                      padding: "8px 10px",
+                      borderBottom: `1px solid ${ss.borderSubtle}`,
+                      maxWidth: 220,
+                    }}
+                  >
                     <span
                       style={{
-                        fontSize: 11, color: ss.textSecondary, display: "-webkit-box",
-                        WebkitLineClamp: 1, WebkitBoxOrient: "vertical", overflow: "hidden",
+                        fontSize: 11,
+                        color: ss.textSecondary,
+                        display: "-webkit-box",
+                        WebkitLineClamp: 1,
+                        WebkitBoxOrient: "vertical",
+                        overflow: "hidden",
                       }}
                     >
                       {ticket.subject}
                     </span>
                   </td>
-                  <td style={{ padding: "8px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
+                  <td
+                    style={{
+                      padding: "8px 10px",
+                      borderBottom: `1px solid ${ss.borderSubtle}`,
+                    }}
+                  >
                     <PriorityBadge priority={ticket.priority} />
                   </td>
-                  <td style={{ padding: "8px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
+                  <td
+                    style={{
+                      padding: "8px 10px",
+                      borderBottom: `1px solid ${ss.borderSubtle}`,
+                    }}
+                  >
                     <StatusBadge status={ticket.status} />
                   </td>
-                  <td style={{ padding: "8px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
-                    <span style={{ fontFamily: ss.fontMono, fontSize: 10, color: ss.textMuted }}>
+                  <td
+                    style={{
+                      padding: "8px 10px",
+                      borderBottom: `1px solid ${ss.borderSubtle}`,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontFamily: ss.fontMono,
+                        fontSize: 10,
+                        color: ss.textMuted,
+                      }}
+                    >
                       {ticket.createdAt}
                     </span>
                     {ticket.sentAt && (
-                      <div style={{ fontSize: 9, color: ss.ledGreen, marginTop: 1, fontFamily: ss.fontMono }}>
+                      <div
+                        style={{
+                          fontSize: 9,
+                          color: ss.ledGreen,
+                          marginTop: 1,
+                          fontFamily: ss.fontMono,
+                        }}
+                      >
                         Sent: {ticket.sentAt}
                       </div>
                     )}
                   </td>
-                  <td style={{ padding: "8px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
+                  <td
+                    style={{
+                      padding: "8px 10px",
+                      borderBottom: `1px solid ${ss.borderSubtle}`,
+                    }}
+                  >
                     <div style={{ display: "flex", gap: 5 }}>
                       {ticket.status === "Draft" && (
                         <button
                           onClick={() => setEditingId(ticket.id)}
                           style={{
-                            padding: "3px 10px", borderRadius: 5, background: ss.accentBlueBg,
-                            border: `1px solid ${ss.accentBlueBorder}`, color: ss.accentBlue,
-                            fontSize: 10, cursor: "pointer", fontFamily: ss.fontUI, fontWeight: 600,
+                            padding: "3px 10px",
+                            borderRadius: 5,
+                            background: ss.accentBlueBg,
+                            border: `1px solid ${ss.accentBlueBorder}`,
+                            color: ss.accentBlue,
+                            fontSize: 10,
+                            cursor: "pointer",
+                            fontFamily: ss.fontUI,
+                            fontWeight: 600,
                           }}
                         >
                           Review & Send
                         </button>
                       )}
                       {ticket.status === "Sent" && (
-                        <span style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontMono }}>
+                        <span
+                          style={{
+                            fontSize: 10,
+                            color: ss.textMuted,
+                            fontFamily: ss.fontMono,
+                          }}
+                        >
                           ✓ Sent
                         </span>
                       )}
                       {ticket.status === "Skipped" && (
-                        <span style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontMono }}>
+                        <span
+                          style={{
+                            fontSize: 10,
+                            color: ss.textMuted,
+                            fontFamily: ss.fontMono,
+                          }}
+                        >
                           Skipped
                         </span>
                       )}
@@ -858,11 +1196,11 @@ export default function Tickets() {
       {/* Editor modal */}
       {editingTicket && (
         <TicketEditor
-          ticket={editingTicket}
+          onClose={() => setEditingId(null)}
           onSend={handleSend}
           onSkip={handleSkip}
-          onClose={() => setEditingId(null)}
           smtpConfig={smtpConfig}
+          ticket={editingTicket}
         />
       )}
     </div>

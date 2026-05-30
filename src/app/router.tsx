@@ -4,8 +4,8 @@ import {
   RouterProvider,
   useRouteError,
 } from "react-router";
-import ShiroShell from "@/features/shell/layout";
 import { AiDiagnosticsProvider } from "@/features/ai-diagnostics/ai-diagnostics-context";
+import ShiroShell from "@/features/shell/layout";
 
 function ShiroLoadingScreen() {
   return (

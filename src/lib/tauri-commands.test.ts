@@ -28,8 +28,14 @@ function assert(cond: unknown, label: string): void {
 // ─── undefined / non-finite inputs ──────────────────────────────
 assert(clampU32(undefined) === undefined, "undefined → undefined");
 assert(clampU32(Number.NaN) === undefined, "NaN → undefined");
-assert(clampU32(Number.POSITIVE_INFINITY) === undefined, "+Infinity → undefined");
-assert(clampU32(Number.NEGATIVE_INFINITY) === undefined, "-Infinity → undefined");
+assert(
+  clampU32(Number.POSITIVE_INFINITY) === undefined,
+  "+Infinity → undefined"
+);
+assert(
+  clampU32(Number.NEGATIVE_INFINITY) === undefined,
+  "-Infinity → undefined"
+);
 
 // ─── valid range ────────────────────────────────────────────────
 assert(clampU32(60) === 60, "typical positive integer");
@@ -55,7 +61,10 @@ assert(clampU32(0.5) === 0, "0.5 → 0");
 // ─── boundary edge cases ────────────────────────────────────────
 assert(clampU32(-0.001) === 0, "negative tiny float → 0");
 assert(clampU32(Number.MIN_VALUE) === 0, "Number.MIN_VALUE → 0");
-assert(clampU32(Number.MAX_SAFE_INTEGER) === 4_294_967_295, "MAX_SAFE_INTEGER → u32::MAX");
+assert(
+  clampU32(Number.MAX_SAFE_INTEGER) === 4_294_967_295,
+  "MAX_SAFE_INTEGER → u32::MAX"
+);
 assert(clampU32(Number.MIN_SAFE_INTEGER) === 0, "MIN_SAFE_INTEGER → 0");
 
 // ─── typical ShiroScout config values ───────────────────────────
@@ -63,5 +72,9 @@ assert(clampU32(30) === 30, "pingInterval=30 → 30");
 assert(clampU32(5000) === 5000, "latencyThreshold=5000 → 5000");
 assert(clampU32(-200) === 0, "negative latencyThreshold → 0");
 
-console.log(`\nclampU32 tests: ${passed} passed, ${failed} failed${failed ? " ❌" : " ✅"}`);
-if (failed) { throw new Error(`${failed} clampU32 test(s) failed`); }
+console.log(
+  `\nclampU32 tests: ${passed} passed, ${failed} failed${failed ? " ❌" : " ✅"}`
+);
+if (failed) {
+  throw new Error(`${failed} clampU32 test(s) failed`);
+}

@@ -6,12 +6,12 @@
 
 import { useCallback } from "react";
 import { useTerminal } from "@/features/terminal/terminal-context";
-import { runPs, type PsResult } from "@/lib/tauri-commands";
+import { type PsResult, runPs } from "@/lib/tauri-commands";
 
 export interface TrackPsOptions {
+  page: string;
   target?: string;
   timeoutSecs?: number;
-  page: string;
 }
 
 /**
@@ -35,7 +35,14 @@ export function useTrackPs(opts: TrackPsOptions) {
         throw err;
       }
     },
-    [opts.page, opts.target, opts.timeoutSecs, startEntry, finishEntry, failEntry]
+    [
+      opts.page,
+      opts.target,
+      opts.timeoutSecs,
+      startEntry,
+      finishEntry,
+      failEntry,
+    ]
   );
 
   return trackPs;

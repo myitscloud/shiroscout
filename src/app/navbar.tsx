@@ -179,7 +179,7 @@ function NetworkPopover({ onClose }: { onClose: () => void }) {
     return () => document.removeEventListener("mousedown", handler);
   }, [onClose]);
 
-  const isLoading = checking || (!networkInfo.ipv4 && !networkInfo.hostname);
+  const isLoading = checking || !(networkInfo.ipv4 || networkInfo.hostname);
 
   function Row({ label, value }: { label: string; value: string }) {
     return (
@@ -701,7 +701,9 @@ export function ShiroNavbar() {
   const [localPcName, setLocalPcName] = useState(pcName);
   const [showNetPopover, setShowNetPopover] = useState(false);
   const [showFindPc, setShowFindPc] = useState(false);
-  const [wsFeatures, setWsFeatures] = useState<WorkstationFeatures | null>(null);
+  const [wsFeatures, setWsFeatures] = useState<WorkstationFeatures | null>(
+    null
+  );
 
   useEffect(() => {
     setLocalPcName(pcName);
@@ -709,7 +711,9 @@ export function ShiroNavbar() {
 
   // Load workstation features on mount and on re-check
   useEffect(() => {
-    if (checking) return;
+    if (checking) {
+      return;
+    }
     checkWorkstationFeatures()
       .then(setWsFeatures)
       .catch(() => {});
@@ -811,7 +815,9 @@ export function ShiroNavbar() {
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") {
       const trimmed = localPcName.trim();
-      if (!trimmed) return;
+      if (!trimmed) {
+        return;
+      }
       setPcName(trimmed);
       addLog("log-info", `[TARGET] Switching to: ${trimmed}`);
       recheck();
@@ -927,7 +933,14 @@ export function ShiroNavbar() {
               height: 28,
             }}
           >
-            <svg fill="none" height="13" stroke={ss.textMuted} strokeWidth="2" viewBox="0 0 24 24" width="13">
+            <svg
+              fill="none"
+              height="13"
+              stroke={ss.textMuted}
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="13"
+            >
               <rect height="14" rx="2" width="20" x="2" y="3" />
               <path d="M8 21h8M12 17v4" />
             </svg>
@@ -937,49 +950,121 @@ export function ShiroNavbar() {
               placeholder={checking ? "Detecting…" : "PC Name or IP"}
               ref={inputRef}
               style={{
-                background: "none", border: "none", outline: "none",
-                fontFamily: ss.fontMono, fontSize: 12, color: ss.textPrimary, width: 148,
+                background: "none",
+                border: "none",
+                outline: "none",
+                fontFamily: ss.fontMono,
+                fontSize: 12,
+                color: ss.textPrimary,
+                width: 148,
               }}
               value={localPcName}
             />
-            <button onClick={toggleFindPc} style={{
-              background: showFindPc ? ss.bgActive : "none",
-              border: `1px solid ${showFindPc ? ss.border : "transparent"}`, borderRadius: 4,
-              width: 20, height: 20, display: "flex", alignItems: "center", justifyContent: "center",
-              cursor: "pointer", flexShrink: 0, color: showFindPc ? ss.accentBlue : ss.textMuted, transition: "all .15s",
-            }} title="Find PC on network">
-              <svg fill="none" height="11" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="11">
-                <circle cx="11" cy="11" r="8" /><line x1="21" x2="16.65" y1="21" y2="16.65" />
+            <button
+              onClick={toggleFindPc}
+              style={{
+                background: showFindPc ? ss.bgActive : "none",
+                border: `1px solid ${showFindPc ? ss.border : "transparent"}`,
+                borderRadius: 4,
+                width: 20,
+                height: 20,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+                flexShrink: 0,
+                color: showFindPc ? ss.accentBlue : ss.textMuted,
+                transition: "all .15s",
+              }}
+              title="Find PC on network"
+            >
+              <svg
+                fill="none"
+                height="11"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                viewBox="0 0 24 24"
+                width="11"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" x2="16.65" y1="21" y2="16.65" />
               </svg>
             </button>
-            <button onClick={toggleNetPopover} style={{
-              background: showNetPopover ? ss.bgActive : "none",
-              border: `1px solid ${showNetPopover ? ss.border : "transparent"}`, borderRadius: 4,
-              width: 20, height: 20, display: "flex", alignItems: "center", justifyContent: "center",
-              cursor: "pointer", flexShrink: 0, color: showNetPopover ? ss.accentBlue : ss.textMuted, transition: "all .15s",
-            }} title="View network info">
-              <svg fill="none" height="12" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="12">
-                <circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="8" /><line x1="12" x2="12" y1="12" y2="16" />
+            <button
+              onClick={toggleNetPopover}
+              style={{
+                background: showNetPopover ? ss.bgActive : "none",
+                border: `1px solid ${showNetPopover ? ss.border : "transparent"}`,
+                borderRadius: 4,
+                width: 20,
+                height: 20,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+                flexShrink: 0,
+                color: showNetPopover ? ss.accentBlue : ss.textMuted,
+                transition: "all .15s",
+              }}
+              title="View network info"
+            >
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" x2="12" y1="8" y2="8" />
+                <line x1="12" x2="12" y1="12" y2="16" />
               </svg>
             </button>
           </div>
-          {showFindPc && <FindPcPopover envType={env.envType} onClose={() => setShowFindPc(false)} onSelect={handleFindPcSelect} />}
-          {showNetPopover && <NetworkPopover onClose={() => setShowNetPopover(false)} />}
+          {showFindPc && (
+            <FindPcPopover
+              envType={env.envType}
+              onClose={() => setShowFindPc(false)}
+              onSelect={handleFindPcSelect}
+            />
+          )}
+          {showNetPopover && (
+            <NetworkPopover onClose={() => setShowNetPopover(false)} />
+          )}
         </div>
 
-        <div style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }} />
+        <div
+          style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }}
+        />
 
         {/* LED Cluster — 6 indicators */}
         <div
           style={{
-            display: "flex", alignItems: "center", gap: 10,
-            background: ss.bgRaised, border: `1px solid ${ss.border}`,
-            borderRadius: 6, padding: "0 10px", height: 28, flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 6,
+            padding: "0 10px",
+            height: 28,
+            flexShrink: 0,
           }}
         >
-          <Led color={onlineColor} label="ONLINE" pulse={onlinePulse} tip={onlineTip} />
+          <Led
+            color={onlineColor}
+            label="ONLINE"
+            pulse={onlinePulse}
+            tip={onlineTip}
+          />
           <LedSep />
-          <Led color={domainColor} label="DOMAIN" pulse={domainPulse} tip={domainTip} />
+          <Led
+            color={domainColor}
+            label="DOMAIN"
+            pulse={domainPulse}
+            tip={domainTip}
+          />
           <LedSep />
           <Led color={sccmColor} label="SCCM" tip={sccmTip} />
           <LedSep />
@@ -994,18 +1079,36 @@ export function ShiroNavbar() {
         <button
           onClick={() => recheck()}
           style={{
-            display: "flex", alignItems: "center", gap: 5, height: 28,
-            padding: "0 10px", background: ss.bgRaised, border: `1px solid ${ss.border}`,
-            borderRadius: 6, color: checking ? ss.accentBlue : ss.textSecondary,
-            fontSize: 12, cursor: checking ? "default" : "pointer",
-            transition: "color .2s", fontFamily: ss.fontUI, flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 5,
+            height: 28,
+            padding: "0 10px",
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 6,
+            color: checking ? ss.accentBlue : ss.textSecondary,
+            fontSize: 12,
+            cursor: checking ? "default" : "pointer",
+            transition: "color .2s",
+            fontFamily: ss.fontUI,
+            flexShrink: 0,
             ...recheckStyle,
           }}
           title="Re-check environment"
         >
-          <svg fill="none" height="13" stroke="currentColor" strokeLinecap="round" strokeWidth="2"
-            style={{ animation: checking ? "ss-spin .8s linear infinite" : "none" }}
-            viewBox="0 0 24 24" width="13">
+          <svg
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeWidth="2"
+            style={{
+              animation: checking ? "ss-spin .8s linear infinite" : "none",
+            }}
+            viewBox="0 0 24 24"
+            width="13"
+          >
             <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
             <polyline points="21 3 21 9 15 9" />
             <polyline points="3 21 3 15 9 15" />
@@ -1013,17 +1116,28 @@ export function ShiroNavbar() {
           {checking ? "Checking…" : "Re-check"}
         </button>
 
-        <div style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }} />
+        <div
+          style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }}
+        />
 
         {/* RDP Launch */}
         <NavBtn
           onClick={() => {
             addLog("log-info", "[RDP] Launching Remote Desktop client…");
-            launchRdp().catch((err) => addLog("log-err", `[RDP] Failed to launch: ${err}`));
+            launchRdp().catch((err) =>
+              addLog("log-err", `[RDP] Failed to launch: ${err}`)
+            );
           }}
           variant="blue"
         >
-          <svg fill="none" height="13" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="13">
+          <svg
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="13"
+          >
             <rect height="14" rx="2" width="20" x="2" y="3" />
             <path d="M8 21h8M12 17v4" />
             <path d="M15 8l-3 3 3 3M9 11h6" />
@@ -1033,14 +1147,28 @@ export function ShiroNavbar() {
 
         {/* Settings */}
         <NavBtn onClick={() => navigate("/settings")} title="Settings">
-          <svg fill="none" height="13" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="13">
+          <svg
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="13"
+          >
             <circle cx="12" cy="12" r="3" />
             <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
           </svg>
         </NavBtn>
 
         {/* Session timer */}
-        <div style={{ marginLeft: "auto", fontFamily: ss.fontMono, fontSize: 10, color: ss.textMuted }}>
+        <div
+          style={{
+            marginLeft: "auto",
+            fontFamily: ss.fontMono,
+            fontSize: 10,
+            color: ss.textMuted,
+          }}
+        >
           Session: {mm}:{ss_}
         </div>
       </header>

@@ -3,8 +3,8 @@ import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
-  aiChat,
   aiAnalyzeSession,
+  aiChat,
   collectDiagnosticEvents,
   runPs,
 } from "@/lib/tauri-commands";
@@ -84,9 +84,7 @@ const LEVEL_META: Record<
 };
 
 // ─── Parse AI response JSON into AiFinding[] ──────────────────
-function parseAiFindings(
-  raw: Record<string, unknown>
-): AiFinding[] {
+function parseAiFindings(raw: Record<string, unknown>): AiFinding[] {
   const steps = Array.isArray(raw.remediation_steps)
     ? (raw.remediation_steps as string[])
     : [];
@@ -132,9 +130,10 @@ function parseAiFindings(
         id: `ai-${Date.now()}-${i}`,
         level,
         confidence,
-        title: category === "NO_ERROR"
-          ? "No issues detected"
-          : `${category} — ${summary || "Issue found"}`,
+        title:
+          category === "NO_ERROR"
+            ? "No issues detected"
+            : `${category} — ${summary || "Issue found"}`,
         summary: context || step,
         command: step,
         eventIds,
@@ -753,25 +752,20 @@ export default function AiDiagnostics() {
         ...p,
         {
           role: "assistant",
-          content:
-            `Analysis complete for ${pcName}. I found **${parsedFindings.length} issues**: ${l1} safe L1 auto-fixes and ${l2} items requiring your review (L2+). See the findings panel for details and exact PowerShell commands. Ask me anything about this machine.`,
+          content: `Analysis complete for ${pcName}. I found **${parsedFindings.length} issues**: ${l1} safe L1 auto-fixes and ${l2} items requiring your review (L2+). See the findings panel for details and exact PowerShell commands. Ask me anything about this machine.`,
           ts: ts(),
         },
       ]);
     } catch (err) {
       setCollecting(false);
       setAnalyzing(false);
-      setAiError(
-        err instanceof Error ? err.message : String(err)
-      );
+      setAiError(err instanceof Error ? err.message : String(err));
       addLog("log-err", `[AI] Diagnostic failed: ${err}`);
       setMessages((p) => [
         ...p,
         {
           role: "system",
-          content: `Error: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
+          content: `Error: ${err instanceof Error ? err.message : String(err)}`,
           ts: ts(),
         },
       ]);
@@ -857,7 +851,7 @@ export default function AiDiagnostics() {
   const handleRun = useCallback(
     async (id: string) => {
       const finding = findings.find((f) => f.id === id);
-      if (!finding || !finding.command) {
+      if (!(finding && finding.command)) {
         return;
       }
 
@@ -881,7 +875,10 @@ export default function AiDiagnostics() {
                 : f
             )
           );
-          addLog("log-ok", `[AI] Fix completed: ${finding.title} (${result.duration_ms}ms)`);
+          addLog(
+            "log-ok",
+            `[AI] Fix completed: ${finding.title} (${result.duration_ms}ms)`
+          );
           setMessages((prev) => [
             ...prev,
             {
@@ -902,7 +899,10 @@ export default function AiDiagnostics() {
                 : f
             )
           );
-          addLog("log-err", `[AI] Fix failed: ${finding.title} — ${result.stderr}`);
+          addLog(
+            "log-err",
+            `[AI] Fix failed: ${finding.title} — ${result.stderr}`
+          );
           setMessages((prev) => [
             ...prev,
             {
@@ -1078,7 +1078,9 @@ export default function AiDiagnostics() {
             <div style={{ fontSize: 12, fontWeight: 600, color: ss.badgeErr }}>
               AI Analysis Failed
             </div>
-            <div style={{ fontSize: 11, color: ss.textSecondary, marginTop: 2 }}>
+            <div
+              style={{ fontSize: 11, color: ss.textSecondary, marginTop: 2 }}
+            >
               {aiError}
             </div>
           </div>

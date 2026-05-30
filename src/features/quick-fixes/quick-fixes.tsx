@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { ConfirmModal } from "@/features/quick-fixes/quick-fixes-confirm-modal";
 import { ss } from "@/features/shell/theme";
 import { useTrackPs } from "@/hooks/use-track-ps";
-import { executeFix } from "@/lib/tauri-commands";
-import { ConfirmModal } from "@/features/quick-fixes/quick-fixes-confirm-modal";
 
 type BtnVariant = "default" | "success" | "warning" | "danger";
 type RunStatus = "idle" | "running" | "done" | "error";
@@ -11,8 +10,8 @@ type RunMap = Record<string, RunStatus>;
 
 interface FixButton {
   cmd: string;
-  fixId?: string;
   duration?: string; // visible time estimate shown on the button before clicking
+  fixId?: string;
   info?: string;
   label: string;
   noBatch?: boolean;
@@ -786,7 +785,9 @@ function FixBtn({
     <button
       disabled={locked || isRunning}
       onClick={() => {
-        if (locked || isRunning) return;
+        if (locked || isRunning) {
+          return;
+        }
         // For warning/danger variants, show confirmation first
         if (variant === "warning" || variant === "danger") {
           setShowConfirm(true);
@@ -961,14 +962,14 @@ function FixBtn({
       {/* Confirmation modal for destructive actions */}
       {showConfirm && (
         <ConfirmModal
-          label={label}
-          variant={variant as "warning" | "danger"}
           info={info}
+          label={label}
+          onCancel={() => setShowConfirm(false)}
           onConfirm={() => {
             setShowConfirm(false);
             onRun(label, cmd);
           }}
-          onCancel={() => setShowConfirm(false)}
+          variant={variant as "warning" | "danger"}
         />
       )}
 
@@ -1317,7 +1318,13 @@ export default function QuickFixes() {
 
       {/* Risk legend */}
       <div
-        style={{ display: "flex", gap: 14, marginBottom: 12, paddingLeft: 2, alignItems: "center" }}
+        style={{
+          display: "flex",
+          gap: 14,
+          marginBottom: 12,
+          paddingLeft: 2,
+          alignItems: "center",
+        }}
       >
         {(["success", "warning", "danger"] as BtnVariant[]).map((v) => (
           <div
@@ -1346,24 +1353,46 @@ export default function QuickFixes() {
         ))}
         <div style={{ flex: 1 }} />
         <button
-          onClick={() => { setRunMap({}); setPsLines([]); }}
+          onClick={() => {
+            setRunMap({});
+            setPsLines([]);
+          }}
           style={{
             display: "flex",
             alignItems: "center",
             gap: 4,
             background: ss.bgRaised,
-            border: `1px solid ${Object.values(runMap).some(s => s === "done" || s === "error") ? ss.accentBlueBorder : ss.border}`,
+            border: `1px solid ${Object.values(runMap).some((s) => s === "done" || s === "error") ? ss.accentBlueBorder : ss.border}`,
             borderRadius: 5,
             padding: "4px 10px",
             fontSize: 10,
-            color: Object.values(runMap).some(s => s === "done" || s === "error") ? ss.accentBlue : ss.textMuted,
-            cursor: Object.values(runMap).some(s => s === "done" || s === "error") ? "pointer" : "default",
+            color: Object.values(runMap).some(
+              (s) => s === "done" || s === "error"
+            )
+              ? ss.accentBlue
+              : ss.textMuted,
+            cursor: Object.values(runMap).some(
+              (s) => s === "done" || s === "error"
+            )
+              ? "pointer"
+              : "default",
             fontFamily: ss.fontUI,
             whiteSpace: "nowrap",
-            opacity: Object.values(runMap).some(s => s === "done" || s === "error") ? 1 : 0.5,
+            opacity: Object.values(runMap).some(
+              (s) => s === "done" || s === "error"
+            )
+              ? 1
+              : 0.5,
           }}
         >
-          <svg fill="none" height="10" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="10">
+          <svg
+            fill="none"
+            height="10"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            viewBox="0 0 24 24"
+            width="10"
+          >
             <polyline points="23 4 23 10 17 10" />
             <path d="M20.49 15a9 9 0 11-2.12-9.36L23 10" />
           </svg>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs, getDrives, getSmartData, executeFix } from "@/lib/tauri-commands";
+import { getDrives, getSmartData, runPs } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type ToolStatus = "idle" | "running" | "done" | "error";
@@ -633,7 +633,7 @@ async function execSmartCheck(
   setStatus("SMART Status Check", "running");
   addLog("log-info", "[DISK] SMART Status Check running…");
   try {
-    const raw = await getSmartData() as Record<string, unknown>;
+    const raw = (await getSmartData()) as Record<string, unknown>;
     setSmartData({
       temperature: (raw.Temperature as number) ?? null,
       wear: (raw.Wear as number) ?? null,
@@ -830,7 +830,6 @@ function SmartPanel({
           </tbody>
         </table>
       )}
-
     </>
   );
 }
@@ -864,12 +863,11 @@ export default function Disk() {
     setTools({});
   }, []);
 
-  const handleSmartClick = useCallback(
-    () => {
-      execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog).catch(() => {});
-    },
-    [addLog, setStatus]
-  );
+  const handleSmartClick = useCallback(() => {
+    execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog).catch(
+      () => {}
+    );
+  }, [addLog, setStatus]);
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
@@ -950,9 +948,7 @@ export default function Disk() {
             gap: 4,
             background: ss.bgRaised,
             border: `1px solid ${
-              Object.values(tools).some(
-                (s) => s === "done" || s === "error"
-              )
+              Object.values(tools).some((s) => s === "done" || s === "error")
                 ? ss.accentBlueBorder
                 : ss.border
             }`,

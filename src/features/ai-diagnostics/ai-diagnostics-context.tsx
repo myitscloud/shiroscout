@@ -6,14 +6,20 @@
  */
 import {
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import {
+  addTicketAction,
+  clearTicketActions,
+  getMaxConcurrentFixes,
+  shouldAutoApprove,
+} from "@/lib/allowlist";
 import {
   aiAnalyzeSession,
   aiChat,
@@ -50,20 +56,20 @@ export interface ChatMessage {
 }
 
 interface AiDiagnosticsContextValue {
-  findings: AiFinding[];
-  messages: ChatMessage[];
-  analyzed: boolean;
-  collecting: boolean;
-  analyzing: boolean;
   aiError: string | null;
-  inputText: string;
-  handleCollectAndAnalyze: () => Promise<void>;
-  handleSend: () => Promise<void>;
+  analyzed: boolean;
+  analyzing: boolean;
+  collecting: boolean;
+  findings: AiFinding[];
   handleApprove: (id: string) => void;
+  handleCollectAndAnalyze: () => Promise<void>;
   handleDeny: (id: string) => void;
   handleRun: (id: string) => Promise<void>;
-  setInputText: (v: string) => void;
+  handleSend: () => Promise<void>;
+  inputText: string;
+  messages: ChatMessage[];
   setAiError: (v: string | null) => void;
+  setInputText: (v: string) => void;
 }
 
 const AiDiagnosticsContext = createContext<AiDiagnosticsContextValue | null>(
@@ -72,10 +78,11 @@ const AiDiagnosticsContext = createContext<AiDiagnosticsContextValue | null>(
 
 export function useAiDiagnostics() {
   const ctx = useContext(AiDiagnosticsContext);
-  if (!ctx)
+  if (!ctx) {
     throw new Error(
       "useAiDiagnostics must be used within AiDiagnosticsProvider"
     );
+  }
   return ctx;
 }
 
@@ -160,8 +167,7 @@ const CHAT_SYSTEM_PROMPT =
   "and focused on actionable fixes. When you recommend a PowerShell command, " +
   "make sure it is a single copy-paste-ready line.";
 
-const ts = () =>
-  new Date().toLocaleTimeString("en-US", { hour12: false });
+const ts = () => new Date().toLocaleTimeString("en-US", { hour12: false });
 
 // ─── Provider ─────────────────────────────────────────────────
 export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
@@ -187,6 +193,7 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
     setFindings([]);
     setAnalyzed(false);
     setAiError(null);
+    clearTicketActions();
 
     addLog("log-info", `[AI] Collecting event logs from ${pcName}…`);
     setMessages([
@@ -220,7 +227,28 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
       const raw = await aiAnalyzeSession(pcName, osVersion, events);
       const parsedFindings = parseAiFindings(raw);
 
-      setFindings(parsedFindings);
+      // ── Allowlist cross-reference: auto-approve L1 findings ──
+      const MAX_AUTO = getMaxConcurrentFixes();
+      let autoCount = 0;
+      const allowlistedFindings = parsedFindings.map((f) => {
+        if (
+          autoCount < MAX_AUTO &&
+          shouldAutoApprove(f.title, f.confidence, f.command)
+        ) {
+          autoCount++;
+          return { ...f, approveState: "approved" as const };
+        }
+        return f;
+      });
+
+      if (autoCount > 0) {
+        addLog(
+          "log-ai",
+          `[AI] Allowlist: ${autoCount} L1 finding(s) auto-approved (max ${MAX_AUTO} concurrent)`
+        );
+      }
+
+      setFindings(allowlistedFindings);
       setAnalyzing(false);
       setAnalyzed(true);
 
@@ -242,17 +270,13 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       setCollecting(false);
       setAnalyzing(false);
-      setAiError(
-        err instanceof Error ? err.message : String(err)
-      );
+      setAiError(err instanceof Error ? err.message : String(err));
       addLog("log-err", `[AI] Diagnostic failed: ${err}`);
       setMessages((p) => [
         ...p,
         {
           role: "system",
-          content: `Error: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
+          content: `Error: ${err instanceof Error ? err.message : String(err)}`,
           ts: ts(),
         },
       ]);
@@ -262,7 +286,9 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
   // Chat send — calls real ai_chat backend
   const handleSend = useCallback(async () => {
     const text = inputText.trim();
-    if (!(text && analyzed)) return;
+    if (!(text && analyzed)) {
+      return;
+    }
     setInputText("");
 
     setMessages((p) => [...p, { role: "user", content: text, ts: ts() }]);
@@ -306,11 +332,12 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
         )
       );
       const f = findings.find((f) => f.id === id);
-      if (f)
+      if (f) {
         addLog(
           "log-warn",
           `[AI] ${f.level} fix approved by technician: ${f.title}`
         );
+      }
     },
     [findings, addLog]
   );
@@ -323,7 +350,9 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
         )
       );
       const f = findings.find((f) => f.id === id);
-      if (f) addLog("log-info", `[AI] Fix skipped: ${f.title}`);
+      if (f) {
+        addLog("log-info", `[AI] Fix skipped: ${f.title}`);
+      }
     },
     [findings, addLog]
   );
@@ -332,7 +361,9 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
   const handleRun = useCallback(
     async (id: string) => {
       const finding = findings.find((f) => f.id === id);
-      if (!finding || !finding.command) return;
+      if (!(finding && finding.command)) {
+        return;
+      }
 
       setFindings((p) =>
         p.map((f) =>
@@ -340,10 +371,7 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
         )
       );
       addLog("log-info", `[AI] Running fix: ${finding.title}`);
-      addLog(
-        "log-info",
-        `[AI] PS> ${finding.command.substring(0, 60)}…`
-      );
+      addLog("log-info", `[AI] PS> ${finding.command.substring(0, 60)}…`);
 
       try {
         const result = await runPs(finding.command, undefined, 3600);
@@ -363,6 +391,15 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
             "log-ok",
             `[AI] Fix completed: ${finding.title} (${result.duration_ms}ms)`
           );
+          // ── Record in ticket actions accumulator ──
+          addTicketAction({
+            action: finding.title,
+            command: finding.command,
+            result: `Completed in ${result.duration_ms}ms`,
+            timestamp: new Date().toISOString(),
+            level: finding.level,
+            success: true,
+          });
           setMessages((prev) => [
             ...prev,
             {

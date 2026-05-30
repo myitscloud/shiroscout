@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs, getUpdateHistory, getWuStatus, type WuStatus } from "@/lib/tauri-commands";
+import { getUpdateHistory, getWuStatus, runPs } from "@/lib/tauri-commands";
 
 type UpdateStatus = "Installed" | "Pending" | "Failed" | "Downloading";
 type ToolStatus = "idle" | "running" | "done" | "error";
@@ -343,7 +343,7 @@ export default function WindowsUpdate() {
           size: "—",
           status: u.installed ? ("Installed" as const) : ("Pending" as const),
           installedOn: u.date || "—",
-          severity: ("Important" as const),
+          severity: "Important" as const,
         }));
         setUpdates(arr);
       } catch {
@@ -907,7 +907,6 @@ export default function WindowsUpdate() {
           </div>
         </div>
       </div>
-
     </div>
   );
 }

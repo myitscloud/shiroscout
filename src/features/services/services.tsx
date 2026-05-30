@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { getServices, startService as startSvc, stopService as stopSvc, restartService as restartSvc, type ServiceInfo } from "@/lib/tauri-commands";
+import {
+  getServices,
+  restartService as restartSvc,
+  startService as startSvc,
+  stopService as stopSvc,
+} from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type ServiceStatus = "Running" | "Stopped" | "Paused" | "Starting" | "Stopping";
@@ -673,21 +678,19 @@ export default function Services() {
           Boot: "Automatic",
           System: "Automatic",
         };
-        const loaded: ServiceDef[] = svcList.map(
-          (s) => {
-            const existing = SERVICES.find((svc) => svc.name === s.name);
-            return {
-              name: s.name,
-              display: s.display,
-              status: statusMap[s.status] ?? "Stopped",
-              startup: startMap[s.startup] ?? "Manual",
-              description: existing?.description ?? "",
-              pid: existing?.pid,
-              critical: existing?.critical,
-              sccmOnly: existing?.sccmOnly,
-            };
-          }
-        );
+        const loaded: ServiceDef[] = svcList.map((s) => {
+          const existing = SERVICES.find((svc) => svc.name === s.name);
+          return {
+            name: s.name,
+            display: s.display,
+            status: statusMap[s.status] ?? "Stopped",
+            startup: startMap[s.startup] ?? "Manual",
+            description: existing?.description ?? "",
+            pid: existing?.pid,
+            critical: existing?.critical,
+            sccmOnly: existing?.sccmOnly,
+          };
+        });
         setServices(loaded);
       } catch {
         /* keep mock */
@@ -743,9 +746,13 @@ export default function Services() {
       addLog("log-info", `[SVC] ${action.toUpperCase()} ${svc.name}`);
 
       try {
-        if (action === "start") await startSvc(svc.name);
-        else if (action === "stop") await stopSvc(svc.name);
-        else await restartSvc(svc.name);
+        if (action === "start") {
+          await startSvc(svc.name);
+        } else if (action === "stop") {
+          await stopSvc(svc.name);
+        } else {
+          await restartSvc(svc.name);
+        }
 
         const newStatus: ServiceStatus =
           action === "start"
@@ -1239,7 +1246,6 @@ export default function Services() {
           </table>
         </div>
       </div>
-
     </div>
   );
 }

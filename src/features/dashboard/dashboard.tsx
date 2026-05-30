@@ -3,11 +3,11 @@ import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
-  runPs,
-  getAttestationStatus,
-  runAttestation,
-  getSystemInfo,
   type AttestResult,
+  getAttestationStatus,
+  getSystemInfo,
+  runAttestation,
+  runPs,
 } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -625,7 +625,9 @@ export default function Dashboard() {
 
   // Load full system info (hardware details)
   useEffect(() => {
-    if (!pcName) return;
+    if (!pcName) {
+      return;
+    }
     getSystemInfo()
       .then((r) => setHw(r as unknown as SysHardware))
       .catch(() => {});
@@ -799,7 +801,13 @@ export default function Dashboard() {
       </div>
 
       {/* Motherboard / BIOS + Machine Info + Active Issues */}
-      <div style={{ display: "grid", gridTemplateColumns: "2fr 2fr 2.5fr", gap: 12 }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "2fr 2fr 2.5fr",
+          gap: 12,
+        }}
+      >
         {/* Motherboard / BIOS */}
         <Card>
           <CardTitle color={ss.badgeWarn}>
@@ -1062,12 +1070,11 @@ export default function Dashboard() {
             <HwRow label="In Use" value={hw ? `${hw.usedRAMGB} GB` : "…"} />
             <HwRow
               label="Available"
-              value={hw ? `${(hw.totalRAMGB - hw.usedRAMGB).toFixed(1)} GB` : "…"}
+              value={
+                hw ? `${(hw.totalRAMGB - hw.usedRAMGB).toFixed(1)} GB` : "…"
+              }
             />
-            <HwRow
-              label="Speed"
-              value={hw ? `${hw.ramSpeed} MHz DDR` : "…"}
-            />
+            <HwRow label="Speed" value={hw ? `${hw.ramSpeed} MHz DDR` : "…"} />
             <HwRow label="Slots Used" value={hw ? String(hw.ramSlots) : "…"} />
             <HwProgressBar
               color={ss.ledGreen}
@@ -1156,8 +1163,7 @@ export default function Dashboard() {
             </div>
             <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
               {attest.reason}
-              {attest.fingerprint &&
-                ` · Fingerprint: ${attest.fingerprint}`}
+              {attest.fingerprint && ` · Fingerprint: ${attest.fingerprint}`}
             </div>
           </div>
           {!attest.authorized && (

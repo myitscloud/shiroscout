@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs, getInstalledSoftware } from "@/lib/tauri-commands";
+import { getInstalledSoftware, runPs } from "@/lib/tauri-commands";
 
 interface SoftwareEntry {
   installed: string;
@@ -687,7 +687,6 @@ export default function Software() {
           </tbody>
         </table>
       </div>
-
     </div>
   );
 }

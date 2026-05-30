@@ -2,7 +2,13 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import type { LogEntry as ExportLogEntry } from "@/lib/tauri-commands";
-import { exportLogs, runPs, collectDiagnosticEvents, getEvents, runAppDiagPs } from "@/lib/tauri-commands";
+import {
+  collectDiagnosticEvents,
+  exportLogs,
+  getEvents,
+  runAppDiagPs,
+  runPs,
+} from "@/lib/tauri-commands";
 
 // ─── Local log entry type ──────────────────────────────────────
 interface LogEntry {
@@ -543,7 +549,6 @@ function LogTable({
           </table>
         </div>
       )}
-
     </div>
   );
 }
@@ -609,13 +614,17 @@ export function NetworkLogs() {
     try {
       const netEvents = await collectDiagnosticEvents();
       // Log events as entries for display
-      setEntries(netEvents.map((msg, i) => ({
-        eventId: 0,
-        time: new Date().toLocaleString(),
-        level: msg.toLowerCase().includes("error") ? "Error" : ("Information" as const),
-        source: "Network",
-        message: msg,
-      })));
+      setEntries(
+        netEvents.map((msg, i) => ({
+          eventId: 0,
+          time: new Date().toLocaleString(),
+          level: msg.toLowerCase().includes("error")
+            ? "Error"
+            : ("Information" as const),
+          source: "Network",
+          message: msg,
+        }))
+      );
     } catch (err) {
       addLog("log-err", `[ERR] Network logs: ${String(err)}`);
     } finally {
@@ -668,13 +677,16 @@ export function SystemLog() {
     setParseError(null);
     try {
       const evts = await getEvents();
-      setEntries(evts.map((e) => ({
-        eventId: e.eventId,
-        time: e.time,
-        level: (e.level as "Error" | "Warning" | "Information") || "Information",
-        source: e.source,
-        message: e.message,
-      })));
+      setEntries(
+        evts.map((e) => ({
+          eventId: e.eventId,
+          time: e.time,
+          level:
+            (e.level as "Error" | "Warning" | "Information") || "Information",
+          source: e.source,
+          message: e.message,
+        }))
+      );
     } catch (err) {
       addLog("log-err", `[ERR] System logs: ${String(err)}`);
     } finally {

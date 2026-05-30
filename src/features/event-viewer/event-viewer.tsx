@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { getEvents, type EventLogEntry } from "@/lib/tauri-commands";
+import { getEvents } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type LogLevel = "Error" | "Warning" | "Information" | "Critical";
@@ -239,17 +239,15 @@ export default function EventViewer() {
 
   const loadEvents = useCallback(async () => {
     const entries = await getEvents();
-    const arr: EventEntry[] = entries.map(
-      (e) => ({
-        id: e.id,
-        eventId: e.eventId,
-        level: e.level as LogLevel,
-        source: e.source as LogSource,
-        provider: e.provider,
-        message: e.message,
-        time: e.time,
-      })
-    );
+    const arr: EventEntry[] = entries.map((e) => ({
+      id: e.id,
+      eventId: e.eventId,
+      level: e.level as LogLevel,
+      source: e.source as LogSource,
+      provider: e.provider,
+      message: e.message,
+      time: e.time,
+    }));
     setEvents(arr);
     return arr.length;
   }, []);
