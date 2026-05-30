@@ -112,6 +112,13 @@ pub async fn get_system_info() -> Result<serde_json::Value, String> {
     system::get_system_info().await
 }
 
+// ─── Workstation Features ─────────────────────────────────────
+
+#[tauri::command]
+pub async fn check_workstation_features() -> Result<system::WorkstationFeatures, String> {
+    system::check_workstation_features().await
+}
+
 // ─── App Logs ─────────────────────────────────────────────────
 
 #[tauri::command]

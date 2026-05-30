@@ -45,7 +45,7 @@ pub fn default_provider_catalog() -> Vec<LlmProviderEntry> {
             provider_type: "anthropic".into(),
             model: Some("claude-sonnet-4-5-20251022".into()),
             base_url: Some("https://api.anthropic.com".into()),
-            enabled: true,
+            enabled: false,
             api_key_set: false,
             category: "cloud".into(),
             is_fallback: false,
@@ -79,7 +79,7 @@ pub fn default_provider_catalog() -> Vec<LlmProviderEntry> {
             id: "deepseek".into(),
             display_name: "DeepSeek".into(),
             provider_type: "openai-compat".into(),
-            model: Some("deepseek-chat".into()),
+            model: Some("deepseek-v4-flash".into()),
             base_url: Some("https://api.deepseek.com".into()),
             enabled: false,
             api_key_set: false,
@@ -381,11 +381,10 @@ mod tests {
     }
 
     #[test]
-    fn default_provider_catalog_has_one_primary_candidate() {
-        // Only anthropic is enabled by default
+    fn default_provider_catalog_all_disabled_by_default() {
+        // No provider is pre-enabled — user must explicitly enable one
         let enabled: Vec<_> = default_provider_catalog().into_iter().filter(|p| p.enabled).collect();
-        assert_eq!(enabled.len(), 1);
-        assert_eq!(enabled[0].id, "anthropic");
+        assert_eq!(enabled.len(), 0);
     }
 
     #[test]

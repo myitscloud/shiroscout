@@ -6,6 +6,7 @@ import {
   runPs,
   getAttestationStatus,
   runAttestation,
+  getSystemInfo,
   type AttestResult,
 } from "@/lib/tauri-commands";
 
@@ -33,6 +34,40 @@ interface Issue {
   badge: string;
   label: string;
   variant: "ok" | "warn" | "err" | "info" | "purple";
+}
+
+interface SysHardware {
+  biosDate: string;
+  biosVer: string;
+  cpuBaseMHz: number;
+  cpuCores: number;
+  cpuMaxMHz: number;
+  cpuName: string;
+  cpuThreads: number;
+  cpuUsePct: number;
+  dns1: string;
+  domain: string;
+  fqdn: string;
+  gateway: string;
+  gpuDriver: string;
+  gpuName: string;
+  gpuVRAMMB: number;
+  ipv4: string;
+  lastBoot: string;
+  license: string;
+  mac: string;
+  manufacturer: string;
+  model: string;
+  osArch: string;
+  osInstall: string;
+  osName: string;
+  osVersion: string;
+  ramSlots: number;
+  ramSpeed: number;
+  serial: string;
+  totalRAMGB: number;
+  uptime: string;
+  usedRAMGB: number;
 }
 
 // ─── PowerShell scripts ───────────────────────────────────────
@@ -224,6 +259,35 @@ function CardTitle({
   );
 }
 
+function SectionTitle({
+  icon,
+  children,
+  color,
+}: {
+  icon: React.ReactNode;
+  children: React.ReactNode;
+  color?: string;
+}) {
+  return (
+    <div
+      style={{
+        fontSize: 11,
+        fontWeight: 600,
+        color: color ?? ss.textSecondary,
+        marginBottom: 10,
+        textTransform: "uppercase",
+        letterSpacing: ".06em",
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+      }}
+    >
+      {icon}
+      {children}
+    </div>
+  );
+}
+
 function InfoRow({
   label,
   value,
@@ -303,6 +367,45 @@ function InfoRow({
   );
 }
 
+function HwRow({
+  label,
+  value,
+  mono = true,
+  highlight,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+  highlight?: string;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        padding: "4px 0",
+        borderBottom: `1px solid ${ss.borderSubtle}`,
+      }}
+    >
+      <span style={{ fontSize: 11, color: ss.textSecondary, flexShrink: 0 }}>
+        {label}
+      </span>
+      <span
+        style={{
+          fontFamily: mono ? ss.fontMono : ss.fontUI,
+          fontSize: 11,
+          color: highlight ?? ss.textPrimary,
+          textAlign: "right",
+          marginLeft: 12,
+        }}
+      >
+        {value}
+      </span>
+    </div>
+  );
+}
+
 function ProgressBar({ value, color }: { value: number; color: string }) {
   return (
     <div
@@ -323,6 +426,53 @@ function ProgressBar({ value, color }: { value: number; color: string }) {
           transition: "width .4s",
         }}
       />
+    </div>
+  );
+}
+
+function HwProgressBar({
+  value,
+  color,
+  label,
+}: {
+  value: number;
+  color: string;
+  label?: string;
+}) {
+  return (
+    <div style={{ marginTop: 6 }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          marginBottom: 3,
+        }}
+      >
+        {label && (
+          <span style={{ fontSize: 10, color: ss.textMuted }}>{label}</span>
+        )}
+        <span style={{ fontFamily: ss.fontMono, fontSize: 10, color }}>
+          {value}%
+        </span>
+      </div>
+      <div
+        style={{
+          height: 4,
+          background: ss.bgActive,
+          borderRadius: 2,
+          overflow: "hidden",
+        }}
+      >
+        <div
+          style={{
+            height: "100%",
+            width: `${value}%`,
+            background: color,
+            borderRadius: 2,
+            transition: "width .3s",
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -449,6 +599,7 @@ export default function Dashboard() {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [issuesLoading, setIssuesLoading] = useState(true);
   const [attest, setAttest] = useState<AttestResult | null>(null);
+  const [hw, setHw] = useState<SysHardware | null>(null);
 
   // Load + poll stats every 30s
   useEffect(() => {
@@ -470,6 +621,14 @@ export default function Dashboard() {
       cancelled = true;
       clearInterval(t);
     };
+  }, [pcName]);
+
+  // Load full system info (hardware details)
+  useEffect(() => {
+    if (!pcName) return;
+    getSystemInfo()
+      .then((r) => setHw(r as unknown as SysHardware))
+      .catch(() => {});
   }, [pcName]);
 
   // Load issues on PC change
@@ -599,7 +758,7 @@ export default function Dashboard() {
         </ActionBtn>
       </div>
 
-      {/* Stat cards — Memory, Disk, Uptime (CPU removed: snapshot, not useful for L2/L3) */}
+      {/* Stat cards — Memory, Disk, Uptime */}
       <div
         style={{
           display: "grid",
@@ -785,6 +944,172 @@ export default function Dashboard() {
             </ActionBtn>
           </div>
         </Card>
+      </div>
+
+      {/* Hardware Details — OS, CPU, RAM, GPU */}
+      <div
+        style={{
+          marginTop: 14,
+        }}
+      >
+        <div
+          style={{
+            fontSize: 12,
+            fontWeight: 600,
+            color: ss.textSecondary,
+            textTransform: "uppercase",
+            letterSpacing: ".05em",
+            marginBottom: 10,
+            fontFamily: ss.fontUI,
+          }}
+        >
+          Hardware Details
+        </div>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(4,1fr)",
+            gap: 12,
+          }}
+        >
+          {/* Operating System */}
+          <Card>
+            <SectionTitle
+              color={ss.accentBlue}
+              icon={
+                <svg
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                >
+                  <rect height="14" rx="2" width="20" x="2" y="3" />
+                  <path d="M8 21h8M12 17v4" />
+                </svg>
+              }
+            >
+              Operating System
+            </SectionTitle>
+            <HwRow label="OS Name" value={hw?.osName || "…"} />
+            <HwRow label="Version" value={hw?.osVersion || "…"} />
+            <HwRow label="Architecture" value={hw?.osArch || "…"} />
+            <HwRow label="Install Date" value={hw?.osInstall || "…"} />
+            <HwRow label="Last Boot" value={hw?.lastBoot || "…"} />
+            <HwRow label="Uptime" value={hw?.uptime || "…"} />
+            <HwRow label="License" value={hw?.license || "…"} />
+          </Card>
+
+          {/* Processor (CPU) */}
+          <Card>
+            <SectionTitle
+              color={ss.accentBlue}
+              icon={
+                <svg
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                >
+                  <rect height="16" rx="2" width="16" x="4" y="4" />
+                  <rect height="6" width="6" x="9" y="9" />
+                </svg>
+              }
+            >
+              Processor (CPU)
+            </SectionTitle>
+            <HwRow label="Model" value={hw?.cpuName || "…"} />
+            <HwRow label="Cores" value={hw ? String(hw.cpuCores) : "…"} />
+            <HwRow label="Threads" value={hw ? String(hw.cpuThreads) : "…"} />
+            <HwRow
+              label="Base Speed"
+              value={hw ? `${(hw.cpuBaseMHz / 1000).toFixed(2)} GHz` : "…"}
+            />
+            <HwRow
+              label="Max Speed"
+              value={hw ? `${(hw.cpuMaxMHz / 1000).toFixed(2)} GHz` : "…"}
+            />
+            <HwProgressBar
+              color={ss.accentBlue}
+              label="Current Usage"
+              value={hw?.cpuUsePct ?? 0}
+            />
+          </Card>
+
+          {/* Memory (RAM) */}
+          <Card>
+            <SectionTitle
+              color={ss.ledGreen}
+              icon={
+                <svg
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                >
+                  <path d="M6 19v-3M10 19v-3M14 19v-3M18 19v-3M8 11V9M16 11V9M12 11V9M20 21H4a2 2 0 01-2-2V5a2 2 0 012-2h3.9a1 1 0 01.7.3l2.71 2.7a1 1 0 00.7.3H20a2 2 0 012 2v9a2 2 0 01-2 2z" />
+                </svg>
+              }
+            >
+              Memory (RAM)
+            </SectionTitle>
+            <HwRow label="Total RAM" value={hw ? `${hw.totalRAMGB} GB` : "…"} />
+            <HwRow label="In Use" value={hw ? `${hw.usedRAMGB} GB` : "…"} />
+            <HwRow
+              label="Available"
+              value={hw ? `${(hw.totalRAMGB - hw.usedRAMGB).toFixed(1)} GB` : "…"}
+            />
+            <HwRow
+              label="Speed"
+              value={hw ? `${hw.ramSpeed} MHz DDR` : "…"}
+            />
+            <HwRow label="Slots Used" value={hw ? String(hw.ramSlots) : "…"} />
+            <HwProgressBar
+              color={ss.ledGreen}
+              label="Memory Usage"
+              value={hw ? Math.round((hw.usedRAMGB / hw.totalRAMGB) * 100) : 0}
+            />
+          </Card>
+
+          {/* Graphics (GPU) */}
+          <Card>
+            <SectionTitle
+              color={ss.badgePurple}
+              icon={
+                <svg
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                >
+                  <rect height="15" rx="2" width="20" x="2" y="7" />
+                  <path d="M16 2v5M8 2v5M2 12h20" />
+                </svg>
+              }
+            >
+              Graphics (GPU)
+            </SectionTitle>
+            <HwRow label="GPU Model" value={hw?.gpuName || "…"} />
+            <HwRow
+              label="VRAM"
+              value={
+                hw
+                  ? hw.gpuVRAMMB >= 1024
+                    ? `${(hw.gpuVRAMMB / 1024).toFixed(1)} GB`
+                    : `${hw.gpuVRAMMB} MB`
+                  : "…"
+              }
+            />
+            <HwRow label="Driver" value={hw?.gpuDriver || "…"} />
+          </Card>
+        </div>
       </div>
 
       {/* Attestation status card */}

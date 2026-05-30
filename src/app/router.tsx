@@ -5,6 +5,7 @@ import {
   useRouteError,
 } from "react-router";
 import ShiroShell from "@/features/shell/layout";
+import { AiDiagnosticsProvider } from "@/features/ai-diagnostics/ai-diagnostics-context";
 
 function ShiroLoadingScreen() {
   return (
@@ -62,7 +63,9 @@ function ShiroLoadingScreen() {
 function RootLayout() {
   return (
     <ShiroShell>
-      <Outlet />
+      <AiDiagnosticsProvider>
+        <Outlet />
+      </AiDiagnosticsProvider>
     </ShiroShell>
   );
 }
@@ -237,8 +240,8 @@ const createAppRouter = () =>
         // ── Tools ─────────────────────────────────────────
         {
           path: "/tools/system-info",
-          lazy: () => import("@/app/routes/system-info"),
-        }, // ✅
+          lazy: () => import("@/app/routes/home"),
+        }, // ✅ (HW details merged into Dashboard)
         {
           path: "/tools/processes",
           lazy: () => import("@/app/routes/processes"),

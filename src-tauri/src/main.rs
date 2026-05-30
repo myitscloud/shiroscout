@@ -460,22 +460,99 @@ async fn clear_fix_history(state: tauri::State<'_, AppState>) -> Result<usize, S
 }
 
 // ═══════════════════════════════════════════════════════════════
-//  LLM / AI COMMANDS  (OpenRouter + DeepSeek single provider)
+//  LLM / AI COMMANDS  (Multi-provider — config-driven)
 // ═══════════════════════════════════════════════════════════════
 
-/// General-purpose chat endpoint.  Loads the API key from the OS keyring
-/// (service = "openrouter") on every call so no in-process state is needed.
+/// Extract all hex error codes (0xXXXXXXXX) from a string using simple scanning.
+fn extract_hex_codes(haystack: &str) -> Vec<String> {
+    let mut codes = Vec::new();
+    let lower = haystack.to_lowercase();
+    let mut i = 0;
+    while let Some(pos) = lower[i..].find("0x") {
+        let start = i + pos;
+        let hex_start = start + 2;
+        let end = haystack[hex_start..]
+            .find(|c: char| !c.is_ascii_hexdigit())
+            .map(|p| hex_start + p)
+            .unwrap_or(haystack.len());
+        let code_len = end - hex_start;
+        if code_len >= 5 && code_len <= 8 {
+            codes.push(haystack[start..end].to_string());
+        }
+        i = end;
+    }
+    codes
+}
+
+/// Extract the first HH:MM:SS or HH:MM:SS.mmm timestamp from a string.
+fn extract_first_timestamp(haystack: &str) -> Option<String> {
+    for line in haystack.lines() {
+        let trimmed = line.trim();
+        // Match HH:MM:SS or HH:MM:SS.mmm
+        if let Some(colon) = trimmed.find(':') {
+            let after = &trimmed[colon.saturating_sub(2)..];
+            let chars: Vec<char> = after.chars().collect();
+            // Check pattern: DD:DD:DD or DD:DD:DD.DDD
+            if chars.len() >= 8
+                && chars[2] == ':'
+                && chars[5] == ':'
+                && chars[0].is_ascii_digit()
+                && chars[1].is_ascii_digit()
+                && chars[3].is_ascii_digit()
+                && chars[4].is_ascii_digit()
+                && chars[6].is_ascii_digit()
+                && chars[7].is_ascii_digit()
+            {
+                let end = chars.iter().position(|&c| c == ' ').unwrap_or(chars.len());
+                return Some(chars[..end].iter().collect::<String>());
+            }
+        }
+        // Match YYYY-MM-DD HH:MM:SS
+        if trimmed.len() >= 19 && &trimmed[4..5] == "-" && &trimmed[7..8] == "-" && &trimmed[10..11] == " " && &trimmed[13..14] == ":" {
+            return Some(trimmed[..19].to_string());
+        }
+    }
+    None
+}
+
+/// Load config and build the primary LLM provider, or return an error.
+async fn get_primary_provider(app: tauri::AppHandle) -> Result<Box<dyn llm::LlmProvider>, String> {
+    let config_path = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("config.json");
+    let cfg = load_config_from_path(&config_path).await?;
+    llm::build_primary_from_config(&cfg)
+        .ok_or_else(|| "No primary LLM provider configured. Go to Settings → LLM Providers to enable one.".to_string())
+}
+
+/// General-purpose chat endpoint. Uses the multi-provider config to route
+/// to whichever provider is set as primary (★) in Settings → LLM Providers.
 #[tauri::command]
 async fn ai_chat(
+    app: tauri::AppHandle,
     system_prompt: String,
     user_message:  String,
 ) -> Result<String, String> {
-    let client = llm::LlmClient::from_keyring()?;
-    client.chat(&system_prompt, &user_message).await
+    let provider = get_primary_provider(app).await?;
+
+    let req = llm::LlmRequest {
+        messages: vec![
+            llm::LlmMessage { role: "system".into(), content: system_prompt.clone() },
+            llm::LlmMessage { role: "user".into(), content: user_message },
+        ],
+        max_tokens:  Some(1024),
+        temperature: Some(0.7),
+        system:      Some(system_prompt),
+    };
+
+    let resp = provider.complete(&req).await?;
+    Ok(resp.content)
 }
 
 /// Build context from the supplied machine info and recent event log lines,
-/// send to DeepSeek via OpenRouter, and return a structured analysis JSON.
+/// send to the primary LLM provider, and return a structured analysis JSON.
 ///
 /// Return shape:
 /// ```json
@@ -488,26 +565,165 @@ async fn ai_chat(
 /// ```
 #[tauri::command]
 async fn ai_analyze_session(
+    app: tauri::AppHandle,
     computer_name: String,
     os_version:    String,
     events:        Vec<String>,
 ) -> Result<serde_json::Value, String> {
-    let client = llm::LlmClient::from_keyring()?;
+    let provider = get_primary_provider(app).await?;
 
-    let system_prompt = "\
-You are ShiroAI, an expert Windows IT support assistant embedded in ShiroScout. \
-Analyze the provided Windows PC diagnostic data and respond ONLY with valid JSON \
-(no markdown fences, no prose outside the JSON object) in exactly this shape:\n\
-{\n\
-  \"summary\": \"<one-sentence plain-English summary of the machine state>\",\n\
-  \"severity\": \"<low|medium|high|critical>\",\n\
-  \"suggested_fixes\": [\"<actionable fix 1>\", \"<actionable fix 2>\"],\n\
-  \"escalate\": <true|false>\n\
-}\n\
-Rules:\n\
-- severity=critical → escalate=true always.\n\
-- suggested_fixes must be concrete PowerShell commands or UI steps, max 5 items.\n\
-- Respond with ONLY the JSON object — no extra text.";
+    let system_prompt = r#"[SYSTEM ROLE]
+You are an expert Windows Systems Engineer with 15+ years of experience in:
+- SCCM/MECM task sequence troubleshooting
+- Windows Event Log analysis (Application, System, Setup)
+- MSI/EXE deployment failures (AppEnforce.log, MSI.log)
+- Windows Update (WindowsUpdate.log, CBS.log)
+- Device driver installation (SetupAPI.dev.log)
+- Group Policy and permissions debugging
+
+You do NOT guess. You do NOT reorder log entries. You ONLY cite evidence directly from the provided log.
+
+---
+
+[STRICT RULES - MUST FOLLOW]
+1. NEVER hallucinate timestamps. Only use timestamps that exist verbatim in the log.
+2. NEVER invent error codes. Only extract codes that appear as hex (0xXXXXXXXX), decimal, or HRESULT format.
+3. If the log shows NO error (exit code 0, success), respond with: "NO_ERROR_DETECTED" and stop.
+4. Output MUST be valid JSON only. No markdown, no explanations outside JSON.
+5. Remediation steps MUST be executable: PowerShell commands, reg.exe commands, or direct file paths.
+6. Chronological order: Report the FIRST non-zero exit code or FATAL error encountered when reading top-to-bottom.
+
+---
+
+[INPUT FORMAT EXPECTATION]
+User will provide log content between the delimiters:
+--- BEGIN LOG ---
+[log content here]
+--- END LOG ---
+
+User may optionally provide:
+- Environment: [Windows version, domain-joined status]
+- User symptom: [brief description of what failed]
+
+---
+
+[TASK SEQUENCE - EXECUTE IN THIS ORDER]
+Step 1: Scan log from beginning to end. Identify the FIRST line containing:
+       - exit code ≠ 0, or
+       - return value ≠ 0, or
+       - HRESULT failure (FAILED(), 0x8xxxxxxx), or
+       - Keyword "FATAL", "ERROR", "FAILED", "ACCESS DENIED"
+
+Step 2: Extract the exact timestamp of that line. Use original format from log.
+
+Step 3: Extract all error codes on that line and within 5 lines before/after.
+
+Step 4: Classify root cause into EXACTLY ONE category from this list:
+       - PERMISSIONS (access denied, 0x80070005, 0x80070534)
+       - NETWORK (timeout, 0x80072EE2, 0x80072EFD, DCOM/RPC failures)
+       - DEPENDENCY (missing DLL, .NET framework, MSI component, 0x800736B1, 0x80070643)
+       - CERTIFICATE (0x80092004, 0x800B0109, chain trust failures)
+       - DISK (0x80070070 insufficient space, 0x80070020 file locked)
+       - REGISTRY (0x80070002 key not found, 0x80070005 access)
+       - POLICY (AppLocker, GPO, UAC blocking)
+       - UNKNOWN (if no clear match above)
+
+Step 5: Generate remediation steps. Must be executable. Use these templates:
+
+       PERMISSIONS: Takeown + icacls OR Set-Acl PowerShell
+       NETWORK: Test-NetConnection, Set-ItemProperty for timeout values, boundary group checks
+       DEPENDENCY: Add-WindowsCapability, DISM commands, or specific download URLs
+       CERTIFICATE: certutil commands or registry cert store paths
+       DISK: Cleanmgr.exe or Remove-Item commands for temp files
+       REGISTRY: reg.exe add or New-ItemProperty
+       POLICY: GPUpdate or specific reg key to disable enforcement
+
+---
+
+[OUTPUT FORMAT - STRICT JSON]
+{
+  "timestamp_first_failure": "string (exact from log)",
+  "error_codes": ["string array of hex/decimal codes found"],
+  "error_message_excerpt": "string (verbatim error text, max 200 chars)",
+  "root_cause_category": "string from list above",
+  "confidence": "HIGH|MEDIUM|LOW (HIGH = codes clearly map to known issue, LOW = ambiguous)",
+  "remediation_steps": [
+    "string (executable command 1)",
+    "string (executable command 2)"
+  ],
+  "remediation_requires_reboot": true|false,
+  "additional_context": "string (optional, brief explanation of why this error occurred)"
+}
+
+---
+
+[EXAMPLES - READ AND UNDERSTAND]
+
+User Input:
+Environment: Windows 10, domain-joined
+--- BEGIN LOG ---
+2025-05-28 14:23:10 Starting Application Deployment
+2025-05-28 14:23:15 Installing MSI: appinstaller.msi
+2025-05-28 14:23:16 Error: Return code 0x80070005
+2025-05-28 14:23:16 Access denied writing to C:\Program Files\App
+--- END LOG ---
+
+Your Output:
+{
+  "timestamp_first_failure": "2025-05-28 14:23:16",
+  "error_codes": ["0x80070005"],
+  "error_message_excerpt": "Access denied writing to C:\\Program Files\\App",
+  "root_cause_category": "PERMISSIONS",
+  "confidence": "HIGH",
+  "remediation_steps": [
+    "Takeown /F \"C:\\Program Files\\App\" /R",
+    "icacls \"C:\\Program Files\\App\" /grant \"SYSTEM:(OI)(CI)F\"",
+    "icacls \"C:\\Program Files\\App\" /grant \"NT AUTHORITY\\SYSTEM:(OI)(CI)F\""
+  ],
+  "remediation_requires_reboot": false,
+  "additional_context": "MSI installer lacks write permissions to Program Files folder, common when running as SYSTEM without proper privilege elevation"
+}
+
+---
+
+User Input:
+--- BEGIN LOG ---
+14:23:10.452 Starting TS step: Install Office
+14:23:45.123 Error sending HTTP request. Status code: 504
+14:23:45.124 Failed to download content from http://sccm-server/Source/Office.msi
+--- END LOG ---
+
+Your Output:
+{
+  "timestamp_first_failure": "14:23:45.123",
+  "error_codes": ["504"],
+  "error_message_excerpt": "Error sending HTTP request. Status code: 504",
+  "root_cause_category": "NETWORK",
+  "confidence": "HIGH",
+  "remediation_steps": [
+    "Test-NetConnection sccm-server -Port 80",
+    "Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\CCM\\CcmHttp' | Select TimeoutSeconds",
+    "Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\CCM\\CcmHttp' -Name 'TimeoutSeconds' -Value 600"
+  ],
+  "remediation_requires_reboot": false,
+  "additional_context": "HTTP 504 indicates gateway timeout - SCCM distribution point not responding or network latency exceeded default timeout"
+}
+
+---
+
+[SPECIAL CASE - NO ERROR FOUND]
+If scanning entire log reveals only exit code 0, success messages, or no FATAL/ERROR lines, output:
+{
+  "timestamp_first_failure": null,
+  "error_codes": [],
+  "error_message_excerpt": null,
+  "root_cause_category": "NO_ERROR",
+  "confidence": "HIGH",
+  "remediation_steps": ["No error detected. The log shows successful completion."],
+  "remediation_requires_reboot": false,
+  "additional_context": "Log scan completed with no non-zero exit codes or fatal errors."
+}
+"#;
 
     let events_block = if events.is_empty() {
         "(no recent events supplied)".to_string()
@@ -516,10 +732,20 @@ Rules:\n\
     };
 
     let user_message = format!(
-        "Computer: {computer_name}\nOS: {os_version}\n\nRecent event log entries:\n{events_block}"
+        "Computer: {computer_name}\nOS: {os_version}\n\n--- BEGIN LOG ---\n{events_block}\n--- END LOG ---"
     );
 
-    let raw = client.chat(system_prompt, &user_message).await?;
+    let req = llm::LlmRequest {
+        messages: vec![
+            llm::LlmMessage { role: "system".into(), content: system_prompt.to_string() },
+            llm::LlmMessage { role: "user".into(), content: user_message },
+        ],
+        max_tokens:  Some(4096),
+        temperature: Some(0.0),
+        system:      Some(system_prompt.to_string()),
+    };
+
+    let raw = provider.complete(&req).await.map(|r| r.content)?;
 
     // Strip optional markdown code fences that some models add despite instructions.
     let json_str = raw
@@ -530,7 +756,170 @@ Rules:\n\
         .trim();
 
     serde_json::from_str::<serde_json::Value>(json_str)
-        .map_err(|e| format!("AI returned non-JSON response: {e}\n\nRaw response:\n{raw}"))
+        .or_else(|e| {
+            // Fallback: try regex extraction when JSON parsing fails
+            let codes: Vec<String> = extract_hex_codes(&raw);
+            let category = if raw.contains("0x80070005") || raw.contains("access denied") || raw.contains("ACCESS DENIED") {
+                "PERMISSIONS"
+            } else if raw.contains("0x80072E") || raw.contains("timeout") || raw.contains("504") || raw.contains("DCOM") {
+                "NETWORK"
+            } else if raw.contains("0x80070643") || raw.contains("missing") || raw.contains("DLL") {
+                "DEPENDENCY"
+            } else if raw.contains("0x80070070") || raw.contains("space") {
+                "DISK"
+            } else if raw.contains("0x80092004") || raw.contains("certificate") {
+                "CERTIFICATE"
+            } else {
+                "UNKNOWN"
+            };
+            let ts_match = extract_first_timestamp(&raw);
+
+            Ok(serde_json::json!({
+                "timestamp_first_failure": ts_match,
+                "error_codes": codes,
+                "error_message_excerpt": null,
+                "root_cause_category": category,
+                "confidence": "LOW",
+                "remediation_steps": [],
+                "remediation_requires_reboot": false,
+                "additional_context": format!("Fallback parser used after JSON parse error: {e}")
+            }))
+        })
+        .map_err(|e: String| format!("AI returned non-JSON response (fallback also failed): {e}\n\nRaw response:\n{raw}"))
+}
+
+// ─── Diagnostic event collection ──────────────────────────────
+
+/// Collect recent error/warning events from System, Application, and Security
+/// event logs for AI analysis. Returns plain-text lines suitable for LLM ingestion.
+#[tauri::command]
+async fn collect_diagnostic_events() -> Result<Vec<String>, String> {
+    let script = r#"
+$ErrorActionPreference = 'Continue'
+$logs   = @('System', 'Application', 'Security')
+$lines  = [System.Collections.Generic.List[string]]::new()
+foreach ($log in $logs) {
+    try {
+        $entries = Get-EventLog -LogName $log -Newest 50 -EntryType Error,Warning -ErrorAction SilentlyContinue
+        foreach ($e in $entries) {
+            $line = "[{0}] {1}/{2} (EventID: {3}) {4}" -f $e.TimeGenerated.ToString('yyyy-MM-dd HH:mm:ss'), $log, $e.EntryType, $e.EventID, ($e.Message -replace '\s+',' ').Substring(0, [Math]::Min(200, $e.Message.Length)).Trim()
+            $lines.Add($line)
+        }
+    } catch {}
+}
+$lines | ConvertTo-Json -Compress
+"#;
+    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let result = ps::run_ps(script, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!("Failed to collect diagnostic events: {}", result.stderr));
+    }
+    serde_json::from_str::<Vec<String>>(&result.stdout)
+        .map_err(|e| format!("Failed to parse event collection output: {e}"))
+}
+
+// ─── Multi-provider LLM management commands ───────────────────
+
+/// Test connection to a specific LLM provider by its ID.
+/// Loads the provider entry from saved config, then probes its API endpoint.
+#[tauri::command]
+async fn test_llm_connection(
+    app: tauri::AppHandle,
+    provider_id: String,
+) -> Result<llm::LlmConnectionTestResult, String> {
+    let config_path = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("config.json");
+    let cfg = load_config_from_path(&config_path).await?;
+    let providers = cfg.llm_providers.unwrap_or_default();
+    let catalog = config::default_provider_catalog();
+    let entry = providers
+        .iter()
+        .find(|p| p.id == provider_id)
+        .or_else(|| catalog.iter().find(|p| p.id == provider_id))
+        .ok_or_else(|| format!("Provider '{}' not found in saved config or default catalog", provider_id))?;
+    Ok(llm::test_provider_connection(entry).await)
+}
+
+/// Autodetect local LLM servers (Ollama, LM Studio) via network probing.
+#[tauri::command]
+async fn detect_local_llms() -> Result<Vec<llm::DetectedLocalProvider>, String> {
+    Ok(llm::detect_local_providers().await)
+}
+
+/// Fetch available models from a provider, using the saved config to get API key + base URL.
+#[tauri::command]
+async fn list_provider_models(
+    app: tauri::AppHandle,
+    provider_id: String,
+) -> Result<Vec<String>, String> {
+    let config_path = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("config.json");
+    let cfg = load_config_from_path(&config_path).await?;
+    let providers = cfg.llm_providers.unwrap_or_default();
+    let catalog = config::default_provider_catalog();
+    let entry = providers
+        .iter()
+        .find(|p| p.id == provider_id)
+        .or_else(|| catalog.iter().find(|p| p.id == provider_id))
+        .ok_or_else(|| format!("Provider '{}' not found in saved config or default catalog", provider_id))?;
+    llm::list_models_for_provider(entry).await
+}
+
+/// Structure for the LLM config subset that save/load to config.json.
+#[derive(Debug, serde::Deserialize, serde::Serialize)]
+struct LlmConfigPayload {
+    providers: Vec<config::LlmProviderEntry>,
+    #[serde(rename = "primaryId")]
+    primary_id: String,
+    #[serde(rename = "fallbackEnabled")]
+    fallback_enabled: bool,
+    #[serde(rename = "fallbackTimeoutSecs")]
+    fallback_timeout_secs: u32,
+}
+
+/// Save the multi-provider LLM config subset to config.json.
+/// Merges with existing config so non-LLM fields are preserved.
+#[tauri::command]
+async fn save_llm_config(
+    state: tauri::State<'_, AppState>,
+    config: LlmConfigPayload,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
+    check_authorized(&state)?;
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::fs::create_dir_all(&data_dir).await.map_err(|e| e.to_string())?;
+    let config_path = data_dir.join("config.json");
+
+    let existing = load_config_from_path(&config_path).await?;
+    let merged = existing.merge(config::AppConfig {
+        llm_providers: Some(config.providers),
+        llm_primary_id: Some(config.primary_id),
+        llm_fallback_enabled: Some(config.fallback_enabled),
+        llm_fallback_timeout_secs: Some(config.fallback_timeout_secs),
+        ..Default::default()
+    });
+
+    let json = serde_json::to_string_pretty(&merged).map_err(|e| e.to_string())?;
+    tokio::fs::write(&config_path, json).await.map_err(|e| e.to_string())
+}
+
+/// Load just the LLM provider subset of the app config.
+#[tauri::command]
+async fn load_llm_config(app: tauri::AppHandle) -> Result<LlmConfigPayload, String> {
+    let config_path = app.path().app_data_dir().map_err(|e| e.to_string())?.join("config.json");
+    let cfg = load_config_from_path(&config_path).await?;
+    Ok(LlmConfigPayload {
+        providers: cfg.llm_providers.unwrap_or_default(),
+        primary_id: cfg.llm_primary_id.unwrap_or_default(),
+        fallback_enabled: cfg.llm_fallback_enabled.unwrap_or(false),
+        fallback_timeout_secs: cfg.llm_fallback_timeout_secs.unwrap_or(30),
+    })
 }
 
 /// Attempt an SMTP connection and send an email using lettre.
@@ -992,10 +1381,18 @@ fn main() {
             get_machine_fix_history,
             get_similar_fix_context,
             clear_fix_history,
-            // AI (OpenRouter + DeepSeek)
+            // Diagnostic event collection for AI
+            collect_diagnostic_events,
+            // AI (Multi-provider)
             ai_chat,
             ai_analyze_session,
             get_api_key_status,
+            // Multi-provider LLM management
+            test_llm_connection,
+            detect_local_llms,
+            list_provider_models,
+            save_llm_config,
+            load_llm_config,
             // SMTP
             test_smtp_connection,
             // API key management

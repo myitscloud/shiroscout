@@ -441,30 +441,66 @@ pub async fn get_system_info() -> Result<serde_json::Value, String> {
     let cmd = r#"
 $os  = Get-CimInstance Win32_OperatingSystem
 $cs  = Get-CimInstance Win32_ComputerSystem
+$cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
 $bio = Get-CimInstance Win32_BIOS
-$proc = Get-CimInstance Win32_Processor | Select-Object -First 1
-$gpu  = Get-CimInstance Win32_VideoController | Select-Object -First 1
+$ram = Get-CimInstance Win32_PhysicalMemory
+$gpu = Get-CimInstance Win32_VideoController | Select-Object -First 1
+$mb  = Get-CimInstance Win32_BaseBoard
+$net = Get-NetIPConfiguration | Where-Object {$_.IPv4DefaultGateway} | Select-Object -First 1
+$up  = (Get-Date) - $os.LastBootUpTime
+$tR  = [math]::Round($os.TotalVisibleMemorySize/1MB,1)
+$uR  = [math]::Round(($os.TotalVisibleMemorySize - $os.FreePhysicalMemory)/1MB,1)
+$ramSpd = ($ram | Select-Object -First 1).Speed
+$ramSlots = @($ram | Where-Object {$_.Capacity -gt 0}).Count
 [PSCustomObject]@{
-    osName       = $os.Caption
-    osVersion    = $os.Version
-    osBuild      = $os.BuildNumber
-    installDate  = $os.InstallDate.ToString('yyyy-MM-dd')
-    manufacturer = $cs.Manufacturer
-    model        = $cs.Model
-    serialNum    = $bio.SerialNumber
-    biosVersion  = $bio.SMBIOSBIOSVersion
-    cpuName      = $proc.Name
-    cpuCores     = $proc.NumberOfCores
-    cpuLogical   = $proc.NumberOfLogicalProcessors
-    totalRAM     = [math]::Round($os.TotalVisibleMemorySize / 1MB)
-    gpuName      = $gpu.Name
-    gpuRAM       = if ($gpu.AdapterRAM) { [math]::Round($gpu.AdapterRAM / 1GB, 1) } else { 0 }
+  osName="$($os.Caption -replace 'Microsoft Windows ','Windows ')"; osVersion="$($os.Version)"; osArch="$($os.OSArchitecture)"
+  osInstall=$os.InstallDate.ToString('yyyy-MM-dd'); lastBoot=$os.LastBootUpTime.ToString('yyyy-MM-dd HH:mm:ss')
+  uptime="$($up.Days) days $($up.Hours) hours $($up.Minutes) minutes"; license="Activated"
+  fqdn="$($cs.DNSHostName).$($cs.Domain)"; domain="$($cs.Domain)"; manufacturer="$($cs.Manufacturer)"; model="$($cs.Model)"
+  serial="$($bio.SerialNumber)"; biosVer="$($bio.SMBIOSBIOSVersion)"; biosDate=$bio.ReleaseDate.ToString('yyyy-MM-dd')
+  cpuName="$($cpu.Name -replace '\s+',' ')"; cpuCores=[int]$cpu.NumberOfCores; cpuThreads=[int]$cpu.NumberOfLogicalProcessors
+  cpuBaseMHz=[int]$cpu.CurrentClockSpeed; cpuMaxMHz=[int]$cpu.MaxClockSpeed; cpuUsePct=[int]$cpu.LoadPercentage
+  totalRAMGB=$tR; usedRAMGB=$uR; ramSpeed=if($ramSpd){[int]$ramSpd}else{0}; ramSlots=[int]$ramSlots
+  gpuName="$($gpu.Name)"; gpuVRAMMB=if($gpu.AdapterRAM){[int]($gpu.AdapterRAM/1MB)}else{0}; gpuDriver="$($gpu.DriverVersion)"
+  ipv4=($net.IPv4Address.IPAddress -join ''); gateway=($net.IPv4DefaultGateway.NextHop -join '')
+  dns1=(($net.DNSServer | Where-Object {$_.AddressFamily -eq 2} | Select-Object -ExpandProperty ServerAddresses -First 1) -join '')
+  mac=(Get-NetAdapter -InterfaceIndex $net.InterfaceIndex -ErrorAction SilentlyContinue).MacAddress
 } | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(25) };
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     serde_json::from_str(result.stdout.trim())
         .map_err(|e| format!("Failed to parse system info: {e}"))
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  WORKSTATION FEATURES — RDP, PSRemoting, SCCM, workstation type
+// ═══════════════════════════════════════════════════════════════
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct WorkstationFeatures {
+    pub workstation: String,
+    #[serde(rename = "rdpEnabled")]
+    pub rdp_enabled: bool,
+    #[serde(rename = "psRemotingEnabled")]
+    pub ps_remoting_enabled: bool,
+    #[serde(rename = "sccmInstalled")]
+    pub sccm_installed: bool,
+}
+
+pub async fn check_workstation_features() -> Result<WorkstationFeatures, String> {
+    let cmd = r#"
+$rdp   = try { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -EA Stop).fDenyTSConnections -eq 0 } catch { $false }
+$psrem = try { if ((Get-Service WinRM -EA 0).Status -eq 'Running') { Test-WSMan -ComputerName localhost -EA 0 | Out-Null; $true } else { $false } } catch { $false }
+$cs    = Get-CimInstance Win32_ComputerSystem
+$ws    = if ($cs.PartOfDomain) { 'domain' } else { 'workgroup' }
+$sccm  = (Test-Path "$env:SystemRoot\CCM") -or ((Get-Service CcmExec -EA 0).Status -eq 'Running')
+[PSCustomObject]@{ workstation=$ws; rdpEnabled=$rdp; psRemotingEnabled=$psrem; sccmInstalled=$sccm } | ConvertTo-Json -Compress
+"#;
+    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
+    serde_json::from_str(result.stdout.trim())
+        .map_err(|e| format!("Failed to parse workstation features: {e}"))
 }
 
 // ═══════════════════════════════════════════════════════════════

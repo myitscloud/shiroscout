@@ -142,7 +142,7 @@ impl LlmProvider for OpenAiCompatible {
             }
             _ => Ok(match self.config.id.as_str() {
                 "openai"     => vec!["gpt-4o".to_string(), "gpt-4o-mini".to_string(), "gpt-4-turbo".to_string()],
-                "deepseek"   => vec!["deepseek-chat".to_string(), "deepseek-reasoner".to_string()],
+                "deepseek"   => vec!["deepseek-v4-flash".to_string(), "deepseek-reasoner".to_string()],
                 "openrouter" => vec!["openai/gpt-4o".to_string(), "anthropic/claude-3.5-sonnet".to_string(), "google/gemini-pro".to_string()],
                 "mistral"    => vec!["mistral-large-latest".to_string(), "mistral-small-latest".to_string()],
                 "groq"       => vec!["llama-3.3-70b-versatile".to_string(), "mixtral-8x7b-32768".to_string()],
@@ -256,6 +256,59 @@ pub fn provider_entry_to_config(entry: &crate::config::LlmProviderEntry) -> Prov
         model: entry.model.clone().unwrap_or_default(),
         enabled: entry.enabled,
     }
+}
+
+/// Build a `ProviderConfig` from a `LlmProviderEntry` and load the API key from the OS keyring.
+pub fn build_provider_from_entry(entry: &crate::config::LlmProviderEntry) -> Box<dyn LlmProvider> {
+    build_provider(provider_entry_to_config(entry))
+}
+
+/// Find the primary (enabled, with API key) provider from the saved config and build it.
+/// If no explicit primary is configured, auto-selects the first enabled provider that has
+/// a stored API key (or is a local provider).
+/// Returns None if no usable provider is found.
+pub fn build_primary_from_config(config: &crate::config::AppConfig) -> Option<Box<dyn LlmProvider>> {
+    let providers = config.llm_providers.as_ref()?;
+    let primary_id = config.llm_primary_id.as_deref().unwrap_or("");
+
+    // Try the explicitly configured primary first
+    if !primary_id.is_empty() {
+        if let Some(entry) = providers.iter().find(|p| p.id == primary_id && p.enabled) {
+            if provider_is_usable(entry) {
+                return Some(build_provider_from_entry(entry));
+            }
+        }
+    }
+
+    // Fallback: auto-select the first enabled provider that has a usable key
+    for entry in providers.iter().filter(|p| p.enabled) {
+        if provider_is_usable(entry) {
+            return Some(build_provider_from_entry(entry));
+        }
+    }
+
+    None
+}
+
+/// Returns true if a provider entry is usable:
+/// - Local providers (ollama, lmstudio) are always usable (no key needed)
+/// - Cloud providers require a stored API key
+fn provider_is_usable(entry: &crate::config::LlmProviderEntry) -> bool {
+    if entry.category == "local" {
+        return true;
+    }
+    let api_key = keyring::Entry::new("shiroscout", &entry.id)
+        .ok()
+        .and_then(|e| e.get_password().ok())
+        .unwrap_or_default();
+    !api_key.is_empty()
+}
+
+/// List models for a provider identified by its ID. Loads config from the saved LLM config.
+/// Returns the model names available from that provider.
+pub async fn list_models_for_provider(entry: &crate::config::LlmProviderEntry) -> Result<Vec<String>, String> {
+    let provider = build_provider_from_entry(entry);
+    provider.list_models().await
 }
 
 pub struct ProviderRegistry {

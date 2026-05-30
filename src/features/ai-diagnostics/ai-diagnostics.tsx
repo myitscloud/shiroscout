@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import {
+  aiChat,
+  aiAnalyzeSession,
+  collectDiagnosticEvents,
+  runPs,
+} from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type FixLevel = "L1" | "L2" | "L3" | "L4";
@@ -14,7 +21,7 @@ type ApproveState =
 
 interface AiFinding {
   approveState: ApproveState;
-  command: string; // exact PS command
+  command: string;
   confidence: number; // 0-100
   eventIds: number[];
   id: string;
@@ -76,97 +83,81 @@ const LEVEL_META: Record<
   },
 };
 
-// ─── Simulated AI findings ────────────────────────────────────
-// In production these come from LLM analysis of collected event logs
-const SIMULATED_FINDINGS: AiFinding[] = [
-  {
-    id: "f1",
-    level: "L1",
-    confidence: 98,
-    title: "Print Spooler service stopped",
-    summary:
-      "Event ID 7034 detected 3 times in 24h. Spooler terminated unexpectedly. Safe to restart automatically.",
-    command: "Restart-Service -Name Spooler -Force -Verbose",
-    eventIds: [7034],
-    approveState: "pending",
-  },
-  {
-    id: "f2",
-    level: "L1",
-    confidence: 94,
-    title: "High disk usage on C: (81%)",
-    summary:
-      "C: drive at 81%. Top consumers: WinSxS (12GB), Temp (1.8GB), Recycle Bin (3.2GB). Cleanup is safe.",
-    command:
-      "Remove-Item $env:TEMP\\* -Recurse -Force -EA 0; cleanmgr /d C: /sagerun:1",
-    eventIds: [],
-    approveState: "pending",
-  },
-  {
-    id: "f3",
-    level: "L2",
-    confidence: 87,
-    title: "Disk hardware error — Event ID 51",
-    summary:
-      "Paging operation error on Harddisk0. May indicate a failing drive or bad sectors. SMART check recommended before any writes.",
-    command:
-      "Get-PhysicalDisk | Get-StorageReliabilityCounter | Select-Object DeviceId,ReadErrorsTotal,WriteErrorsTotal,Temperature | Format-List",
-    eventIds: [51],
-    approveState: "pending",
-  },
-  {
-    id: "f4",
-    level: "L2",
-    confidence: 82,
-    title: "Multiple failed logon attempts (Event 4625)",
-    summary:
-      "3 failed logon attempts for 'administrator' from 192.168.1.55 in 2 minutes. Possible brute-force attempt. Consider blocking the source IP.",
-    command:
-      "New-NetFirewallRule -DisplayName 'Block Suspicious IP' -Direction Inbound -RemoteAddress 192.168.1.55 -Action Block",
-    eventIds: [4625],
-    approveState: "pending",
-  },
-  {
-    id: "f5",
-    level: "L1",
-    confidence: 91,
-    title: "Windows Update pending — 1 Critical patch",
-    summary:
-      "KB5036980 (May 2024 Cumulative Update) classified Critical. No pending reboots currently. Safe to trigger download.",
-    command:
-      "Get-WindowsUpdate -KBArticleID KB5036980 -AcceptAll -Download -Verbose",
-    eventIds: [],
-    approveState: "pending",
-  },
-];
+// ─── Parse AI response JSON into AiFinding[] ──────────────────
+function parseAiFindings(
+  raw: Record<string, unknown>
+): AiFinding[] {
+  const steps = Array.isArray(raw.remediation_steps)
+    ? (raw.remediation_steps as string[])
+    : [];
+  const errorCodes = Array.isArray(raw.error_codes)
+    ? (raw.error_codes as string[])
+    : [];
+  const category = (raw.root_cause_category as string) ?? "UNKNOWN";
+  const confidenceStr = (raw.confidence as string) ?? "MEDIUM";
 
-// ─── Simulated AI chat responses ──────────────────────────────
-function getAiResponse(input: string): string {
-  const q = input.toLowerCase();
-  if (q.includes("spooler") || q.includes("print")) {
-    return "The Print Spooler (Event 7034) crashed 3 times in the last 24 hours. The service is currently stopped. I recommend restarting it — this is classified L1 (safe auto-fix) with 98% confidence. The exact command is shown in the findings panel.";
+  const confidenceMap: Record<string, number> = {
+    HIGH: 90,
+    MEDIUM: 70,
+    LOW: 40,
+  };
+  const confidence = confidenceMap[confidenceStr] ?? 50;
+
+  const levelMap: Record<string, FixLevel> = {
+    PERMISSIONS: "L2",
+    NETWORK: "L2",
+    DEPENDENCY: "L2",
+    CERTIFICATE: "L3",
+    DISK: "L2",
+    REGISTRY: "L3",
+    POLICY: "L3",
+    NO_ERROR: "L1",
+    UNKNOWN: "L2",
+  };
+  const level = levelMap[category] ?? "L2";
+
+  // Extract numeric event IDs from error codes if possible
+  const eventIds: number[] = errorCodes
+    .filter((c) => /^\d+$/.test(c))
+    .map(Number);
+
+  const findings: AiFinding[] = [];
+  const summary = (raw.timestamp_first_failure as string) ?? "";
+  const context = (raw.additional_context as string) ?? "";
+
+  // Create one finding per remediation step, or a single finding if no steps
+  if (steps.length > 0) {
+    steps.forEach((step, i) => {
+      findings.push({
+        id: `ai-${Date.now()}-${i}`,
+        level,
+        confidence,
+        title: category === "NO_ERROR"
+          ? "No issues detected"
+          : `${category} — ${summary || "Issue found"}`,
+        summary: context || step,
+        command: step,
+        eventIds,
+        approveState: "pending",
+      });
+    });
+  } else {
+    findings.push({
+      id: `ai-${Date.now()}-0`,
+      level,
+      confidence,
+      title:
+        category === "NO_ERROR"
+          ? "No issues detected"
+          : `${category} issue detected`,
+      summary: context || summary || `Root cause: ${category}`,
+      command: "",
+      eventIds,
+      approveState: "pending",
+    });
   }
-  if (q.includes("disk") || q.includes("storage") || q.includes("drive")) {
-    return "I detected two disk-related issues: C: is at 81% usage (L1 — cleanup available), and there's a hardware paging error (Event 51, L2 — needs review before action). The Event 51 could indicate a failing drive — I'd recommend running SMART checks before any large writes.";
-  }
-  if (
-    q.includes("security") ||
-    q.includes("logon") ||
-    q.includes("login") ||
-    q.includes("brute")
-  ) {
-    return "I found 3 failed logon attempts for the 'administrator' account from 192.168.1.55 within a 2-minute window. This pattern matches a brute-force attempt. This is L2 — I can generate a firewall rule to block the IP but it requires your approval first since it's a network policy change.";
-  }
-  if (q.includes("update") || q.includes("patch") || q.includes("kb")) {
-    return "There's 1 critical Windows update pending: KB5036980 (May 2024 Cumulative Update). No reboot is currently scheduled so it's safe to trigger the download now. This is L1 — I can queue it automatically.";
-  }
-  if (q.includes("l1") || q.includes("l2") || q.includes("level")) {
-    return "I use 4 risk levels: L1 (safe, auto-run available), L2 (moderate impact, needs your approval), L3 (high impact, senior tech required), L4 (critical/destructive, documented approval needed). For this machine I found 3 L1 fixes and 2 L2 fixes requiring your review.";
-  }
-  if (q.includes("summary") || q.includes("overview") || q.includes("what")) {
-    return "Summary for DESKTOP-CORP01: I analyzed 200+ events across System, Application, and Security logs. Found 5 issues: 3 safe L1 auto-fixes (Spooler restart, disk cleanup, Windows Update) and 2 L2 items needing your review (disk hardware error, suspicious logon attempts). Overall health: ⚠ Fair.";
-  }
-  return `Analyzing logs for "${input}"… I found relevant events in the System and Security logs. Check the findings panel on the right for detailed recommendations with confidence scores and exact PowerShell commands.`;
+
+  return findings;
 }
 
 // ─── PS Command preview box ───────────────────────────────────
@@ -229,7 +220,7 @@ function PsPreview({ cmd }: { cmd: string }) {
           lineHeight: 1.6,
         }}
       >
-        <span style={{ color: ss.accentBlue }}>PS&gt; </span>
+        <span style={{ color: ss.accentBlue }}>{"PS> "}</span>
         {cmd}
       </div>
     </div>
@@ -364,6 +355,22 @@ function FindingCard({
             ✓ DONE
           </span>
         )}
+        {state === "error" && (
+          <span
+            style={{
+              fontSize: 9,
+              padding: "2px 7px",
+              borderRadius: 8,
+              background: ss.badgeErrBg,
+              color: ss.badgeErr,
+              fontFamily: ss.fontMono,
+              fontWeight: 600,
+              flexShrink: 0,
+            }}
+          >
+            ERROR
+          </span>
+        )}
         {state === "denied" && (
           <span
             style={{
@@ -448,47 +455,49 @@ function FindingCard({
         </div>
       )}
 
-      {/* PS command toggle */}
-      <button
-        onClick={() => setExpanded((p) => !p)}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 5,
-          background: "none",
-          border: "none",
-          cursor: "pointer",
-          fontSize: 10,
-          color: ss.accentBlue,
-          fontFamily: ss.fontUI,
-          padding: 0,
-          marginBottom: expanded ? 0 : 4,
-        }}
-      >
-        <svg
-          fill="none"
-          height="10"
-          stroke="currentColor"
-          strokeWidth="2"
-          style={{
-            transform: expanded ? "rotate(90deg)" : "rotate(0)",
-            transition: "transform .15s",
-          }}
-          viewBox="0 0 24 24"
-          width="10"
-        >
-          <polyline points="9 18 15 12 9 6" />
-        </svg>
-        {expanded ? "Hide" : "Show"} PowerShell Command
-      </button>
-
-      {expanded && <PsPreview cmd={finding.command} />}
+      {/* PS command toggle — only if there's a command */}
+      {finding.command && (
+        <>
+          <button
+            onClick={() => setExpanded((p) => !p)}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 5,
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              fontSize: 10,
+              color: ss.accentBlue,
+              fontFamily: ss.fontUI,
+              padding: 0,
+              marginBottom: expanded ? 0 : 4,
+            }}
+          >
+            <svg
+              fill="none"
+              height="10"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                transform: expanded ? "rotate(90deg)" : "rotate(0)",
+                transition: "transform .15s",
+              }}
+              viewBox="0 0 24 24"
+              width="10"
+            >
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+            {expanded ? "Hide" : "Show"} PowerShell Command
+          </button>
+          {expanded && <PsPreview cmd={finding.command} />}
+        </>
+      )}
 
       {/* Action buttons */}
-      {state === "pending" && (
+      {state === "pending" && finding.command && (
         <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
           {meta.autoRun ? (
-            // L1 — direct run button
             <button
               onClick={() => onRun(finding.id)}
               style={{
@@ -521,7 +530,6 @@ function FindingCard({
               Run Fix (L1 — Auto-Safe)
             </button>
           ) : (
-            // L2+ — approve/deny buttons
             <>
               <div
                 style={{
@@ -586,6 +594,38 @@ function FindingCard({
         </div>
       )}
 
+      {state === "pending" && !finding.command && (
+        <div style={{ marginTop: 10 }}>
+          <div
+            style={{
+              padding: "6px 10px",
+              borderRadius: 6,
+              background: ss.bgRaised,
+              border: `1px solid ${ss.border}`,
+              fontSize: 10,
+              color: ss.textMuted,
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            <svg
+              fill="none"
+              height="11"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="11"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" x2="12" y1="8" y2="12" />
+              <line x1="12" x2="12.01" y1="16" y2="16" />
+            </svg>
+            No executable command available — review manually
+          </div>
+        </div>
+      )}
+
       {/* Approved — waiting to run */}
       {state === "approved" && (
         <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
@@ -626,15 +666,25 @@ function FindingCard({
   );
 }
 
+// ─── System prompt for AI chat ────────────────────────────────
+const CHAT_SYSTEM_PROMPT =
+  "You are ShiroAI, an expert Windows IT support assistant embedded in ShiroScout. " +
+  "You help technicians diagnose Windows PC issues by analyzing event logs and " +
+  "suggesting PowerShell remediation commands. Keep answers concise, practical, " +
+  "and focused on actionable fixes. When you recommend a PowerShell command, " +
+  "make sure it is a single copy-paste-ready line.";
+
 // ─── Main AI Diagnostics page ─────────────────────────────────
 export default function AiDiagnostics() {
-  const { pcName, addLog } = useEnvironment();
+  const { pcName, env, addLog } = useEnvironment();
+  const navigate = useNavigate();
   const [findings, setFindings] = useState<AiFinding[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState("");
   const [collecting, setCollecting] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzed, setAnalyzed] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const ts = () => new Date().toLocaleTimeString("en-US", { hour12: false });
@@ -644,11 +694,12 @@ export default function AiDiagnostics() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Collect logs + analyze
+  // Collect real logs + analyze via multi-provider LLM
   async function handleCollectAndAnalyze() {
     setCollecting(true);
     setFindings([]);
     setAnalyzed(false);
+    setAiError(null);
 
     addLog("log-info", `[AI] Collecting event logs from ${pcName}…`);
     setMessages([
@@ -659,48 +710,75 @@ export default function AiDiagnostics() {
       },
     ]);
 
-    // Simulate log collection
-    await new Promise((r) => setTimeout(r, 800));
-    addLog(
-      "log-info",
-      "[AI] Collected 200 events from System, Application, Security logs"
-    );
-    setCollecting(false);
-    setAnalyzing(true);
+    try {
+      // Step 1: Collect real diagnostic events from the backend
+      const events = await collectDiagnosticEvents();
+      addLog(
+        "log-info",
+        `[AI] Collected ${events.length} events from System, Application, Security logs`
+      );
 
-    setMessages((p) => [
-      ...p,
-      {
-        role: "assistant",
-        content: `Collected 200 events from System, Application, and Security logs on ${pcName}. Now analyzing with AI…`,
-        ts: ts(),
-      },
-    ]);
+      setCollecting(false);
+      setAnalyzing(true);
 
-    // Simulate AI analysis
-    await new Promise((r) => setTimeout(r, 1400));
-    setFindings(SIMULATED_FINDINGS);
-    setAnalyzing(false);
-    setAnalyzed(true);
+      setMessages((p) => [
+        ...p,
+        {
+          role: "assistant",
+          content: `Collected ${events.length} events from System, Application, and Security logs on ${pcName}. Now analyzing with AI…`,
+          ts: ts(),
+        },
+      ]);
 
-    const l1 = SIMULATED_FINDINGS.filter((f) => f.level === "L1").length;
-    const l2 = SIMULATED_FINDINGS.filter((f) => f.level === "L2").length;
+      // Step 2: Send events to the primary LLM provider for analysis
+      const osVersion = `Windows (${env.envType} environment${env.latency ? `, ${env.latency}ms latency` : ""})`;
 
-    addLog(
-      "log-ai",
-      `[AI] Analysis complete — ${l1} L1 auto-fixes, ${l2} L2 findings requiring review`
-    );
-    setMessages((p) => [
-      ...p,
-      {
-        role: "assistant",
-        content: `Analysis complete for ${pcName}. I found **${SIMULATED_FINDINGS.length} issues**: ${l1} safe L1 auto-fixes and ${l2} items requiring your review (L2+). See the findings panel for details, confidence scores, and exact PowerShell commands. Ask me anything about this machine.`,
-        ts: ts(),
-      },
-    ]);
+      const raw = await aiAnalyzeSession(pcName, osVersion, events);
+
+      // Step 3: Parse AI response into findings
+      const parsedFindings = parseAiFindings(raw);
+
+      setFindings(parsedFindings);
+      setAnalyzing(false);
+      setAnalyzed(true);
+
+      const l1 = parsedFindings.filter((f) => f.level === "L1").length;
+      const l2 = parsedFindings.filter((f) => f.level !== "L1").length;
+
+      addLog(
+        "log-ai",
+        `[AI] Analysis complete — ${l1} L1 auto-fixes, ${l2} L2+ findings requiring review`
+      );
+      setMessages((p) => [
+        ...p,
+        {
+          role: "assistant",
+          content:
+            `Analysis complete for ${pcName}. I found **${parsedFindings.length} issues**: ${l1} safe L1 auto-fixes and ${l2} items requiring your review (L2+). See the findings panel for details and exact PowerShell commands. Ask me anything about this machine.`,
+          ts: ts(),
+        },
+      ]);
+    } catch (err) {
+      setCollecting(false);
+      setAnalyzing(false);
+      setAiError(
+        err instanceof Error ? err.message : String(err)
+      );
+      addLog("log-err", `[AI] Diagnostic failed: ${err}`);
+      setMessages((p) => [
+        ...p,
+        {
+          role: "system",
+          content: `Error: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+          ts: ts(),
+        },
+      ]);
+    }
   }
 
-  // Chat send
+  // Chat send — calls real ai_chat backend
   const handleSend = useCallback(async () => {
     const text = inputText.trim();
     if (!(text && analyzed)) {
@@ -711,13 +789,39 @@ export default function AiDiagnostics() {
     setMessages((p) => [...p, { role: "user", content: text, ts: ts() }]);
     addLog("log-ai", `[AI] Query: "${text.substring(0, 50)}"`);
 
-    await new Promise((r) => setTimeout(r, 700));
-    const response = getAiResponse(text);
-    setMessages((p) => [
-      ...p,
-      { role: "assistant", content: response, ts: ts() },
-    ]);
-  }, [inputText, analyzed, addLog]);
+    try {
+      // Build context from current findings
+      const findingsContext =
+        findings.length > 0
+          ? `\n\nCurrent findings for ${pcName}:\n${findings
+              .map(
+                (f) =>
+                  `- [${f.level}] ${f.title} (confidence: ${f.confidence}%)`
+              )
+              .join("\n")}`
+          : "";
+
+      const response = await aiChat(
+        CHAT_SYSTEM_PROMPT,
+        `${text}${findingsContext}`
+      );
+      setMessages((p) => [
+        ...p,
+        { role: "assistant", content: response, ts: ts() },
+      ]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setMessages((p) => [
+        ...p,
+        {
+          role: "system",
+          content: `Chat error: ${msg}`,
+          ts: ts(),
+        },
+      ]);
+      addLog("log-err", `[AI] Chat error: ${msg}`);
+    }
+  }, [inputText, analyzed, findings, pcName, addLog]);
 
   // Approve / deny / run
   const handleApprove = useCallback(
@@ -749,10 +853,11 @@ export default function AiDiagnostics() {
     [findings, addLog]
   );
 
+  // Run fix — real PowerShell execution via Tauri
   const handleRun = useCallback(
     async (id: string) => {
       const finding = findings.find((f) => f.id === id);
-      if (!finding) {
+      if (!finding || !finding.command) {
         return;
       }
 
@@ -762,26 +867,60 @@ export default function AiDiagnostics() {
       addLog("log-info", `[AI] Running fix: ${finding.title}`);
       addLog("log-info", `[AI] PS> ${finding.command.substring(0, 60)}…`);
 
-      // Tauri: await invoke("run_ps", { cmd: finding.command })
-      await new Promise((r) => setTimeout(r, 1200 + Math.random() * 600));
-
-      setFindings((p) =>
-        p.map((f) =>
-          f.id === id
-            ? { ...f, approveState: "done", result: "Completed successfully" }
-            : f
-        )
-      );
-      addLog("log-ok", `[AI] Fix completed: ${finding.title}`);
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: `✓ Fix applied: **${finding.title}**. Command ran successfully. Result has been logged to Fix History.`,
-          ts: ts(),
-        },
-      ]);
+      try {
+        const result = await runPs(finding.command, undefined, 3600);
+        if (result.success) {
+          setFindings((p) =>
+            p.map((f) =>
+              f.id === id
+                ? {
+                    ...f,
+                    approveState: "done",
+                    result: `Completed in ${result.duration_ms}ms`,
+                  }
+                : f
+            )
+          );
+          addLog("log-ok", `[AI] Fix completed: ${finding.title} (${result.duration_ms}ms)`);
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: "assistant",
+              content: `✓ Fix applied: **${finding.title}**. Command ran successfully (${result.duration_ms}ms).`,
+              ts: ts(),
+            },
+          ]);
+        } else {
+          setFindings((p) =>
+            p.map((f) =>
+              f.id === id
+                ? {
+                    ...f,
+                    approveState: "error",
+                    result: result.stderr || "Command failed",
+                  }
+                : f
+            )
+          );
+          addLog("log-err", `[AI] Fix failed: ${finding.title} — ${result.stderr}`);
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: "system",
+              content: `✗ Fix failed: **${finding.title}**. Error: ${result.stderr || "Unknown error"}`,
+              ts: ts(),
+            },
+          ]);
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setFindings((p) =>
+          p.map((f) =>
+            f.id === id ? { ...f, approveState: "error", result: msg } : f
+          )
+        );
+        addLog("log-err", `[AI] Fix error: ${finding.title} — ${msg}`);
+      }
     },
     [findings, addLog]
   );
@@ -909,6 +1048,56 @@ export default function AiDiagnostics() {
         </button>
       </div>
 
+      {/* AI error banner */}
+      {aiError && (
+        <div
+          style={{
+            background: ss.badgeErrBg,
+            border: "1px solid rgba(248,81,73,.3)",
+            borderRadius: 8,
+            padding: "10px 14px",
+            marginBottom: 14,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <svg
+            fill="none"
+            height="14"
+            stroke={ss.badgeErr}
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="14"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" x2="12" y1="8" y2="12" />
+            <line x1="12" x2="12.01" y1="16" y2="16" />
+          </svg>
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 600, color: ss.badgeErr }}>
+              AI Analysis Failed
+            </div>
+            <div style={{ fontSize: 11, color: ss.textSecondary, marginTop: 2 }}>
+              {aiError}
+            </div>
+          </div>
+          <button
+            onClick={() => setAiError(null)}
+            style={{
+              marginLeft: "auto",
+              background: "none",
+              border: "none",
+              color: ss.textMuted,
+              cursor: "pointer",
+              fontSize: 14,
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Stats strip — only show after analysis */}
       {analyzed && (
         <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
@@ -1015,7 +1204,7 @@ export default function AiDiagnostics() {
           >
             Click{" "}
             <strong style={{ color: ss.accentBlue }}>
-              Collect &amp; Analyze Logs
+              Collect & Analyze Logs
             </strong>{" "}
             to gather event logs and run AI-powered diagnostics. I'll identify
             issues, assign risk levels (L1–L4), show confidence scores, and
@@ -1183,6 +1372,8 @@ export default function AiDiagnostics() {
                         color: msg.role === "user" ? "#c9d1d9" : ss.textPrimary,
                         fontSize: 12,
                         lineHeight: 1.55,
+                        whiteSpace: "pre-wrap",
+                        wordBreak: "break-word",
                       }}
                     >
                       {msg.content}
@@ -1274,12 +1465,32 @@ export default function AiDiagnostics() {
                   to create ticket
                 </div>
                 <button
-                  onClick={() =>
-                    addLog(
-                      "log-info",
-                      "[TICKET] Creating ticket from AI fix log…"
-                    )
-                  }
+                  onClick={() => {
+                    // Write resolved AI findings into the activity log
+                    // so the Tickets page picks them up in the ticket body
+                    findings
+                      .filter((f) => f.approveState === "done")
+                      .forEach((f) => {
+                        addLog(
+                          "log-ok",
+                          `[OK] ${f.title} — ${f.command?.substring(0, 60) ?? ""}`
+                        );
+                      });
+                    findings
+                      .filter(
+                        (f) =>
+                          f.approveState === "pending" ||
+                          f.approveState === "denied"
+                      )
+                      .forEach((f) => {
+                        addLog(
+                          "log-warn",
+                          `[WARN] Skipped: ${f.title} (${f.approveState})`
+                        );
+                      });
+                    addLog("log-info", "[TICKET] Navigating to Tickets page…");
+                    navigate("/integrations/tickets");
+                  }}
                   style={{
                     padding: "5px 12px",
                     borderRadius: 5,

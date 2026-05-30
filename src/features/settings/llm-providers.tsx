@@ -32,7 +32,7 @@ function statusDot(status: ConnStatus): { color: string; label: string } {
 
 // ─── Default provider catalog (mirrors Rust default_provider_catalog) ──
 const DEFAULT_PROVIDERS: LlmProviderEntry[] = [
-  { id: "anthropic", displayName: "Anthropic Claude", providerType: "anthropic",    model: "claude-sonnet-4-5-20251022", baseUrl: "https://api.anthropic.com",                         enabled: true,  apiKeySet: false, category: "cloud", isFallback: false, sortOrder: 0 },
+  { id: "anthropic", displayName: "Anthropic Claude", providerType: "anthropic",    model: "claude-sonnet-4-5-20251022", baseUrl: "https://api.anthropic.com",                         enabled: false,  apiKeySet: false, category: "cloud", isFallback: false, sortOrder: 0 },
   { id: "openai",    displayName: "OpenAI",            providerType: "openai-compat", model: "gpt-4o",                     baseUrl: "https://api.openai.com",                               enabled: false, apiKeySet: false, category: "cloud", isFallback: false, sortOrder: 1 },
   { id: "gemini",    displayName: "Google Gemini",     providerType: "gemini",        model: "gemini-2.0-flash",          baseUrl: "https://generativelanguage.googleapis.com",             enabled: false, apiKeySet: false, category: "cloud", isFallback: false, sortOrder: 2 },
   { id: "deepseek",  displayName: "DeepSeek",          providerType: "openai-compat", model: "deepseek-chat",             baseUrl: "https://api.deepseek.com",                              enabled: false, apiKeySet: false, category: "cloud", isFallback: false, sortOrder: 3 },
@@ -172,7 +172,7 @@ export default function LlmProvidersPanel() {
   const { addLog } = useEnvironment();
 
   const [providers, setProviders] = useState<LlmProviderEntry[]>(DEFAULT_PROVIDERS);
-  const [primaryId, setPrimaryId] = useState("anthropic");
+  const [primaryId, setPrimaryId] = useState("");
   const [fallbackEnabled, setFallbackEnabled] = useState(false);
   const [fallbackTimeoutSecs, setFallbackTimeoutSecs] = useState(30);
   const [connStatus, setConnStatus] = useState<Record<string, { status: ConnStatus; latencyMs?: number }>>({});
@@ -189,6 +189,14 @@ export default function LlmProvidersPanel() {
       setFallbackTimeoutSecs(cfg.fallbackTimeoutSecs ?? 30);
     }).catch(() => {});
   }, []);
+
+  // Once providers load, if no primary is set yet, auto-select first enabled
+  useEffect(() => {
+    if (!primaryId && providers.length > 0) {
+      const firstEnabled = providers.find((p) => p.enabled);
+      if (firstEnabled) setPrimaryId(firstEnabled.id);
+    }
+  }, [primaryId, providers]);
 
   const handleSave = useCallback(async () => {
     setSaving(true);
