@@ -625,12 +625,15 @@ export default function Dashboard() {
 
   // Load full system info (hardware details)
   useEffect(() => {
-    if (!pcName) {
-      return;
-    }
     getSystemInfo()
       .then((r) => setHw(r as unknown as SysHardware))
-      .catch(() => {});
+      .catch((err) => {
+        addLog(
+          "log-err",
+          `[ERR] getSystemInfo failed: ${err instanceof Error ? err.message : String(err)}`
+        );
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pcName]);
 
   // Load issues on PC change

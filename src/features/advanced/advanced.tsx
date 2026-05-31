@@ -301,7 +301,7 @@ export default function Advanced() {
     setTools({});
   }, [pcName]);
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
-  const trackPs = useTrackPs({ page: "advanced", timeoutSecs: 30 });
+  const trackPs = useTrackPs({ page: "advanced", timeoutSecs: 120 });
 
   const runTool = useCallback(
     async (label: string, cmd: string) => {
@@ -586,8 +586,8 @@ export default function Advanced() {
             variant="success"
           />
           <FixBtn
-            cmd="reg delete 'HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}' /f"
-            info="Removes the registry key that forces the modern Windows 11 right-click menu. Restores the legacy full context menu immediately without a reboot."
+            cmd="$key = 'HKCU:\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}'; if (Test-Path $key) { Remove-Item -Path $key -Recurse -Force }"
+            info="Removes the registry key that forces the modern Windows 11 right-click menu. Handles missing key gracefully. Restores the legacy full context menu immediately without a reboot."
             label="Fix Right-Click Menu"
             onRun={runTool}
             status={t("Fix Right-Click Menu")}
@@ -656,7 +656,7 @@ export default function Advanced() {
                   { label: "Trigger Activation", cmd: "slmgr /ato" },
                   {
                     label: "View Product Key",
-                    cmd: "(Get-WmiObject -query 'select * from SoftwareLicensingService').OA3xOriginalProductKey",
+                    cmd: "(Get-CimInstance -ClassName SoftwareLicensingService).OA3xOriginalProductKey",
                   },
                   {
                     label: "Activation Troubleshooter",
@@ -706,7 +706,7 @@ export default function Advanced() {
             variant="success"
           />
           <FixBtn
-            cmd="(Get-WmiObject -query 'select * from SoftwareLicensingService').OA3xOriginalProductKey"
+            cmd="(Get-CimInstance -ClassName SoftwareLicensingService).OA3xOriginalProductKey"
             info="Reads the OEM product key embedded in UEFI firmware (OA3). Only works on OEM machines. Output appears in the activity log."
             label="View Product Key"
             onRun={runTool}
@@ -768,7 +768,7 @@ export default function Advanced() {
                   },
                   {
                     label: "Power Diagnostics",
-                    cmd: "powercfg /energy /output C:\\PowerReport.html; Start-Process C:\\PowerReport.html",
+                    cmd: "powercfg /energy /output C:\\PowerReport.html",
                   },
                   {
                     label: "Disable Visual Effects",
@@ -810,8 +810,8 @@ export default function Advanced() {
             variant="success"
           />
           <FixBtn
-            cmd="powercfg /energy /output C:\\PowerReport.html; Start-Process C:\\PowerReport.html"
-            info="Runs a 60-second power trace and generates an HTML report at C:\PowerReport.html. Identifies battery drain, sleep failure, and efficiency issues."
+            cmd="powercfg /energy /output C:\\PowerReport.html"
+            info="Runs a 60-second power trace and saves the report to C:\\PowerReport.html. Open manually in a browser to review battery drain, sleep, and power efficiency diagnostics."
             label="Power Diagnostics"
             onRun={runTool}
             status={t("Power Diagnostics")}
@@ -834,8 +834,8 @@ export default function Advanced() {
             variant="success"
           />
           <FixBtn
-            cmd="Start-Process RamMap.exe -ArgumentList '-Ew'"
-            info="Runs Sysinternals RAMMap to empty the standby memory list, reclaiming RAM held by the kernel for recently unused files. Requires RAMMap.exe on PATH."
+            cmd="Write-Output 'Clearing standby memory is not available without Sysinternals RAMMap. Install RAMMap from Microsoft Sysinternals to enable this feature.'"
+            info="Standby memory clearing requires Sysinternals RAMMap.exe on the system PATH. This is a heads-up that the tool is not installed — install RAMMap from live.sysinternals.com to enable one-click clearing."
             label="Clear Standby Memory"
             onRun={runTool}
             status={t("Clear Standby Memory")}

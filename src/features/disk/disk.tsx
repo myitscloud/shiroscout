@@ -624,12 +624,14 @@ async function execSmartCheck(
   setStatus: (name: string, s: ToolStatus) => void,
   setSmartData: (d: SmartData) => void,
   setSmartLoading: (v: boolean) => void,
+  setSmartError: (e: string | null) => void,
   addLog: (
     cls: "log-ok" | "log-warn" | "log-err" | "log-info" | "log-ai",
     msg: string
   ) => void
 ): Promise<void> {
   setSmartLoading(true);
+  setSmartError(null);
   setStatus("SMART Status Check", "running");
   addLog("log-info", "[DISK] SMART Status Check running…");
   try {
@@ -648,11 +650,10 @@ async function execSmartCheck(
     addLog("log-ok", "[OK] SMART check completed");
     setTimeout(() => setStatus("SMART Status Check", "idle"), 5000);
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    setSmartError(msg);
     setStatus("SMART Status Check", "error");
-    addLog(
-      "log-err",
-      `[ERR] SMART check: ${err instanceof Error ? err.message : String(err)}`
-    );
+    addLog("log-err", `[ERR] SMART check: ${msg}`);
     setTimeout(() => setStatus("SMART Status Check", "idle"), 6000);
   } finally {
     setSmartLoading(false);
@@ -663,9 +664,11 @@ async function execSmartCheck(
 function SmartPanel({
   smartData,
   smartLoading,
+  smartError,
 }: {
   smartData: SmartData | null;
   smartLoading: boolean;
+  smartError: string | null;
 }) {
   const isSmartUnsupported =
     smartData !== null &&
@@ -682,6 +685,40 @@ function SmartPanel({
 
   return (
     <>
+      {smartError && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "8px 10px",
+            marginBottom: 10,
+            background: ss.badgeErrBg,
+            border: "1px solid rgba(248,81,73,.25)",
+            borderRadius: 5,
+            fontSize: 11,
+            color: ss.badgeErr,
+          }}
+        >
+          <svg
+            fill="none"
+            height="12"
+            stroke="currentColor"
+            strokeWidth="2"
+            style={{ flexShrink: 0 }}
+            viewBox="0 0 24 24"
+            width="12"
+          >
+            <title>Error</title>
+            <line x1="18" x2="6" y1="6" y2="18" />
+            <line x1="6" x2="18" y1="6" y2="18" />
+          </svg>
+          <span>
+            SMART check failed: {smartError}. Click "SMART Status Check" to retry.
+          </span>
+        </div>
+      )}
+
       {hasPendingSectors && (
         <div
           style={{
@@ -841,10 +878,11 @@ export default function Disk() {
   const [drives, setDrives] = useState<DriveInfo[]>(DRIVES);
   const [smartData, setSmartData] = useState<SmartData | null>(null);
   const [smartLoading, setSmartLoading] = useState(false);
+  const [smartError, setSmartError] = useState<string | null>(null);
 
   useEffect(() => {
     loadDrives(setDrives);
-    execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog);
+    execSmartCheck(setStatus, setSmartData, setSmartLoading, setSmartError, addLog);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -864,7 +902,7 @@ export default function Disk() {
   }, []);
 
   const handleSmartClick = useCallback(() => {
-    execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog).catch(
+    execSmartCheck(setStatus, setSmartData, setSmartLoading, setSmartError, addLog).catch(
       () => {}
     );
   }, [addLog, setStatus]);
@@ -1032,6 +1070,38 @@ export default function Disk() {
             variant="success"
           />
           <ToolBtn
+            cmd="chkdsk c: /scan"
+            info="Performs a read-only scan of the NTFS volume on C:. Detects filesystem errors without making any repairs. Optimized for SSDs and NVMe drives (no surface scan). Runs in seconds to minutes."
+            label="CHKDSK /Scan (Step 1)"
+            onRun={runTool}
+            status={tools["CHKDSK /Scan (Step 1)"] ?? "idle"}
+            variant="success"
+          />
+          <ToolBtn
+            cmd="chkdsk c: /spotfix"
+            info="Targeted repair of specific NTFS errors previously logged by /Scan. Fixes only known defects instead of scanning the entire volume. Fast on SSDs/NVMe. Run after Step 1 if errors were found."
+            label="CHKDSK /Spotfix (Step 2)"
+            onRun={runTool}
+            status={tools["CHKDSK /Spotfix (Step 2)"] ?? "idle"}
+            variant="warning"
+          />
+          <ToolBtn
+            cmd="DISM /Online /Cleanup-Image /RestoreHealth"
+            info="Downloads and restores clean Windows component store files from Microsoft Update servers. Fixes system image corruption. Requires internet. Takes 10-30 minutes. Run after CHKDSK steps resolve disk-level issues."
+            label="DISM Restore (Step 3)"
+            onRun={runTool}
+            status={tools["DISM Restore (Step 3)"] ?? "idle"}
+            variant="warning"
+          />
+          <ToolBtn
+            cmd="sfc /scannow"
+            info="Scans all protected Windows system files and replaces corrupted or missing versions from the local component store cache. Takes 10-20 minutes. Run as the final step after DISM repairs the component store."
+            label="SFC /Scannow (Step 4)"
+            onRun={runTool}
+            status={tools["SFC /Scannow (Step 4)"] ?? "idle"}
+            variant="warning"
+          />
+          <ToolBtn
             cmd="echo Y | chkdsk C: /f"
             info="Checks the disk for filesystem errors and attempts auto-repair. Schedules a scan on next reboot for system drives. Results appear in Event Log."
             label="CHKDSK C: /f"
@@ -1105,7 +1175,7 @@ export default function Disk() {
             </svg>
             SMART Attributes — C: (Harddisk0)
           </CardTitle>
-          <SmartPanel smartData={smartData} smartLoading={smartLoading} />
+          <SmartPanel smartData={smartData} smartError={smartError} smartLoading={smartLoading} />
         </Card>
       </div>
     </div>

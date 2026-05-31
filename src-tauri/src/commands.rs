@@ -3,7 +3,6 @@
 // Tauri command wrappers for system.rs — Issue #116
 // All PowerShell scripts live in system.rs, never in the frontend.
 
-use crate::ps::PsOptions;
 use crate::system;
 
 use tauri::State;
@@ -160,13 +159,6 @@ pub async fn get_installed_software() -> Result<Vec<system::InstalledSoftware>, 
 #[tauri::command]
 pub async fn get_security_logs() -> Result<serde_json::Value, String> {
     system::get_security_logs().await
-}
-
-// ─── AI Diagnostics ───────────────────────────────────────────
-
-#[tauri::command]
-pub async fn collect_diagnostic_events() -> Result<Vec<String>, String> {
-    system::collect_diagnostic_events().await
 }
 
 // ─── Quick Fixes ──────────────────────────────────────────────

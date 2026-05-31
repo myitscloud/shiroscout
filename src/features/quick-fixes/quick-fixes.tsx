@@ -70,28 +70,28 @@ const FIX_GROUPS: FixGroup[] = [
       },
       {
         label: "Clear Temp Files",
-        cmd: "Remove-Item $env:TEMP\\* -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item $env:WINDIR\\Temp\\* -Recurse -Force -ErrorAction SilentlyContinue",
+        cmd: "Get-ChildItem -Path $env:TEMP, \"$env:WINDIR\\Temp\" -Recurse -ErrorAction SilentlyContinue | Sort-Object Length -Descending | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }",
         variant: "success",
         info: "Deletes all files in %TEMP% and Windows\\Temp. Frees disk space and resolves app conflicts. No user documents are affected.",
       },
       {
         label: "Empty Recycle Bin",
-        cmd: "Clear-RecycleBin -Force -ErrorAction SilentlyContinue",
+        cmd: "Get-ChildItem -Path \"C:\\`$Recycle.Bin\" -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item -LiteralPath \"$($_.FullName)\\*\" -Recurse -Force -ErrorAction SilentlyContinue }",
         variant: "success",
         info: "Permanently deletes all items in the Recycle Bin to recover disk space. Items cannot be restored after this action.",
       },
       {
         label: "Clear Prefetch",
-        cmd: "Remove-Item $env:WINDIR\\Prefetch\\* -Force -ErrorAction SilentlyContinue",
+        cmd: "Get-ChildItem -Path \"$env:WINDIR\\Prefetch\\*\" -ErrorAction SilentlyContinue | Remove-Item -Force -Recurse -ErrorAction SilentlyContinue",
         variant: "success",
         info: "Removes Windows Prefetch launch-cache data. First app launches will be slightly slower after. Fixes issues caused by stale prefetch files.",
       },
       {
         label: "Disk Cleanup (C:)",
-        cmd: "cleanmgr /d C: /sageset:65535 | Out-Null; cleanmgr /d C: /sagerun:65535",
+        cmd: "Get-ChildItem -Path \"$env:WINDIR\\SoftwareDistribution\\Download\\*\",\"$env:WINDIR\\Temp\\*\",\"$env:TEMP\\*\" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue; Dism.exe /online /Cleanup-Image /StartComponentCleanup /Quiet",
         variant: "success",
-        duration: "varies",
-        info: "Launches the built-in Windows Disk Cleanup tool on C: with all categories selected. Cleans thumbnails, update leftovers, and temp files.",
+        duration: "~1 min",
+        info: "Clears Windows Update downloads, Windows Temp, user Temp, and runs DISM component cleanup. Non-interactive — no GUI dialogs.",
       },
     ],
   },
@@ -225,9 +225,9 @@ const FIX_GROUPS: FixGroup[] = [
       },
       {
         label: "Restart DNS Client",
-        cmd: "Restart-Service Dnscache -Force",
+        cmd: "Stop-Service Dnscache -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 1; Start-Service Dnscache",
         variant: "success",
-        info: "Restarts the Dnscache service and flushes the DNS cache as a side effect. Use for persistent name resolution failures after Flush DNS.",
+        info: "Stops and restarts the Dnscache service. Flushes the DNS cache as a side effect. Use for persistent name resolution failures after Flush DNS.",
       },
       {
         label: "Restart Windows Update",
@@ -243,10 +243,10 @@ const FIX_GROUPS: FixGroup[] = [
       },
       {
         label: "Restart RPC",
-        cmd: "Restart-Service RpcSs -Force",
+        cmd: "Stop-Service RpcSs -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2; Start-Service RpcSs",
         variant: "warning",
         noBatch: true,
-        info: "Restarts Remote Procedure Call. Many Windows services depend on RPC — use only when RPC is confirmed as the fault. May briefly disrupt dependent services.",
+        info: "Stops and restarts Remote Procedure Call using a 2-second settle window. Many Windows services depend on RPC — use only when RPC is confirmed as the fault. May briefly disrupt dependent services.",
       },
       {
         label: "Restart WMI",
@@ -379,10 +379,10 @@ const FIX_GROUPS: FixGroup[] = [
       },
       {
         label: "Power Diagnostics",
-        cmd: "powercfg /energy /output C:\\PowerReport.html; Start-Process C:\\PowerReport.html",
+        cmd: "powercfg /energy /output C:\\PowerReport.html",
         variant: "success",
         duration: "~60 sec",
-        info: "Runs a 60-second power trace and generates an HTML report at C:\\PowerReport.html. Identifies battery drain, sleep, and power efficiency issues.",
+        info: "Runs a 60-second power trace and saves the report to C:\\PowerReport.html. Open manually in a browser to review battery drain, sleep, and power efficiency diagnostics.",
       },
       {
         label: "Set High Performance",
@@ -1177,7 +1177,7 @@ export default function QuickFixes() {
     setRunMap({});
   }, [pcName]);
   const [psLines, setPsLines] = useState<string[]>([]);
-  const trackPs = useTrackPs({ page: "quick-fixes", timeoutSecs: 30 });
+  const trackPs = useTrackPs({ page: "quick-fixes", timeoutSecs: 120 });
 
   const setStatus = useCallback((label: string, status: RunStatus) => {
     setRunMap((prev) => ({ ...prev, [label]: status }));

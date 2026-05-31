@@ -15,6 +15,9 @@ use environment::{EnvironmentResult};
 use history::{FixRecord, record_fix, get_all_history, get_machine_history, get_similar_fixes, clear_history};
 use attestation::AttestResult;
 
+mod commands;
+mod system;
+
 use tauri::Manager;
 use std::sync::Mutex;
 
@@ -1517,6 +1520,42 @@ fn main() {
             get_attestation_status,
             // Log export
             export_logs,
+            // ─── commands.rs → system.rs bridge ──────────────────
+            // Dashboard
+            commands::get_dashboard_stats,
+            commands::get_dashboard_issues,
+            // Processes
+            commands::get_processes,
+            commands::kill_process,
+            // Services
+            commands::get_services,
+            commands::start_service,
+            commands::stop_service,
+            commands::restart_service,
+            // Disk
+            commands::get_drives,
+            commands::get_smart_data,
+            // Network
+            commands::get_network_adapters,
+            // Event Viewer
+            commands::get_events,
+            // System Info (fixes empty OS/CPU/RAM/GPU cards)
+            commands::get_system_info,
+            // Workstation Features
+            commands::check_workstation_features,
+            // App Diag
+            commands::run_app_diag_ps,
+            // Group Policy
+            commands::get_group_policy_results,
+            commands::run_gpupdate,
+            // Windows Update
+            commands::get_update_history,
+            // Software
+            commands::get_installed_software,
+            // Security Logs
+            commands::get_security_logs,
+            // Quick Fix
+            commands::execute_fix,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ShiroScout");

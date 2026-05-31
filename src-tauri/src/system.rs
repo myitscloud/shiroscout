@@ -328,7 +328,7 @@ Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -ne $null -and $_.Us
 
 pub async fn get_smart_data() -> Result<serde_json::Value, String> {
     let cmd = r#"Get-Disk | Select-Object -First 1 | Get-StorageReliabilityCounter | Select-Object Temperature,Wear,ReadErrorsTotal,WriteErrorsTotal,StartStopCycleCount,PowerOnHours,ReadLatencyMax,WriteLatencyMax | ConvertTo-Json -Compress"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(60) };
     let result = run_ps(cmd, opts).await.map_err(|e| e.message)?;
     serde_json::from_str(result.stdout.trim())
         .map_err(|e| format!("Failed to parse SMART data: {e}"))
@@ -534,7 +534,6 @@ pub struct GpoResult {
 }
 
 pub async fn get_group_policy_results() -> Result<Vec<GpoResult>, String> {
-    let cmd = r#"gpresult /r /scope computer 2>&1"#;
     // gpresult is a command-line tool, not a PS cmdlet — use cmd /c
     let ps_cmd = r#"& cmd /c 'gpresult /r /scope computer 2>&1'"#;
     let opts = PsOptions { target: None, timeout_secs: Some(30) };
