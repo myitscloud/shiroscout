@@ -241,6 +241,11 @@ const NAV_SECTIONS: NavSectionDef[] = [
         ),
         badge: { text: "LLM", variant: "ai" },
       },
+    ],
+  },
+  {
+    title: "Tools",
+    items: [
       {
         label: "Fix History",
         path: "/ai/fix-history",
@@ -258,11 +263,6 @@ const NAV_SECTIONS: NavSectionDef[] = [
           </svg>
         ),
       },
-    ],
-  },
-  {
-    title: "Tools",
-    items: [
       {
         label: "System Info",
         path: "/tools/system-info",

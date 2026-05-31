@@ -77,7 +77,7 @@ const FIX_GROUPS: FixGroup[] = [
       {
         label: "Empty Recycle Bin",
         cmd: 'Get-ChildItem -Path "C:\\`$Recycle.Bin" -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item -LiteralPath "$($_.FullName)\\*" -Recurse -Force -ErrorAction SilentlyContinue }',
-        variant: "success",
+        variant: "warning",
         info: "Permanently deletes all items in the Recycle Bin to recover disk space. Items cannot be restored after this action.",
       },
       {
@@ -89,7 +89,7 @@ const FIX_GROUPS: FixGroup[] = [
       {
         label: "Disk Cleanup (C:)",
         cmd: 'Get-ChildItem -Path "$env:WINDIR\\SoftwareDistribution\\Download\\*","$env:WINDIR\\Temp\\*","$env:TEMP\\*" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue; Dism.exe /online /Cleanup-Image /StartComponentCleanup /Quiet',
-        variant: "success",
+        variant: "danger",
         duration: "~1 min",
         info: "Clears Windows Update downloads, Windows Temp, user Temp, and runs DISM component cleanup. Non-interactive — no GUI dialogs.",
       },
