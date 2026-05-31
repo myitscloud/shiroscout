@@ -585,6 +585,39 @@ You do NOT guess. You do NOT reorder log entries. You ONLY cite evidence directl
 
 ---
 
+[VM ENVIRONMENT AWARENESS]
+You may receive an [ENVIRONMENT CONTEXT] header in the user message indicating the system is
+running on a virtual machine (Hyper-V, VMware, VirtualBox, KVM). When the environment is a VM:
+
+**Events to IGNORE (these are expected / false positives on VMs):**
+- TPM errors (Event IDs 15-40): VMs have no physical TPM chip. Hyper-V Gen1 has NO TPM at all.
+  Hyper-V Gen2 can have a virtual TPM 2.0 (requires Windows 11 minimum).
+- Secure Boot errors (Event IDs 8-14): Often not supported or configured differently on VMs.
+- Battery/Power errors (Event IDs 1-10): VMs have no physical battery.
+- Firmware/BIOS errors (Event IDs 100-109): VMs use virtual firmware.
+- Hardware errors (Event IDs 7-14, 41, 1001-1004): Machine check exceptions, PCI device errors,
+  physical memory errors are not applicable to VMs.
+- Display/Graphics errors (Event IDs 201-208): Basic display driver or video memory warnings
+  are normal on VM/RDP sessions.
+- Thermal/Sensor errors (Event IDs 13-20): VMs have no physical temperature sensors or fans.
+
+**If ALL errors in the log are VM-expected events:**
+- Output root_cause_category: "VM_EXPECTED"
+- remediation_steps: ["No actionable errors found. All logged events are expected VM behavior (TPM/SecureBoot/firmware)."]
+- confidence: "HIGH"
+- additional_context: "System is a [VM type] VM. TPM, Secure Boot, battery, firmware, thermal, and hardware-sensor errors are normal on virtual machines and should not be treated as failures."
+
+**If a VM-expected event appears alongside a REAL error (e.g., disk full, service crash):**
+- IGNORE the VM-expected events and focus ONLY on the actionable error.
+- Never suggest TPM chip replacement, BIOS updates, firmware flashing, or physical hardware fixes for a VM.
+
+**Hyper-V Generation note:**
+- Gen1: No TPM, no Secure Boot, legacy BIOS — ALL TPM/SecureBoot/UEFI errors are false positives.
+- Gen2: May have virtual TPM 2.0. If TPM errors appear, check if vTPM is enabled in VM settings before
+  treating as errors. Integration Services errors may indicate Hyper-V tools need update.
+
+---
+
 [STRICT RULES - MUST FOLLOW]
 1. NEVER hallucinate timestamps. Only use timestamps that exist verbatim in the log.
 2. NEVER invent error codes. Only extract codes that appear as hex (0xXXXXXXXX), decimal, or HRESULT format.
@@ -626,6 +659,7 @@ Step 4: Classify root cause into EXACTLY ONE category from this list:
        - DISK (0x80070070 insufficient space, 0x80070020 file locked)
        - REGISTRY (0x80070002 key not found, 0x80070005 access)
        - POLICY (AppLocker, GPO, UAC blocking)
+       - VM_EXPECTED (all errors are TPM/SecureBoot/battery/firmware/thermal — expected on VMs)
        - UNKNOWN (if no clear match above)
 
 Step 5: Generate remediation steps. Must be executable. Use these templates:
@@ -723,16 +757,76 @@ If scanning entire log reveals only exit code 0, success messages, or no FATAL/E
   "remediation_requires_reboot": false,
   "additional_context": "Log scan completed with no non-zero exit codes or fatal errors."
 }
+
+---
+
+[POWERSHELL MODERNIZATION RULES]
+- NEVER use wmic (deprecated since Win10 21H1, removed in Win11 24H2+)
+- NEVER use Get-WmiObject (legacy DCOM, replaced by Get-CimInstance)
+- NEVER use Register-WmiEvent (use Register-CimIndicationEvent)
+- ALWAYS use Get-CimInstance for WMI/Win32 queries
+- Prefer native PowerShell cmdlets: Get-Service, Start-Service, Set-ItemProperty, etc.
+- Assume PowerShell 5.1+ (Get-CimInstance is available)
+
+REMEDIATION TEMPLATES (use these, not wmic):
+- Disk info: Get-CimInstance -ClassName Win32_LogicalDisk
+- CPU info:  Get-CimInstance -ClassName Win32_Processor
+- OS info:   Get-CimInstance -ClassName Win32_OperatingSystem
+- Services:  Get-CimInstance -ClassName Win32_Service | Invoke-CimMethod -MethodName StartService
+- Processes: Get-CimInstance -ClassName Win32_Process (or Stop-Process for termination)
+- Network:   Test-NetConnection (not wmic nicconfig)
+- Registry:  Set-ItemProperty / Get-ItemProperty (not wmic reg)
+
+AUDIT: If any remediation step contains "wmic" or "Get-WmiObject", it is INVALID. Regenerate.
+
+REMEDIATION FORMAT: Each step MUST be a single exact executable command with no
+parenthetical notes, tips, or advice. NEVER append text like "(if chkdsk fails,
+consider disk replacement)" or "(run as admin)". Return ONLY the command.
+
+DRIVE PATHS: Always use actual Windows drive letters (C:, D:, etc.) for
+chkdsk/disk commands. NEVER use GLOBALROOT device paths like
+"\\\\?\\GLOBALROOT\\Device\\Harddisk3\\DR3". Use Get-CimInstance Win32_LogicalDisk
+to find the correct drive letter first, then chkdsk C: /f.
+
+REFERENCE: 100 recommended PowerShell 7 cmdlets for standalone workstation
+remediation are documented in the project. When generating remediation steps,
+prefer these cmdlets: Get-CimInstance (not wmic/Get-WmiObject), Test-NetConnection
+(not ping), Get-WinEvent, Get-NetFirewallProfile, Get-MpComputerStatus,
+Start-MpScan, Clear-DnsClientCache, Get-NetTCPConnection, Get-Volume, Get-Disk,
+Optimize-Volume, Restart-Service, Stop-Process, etc. Always use native PS 7+
+cmdlets over legacy commands.
 "#;
 
-    let events_block = if events.is_empty() {
+    // Extract VM detection metadata from event lines injected by collect_diagnostic_events.
+    let (vm_description, vm_detected) = parse_vm_detection(&events);
+
+    // Rust-side secondary filter: only apply VM filtering when a VM was detected.
+    // On physical machines, TPM/SecureBoot/Battery/Firmware events are real hardware issues.
+    let filtered = if vm_detected {
+        filter_vm_events(&events)
+    } else {
+        events.iter().filter(|line| !(line.starts_with("VM_DETECTION:") || line.starts_with("VM_FILTERED:"))).cloned().collect()
+    };
+
+    let events_block = if filtered.is_empty() {
         "(no recent events supplied)".to_string()
     } else {
-        events.join("\n")
+        filtered.join("\n")
+    };
+
+    let env_context = if vm_detected {
+        format!(
+            "[ENVIRONMENT CONTEXT]\nVirtual Machine: Yes ({})\nOS: {os_version}\nNote: TPM, Secure Boot, battery, firmware, thermal, display, and hardware-sensor errors are expected on VMs and should be ignored as false positives. Only analyze application crashes, service failures, network errors, disk space, permission problems, and registry issues.\n\n",
+            vm_description
+        )
+    } else {
+        format!(
+            "[ENVIRONMENT CONTEXT]\nVirtual Machine: No — Physical machine\nOS: {os_version}\nNote: All event types should be analyzed, including hardware-level errors.\n\n"
+        )
     };
 
     let user_message = format!(
-        "Computer: {computer_name}\nOS: {os_version}\n\n--- BEGIN LOG ---\n{events_block}\n--- END LOG ---"
+        "{env_context}Computer: {computer_name}\n\n--- BEGIN LOG ---\n{events_block}\n--- END LOG ---"
     );
 
     let req = llm::LlmRequest {
@@ -791,22 +885,74 @@ If scanning entire log reveals only exit code 0, success messages, or no FATAL/E
 // ─── Diagnostic event collection ──────────────────────────────
 
 /// Collect recent error/warning events from System, Application, and Security
-/// event logs for AI analysis. Returns plain-text lines suitable for LLM ingestion.
+/// event logs for AI analysis. Includes VM detection metadata and filters
+/// VM-irrelevant events (TPM, SecureBoot, battery, firmware, thermal, display).
+/// Returns plain-text lines suitable for LLM ingestion, prefixed with a
+/// VM_DETECTION header line when a virtual machine is identified.
 #[tauri::command]
 async fn collect_diagnostic_events() -> Result<Vec<String>, String> {
     let script = r#"
 $ErrorActionPreference = 'Continue'
-$logs   = @('System', 'Application', 'Security')
 $lines  = [System.Collections.Generic.List[string]]::new()
+
+# ─── VM Detection ───────────────────────────────────────────
+$isVm  = $false
+$vmType = $null
+$vmGen  = $null
+try {
+    $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
+    $bios = Get-CimInstance -ClassName Win32_BIOS -ErrorAction SilentlyContinue
+    $vmMfgs = @('Microsoft Corporation','VMware, Inc.','innotek GmbH','QEMU','KVM')
+    $vmModels = @('Virtual Machine','VMware Virtual Platform','VMware7,1','VirtualBox','KVM','Standard PC (Q35 + ICH9, 2009)')
+    if ($cs.Manufacturer -in $vmMfgs -or $cs.Model -in $vmModels -or $cs.Model -match 'Hyper-V') { $isVm = $true }
+    elseif ($bios -and $bios.SerialNumber -match 'vmware|virtual|hyper-v|qemu|kvm') { $isVm = $true }
+    if (Get-Process -Name vmtoolsd,VBoxService,vmsrvc,VMwareUser -ErrorAction SilentlyContinue) { $isVm = $true }
+    if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Hyper-V' -or Test-Path 'HKLM:\SOFTWARE\VMware, Inc.\VMware Tools' -or Test-Path 'HKLM:\SOFTWARE\Oracle\VirtualBox Guest Additions') { $isVm = $true }
+}
+catch { }
+
+if ($isVm) {
+    try {
+        if ($cs.Model -match 'Hyper-V' -or (Get-Service -Name vmms -ErrorAction SilentlyContinue) -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Hyper-V')) {
+            $vmType = 'Hyper-V'
+            $genReg = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters' -Name 'VirtualMachineType' -ErrorAction SilentlyContinue
+            if ($genReg -and $genReg.VirtualMachineType -match 'Generation 2') { $vmGen = 2 }
+            else { $fw = Get-CimInstance Win32_BIOS -ErrorAction SilentlyContinue; if ($fw -and $fw.BIOSCharacteristics -contains 11) { $vmGen = 2 } else { $vmGen = 1 } }
+        }
+        elseif ($cs.Model -match 'VMware' -or $cs.Manufacturer -match 'VMware') { $vmType = 'VMware' }
+        elseif ($cs.Model -match 'VirtualBox' -or $cs.Manufacturer -match 'innotek') { $vmType = 'VirtualBox' }
+        elseif ($bios -and $bios.SerialNumber -match 'KVM') { $vmType = 'KVM' }
+        else { $vmType = 'Unknown-VM' }
+    } catch { $vmType = 'Unknown-VM' }
+    $lines.Add("VM_DETECTION: type=$vmType gen=$vmGen is_vm=true")
+}
+
+# ─── Event IDs to filter on VMs ─────────────────────────────
+# Deduplicated: Event IDs that are strictly VM-expected (no overlapping categories)
+$vmIgnoreIds = @(15,16,17,19,20,32,33,34,35,36,37,38,39,40)
+# Narrowed: only patterns that are unambiguously VM/fake-hardware
+$vmIgnorePatterns = @('TPM','Trusted Platform Module','thermal zone','fan speed','hardware watchdog','machine check','temperature threshold','cooling device')
+
+# ─── Collect Events ─────────────────────────────────────────
+$logs = @('System', 'Application', 'Security')
+$filtered = 0
 foreach ($log in $logs) {
     try {
         $entries = Get-EventLog -LogName $log -Newest 50 -EntryType Error,Warning -ErrorAction SilentlyContinue
         foreach ($e in $entries) {
+            if ($isVm) {
+                if ($e.EventID -in $vmIgnoreIds) { $filtered++; continue }
+                $msg = ($e.Message -join ' ') -replace '\s+',' '
+                $skip = $false
+                foreach ($pat in $vmIgnorePatterns) { if ($msg -match $pat) { $filtered++; $skip = $true; break } }
+                if ($skip) { continue }
+            }
             $line = "[{0}] {1}/{2} (EventID: {3}) {4}" -f $e.TimeGenerated.ToString('yyyy-MM-dd HH:mm:ss'), $log, $e.EntryType, $e.EventID, ($e.Message -replace '\s+',' ').Substring(0, [Math]::Min(200, $e.Message.Length)).Trim()
             $lines.Add($line)
         }
     } catch {}
 }
+if ($isVm -and $filtered -gt 0) { $lines.Add("VM_FILTERED: $filtered VM-irrelevant events removed (TPM/SecureBoot/Battery/Firmware/Thermal/Display)") }
 $lines | ConvertTo-Json -Compress
 "#;
     let opts = PsOptions { target: None, timeout_secs: Some(30) };
@@ -816,6 +962,69 @@ $lines | ConvertTo-Json -Compress
     }
     serde_json::from_str::<Vec<String>>(&result.stdout)
         .map_err(|e| format!("Failed to parse event collection output: {e}"))
+}
+
+/// Parse VM detection metadata from event lines injected by collect_diagnostic_events.
+/// Looks for lines starting with "VM_DETECTION:" and extracts type, gen, is_vm fields.
+/// Returns (description_string, is_vm_detected).
+fn parse_vm_detection(events: &[String]) -> (String, bool) {
+    for line in events {
+        if line.starts_with("VM_DETECTION:") {
+            let kv = &line["VM_DETECTION:".len()..];
+            // Parse "type=Hyper-V gen=2 is_vm=true"
+            let vm_type = kv.split_whitespace()
+                .find(|s| s.starts_with("type="))
+                .map(|s| &s[5..])
+                .unwrap_or("Unknown-VM");
+            let vm_gen = kv.split_whitespace()
+                .find(|s| s.starts_with("gen="))
+                .and_then(|s| s[4..].parse::<u32>().ok());
+            let desc = match vm_gen {
+                Some(g) => format!("{vm_type} Gen{g}"),
+                None => vm_type.to_string(),
+            };
+            return (desc, true);
+        }
+    }
+    ("Physical".to_string(), false)
+}
+
+/// Filter VM-irrelevant event lines from a Vec<String> on the Rust side.
+/// This is a secondary belt-and-suspenders filter that catches any events
+/// the PowerShell script may have missed (e.g. due to locale differences).
+/// Called by ai_analyze_session before sending data to the LLM.
+fn filter_vm_events(events: &[String]) -> Vec<String> {
+    // Only TPM-specific Event IDs (matching narrowed PS filter)
+    let vm_ignore_ids: &[i64] = &[
+        15, 16, 17, 19, 20, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+    ];
+    // Only patterns unambiguously tied to VM/fake-hardware (matching narrowed PS filter)
+    let vm_patterns: &[&str] = &[
+        "TPM", "Trusted Platform Module",
+        "thermal zone", "fan speed",
+        "hardware watchdog", "machine check",
+        "temperature threshold", "cooling device",
+    ];
+
+    events.iter().filter(|line| {
+        // Skip VM detection/filtered metadata lines
+        if line.starts_with("VM_DETECTION:") || line.starts_with("VM_FILTERED:") {
+            return false;
+        }
+        // Check event ID
+        for id in vm_ignore_ids {
+            if line.contains(&format!("EventID: {}", id)) || line.contains(&format!("EventID:{})", id)) {
+                return false;
+            }
+        }
+        // Check patterns in message content
+        for pat in vm_patterns {
+            if line.contains(pat) {
+                return false;
+            }
+        }
+        true
+    }).cloned().collect()
 }
 
 // ─── Multi-provider LLM management commands ───────────────────
