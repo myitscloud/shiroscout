@@ -11,7 +11,9 @@
     "check": "biome check src/ --no-errors-on-unmatched",
     "fix": "biome check --write src/ --no-errors-on-unmatched",
     "prepare": "husky",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@emotion/react": "11.13.3",

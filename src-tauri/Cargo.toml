@@ -49,3 +49,6 @@ lettre        = { version = "0.11", features = ["tokio1", "tokio1-native-tls", "
 # Environment attestation (hardware fingerprint + DPAPI)
 sha2          = "0.10"
 base64        = "0.22"
+
+# Regex (LLM output sanitization for PowerShell commands)
+regex         = "1"

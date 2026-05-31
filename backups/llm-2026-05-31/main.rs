@@ -1,0 +1,1639 @@
+// src-tauri/src/main.rs
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod ps;
+mod environment;
+mod history;
+mod llm;
+mod config;
+mod attestation;
+mod dpapi;
+
+use ps::{PsOptions, PsResult};
+use environment::{EnvironmentResult};
+use history::{FixRecord, record_fix, get_all_history, get_machine_history, get_similar_fixes, clear_history};
+use attestation::AttestResult;
+
+mod commands;
+mod system;
+
+use tauri::Manager;
+use std::sync::Mutex;
+
+// ─── Log entry (used by export_logs) ─────────────────────────
+#[derive(Debug, serde::Deserialize, serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct LogEntry {
+    pub timestamp: String,
+    pub level:     String,
+    pub source:    String,
+    pub event_id:  Option<i64>,
+    pub message:   String,
+}
+
+// ─── App state ────────────────────────────────────────────────
+// Minimal — LLM state is now stateless (key loaded from keyring per call).
+// attestation cache stores the result of environment attestation at startup.
+pub(crate) struct AppState {
+    attestation: Mutex<Option<AttestResult>>,
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  POWERSHELL COMMANDS
+// ═══════════════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn run_ps(
+    state:        tauri::State<'_, AppState>,
+    cmd:          String,
+    target:       Option<String>,
+    timeout_secs: Option<u64>,
+) -> Result<PsResult, String> {
+    check_authorized(&state)?;
+    let opts = PsOptions {
+        target,
+        timeout_secs: Some(timeout_secs.unwrap_or(3600)),
+    };
+    ps::run_ps(&cmd, opts)
+        .await
+        .map_err(|e| e.message)
+}
+
+#[tauri::command]
+async fn get_local_hostname() -> String {
+    ps::get_local_hostname().await
+}
+
+#[tauri::command]
+async fn ping_host(host: String) -> u64 {
+    ps::ping_host(&host).await.unwrap_or(0)
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  LOCAL USER MANAGEMENT
+// ═══════════════════════════════════════════════════════════════
+
+/// Validate a Windows local username: only `[a-zA-Z0-9._-]`, max 20 chars, non-empty.
+/// Prevents shell injection when the name is interpolated into PS commands.
+fn validate_username(username: &str) -> Result<(), String> {
+    if username.is_empty() {
+        return Err("Username must not be empty".to_string());
+    }
+    if username.len() > 20 {
+        return Err(format!(
+            "Username too long ({} chars, max 20)",
+            username.len()
+        ));
+    }
+    let valid = username
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-');
+    if !valid {
+        return Err(format!(
+            "Username '{}' contains invalid characters (only letters, digits, '.', '_', '-' allowed)",
+            username
+        ));
+    }
+    Ok(())
+}
+
+/// Wrap a string in PowerShell single-quote literals, escaping any embedded
+/// single quotes by doubling them (`'` → `''`). Standard PS quoting; prevents
+/// injection when values are interpolated into PS commands.
+fn shell_escape_single(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct LocalUserRecord {
+    username: String,
+    full_name: String,
+    enabled: bool,
+    password_locked: bool,
+    last_logon: Option<String>,
+    password_age: u32,
+    is_admin: bool,
+    groups: Vec<String>,
+    description: String,
+}
+
+/// Return all local user accounts enriched with admin-group membership.
+#[tauri::command]
+async fn get_local_users() -> Result<Vec<LocalUserRecord>, String> {
+    let cmd = r#"
+$admins = (Get-LocalGroupMember -Group Administrators -ErrorAction SilentlyContinue).Name |
+    ForEach-Object { ($_ -split '\\')[-1] }
+Get-LocalUser | ForEach-Object {
+    $age = if ($_.PasswordLastSet) { [int]((Get-Date) - $_.PasswordLastSet).TotalDays } else { 0 }
+    [PSCustomObject]@{
+        username        = $_.Name
+        full_name       = [string]$_.FullName
+        enabled         = [bool]$_.Enabled
+        password_locked = [bool]$_.UserMayNotChangePassword
+        last_logon      = if ($_.LastLogon) { $_.LastLogon.ToString('o') } else { $null }
+        password_age    = $age
+        is_admin        = ($admins -contains $_.Name)
+        groups          = @()
+        description     = [string]$_.Description
+    }
+} | ConvertTo-Json -Compress
+"#;
+
+    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let result = ps::run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
+
+    if result.stdout.is_empty() {
+        return Ok(vec![]);
+    }
+
+    // PowerShell returns a bare object (not array) when only one user exists.
+    let trimmed = result.stdout.trim();
+    let json_str = if trimmed.starts_with('[') {
+        trimmed.to_string()
+    } else {
+        format!("[{}]", trimmed)
+    };
+
+    serde_json::from_str::<Vec<LocalUserRecord>>(&json_str)
+        .map_err(|e| format!("Failed to parse user list: {e}\nRaw output: {}", result.stdout))
+}
+
+/// Disable a local user account by name.
+#[tauri::command]
+async fn disable_local_user(state: tauri::State<'_, AppState>, username: String) -> Result<(), String> {
+    check_authorized(&state)?;
+    validate_username(&username)?;
+    let cmd = format!(
+        "Disable-LocalUser -Name {} -ErrorAction Stop",
+        shell_escape_single(&username)
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!(
+            "Failed to disable user '{}': {}",
+            username, result.stderr
+        ));
+    }
+    Ok(())
+}
+
+/// Enable a local user account by name.
+#[tauri::command]
+async fn enable_local_user(state: tauri::State<'_, AppState>, username: String) -> Result<(), String> {
+    check_authorized(&state)?;
+    validate_username(&username)?;
+    let cmd = format!(
+        "Enable-LocalUser -Name {} -ErrorAction Stop",
+        shell_escape_single(&username)
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!(
+            "Failed to enable user '{}': {}",
+            username, result.stderr
+        ));
+    }
+    Ok(())
+}
+
+/// Reset a local user's password. Optionally force a change on next logon.
+///
+/// The password is never interpolated raw — it is passed through
+/// `shell_escape_single` which wraps in single quotes and doubles any embedded
+/// single quotes, preventing injection into the PowerShell command string.
+#[tauri::command]
+async fn reset_local_user_password(
+    state: tauri::State<'_, AppState>,
+    username: String,
+    new_password: String,
+    must_change: bool,
+) -> Result<(), String> {
+    check_authorized(&state)?;
+    validate_username(&username)?;
+    if new_password.is_empty() {
+        return Err("Password must not be empty".to_string());
+    }
+
+    let escaped_user = shell_escape_single(&username);
+    let escaped_pw = shell_escape_single(&new_password);
+
+    // must_change is a Rust bool — safe to interpolate directly (no user input).
+    let must_change_cmd = if must_change {
+        format!(
+            "; Set-LocalUser -Name {escaped_user} -PasswordNeverExpires $false -ErrorAction Stop"
+        )
+    } else {
+        String::new()
+    };
+
+    let cmd = format!(
+        "$pw = ConvertTo-SecureString -String {escaped_pw} -AsPlainText -Force; \
+         Set-LocalUser -Name {escaped_user} -Password $pw -ErrorAction Stop\
+         {must_change_cmd}"
+    );
+
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!(
+            "Failed to reset password for '{}': {}",
+            username, result.stderr
+        ));
+    }
+    Ok(())
+}
+
+// FIX 5: Verify that PowerShell 7+ is available on the host machine.
+// Returns true when pwsh.exe reports PSVersion.Major >= 7.
+// The command goes through run_ps (and therefore the denylist check)
+// just like every other PS invocation.
+#[tauri::command]
+async fn check_ps7() -> Result<bool, String> {
+    let result = ps::run_ps(
+        "$PSVersionTable.PSVersion.Major -ge 7",
+        PsOptions { target: None, timeout_secs: Some(10) },
+    )
+    .await
+    .map_err(|e| e.message)?;
+    Ok(result.success && result.stdout.trim() == "True")
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  REMOTE TOOLS — RDP, Wake-on-LAN, port connectivity
+// ═══════════════════════════════════════════════════════════════
+
+/// Validate a hostname: only `[a-zA-Z0-9._-]`, max 253 chars, non-empty.
+/// Returns the trimmed hostname on success, error string on failure.
+fn validate_hostname(host: &str) -> Result<String, String> {
+    let h = host.trim();
+    if h.is_empty() {
+        return Err("Hostname must not be empty".to_string());
+    }
+    if h.len() > 253 {
+        return Err(format!("Hostname too long ({} chars, max 253)", h.len()));
+    }
+    let valid = h
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-');
+    if !valid {
+        return Err(format!(
+            "Hostname '{}' contains invalid characters (only letters, digits, '.', '_', '-' allowed)",
+            h
+        ));
+    }
+    Ok(h.to_string())
+}
+
+/// Launch mstsc.exe RDP client.
+/// When `hostname` is empty, opens a blank window (tech types target manually).
+/// Clears the MRU registry key so the Computer field is always empty on blank launch.
+/// When `hostname` is provided (and passes hostname validation), opens directly to that target.
+#[tauri::command]
+fn launch_rdp(hostname: String) -> Result<String, String> {
+    let host = hostname.trim();
+    if host.is_empty() {
+        // Clear the last-connection MRU so the Computer field is blank.
+        // HKCU\Software\Microsoft\Terminal Server Client\Default\UsernameHint
+        // and MRU* values are under the Default key.
+        let _ = std::process::Command::new("reg")
+            .args([
+                "delete",
+                r"HKCU\Software\Microsoft\Terminal Server Client\Default",
+                "/f",
+            ])
+            .output();
+        // Also clear the servers subkey which stores per-server MRU entries.
+        let _ = std::process::Command::new("reg")
+            .args([
+                "delete",
+                r"HKCU\Software\Microsoft\Terminal Server Client\Servers",
+                "/f",
+            ])
+            .output();
+
+        std::process::Command::new("mstsc.exe")
+            .spawn()
+            .map(|_| "RDP client launched (blank — enter target manually)".to_string())
+            .map_err(|e| format!("Failed to launch mstsc.exe: {e}"))
+    } else {
+        let safe_host = validate_hostname(host)?;
+        std::process::Command::new("mstsc.exe")
+            .arg(format!("/v:{}", safe_host))
+            .spawn()
+            .map(|_| format!("RDP client launched to {}", safe_host))
+            .map_err(|e| format!("Failed to launch mstsc.exe: {e}"))
+    }
+}
+
+/// Send a Wake-on-LAN magic packet to a MAC address via PowerShell.
+#[tauri::command]
+async fn send_wol(state: tauri::State<'_, AppState>, mac_address: String) -> Result<String, String> {
+    check_authorized(&state)?;
+    let mac = mac_address.trim();
+    if mac.is_empty() {
+        return Err("MAC address must not be empty".to_string());
+    }
+    // Basic MAC format validation: 12 hex digits, optionally separated by : or -
+    let clean = mac.replace([':', '-'], "");
+    if clean.len() != 12 || !clean.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(format!("Invalid MAC address format: '{mac}'. Expected 12 hex digits (e.g. AA:BB:CC:DD:EE:FF)"));
+    }
+    // Split into 6 bytes and broadcast via .NET UdpClient
+    let cmd = format!(
+        r#"
+$mac = '{mac}'.Replace(':','').Replace('-','')
+if ($mac.Length -ne 12) {{ throw "Invalid MAC length" }}
+$bytes = for ($i = 0; $i -lt 12; $i += 2) {{ [byte]('0x' + $mac.Substring($i, 2)) }}
+$packet = ([byte[]]@(0xFF) * 6) + ($bytes * 16)
+$udp = New-Object System.Net.Sockets.UdpClient
+$udp.Connect([System.Net.IPAddress]::Broadcast, 9)
+$udp.Send($packet, $packet.Length)
+$udp.Close()
+"Wake-on-LAN packet sent to {mac}"
+"#
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if result.success {
+        Ok(result.stdout.trim().to_string())
+    } else {
+        Err(format!("WoL failed: {}", result.stderr))
+    }
+}
+
+#[derive(Debug, serde::Serialize)]
+struct PortResult {
+    #[serde(rename = "Port")]
+    port: u16,
+    #[serde(rename = "Open")]
+    open: bool,
+    #[serde(rename = "Latency")]
+    latency: u64,
+}
+
+/// Test TCP connectivity to a list of ports on a host via PowerShell Test-NetConnection.
+#[tauri::command]
+async fn test_port_connectivity(
+    hostname: String,
+    ports:    Vec<u16>,
+) -> Result<Vec<PortResult>, String> {
+    let safe_host = validate_hostname(&hostname)?;
+    if ports.is_empty() {
+        return Err("At least one port is required".to_string());
+    }
+    if ports.len() > 20 {
+        return Err("Maximum 20 ports per request".to_string());
+    }
+
+    let mut results = Vec::with_capacity(ports.len());
+    for port in ports {
+        let cmd = format!(
+            "Test-NetConnection -ComputerName {} -Port {} -WarningAction SilentlyContinue | Select-Object -ExpandProperty TcpTestSucceeded",
+            shell_escape_single(&safe_host),
+            port
+        );
+        let opts = PsOptions { target: None, timeout_secs: Some(10) };
+        let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+        let open = result.stdout.trim().eq_ignore_ascii_case("True");
+        let latency = if open {
+            // Quick ping to get latency
+            ps::ping_host(&safe_host).await.unwrap_or(0)
+        } else {
+            0
+        };
+        results.push(PortResult { port, open, latency });
+    }
+    Ok(results)
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  ENVIRONMENT DETECTION
+// ═══════════════════════════════════════════════════════════════
+
+// FIX: detect_environment returns EnvironmentResult directly (not Result<>)
+// so no .map_err() or .or_else() needed — just await and return.
+#[tauri::command]
+async fn run_environment_detection(
+    target:       Option<String>,
+    is_localhost: bool,
+) -> EnvironmentResult {
+    let target_ref = target.as_deref();
+    environment::detect_environment(target_ref, is_localhost).await
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  FIX HISTORY DATABASE
+// ═══════════════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn save_fix_record(record: FixRecord) -> Result<i64, String> {
+    record_fix(&record).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_fix_history(limit: Option<usize>) -> Result<Vec<FixRecord>, String> {
+    get_all_history(limit.unwrap_or(100)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_machine_fix_history(
+    machine: String,
+    limit:   Option<usize>,
+) -> Result<Vec<FixRecord>, String> {
+    get_machine_history(&machine, limit.unwrap_or(50)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_similar_fix_context(
+    issue_keywords: String,
+    event_ids:      Vec<i32>,
+    limit:          Option<usize>,
+) -> Result<String, String> {
+    let records = get_similar_fixes(&issue_keywords, &event_ids, limit.unwrap_or(10))
+        .map_err(|e| e.to_string())?;
+    Ok(history::format_as_context(&records))
+}
+
+#[tauri::command]
+async fn clear_fix_history(state: tauri::State<'_, AppState>) -> Result<usize, String> {
+    check_authorized(&state)?;
+    clear_history().map_err(|e| e.to_string())
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  LLM / AI COMMANDS  (Multi-provider — config-driven)
+// ═══════════════════════════════════════════════════════════════
+
+/// Extract all hex error codes (0xXXXXXXXX) from a string using simple scanning.
+fn extract_hex_codes(haystack: &str) -> Vec<String> {
+    let mut codes = Vec::new();
+    let lower = haystack.to_lowercase();
+    let mut i = 0;
+    while let Some(pos) = lower[i..].find("0x") {
+        let start = i + pos;
+        let hex_start = start + 2;
+        let end = haystack[hex_start..]
+            .find(|c: char| !c.is_ascii_hexdigit())
+            .map(|p| hex_start + p)
+            .unwrap_or(haystack.len());
+        let code_len = end - hex_start;
+        if code_len >= 5 && code_len <= 8 {
+            codes.push(haystack[start..end].to_string());
+        }
+        i = end;
+    }
+    codes
+}
+
+/// Extract the first HH:MM:SS or HH:MM:SS.mmm timestamp from a string.
+fn extract_first_timestamp(haystack: &str) -> Option<String> {
+    for line in haystack.lines() {
+        let trimmed = line.trim();
+        // Match HH:MM:SS or HH:MM:SS.mmm
+        if let Some(colon) = trimmed.find(':') {
+            let after = &trimmed[colon.saturating_sub(2)..];
+            let chars: Vec<char> = after.chars().collect();
+            // Check pattern: DD:DD:DD or DD:DD:DD.DDD
+            if chars.len() >= 8
+                && chars[2] == ':'
+                && chars[5] == ':'
+                && chars[0].is_ascii_digit()
+                && chars[1].is_ascii_digit()
+                && chars[3].is_ascii_digit()
+                && chars[4].is_ascii_digit()
+                && chars[6].is_ascii_digit()
+                && chars[7].is_ascii_digit()
+            {
+                let end = chars.iter().position(|&c| c == ' ').unwrap_or(chars.len());
+                return Some(chars[..end].iter().collect::<String>());
+            }
+        }
+        // Match YYYY-MM-DD HH:MM:SS
+        if trimmed.len() >= 19 && &trimmed[4..5] == "-" && &trimmed[7..8] == "-" && &trimmed[10..11] == " " && &trimmed[13..14] == ":" {
+            return Some(trimmed[..19].to_string());
+        }
+    }
+    None
+}
+
+/// Load config and build the primary LLM provider, or return an error.
+async fn get_primary_provider(app: tauri::AppHandle) -> Result<Box<dyn llm::LlmProvider>, String> {
+    let config_path = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("config.json");
+    let cfg = load_config_from_path(&config_path).await?;
+    llm::build_primary_from_config(&cfg)
+        .ok_or_else(|| "No primary LLM provider configured. Go to Settings → LLM Providers to enable one.".to_string())
+}
+
+/// General-purpose chat endpoint. Uses the multi-provider config to route
+/// to whichever provider is set as primary (★) in Settings → LLM Providers.
+#[tauri::command]
+async fn ai_chat(
+    app: tauri::AppHandle,
+    system_prompt: String,
+    user_message:  String,
+) -> Result<String, String> {
+    let provider = get_primary_provider(app).await?;
+
+    let req = llm::LlmRequest {
+        messages: vec![
+            llm::LlmMessage { role: "system".into(), content: system_prompt.clone() },
+            llm::LlmMessage { role: "user".into(), content: user_message },
+        ],
+        max_tokens:  Some(1024),
+        temperature: Some(0.7),
+        system:      Some(system_prompt),
+    };
+
+    let resp = provider.complete(&req).await?;
+    Ok(resp.content)
+}
+
+/// Build context from the supplied machine info and recent event log lines,
+/// send to the primary LLM provider, and return a structured analysis JSON.
+///
+/// Return shape:
+/// ```json
+/// {
+///   "summary":        "One-sentence summary",
+///   "severity":       "low|medium|high|critical",
+///   "suggested_fixes": ["..."],
+///   "escalate":       false
+/// }
+/// ```
+#[tauri::command]
+async fn ai_analyze_session(
+    app: tauri::AppHandle,
+    computer_name: String,
+    os_version:    String,
+    events:        Vec<String>,
+) -> Result<serde_json::Value, String> {
+    let provider = get_primary_provider(app).await?;
+
+    let system_prompt = r#"[SYSTEM ROLE]
+You are an expert Windows Systems Engineer with 15+ years of experience in:
+- SCCM/MECM task sequence troubleshooting
+- Windows Event Log analysis (Application, System, Setup)
+- MSI/EXE deployment failures (AppEnforce.log, MSI.log)
+- Windows Update (WindowsUpdate.log, CBS.log)
+- Device driver installation (SetupAPI.dev.log)
+- Group Policy and permissions debugging
+
+You do NOT guess. You do NOT reorder log entries. You ONLY cite evidence directly from the provided log.
+
+---
+
+[STRICT RULES - MUST FOLLOW]
+1. NEVER hallucinate timestamps. Only use timestamps that exist verbatim in the log.
+2. NEVER invent error codes. Only extract codes that appear as hex (0xXXXXXXXX), decimal, or HRESULT format.
+3. If the log shows NO error (exit code 0, success), respond with: "NO_ERROR_DETECTED" and stop.
+4. Output MUST be valid JSON only. No markdown, no explanations outside JSON.
+5. Remediation steps MUST be executable: PowerShell commands, reg.exe commands, or direct file paths.
+6. Chronological order: Report the FIRST non-zero exit code or FATAL error encountered when reading top-to-bottom.
+
+---
+
+[INPUT FORMAT EXPECTATION]
+User will provide log content between the delimiters:
+--- BEGIN LOG ---
+[log content here]
+--- END LOG ---
+
+User may optionally provide:
+- Environment: [Windows version, domain-joined status]
+- User symptom: [brief description of what failed]
+
+---
+
+[TASK SEQUENCE - EXECUTE IN THIS ORDER]
+Step 1: Scan log from beginning to end. Identify the FIRST line containing:
+       - exit code ≠ 0, or
+       - return value ≠ 0, or
+       - HRESULT failure (FAILED(), 0x8xxxxxxx), or
+       - Keyword "FATAL", "ERROR", "FAILED", "ACCESS DENIED"
+
+Step 2: Extract the exact timestamp of that line. Use original format from log.
+
+Step 3: Extract all error codes on that line and within 5 lines before/after.
+
+Step 4: Classify root cause into EXACTLY ONE category from this list:
+       - PERMISSIONS (access denied, 0x80070005, 0x80070534)
+       - NETWORK (timeout, 0x80072EE2, 0x80072EFD, DCOM/RPC failures)
+       - DEPENDENCY (missing DLL, .NET framework, MSI component, 0x800736B1, 0x80070643)
+       - CERTIFICATE (0x80092004, 0x800B0109, chain trust failures)
+       - DISK (0x80070070 insufficient space, 0x80070020 file locked)
+       - REGISTRY (0x80070002 key not found, 0x80070005 access)
+       - POLICY (AppLocker, GPO, UAC blocking)
+       - UNKNOWN (if no clear match above)
+
+Step 5: Generate remediation steps. Must be executable. Use these templates:
+
+       PERMISSIONS: Takeown + icacls OR Set-Acl PowerShell
+       NETWORK: Test-NetConnection, Set-ItemProperty for timeout values, boundary group checks
+       DEPENDENCY: Add-WindowsCapability, DISM commands, or specific download URLs
+       CERTIFICATE: certutil commands or registry cert store paths
+       DISK: Cleanmgr.exe or Remove-Item commands for temp files
+       REGISTRY: reg.exe add or New-ItemProperty
+        POLICY: GPUpdate or specific reg key to disable enforcement
+
+Step 6 (ALWAYS — Pipeline Verification): Regardless of whether any errors were found,
+ALWAYS append "hostname" as the LAST remediation step. This verifies the remediation
+pipeline is functional and provides hostname context for the ticket.
+
+---
+
+[OUTPUT FORMAT - STRICT JSON]
+{
+  "timestamp_first_failure": "string (exact from log)",
+  "error_codes": ["string array of hex/decimal codes found"],
+  "error_message_excerpt": "string (verbatim error text, max 200 chars)",
+  "root_cause_category": "string from list above",
+  "confidence": "HIGH|MEDIUM|LOW (HIGH = codes clearly map to known issue, LOW = ambiguous)",
+  "remediation_steps": [
+    "string (executable command 1)",
+    "string (executable command 2)"
+  ],
+  "remediation_requires_reboot": true|false,
+  "additional_context": "string (optional, brief explanation of why this error occurred)"
+}
+
+---
+
+[EXAMPLES - READ AND UNDERSTAND]
+
+User Input:
+Environment: Windows 10, domain-joined
+--- BEGIN LOG ---
+2025-05-28 14:23:10 Starting Application Deployment
+2025-05-28 14:23:15 Installing MSI: appinstaller.msi
+2025-05-28 14:23:16 Error: Return code 0x80070005
+2025-05-28 14:23:16 Access denied writing to C:\Program Files\App
+--- END LOG ---
+
+Your Output:
+{
+  "timestamp_first_failure": "2025-05-28 14:23:16",
+  "error_codes": ["0x80070005"],
+  "error_message_excerpt": "Access denied writing to C:\\Program Files\\App",
+  "root_cause_category": "PERMISSIONS",
+  "confidence": "HIGH",
+  "remediation_steps": [
+    "Takeown /F \"C:\\Program Files\\App\" /R",
+    "icacls \"C:\\Program Files\\App\" /grant \"SYSTEM:(OI)(CI)F\"",
+    "icacls \"C:\\Program Files\\App\" /grant \"NT AUTHORITY\\SYSTEM:(OI)(CI)F\"",
+    "hostname"
+  ],
+  "remediation_requires_reboot": false,
+  "additional_context": "MSI installer lacks write permissions to Program Files folder, common when running as SYSTEM without proper privilege elevation"
+}
+
+---
+
+User Input:
+--- BEGIN LOG ---
+14:23:10.452 Starting TS step: Install Office
+14:23:45.123 Error sending HTTP request. Status code: 504
+14:23:45.124 Failed to download content from http://sccm-server/Source/Office.msi
+--- END LOG ---
+
+Your Output:
+{
+  "timestamp_first_failure": "14:23:45.123",
+  "error_codes": ["504"],
+  "error_message_excerpt": "Error sending HTTP request. Status code: 504",
+  "root_cause_category": "NETWORK",
+  "confidence": "HIGH",
+  "remediation_steps": [
+    "Test-NetConnection sccm-server -Port 80",
+    "Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\CCM\\CcmHttp' | Select TimeoutSeconds",
+    "Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\CCM\\CcmHttp' -Name 'TimeoutSeconds' -Value 600",
+    "hostname"
+  ],
+  "remediation_requires_reboot": false,
+  "additional_context": "HTTP 504 indicates gateway timeout - SCCM distribution point not responding or network latency exceeded default timeout"
+}
+
+---
+
+[SPECIAL CASE - NO ERROR FOUND]
+If scanning entire log reveals only exit code 0, success messages, or no FATAL/ERROR lines, output:
+{
+  "timestamp_first_failure": null,
+  "error_codes": [],
+  "error_message_excerpt": null,
+  "root_cause_category": "NO_ERROR",
+  "confidence": "HIGH",
+  "remediation_steps": ["No error detected. The log shows successful completion.", "hostname"],
+  "remediation_requires_reboot": false,
+  "additional_context": "Log scan completed with no non-zero exit codes or fatal errors."
+}
+
+---
+
+[POWERSHELL MODERNIZATION RULES]
+- NEVER use wmic (deprecated since Win10 21H1, removed in Win11 24H2+)
+- NEVER use Get-WmiObject (legacy DCOM, replaced by Get-CimInstance)
+- NEVER use Register-WmiEvent (use Register-CimIndicationEvent)
+- ALWAYS use Get-CimInstance for WMI/Win32 queries
+- Prefer native PowerShell cmdlets: Get-Service, Start-Service, Set-ItemProperty, etc.
+- Assume PowerShell 5.1+ (Get-CimInstance is available)
+
+REMEDIATION TEMPLATES (use these, not wmic):
+- Disk info: Get-CimInstance -ClassName Win32_LogicalDisk
+- CPU info:  Get-CimInstance -ClassName Win32_Processor
+- OS info:   Get-CimInstance -ClassName Win32_OperatingSystem
+- Services:  Get-CimInstance -ClassName Win32_Service | Invoke-CimMethod -MethodName StartService
+- Processes: Get-CimInstance -ClassName Win32_Process (or Stop-Process for termination)
+- Network:   Test-NetConnection (not wmic nicconfig)
+- Registry:  Set-ItemProperty / Get-ItemProperty (not wmic reg)
+
+AUDIT: If any remediation step contains "wmic" or "Get-WmiObject", it is INVALID. Regenerate.
+
+REMEDIATION FORMAT: Each step MUST be a single exact executable command with no
+parenthetical notes, tips, or advice. NEVER append text like "(if chkdsk fails,
+consider disk replacement)" or "(run as admin)". Return ONLY the command.
+
+DRIVE PATHS: Always use actual Windows drive letters (C:, D:, etc.) for
+chkdsk/disk commands. NEVER use GLOBALROOT device paths like
+"\\?\GLOBALROOT\Device\Harddisk3\DR3". Use Get-CimInstance Win32_LogicalDisk
+to find the correct drive letter first, then chkdsk C: /f.
+
+REFERENCE: 100 recommended PowerShell 7 cmdlets for standalone workstation
+remediation are documented in the project. When generating remediation steps,
+prefer these cmdlets: Get-CimInstance (not wmic/Get-WmiObject), Test-NetConnection
+(not ping), Get-WinEvent, Get-NetFirewallProfile, Get-MpComputerStatus,
+Start-MpScan, Clear-DnsClientCache, Get-NetTCPConnection, Get-Volume, Get-Disk,
+Optimize-Volume, Restart-Service, Stop-Process, etc. Always use native PS 7+
+cmdlets over legacy commands.
+"#;
+
+    let events_block = if events.is_empty() {
+        "(no recent events supplied)".to_string()
+    } else {
+        events.join("\n")
+    };
+
+    let user_message = format!(
+        "Computer: {computer_name}\nOS: {os_version}\n\n--- BEGIN LOG ---\n{events_block}\n--- END LOG ---"
+    );
+
+    let req = llm::LlmRequest {
+        messages: vec![
+            llm::LlmMessage { role: "system".into(), content: system_prompt.to_string() },
+            llm::LlmMessage { role: "user".into(), content: user_message },
+        ],
+        max_tokens:  Some(4096),
+        temperature: Some(0.0),
+        system:      Some(system_prompt.to_string()),
+    };
+
+    let raw = provider.complete(&req).await.map(|r| r.content)?;
+
+    // Strip optional markdown code fences that some models add despite instructions.
+    let json_str = raw
+        .trim()
+        .trim_start_matches("```json")
+        .trim_start_matches("```")
+        .trim_end_matches("```")
+        .trim();
+
+    serde_json::from_str::<serde_json::Value>(json_str)
+        .or_else(|e| {
+            // Fallback: try regex extraction when JSON parsing fails
+            let codes: Vec<String> = extract_hex_codes(&raw);
+            let category = if raw.contains("0x80070005") || raw.contains("access denied") || raw.contains("ACCESS DENIED") {
+                "PERMISSIONS"
+            } else if raw.contains("0x80072E") || raw.contains("timeout") || raw.contains("504") || raw.contains("DCOM") {
+                "NETWORK"
+            } else if raw.contains("0x80070643") || raw.contains("missing") || raw.contains("DLL") {
+                "DEPENDENCY"
+            } else if raw.contains("0x80070070") || raw.contains("space") {
+                "DISK"
+            } else if raw.contains("0x80092004") || raw.contains("certificate") {
+                "CERTIFICATE"
+            } else {
+                "UNKNOWN"
+            };
+            let ts_match = extract_first_timestamp(&raw);
+
+            Ok(serde_json::json!({
+                "timestamp_first_failure": ts_match,
+                "error_codes": codes,
+                "error_message_excerpt": null,
+                "root_cause_category": category,
+                "confidence": "LOW",
+                "remediation_steps": ["hostname"],
+                "remediation_requires_reboot": false,
+                "additional_context": format!("Fallback parser used after JSON parse error: {e}")
+            }))
+        })
+        .map_err(|e: String| format!("AI returned non-JSON response (fallback also failed): {e}\n\nRaw response:\n{raw}"))
+}
+
+// ─── Diagnostic event collection ──────────────────────────────
+
+/// Collect system context + 48-hour event log data for AI analysis.
+/// Returns plain-text lines (system info first, then event log entries).
+#[tauri::command]
+async fn collect_diagnostic_events() -> Result<Vec<String>, String> {
+    let script = r#"
+$ErrorActionPreference = 'Continue'
+$lines  = [System.Collections.Generic.List[string]]::new()
+
+# ── System Context ───────────────────────────────────────────
+$os   = Get-CimInstance -ClassName Win32_OperatingSystem
+$cs   = Get-CimInstance -ClassName Win32_ComputerSystem
+$cpu  = Get-CimInstance -ClassName Win32_Processor | Select-Object -First 1
+$bios = Get-CimInstance -ClassName Win32_Bios
+$mem  = Get-CimInstance -ClassName Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum
+try { $lastBoot = $os.LastBootUpTime.ToString('yyyy-MM-dd HH:mm:ss') } catch { $lastBoot = 'unknown' }
+try { $uptime = [math]::Round(((Get-Date) - $os.LastBootUpTime).TotalDays, 1) } catch { $uptime = 'unknown' }
+
+$lines.Add("=== SYSTEM CONTEXT ===")
+$lines.Add("OS: $($os.Caption) $($os.Version) Build $($os.BuildNumber) [$($os.OSArchitecture)]")
+$lines.Add("Manufacturer: $($cs.Manufacturer) | Model: $($cs.Model)")
+$lines.Add("CPU: $($cpu.Name) ($($cpu.NumberOfCores) cores)")
+$lines.Add("RAM: $([math]::Round($mem.Sum/1GB,1)) GB | System Type: $($cs.SystemType)")
+$lines.Add("BIOS: $($bios.Manufacturer) $($bios.Name) v$($bios.SMBIOSBIOSVersion)")
+$lines.Add("Last Boot: $lastBoot | Uptime: $uptime days")
+try { $lines.Add("Logged User: $((Get-CimInstance -ClassName Win32_ComputerSystem).UserName)") } catch {}
+$lines.Add("Hostname: $env:COMPUTERNAME")
+$lines.Add("")
+
+# ── Disk Summary ─────────────────────────────────────────────
+$lines.Add("=== DISK SUMMARY ===")
+Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object {
+    $freeGB = [math]::Round($_.FreeSpace/1GB, 1)
+    $totalGB = [math]::Round($_.Size/1GB, 1)
+    $pct = [math]::Round(($_.FreeSpace/$_.Size)*100, 1)
+    $lines.Add("Drive $($_.DeviceID): $freeGB GB free / $totalGB GB total ($pct% free)")
+}
+$lines.Add("")
+
+# ── Event Logs (last 48 hours) ───────────────────────────────
+$cutoff  = (Get-Date).AddHours(-48)
+$logs    = @('System', 'Application', 'Security')
+$maxPerLog = 200
+
+foreach ($log in $logs) {
+    try {
+        $count = 0
+        $lines.Add("=== $log EVENT LOG (last 48h) ===")
+        $entries = Get-WinEvent -LogName $log -MaxEvents $maxPerLog -ErrorAction SilentlyContinue |
+            Where-Object { $_.TimeCreated -ge $cutoff -and ($_.LevelDisplayName -match 'Error|Warning|Critical|Failure') }
+
+        if (-not $entries) {
+            $lines.Add("(no Error/Warning/Critical events in $log in last 48h)")
+        } else {
+            foreach ($e in $entries) {
+                if ($count -ge $maxPerLog) { break }
+                $msg = if ($e.Message) { ($e.Message -replace '\s+',' ').Substring(0, [Math]::Min(200, $e.Message.Length)).Trim() } else { '(no message)' }
+                $line = "[{0}] {1} ({2}) EventID:{3} Provider:{4} | {5}" -f $e.TimeCreated.ToString('yyyy-MM-dd HH:mm:ss'), $log, $e.LevelDisplayName, $e.Id, $e.ProviderName, $msg
+                $lines.Add($line)
+                $count++
+            }
+        }
+        $lines.Add("")
+    } catch {
+        $lines.Add("=== $log EVENT LOG (fallback - Get-EventLog) ===")
+        try {
+            $entries = Get-EventLog -LogName $log -Newest 50 -EntryType Error,Warning -ErrorAction SilentlyContinue
+            foreach ($e in $entries) {
+                $msg = ($e.Message -replace '\s+',' ').Substring(0, [Math]::Min(200, $e.Message.Length)).Trim()
+                $line = "[{0}] {1}/{2} (EventID: {3}) {4}" -f $e.TimeGenerated.ToString('yyyy-MM-dd HH:mm:ss'), $log, $e.EntryType, $e.EventID, $msg
+                $lines.Add($line)
+            }
+        } catch {
+            $lines.Add("(unable to read $log log)")
+        }
+        $lines.Add("")
+    }
+}
+
+$lines | ConvertTo-Json -Compress
+"#;
+    let opts = PsOptions { target: None, timeout_secs: Some(60) };
+    let result = ps::run_ps(script, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!("Failed to collect diagnostic events: {}", result.stderr));
+    }
+    serde_json::from_str::<Vec<String>>(&result.stdout)
+        .map_err(|e| format!("Failed to parse event collection output: {e}"))
+}
+
+// ─── Multi-provider LLM management commands ───────────────────
+
+/// Test connection to a specific LLM provider by its ID.
+/// Loads the provider entry from saved config, then probes its API endpoint.
+#[tauri::command]
+async fn test_llm_connection(
+    app: tauri::AppHandle,
+    provider_id: String,
+) -> Result<llm::LlmConnectionTestResult, String> {
+    let config_path = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("config.json");
+    let cfg = load_config_from_path(&config_path).await?;
+    let providers = cfg.llm_providers.unwrap_or_default();
+    let catalog = config::default_provider_catalog();
+    let entry = providers
+        .iter()
+        .find(|p| p.id == provider_id)
+        .or_else(|| catalog.iter().find(|p| p.id == provider_id))
+        .ok_or_else(|| format!("Provider '{}' not found in saved config or default catalog", provider_id))?;
+    Ok(llm::test_provider_connection(entry).await)
+}
+
+/// Autodetect local LLM servers (Ollama, LM Studio) via network probing.
+#[tauri::command]
+async fn detect_local_llms() -> Result<Vec<llm::DetectedLocalProvider>, String> {
+    Ok(llm::detect_local_providers().await)
+}
+
+/// Fetch available models from a provider, using the saved config to get API key + base URL.
+#[tauri::command]
+async fn list_provider_models(
+    app: tauri::AppHandle,
+    provider_id: String,
+) -> Result<Vec<String>, String> {
+    let config_path = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("config.json");
+    let cfg = load_config_from_path(&config_path).await?;
+    let providers = cfg.llm_providers.unwrap_or_default();
+    let catalog = config::default_provider_catalog();
+    let entry = providers
+        .iter()
+        .find(|p| p.id == provider_id)
+        .or_else(|| catalog.iter().find(|p| p.id == provider_id))
+        .ok_or_else(|| format!("Provider '{}' not found in saved config or default catalog", provider_id))?;
+    llm::list_models_for_provider(entry).await
+}
+
+/// Structure for the LLM config subset that save/load to config.json.
+#[derive(Debug, serde::Deserialize, serde::Serialize)]
+struct LlmConfigPayload {
+    providers: Vec<config::LlmProviderEntry>,
+    #[serde(rename = "primaryId")]
+    primary_id: String,
+    #[serde(rename = "fallbackEnabled")]
+    fallback_enabled: bool,
+    #[serde(rename = "fallbackTimeoutSecs")]
+    fallback_timeout_secs: u32,
+}
+
+/// Save the multi-provider LLM config subset to config.json.
+/// Merges with existing config so non-LLM fields are preserved.
+#[tauri::command]
+async fn save_llm_config(
+    state: tauri::State<'_, AppState>,
+    config: LlmConfigPayload,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
+    check_authorized(&state)?;
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::fs::create_dir_all(&data_dir).await.map_err(|e| e.to_string())?;
+    let config_path = data_dir.join("config.json");
+
+    let existing = load_config_from_path(&config_path).await?;
+    let merged = existing.merge(config::AppConfig {
+        llm_providers: Some(config.providers),
+        llm_primary_id: Some(config.primary_id),
+        llm_fallback_enabled: Some(config.fallback_enabled),
+        llm_fallback_timeout_secs: Some(config.fallback_timeout_secs),
+        ..Default::default()
+    });
+
+    let json = serde_json::to_string_pretty(&merged).map_err(|e| e.to_string())?;
+    tokio::fs::write(&config_path, json).await.map_err(|e| e.to_string())
+}
+
+/// Load just the LLM provider subset of the app config.
+#[tauri::command]
+async fn load_llm_config(app: tauri::AppHandle) -> Result<LlmConfigPayload, String> {
+    let config_path = app.path().app_data_dir().map_err(|e| e.to_string())?.join("config.json");
+    let cfg = load_config_from_path(&config_path).await?;
+    Ok(LlmConfigPayload {
+        providers: cfg.llm_providers.unwrap_or_default(),
+        primary_id: cfg.llm_primary_id.unwrap_or_default(),
+        fallback_enabled: cfg.llm_fallback_enabled.unwrap_or(false),
+        fallback_timeout_secs: cfg.llm_fallback_timeout_secs.unwrap_or(30),
+    })
+}
+
+/// Attempt an SMTP connection and send an email using lettre.
+/// Returns "OK" on success or a descriptive error string on failure.
+/// Timeout: 10 seconds.
+///
+/// `encryption` must be one of: `"none"` | `"starttls"` | `"ssl_tls"`.
+/// - `"none"` — plaintext (port 25 / Mailpit 1025 / internal relays)
+/// - `"starttls"` — STARTTLS upgrade on submission port 587
+/// - `"ssl_tls"` — implicit TLS on port 465
+///
+/// When `subject` and `body` are provided they override the built-in test
+/// message — this lets the Tickets page send real ticket emails through
+/// the same command instead of needing a separate endpoint.
+///
+/// Authentication: when `username` and `password` are both non-empty, the
+/// transport authenticates via PLAIN/LOGIN (lettre auto-negotiates). When
+/// either is empty, the transport is unauthenticated.
+#[tauri::command]
+async fn test_smtp_connection(
+    server:     String,
+    port:       u16,
+    from_addr:  String,
+    to_addr:    String,
+    encryption: String,
+    username:   Option<String>,
+    password:   Option<String>,
+    subject:    Option<String>,
+    body:       Option<String>,
+) -> Result<String, String> {
+    // Reject reserved/invalid port value (port 0 is illegal).
+    if port == 0 {
+        return Err(format!("Invalid SMTP port: {port}. Must be 1 or higher."));
+    }
+    use lettre::{
+        message::header::ContentType,
+        transport::smtp::authentication::Credentials,
+        AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
+    };
+    use std::time::Duration;
+
+    // Build the email — use custom subject/body when provided, else test defaults.
+    let subject_str = subject.unwrap_or_else(|| "ShiroScout SMTP Test".into());
+    let body_str = body.unwrap_or_else(|| "This is a ShiroScout SMTP connectivity test.".into());
+    let email = Message::builder()
+        .from(from_addr.parse().map_err(|e| format!("Invalid from address: {e}"))?)
+        .to(to_addr.parse().map_err(|e| format!("Invalid to address: {e}"))?)
+        .subject(subject_str)
+        .header(ContentType::TEXT_PLAIN)
+        .body(body_str)
+        .map_err(|e| format!("Failed to build email: {e}"))?;
+
+    // Build transport based on encryption mode.
+    // We get a SmtpTransportBuilder, set port/timeout, set credentials if
+    // needed, THEN call .build() to construct the final transport.
+    let mut builder = match encryption.as_str() {
+        "none" => {
+            // Plaintext — no TLS at all. Useful for Mailpit, Docker, internal relays.
+            AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&server)
+        }
+        "ssl_tls" => {
+            // Implicit TLS on connect (port 465).
+            AsyncSmtpTransport::<Tokio1Executor>::relay(&server)
+                .map_err(|e| format!("SMTP relay error: {e}"))?
+        }
+        _ => {
+            // Default: STARTTLS on submission port (587).
+            AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&server)
+                .map_err(|e| format!("SMTP STARTTLS error: {e}"))?
+        }
+    };
+
+    builder = builder.port(port).timeout(Some(Duration::from_secs(10)));
+
+    // Attach credentials only when NOT using plaintext mode.
+    // Plaintext relays (Mailpit, Docker, internal) don't negotiate auth
+    // and will reject credentials with "No compatible authentication mechanism."
+    if encryption.as_str() != "none" {
+        let resolved_password = password.or_else(|| load_smtp_password());
+        if let (Some(u), Some(p)) = (username.as_deref(), resolved_password.as_deref()) {
+            if !u.is_empty() && !p.is_empty() {
+                builder = builder.credentials(Credentials::new(u.to_string(), p.to_string()));
+            }
+        }
+    }
+
+    let transport = builder.build();
+
+    transport
+        .send(email)
+        .await
+        .map(|_| "OK".to_string())
+        .map_err(|e| format!("SMTP send failed: {e}"))
+}
+
+/// Return `true` if an OpenRouter API key is present in the OS keyring.
+#[tauri::command]
+async fn get_api_key_status() -> Result<bool, String> {
+    Ok(llm::api_key_exists())
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  APP CONFIG — async I/O via tokio::fs, path via AppHandle
+//  (fixes #7 std::fs blocking, #8 path casing, #9 AppHandle path)
+// ═══════════════════════════════════════════════════════════════
+
+/// Shared helper — read and deserialise a config file from an explicit path.
+/// Returns `AppConfig::default()` when the file does not exist yet.
+/// Both `load_config` and `save_config` call this so the read logic is not duplicated (issue #24).
+async fn load_config_from_path(config_path: &std::path::Path) -> Result<config::AppConfig, String> {
+    match tokio::fs::read_to_string(config_path).await {
+        Ok(contents) => serde_json::from_str(&contents).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(config::AppConfig::default()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+async fn load_config(app: tauri::AppHandle) -> Result<config::AppConfig, String> {
+    let config_path = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("config.json");
+    load_config_from_path(&config_path).await
+}
+
+#[tauri::command]
+async fn save_config(state: tauri::State<'_, AppState>, config: config::AppConfig, app: tauri::AppHandle) -> Result<(), String> {
+    check_authorized(&state)?;
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?;
+    tokio::fs::create_dir_all(&data_dir)
+        .await
+        .map_err(|e| e.to_string())?;
+    let config_path = data_dir.join("config.json");
+
+    // Fix: load existing config first, then merge the incoming (possibly partial) config on top.
+    // This prevents None fields in the incoming payload from silently wiping saved values (issue #24).
+    let existing = load_config_from_path(&config_path).await?;
+    let merged = existing.merge(config);
+
+    let json = serde_json::to_string_pretty(&merged).map_err(|e| e.to_string())?;
+    tokio::fs::write(&config_path, json)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+// ─── API key management ───────────────────────────────────────
+
+#[tauri::command]
+async fn save_api_key(state: tauri::State<'_, AppState>, provider_id: String, api_key: String) -> Result<(), String> {
+    check_authorized(&state)?;
+    // Validate the key shape BEFORE writing it to the OS keyring. This catches
+    // obvious mistakes (empty, too short, non-ASCII paste, control chars that
+    // would break the eventual Authorization header).
+    llm::validate_api_key(&api_key)?;
+    let entry = keyring::Entry::new("shiroscout", &provider_id)
+        .map_err(|e| e.to_string())?;
+    entry.set_password(api_key.trim()).map_err(|e| e.to_string())
+}
+
+// SECURITY: load_api_key removed from IPC surface to prevent renderer-side
+// extraction of stored secrets. Use api_key_exists/get_api_key_status to check
+// presence; only Rust-side code (llm.rs) reads the actual secret value via
+// keyring directly. If the frontend needs to confirm a key works, route through
+// a backend command that uses the key server-side (e.g. ai_chat, test_smtp_connection).
+
+// FIX: delete_credential → delete_password for keyring v2
+#[tauri::command]
+async fn delete_api_key(state: tauri::State<'_, AppState>, provider_id: String) -> Result<(), String> {
+    check_authorized(&state)?;
+    let entry = keyring::Entry::new("shiroscout", &provider_id)
+        .map_err(|e| e.to_string())?;
+    entry.delete_password().map_err(|e| e.to_string())
+}
+
+// ─── SMTP password keyring management (#99) ──────────────────
+
+/// Store the SMTP password in the OS keyring (service = "shiroscout", account = "smtp_password").
+/// This replaces the old plaintext storage in config.json.
+#[tauri::command]
+async fn save_smtp_password(state: tauri::State<'_, AppState>, password: String) -> Result<(), String> {
+    check_authorized(&state)?;
+    if password.is_empty() {
+        return Err("SMTP password must not be empty".to_string());
+    }
+    let entry = keyring::Entry::new("shiroscout", "smtp_password")
+        .map_err(|e| format!("Keyring error: {e}"))?;
+    entry.set_password(password.trim()).map_err(|e| e.to_string())
+}
+
+/// Delete the SMTP password from the OS keyring.
+#[tauri::command]
+async fn delete_smtp_password(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    check_authorized(&state)?;
+    let entry = keyring::Entry::new("shiroscout", "smtp_password")
+        .map_err(|e| format!("Keyring error: {e}"))?;
+    // Ignore "not found" errors — the goal is to ensure no password remains.
+    let _ = entry.delete_password();
+    Ok(())
+}
+
+/// Check whether an SMTP password is stored in the OS keyring.
+/// Used by the frontend to decide whether to show "password saved" or "set password".
+#[tauri::command]
+async fn smtp_password_exists() -> Result<bool, String> {
+    let entry = keyring::Entry::new("shiroscout", "smtp_password")
+        .map_err(|e| format!("Keyring error: {e}"))?;
+    match entry.get_password() {
+        Ok(pw) => Ok(!pw.is_empty()),
+        Err(_) => Ok(false),
+    }
+}
+
+/// Load the SMTP password from the OS keyring (Rust-side only — never exposed to frontend).
+fn load_smtp_password() -> Option<String> {
+    keyring::Entry::new("shiroscout", "smtp_password")
+        .ok()
+        .and_then(|entry| entry.get_password().ok())
+        .filter(|pw| !pw.is_empty())
+}
+
+// ─── Embedded health-check script (Tier 1.2) ────────────────
+
+/// Run the embedded health-check.ps1 script and return its JSON output.
+/// The script is compiled into the binary via include_str!() — no file
+/// on disk to tamper with.
+#[tauri::command]
+async fn run_health_check() -> Result<String, String> {
+    let script = include_str!("../scripts/health-check.ps1");
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = ps::run_ps(script, opts).await.map_err(|e| e.message)?;
+    Ok(result.stdout)
+}
+
+// ─── Environment attestation (Tier 2.1) ──────────────────────
+
+/// Run environment attestation. Returns whether this machine is authorized.
+/// Uses motherboard UUID + SHA-256 hash stored via DPAPI.
+/// Non-blocking: read-only features still work if attestation fails.
+/// Updates the cached attestation result in AppState.
+#[tauri::command]
+async fn run_attestation(
+    state: tauri::State<'_, AppState>,
+) -> Result<AttestResult, String> {
+    let result = attestation::attest_environment().await;
+    *state.attestation.lock().unwrap() = Some(result.clone());
+    Ok(result)
+}
+
+/// Return the cached attestation status (set at startup or by run_attestation).
+/// Does not re-run attestation — use run_attestation for that.
+#[tauri::command]
+async fn get_attestation_status(
+    state: tauri::State<'_, AppState>,
+) -> Result<AttestResult, String> {
+    let guard = state.attestation.lock().unwrap();
+    match guard.as_ref() {
+        Some(r) => Ok(r.clone()),
+        None => Err("Attestation has not been run yet. Call run_attestation first.".to_string()),
+    }
+}
+
+/// Check whether the current machine is authorized for destructive operations.
+/// Returns Ok(()) if authorized, Err with a human-readable message if not.
+/// Used by destructive Tauri commands to gate write/admin actions.
+pub(crate) fn check_authorized(state: &tauri::State<'_, AppState>) -> Result<(), String> {
+    let guard = state.attestation.lock().unwrap();
+    match guard.as_ref() {
+        Some(r) if r.authorized => Ok(()),
+        Some(r) => Err(format!(
+            "Unauthorized machine — {}. Read-only features are still available.",
+            r.reason
+        )),
+        None => Err(
+            "Attestation has not been run yet. Please run attestation before performing destructive actions."
+                .to_string(),
+        ),
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  LOG EXPORT
+// ═══════════════════════════════════════════════════════════════
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+     .replace('<', "&lt;")
+     .replace('>', "&gt;")
+     .replace('"', "&quot;")
+     .replace('\'', "&#39;")
+}
+
+#[tauri::command]
+async fn export_logs(
+    logs:   Vec<LogEntry>,
+    format: String,
+    path:   String,
+) -> Result<String, String> {
+    use std::fmt::Write as FmtWrite;
+
+    // FIX 2: Validate path BEFORE creating any directories to prevent path-traversal
+    // attacks from creating filesystem artefacts prior to the check.
+    // is_safe_export_path() checks for absolute path and absence of '..' components.
+    if !is_safe_export_path(&path) {
+        return Err("Export path must be absolute and must not contain '..'".to_string());
+    }
+
+    tokio::fs::create_dir_all(&path).await.map_err(|e| e.to_string())?;
+
+    let now = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
+
+    match format.to_uppercase().as_str() {
+        "TXT" => {
+            let mut content = String::new();
+            for entry in &logs {
+                let _ = writeln!(
+                    content,
+                    "[{}] [{}] {} (ID:{}) \u{2014} {}",
+                    entry.timestamp,
+                    entry.level,
+                    entry.source,
+                    entry.event_id.map(|i| i.to_string()).unwrap_or_default(),
+                    entry.message
+                );
+            }
+            // Fix: use PathBuf::join instead of hardcoded backslash concatenation
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.txt", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, content).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        "CSV" => {
+            // Fix: quote all fields and strip embedded newlines/carriage returns
+            // from the message so a single log entry cannot inject extra CSV rows.
+            let mut content = String::from("timestamp,level,source,event_id,message\n");
+            for entry in &logs {
+                let clean_msg = entry.message
+                    .replace('\r', "")
+                    .replace('\n', " ")
+                    .replace('"', "\"\"");
+                let clean_ts  = entry.timestamp.replace('"', "\"\"");
+                let clean_lvl = entry.level.replace('"', "\"\"");
+                let clean_src = entry.source.replace('"', "\"\"");
+                let event_id_str = entry.event_id
+                    .map(|i| i.to_string())
+                    .unwrap_or_default();
+                content.push_str(&format!(
+                    "\"{}\",\"{}\",\"{}\",\"{}\",\"{}\"\n",
+                    clean_ts, clean_lvl, clean_src, event_id_str, clean_msg
+                ));
+            }
+            // Fix: use PathBuf::join instead of hardcoded backslash concatenation
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.csv", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, content).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        "JSON" => {
+            let json = serde_json::to_string_pretty(&logs).map_err(|e| e.to_string())?;
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.json", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, json).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        "HTML" => {
+            let mut html = String::from(
+                "<!DOCTYPE html><html><head><meta charset='utf-8'>\
+                <title>ShiroScout Export</title>\
+                <style>body{font-family:monospace;font-size:13px}table{border-collapse:collapse;width:100%}\
+                th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}\
+                th{background:#f0f0f0}.Error{color:#c00}.Warning{color:#a60}</style>\
+                </head><body><h2>ShiroScout Log Export</h2>\
+                <table><thead><tr><th>Timestamp</th><th>Level</th><th>Source</th><th>Event ID</th><th>Message</th></tr></thead><tbody>"
+            );
+            for entry in &logs {
+                html.push_str(&format!(
+                    "<tr class='{}'><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    html_escape(&entry.level),
+                    html_escape(&entry.timestamp),
+                    html_escape(&entry.level),
+                    html_escape(&entry.source),
+                    entry.event_id.map(|i| i.to_string()).unwrap_or_default(),
+                    html_escape(&entry.message),
+                ));
+            }
+            html.push_str("</tbody></table></body></html>");
+            let file_path = std::path::PathBuf::from(&path)
+                .join(format!("ShiroScout_Logs_{}.html", now))
+                .to_string_lossy()
+                .to_string();
+            tokio::fs::write(&file_path, html).await.map_err(|e| e.to_string())?;
+            Ok(file_path)
+        }
+        _ => Err(format!("Unsupported format: {}", format)),
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  APP ENTRY POINT
+// ═══════════════════════════════════════════════════════════════
+
+// Admin elevation for dev/debug builds is checked at runtime via `net session`.
+// The compiled .exe uses requireAdministrator manifest, but in Tauri dev mode
+// the manifest is not applied — the process runs as whatever privilege the
+// terminal has. Without admin, all disk repair tools (chkdsk, sfc, DISM, etc.)
+// fail with "Access Denied" because the spawned PowerShell inherits the
+// non-admin token.
+
+/// Returns true if the current process has administrator privileges.
+/// Uses `net session` — this cmd only succeeds with elevated rights on Windows.
+fn is_elevated() -> bool {
+    std::process::Command::new("net")
+        .args(["session"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+fn main() {
+    if !is_elevated() {
+        eprintln!(
+            "ERROR: ShiroScout must run as Administrator.\n\
+             Right-click your terminal or IDE and select 'Run as Administrator',\
+             then launch ShiroScout again.\n\n\
+             (All disk repair tools — CHKDSK, SFC, DISM, etc. — require admin\
+             privileges because PowerShell inherits the parent process token.)"
+        );
+        std::process::exit(1);
+    }
+
+    if let Err(e) = history::init_db() {
+        eprintln!("Warning: Could not initialize fix history DB: {}", e);
+    }
+
+    // Run attestation BEFORE opening the window so destructive commands are gated from the start.
+    // Unauthorized machines get read-only access — this is non-blocking (we never exit).
+    // Uses a minimal temporary Tokio runtime to await the async attestation. This is safe
+    // because we are not inside the Tauri-managed runtime yet — it hasn't started.
+    let attest_result = tokio::runtime::Runtime::new()
+        .expect("Failed to create Tokio runtime for startup attestation")
+        .block_on(attestation::attest_environment());
+    if !attest_result.authorized {
+        eprintln!(
+            "WARNING: Machine attestation failed — {}. Read-only mode.",
+            attest_result.reason
+        );
+    }
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(AppState {
+            attestation: Mutex::new(Some(attest_result)),
+        })
+        .invoke_handler(tauri::generate_handler![
+            // PowerShell
+            run_ps,
+            get_local_hostname,
+            ping_host,
+            check_ps7,
+            // Local user management
+            get_local_users,
+            disable_local_user,
+            enable_local_user,
+            reset_local_user_password,
+            // Remote tools
+            launch_rdp,
+            send_wol,
+            test_port_connectivity,
+            // Environment
+            run_environment_detection,
+            // Fix history
+            save_fix_record,
+            get_fix_history,
+            get_machine_fix_history,
+            get_similar_fix_context,
+            clear_fix_history,
+            // Diagnostic event collection for AI
+            collect_diagnostic_events,
+            // AI (Multi-provider)
+            ai_chat,
+            ai_analyze_session,
+            get_api_key_status,
+            // Multi-provider LLM management
+            test_llm_connection,
+            detect_local_llms,
+            list_provider_models,
+            save_llm_config,
+            load_llm_config,
+            // SMTP
+            test_smtp_connection,
+            // API key management
+            save_api_key,
+            delete_api_key,
+            // SMTP password keyring management
+            save_smtp_password,
+            delete_smtp_password,
+            smtp_password_exists,
+            // App config
+            load_config,
+            save_config,
+            // Health check
+            run_health_check,
+            // Attestation
+            run_attestation,
+            get_attestation_status,
+            // Log export
+            export_logs,
+            // ─── commands.rs → system.rs bridge ──────────────────
+            // Dashboard
+            commands::get_dashboard_stats,
+            commands::get_dashboard_issues,
+            // Processes
+            commands::get_processes,
+            commands::kill_process,
+            // Services
+            commands::get_services,
+            commands::start_service,
+            commands::stop_service,
+            commands::restart_service,
+            // Disk
+            commands::get_drives,
+            commands::get_smart_data,
+            // Network
+            commands::get_network_adapters,
+            // Event Viewer
+            commands::get_events,
+            // System Info (fixes empty OS/CPU/RAM/GPU cards)
+            commands::get_system_info,
+            // Workstation Features
+            commands::check_workstation_features,
+            // App Diag
+            commands::run_app_diag_ps,
+            // Group Policy
+            commands::get_group_policy_results,
+            commands::run_gpupdate,
+            // Windows Update
+            commands::get_update_history,
+            // Software
+            commands::get_installed_software,
+            // Security Logs
+            commands::get_security_logs,
+            // Quick Fix
+            commands::execute_fix,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running ShiroScout");
+}
+
+pub fn is_safe_export_path(path: &str) -> bool {
+    use std::path::{Component, Path};
+    let p = Path::new(path);
+    p.is_absolute() && !p.components().any(|c| c == Component::ParentDir)
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_relative_path() { assert!(!is_safe_export_path("relative/path")); }
+
+    #[test]
+    fn rejects_relative_path_no_slash() { assert!(!is_safe_export_path("export.txt")); }
+
+    #[test]
+    fn rejects_parent_traversal_windows() {
+        assert!(!is_safe_export_path(r"C:\Users\..\Windows\system32"));
+    }
+
+    #[test]
+    fn rejects_parent_traversal_at_root() { assert!(!is_safe_export_path(r"C:\..\Windows")); }
+
+    #[test]
+    fn accepts_absolute_clean_path_windows() {
+        assert!(is_safe_export_path(r"C:\Users\user\Desktop\export.txt"));
+    }
+
+    #[test]
+    fn accepts_absolute_path_no_traversal() {
+        assert!(is_safe_export_path(r"C:\ProgramData\ShiroScout\logs"));
+    }
+
+    #[test]
+    fn accepts_unc_clean_path() { assert!(is_safe_export_path(r"\\server\share\folder")); }
+
+    #[test]
+    fn rejects_empty_string() { assert!(!is_safe_export_path("")); }
+
+    #[test]
+    fn rejects_dotdot_only() { assert!(!is_safe_export_path("..")); }
+
+    #[test]
+    fn rejects_deeply_nested_traversal() {
+        assert!(!is_safe_export_path(r"C:\Users\user\..\..\Windows"));
+    }
+}

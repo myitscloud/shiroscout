@@ -1,0 +1,73 @@
+name: Bug Report
+description: Report a bug or unexpected behavior
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "## ShiroScout Bug Report"
+  - type: input
+    id: version
+    attributes:
+      label: ShiroScout Version
+      placeholder: "e.g. 0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      options:
+        - Physical machine
+        - Hyper-V VM
+        - VMware VM
+        - VirtualBox VM
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows Version
+      placeholder: "e.g. Windows 11 24H2 (Build 26100)"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Navigate to Disk > SMART Status Check
+        2. Click the button
+        3. Observe the error
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      placeholder: What should have happened?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual Behavior
+      placeholder: What actually happened? Include any error messages.
+    validations:
+      required: true
+  - type: textarea
+    id: terminal
+    attributes:
+      label: Terminal Output
+      description: If relevant, paste the Terminal panel output or Activity Log entries.
+      placeholder: "[08:15:42] $ chkdsk c: /scan ✗ 943ms (exit -1)"
+  - type: dropdown
+    id: admin
+    attributes:
+      label: Running as Administrator?
+      options:
+        - "Yes"
+        - "No"
+        - "Unknown"
+    validations:
+      required: true

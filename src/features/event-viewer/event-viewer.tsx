@@ -271,7 +271,7 @@ export default function EventViewer() {
         String(e.eventId).includes(q);
       return matchSource && matchLevel && matchSearch;
     });
-  }, [sourceFilter, levelFilter, search]);
+  }, [events, sourceFilter, levelFilter, search]);
 
   // Stats
   const counts = useMemo(

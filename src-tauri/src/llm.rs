@@ -1,8 +1,6 @@
 // src-tauri/src/llm.rs
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use tokio::sync::RwLock;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct LlmMessage {
@@ -311,28 +309,6 @@ pub async fn list_models_for_provider(entry: &crate::config::LlmProviderEntry) -
     provider.list_models().await
 }
 
-pub struct ProviderRegistry {
-    pub configs:   Vec<ProviderConfig>,
-    pub active_id: String,
-}
-impl ProviderRegistry {
-    pub fn new() -> Self { Self { configs: Vec::new(), active_id: String::new() } }
-    pub fn get_active_provider(&self) -> Option<Box<dyn LlmProvider>> {
-        self.configs.iter()
-            .find(|c| c.id == self.active_id && c.enabled && !c.api_key.is_empty())
-            .map(|c| build_provider(c.clone()))
-    }
-    pub fn update(&mut self, configs: Vec<ProviderConfig>, active_id: String) {
-        self.configs   = configs;
-        self.active_id = active_id;
-    }
-}
-
-pub type SharedRegistry = Arc<RwLock<ProviderRegistry>>;
-pub fn new_registry() -> SharedRegistry {
-    Arc::new(RwLock::new(ProviderRegistry::new()))
-}
-
 // ─── Local Provider Detection ─────────────────────────────────
 
 #[derive(Debug, serde::Serialize)]
@@ -504,6 +480,189 @@ pub fn api_key_exists() -> bool {
     keyring::Entry::new("openrouter", "api_key")
         .ok().and_then(|e| e.get_password().ok())
         .map(|k| !k.is_empty()).unwrap_or(false)
+}
+
+// ─── PowerShell Command Sanitization ─────────────────────────
+
+/// Result of sanitizing an AI response into an executable PowerShell command.
+#[derive(Debug, serde::Serialize)]
+pub struct LlmFixResponse {
+    #[serde(rename = "powershellCommand")]
+    pub powershell_command: String,
+    #[serde(rename = "requiresReboot")]
+    pub requires_reboot: bool,
+    #[serde(rename = "confidenceScore")]
+    pub confidence_score: f32,
+    #[serde(rename = "rawAiResponse")]
+    pub raw_ai_response: String,
+}
+
+/// Aggressive sanitization — strips everything except valid PowerShell syntax
+/// from an LLM raw output. Returns (clean_command, confidence_score).
+pub fn sanitize_to_powershell(raw: &str) -> (String, f32) {
+    let original = raw.trim();
+    let mut cleaned = original.to_string();
+    let mut confidence: f32 = 1.0;
+
+    // 1. Remove markdown code blocks (```powershell ... ```)
+    if let Ok(re) = regex::Regex::new(r"(?s)```(?:powershell|ps1|pwsh)?\s*(.*?)\s*```") {
+        let after = re.replace_all(&cleaned, "$1").to_string();
+        if after != cleaned { confidence -= 0.05; }
+        cleaned = after;
+    }
+
+    // 2. Remove inline code backticks
+    if let Ok(re) = regex::Regex::new(r"`([^`]+)`") {
+        let after = re.replace_all(&cleaned, "$1").to_string();
+        if after != cleaned { confidence -= 0.03; }
+        cleaned = after;
+    }
+
+    // 3. Remove common natural language prefixes
+    let prefix_patterns = [
+        r"(?i)^(you can |you should |try |run |use |here'?s? |the command is |simply |to fix this|to resolve|as a solution|recommended command:?)\s*",
+        r"(?i)^(step \d+:|solution:?|fix:?|command:?|powershell:?)\s*",
+        r"^[\*\-\•]\s*",
+        r"^\d+\.\s*",
+    ];
+    for pat in prefix_patterns {
+        if let Ok(re) = regex::Regex::new(pat) {
+            if re.is_match(&cleaned) {
+                cleaned = re.replace_all(&cleaned, "").to_string();
+                confidence -= 0.05;
+            }
+        }
+    }
+
+    // 4. Remove parenthetical comments (BIGGEST OFFENDER)
+    let comment_patterns = [
+        r"\s*\([^)]*(?:this|will|should|can|note|tip|warning|recommended|e\.?g|i\.?e|like|such as)[^)]*\)",
+        r"\s*\([^)]*(?:install|update|fix|repair|run|execute|use|try)[^)]*\)",
+        r"\s*\([^)]*\.{3}\)",
+        r"\s*\([^)]*(?:see|refer|check|ensure|make sure)[^)]*\)",
+    ];
+    for pat in comment_patterns {
+        if let Ok(re) = regex::Regex::new(pat) {
+            if re.is_match(&cleaned) {
+                cleaned = re.replace_all(&cleaned, "").to_string();
+                confidence -= 0.1;
+            }
+        }
+    }
+
+    // 5. Remove trailing explanations after semicolon
+    if let Ok(re) = regex::Regex::new(r";\s*(this will|which will|that will|this is|this command).*$") {
+        if re.is_match(&cleaned) {
+            cleaned = re.replace_all(&cleaned, "").to_string();
+            confidence -= 0.1;
+        }
+    }
+
+    // 6. Remove trailing punctuation not valid in PowerShell
+    if let Ok(re) = regex::Regex::new(r"[.!?;]+$") {
+        cleaned = re.replace_all(&cleaned, "").to_string();
+    }
+
+    // 7. Remove any remaining emojis or non-ASCII chars (keep ASCII + Latin-1)
+    if let Ok(re) = regex::Regex::new(r"[^\x20-\x7E\u00A0-\u00FF]") {
+        cleaned = re.replace_all(&cleaned, "").to_string();
+    }
+
+    // 8. Split by newline, take first non-empty line that looks like PowerShell
+    let lines: Vec<&str> = cleaned.lines().filter(|l| !l.trim().is_empty()).collect();
+    let mut command = lines.first().copied().unwrap_or("").to_string();
+
+    // 9. Remove leading/trailing quotes
+    if let Ok(re) = regex::Regex::new(r#"^["']|["']$"#) {
+        command = re.replace_all(&command, "").to_string();
+    }
+
+    // 10. Final trim
+    command = command.trim().to_string();
+
+    // 11. Validate the command contains a PowerShell-like pattern
+    if let Ok(ps_pattern) = regex::Regex::new(
+        r"(?i)(Get-|Set-|Add-|Remove-|Clear-|Start-|Stop-|Restart-|Enable-|Disable-|Install-|Uninstall-|Repair-|Test-|Write-|Import-|Export-|Invoke-|New-|Out-|Convert-|Join-|Sort-|Where-|Select-|ForEach-|ipconfig|chkdsk|sfc|dism|ping|netsh|netstat|gpupdate|reg|sc|taskkill|powershell)",
+    ) {
+        if !ps_pattern.is_match(&command) {
+            let fallback = format!("Write-Error 'Unable to parse AI response: {}'", original);
+            return (fallback, 0.0);
+        }
+    }
+
+    if command.is_empty() {
+        return ("Write-Error 'AI returned empty response'".to_string(), 0.0);
+    }
+
+    // Clamp confidence between 0 and 1
+    confidence = confidence.clamp(0.0, 1.0);
+
+    (command, confidence)
+}
+
+/// Detect if a PowerShell command likely requires a reboot.
+pub fn detect_reboot_requirement(command: &str) -> bool {
+    let reboot_keywords = [
+        "Restart-Computer",
+        "Restart-Service -Name * -Force",
+        "Install-WindowsFeature",
+        "Add-WindowsCapability",
+        "DISM /Online /Cleanup-Image /RestoreHealth",
+        "sfc /scannow",
+        "chkdsk /f",
+        "Install-Package",
+        "Update-Help",
+        "Set-ItemProperty",
+        "New-ItemProperty",
+        "Register-",
+        "Uninstall-",
+    ];
+    for keyword in reboot_keywords {
+        if command.contains(keyword) {
+            return true;
+        }
+    }
+    // Registry changes that typically need reboot
+    if (command.contains("HKLM") || command.contains("HKEY_LOCAL_MACHINE"))
+        && (command.contains("System") || command.contains("ControlSet"))
+    {
+        return true;
+    }
+    false
+}
+
+/// Check if a command contains dangerous/destructive operations that require user approval.
+pub fn is_safe_command(command: &str) -> bool {
+    let dangerous = [
+        "Format-Volume",
+        "Remove-Item -Recurse -Force",
+        "Stop-Computer",
+        "Restart-Computer",
+        "Clear-Content",
+        "Set-Service -StartupType Disabled",
+        "Disable-NetAdapter",
+    ];
+    for pattern in dangerous {
+        if command.contains(pattern) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Truncate log content to fit token limits, preserving beginning and end.
+pub fn truncate_log(log: &str, max_chars: usize) -> String {
+    if log.len() <= max_chars {
+        return log.to_string();
+    }
+    let keep_begin = max_chars / 2;
+    let keep_end = max_chars - keep_begin - 50; // 50 for truncation message
+    format!(
+        "{}\n\n... [TRUNCATED — {} chars omitted] ...\n\n{}",
+        &log[..keep_begin],
+        log.len() - keep_begin - keep_end,
+        &log[log.len() - keep_end..]
+    )
 }
 
 pub fn validate_api_key(key: &str) -> Result<(), String> {

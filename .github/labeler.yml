@@ -1,0 +1,33 @@
+# Auto-label PRs based on changed files
+
+frontend:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/**/*.tsx"
+          - "src/**/*.ts"
+          - "src/**/*.css"
+          - "package.json"
+          - "package-lock.json"
+          - "vite.config.ts"
+          - "tsconfig*.json"
+
+rust:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src-tauri/src/**/*.rs"
+          - "src-tauri/Cargo.toml"
+          - "src-tauri/Cargo.lock"
+          - "src-tauri/build.rs"
+
+ci-cd:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/**/*"
+          - "vitest.config.ts"
+          - ".husky/**/*"
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "*.md"
+          - "docs/**/*"

@@ -5,6 +5,7 @@
 // a 34px collapsed bar to a 250px scrollable terminal.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
   type TerminalEntry,
@@ -108,6 +109,7 @@ function EntryRow({ entry }: { entry: TerminalEntry }) {
           >
             {entry.success ? "✓" : "✗"} {entry.durationMs}ms
             {entry.exitCode !== 0 && ` (exit ${entry.exitCode})`}
+            {entry.pid != null && `  PID:${entry.pid}`}
           </span>
         )}
 
@@ -154,9 +156,70 @@ function EntryRow({ entry }: { entry: TerminalEntry }) {
 // ─── Main panel ────────────────────────────────────────────────
 
 export function TerminalPanel({ expanded, onToggle }: TerminalPanelProps) {
-  const { entries, clearEntries } = useTerminal();
+  const { entries, clearEntries, runAdHoc } = useTerminal();
+  const { addLog } = useEnvironment();
   const listRef = useRef<HTMLDivElement>(null);
+  const [cmdInput, setCmdInput] = useState("");
+  const [cmdRunning, setCmdRunning] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [panelHeight, setPanelHeight] = useState(250);
   const [copyLabel, setCopyLabel] = useState("Copy All");
+
+  const handleResizeStart = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      const startY = e.clientY;
+      const startHeight = panelHeight;
+      const onMove = (ev: MouseEvent) => {
+        setPanelHeight(
+          Math.max(120, Math.min(600, startHeight + (startY - ev.clientY)))
+        );
+      };
+      const onUp = () => {
+        document.removeEventListener("mousemove", onMove);
+        document.removeEventListener("mouseup", onUp);
+      };
+      document.addEventListener("mousemove", onMove);
+      document.addEventListener("mouseup", onUp);
+    },
+    [panelHeight]
+  );
+
+  // Focus input when panel expands
+  useEffect(() => {
+    if (expanded && inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [expanded]);
+
+  const handleCmdSubmit = useCallback(async () => {
+    const cmd = cmdInput.trim();
+    if (!cmd || cmdRunning) {
+      return;
+    }
+    setCmdRunning(true);
+    addLog("log-info", `[TERM] ${cmd.slice(0, 55)}…`);
+    try {
+      await runAdHoc(cmd);
+    } catch {
+      // runAdHoc handles terminal display internally; activity log gets the error here
+      addLog("log-err", `[TERM] ${cmd.slice(0, 55)}… failed`);
+    } finally {
+      setCmdRunning(false);
+      setCmdInput("");
+      inputRef.current?.focus();
+    }
+  }, [cmdInput, cmdRunning, runAdHoc, addLog]);
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        handleCmdSubmit();
+      }
+    },
+    [handleCmdSubmit]
+  );
 
   // Auto-scroll to bottom (newest) when expanded or new entries arrive
   useEffect(() => {
@@ -194,7 +257,7 @@ export function TerminalPanel({ expanded, onToggle }: TerminalPanelProps) {
   return (
     <div
       style={{
-        height: expanded ? 250 : ss.logBarH,
+        height: expanded ? panelHeight : ss.logBarH,
         background: ss.bgSurface,
         borderTop: `1px solid ${ss.border}`,
         flexShrink: 0,
@@ -303,6 +366,16 @@ export function TerminalPanel({ expanded, onToggle }: TerminalPanelProps) {
       {/* ── Expanded toolbar + entry list ── */}
       {expanded && (
         <>
+          {/* Resize handle */}
+          <div
+            onMouseDown={handleResizeStart}
+            style={{
+              height: 4,
+              cursor: "ns-resize",
+              background: expanded ? ss.accentBlueBorder : "transparent",
+              transition: "background .15s",
+            }}
+          />
           {/* Toolbar */}
           <div
             style={{
@@ -351,6 +424,35 @@ export function TerminalPanel({ expanded, onToggle }: TerminalPanelProps) {
             >
               Clear
             </button>
+            {/* Command input bar */}
+            <textarea
+              disabled={cmdRunning}
+              onChange={(e) => setCmdInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                cmdRunning
+                  ? "Running…"
+                  : "PS> paste or type command, Enter to run"
+              }
+              ref={inputRef}
+              rows={1}
+              style={{
+                flex: 1,
+                marginLeft: 6,
+                padding: "3px 8px",
+                background: "#090c10",
+                border: `1px solid ${cmdRunning ? ss.accentBlueBorder : ss.border}`,
+                borderRadius: 4,
+                color: ss.accentBlue,
+                fontFamily: ss.fontMono,
+                fontSize: 10,
+                resize: "none",
+                overflow: "hidden",
+                outline: "none",
+              }}
+              value={cmdInput}
+              wrap="off"
+            />
             <span
               style={{
                 marginLeft: "auto",
@@ -371,7 +473,7 @@ export function TerminalPanel({ expanded, onToggle }: TerminalPanelProps) {
             style={{
               padding: "4px 14px 8px",
               overflowY: "auto",
-              maxHeight: 250 - ss.logBarH - 28,
+              maxHeight: panelHeight - ss.logBarH - 36,
               fontFamily: ss.fontMono,
             }}
           >

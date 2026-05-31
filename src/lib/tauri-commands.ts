@@ -10,6 +10,7 @@ export interface PsResult {
   command: string;
   duration_ms: number;
   exit_code: number;
+  pid: number | null;
   stderr: string;
   stdout: string;
   success: boolean;

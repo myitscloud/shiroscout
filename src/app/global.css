@@ -145,3 +145,23 @@
     user-select: text;
   }
 }
+
+/* ── Responsive breakpoints ───────────────────────────────── */
+/* Dashboard stat cards: 4 columns → 2 → 1 on narrower screens */
+@media (max-width: 1024px) {
+  .dashboard-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+  .disk-tools-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .dashboard-grid {
+    grid-template-columns: 1fr !important;
+  }
+  body {
+    font-size: 13px;
+  }
+}

@@ -8,7 +8,6 @@ mod llm;
 mod config;
 mod attestation;
 mod dpapi;
-mod ps_audit;
 
 use ps::{PsOptions, PsResult};
 use environment::{EnvironmentResult};
@@ -45,11 +44,12 @@ pub(crate) struct AppState {
 
 #[tauri::command]
 async fn run_ps(
+    state:        tauri::State<'_, AppState>,
     cmd:          String,
     target:       Option<String>,
     timeout_secs: Option<u64>,
 ) -> Result<PsResult, String> {
-    // run_as / elevated removed from PsOptions (dead code, issue #11)
+    check_authorized(&state)?;
     let opts = PsOptions {
         target,
         timeout_secs: Some(timeout_secs.unwrap_or(3600)),
@@ -835,6 +835,90 @@ cmdlets over legacy commands.
         .map_err(|e: String| format!("AI returned non-JSON response (fallback also failed): {e}\n\nRaw response:\n{raw}"))
 }
 
+/// Generate a single executable PowerShell 7.x remediation command for a given
+/// issue description. Uses the primary LLM provider with a strict PowerShell-only
+/// prompt (temperature=0.0, no natural language). The raw AI output is passed
+/// through `sanitize_to_powershell()` before being returned to the frontend.
+///
+/// Returns `LlmFixResponse` with the cleaned command, confidence score, reboot
+/// flag, and the raw AI response for debugging.
+#[tauri::command]
+async fn ai_generate_fix(
+    app:    tauri::AppHandle,
+    description: String,
+    log_content: Option<String>,
+    issue_type:  Option<String>,
+) -> Result<llm::LlmFixResponse, String> {
+    let provider = get_primary_provider(app).await?;
+
+    let issue_label = issue_type.as_deref().unwrap_or("Unknown issue type");
+    let log_block = match log_content.as_deref() {
+        Some(log) if !log.is_empty() => llm::truncate_log(log, 3000),
+        _ => "(no log content provided)".to_string(),
+    };
+
+    let system_prompt = r#"[ABSOLUTE RULES - YOU MUST FOLLOW]
+1. Reply with ONLY valid PowerShell 7.x code
+2. NO natural language, NO comments, NO explanations
+3. NO parentheses except for PowerShell syntax (cmdlet parameters, method calls)
+4. NO markdown formatting (no ```, no backticks)
+5. NO text before or after the command
+6. If multiple commands needed, use semicolons (;) on ONE line only
+7. If no fix exists, return exactly: Write-Error "No automated fix available"
+
+[POWERSHELL MODERNIZATION RULES]
+- NEVER use wmic (deprecated since Win10 21H1, removed in Win11 24H2+)
+- NEVER use Get-WmiObject (legacy DCOM, replaced by Get-CimInstance)
+- ALWAYS use Get-CimInstance for WMI/Win32 queries
+- Prefer native PowerShell 7.x cmdlets
+- Drive paths: use actual Windows drive letters (C:, D:) — NEVER GLOBALROOT device paths
+
+[EXAMPLES OF CORRECT OUTPUT]
+Input: "Fix Windows Update stuck downloading" → Get-WindowsUpdate -AcceptAll -Install
+Input: "Clear DNS cache" → Clear-DnsClientCache
+Input: "Check disk C: for errors" → Repair-Volume -DriveLetter C -Scan
+Input: "Restart print spooler" → Restart-Service -Name Spooler -Force
+Input: "Test network connection to server" → Test-NetConnection -ComputerName server -Port 443
+
+[YOUR TASK]
+Based on the description and log content below, return ONLY the PowerShell 7.x command to remediate.
+DO NOT EXPLAIN. DO NOT COMMENT. ONLY THE COMMAND.
+
+YOUR RESPONSE (POWERSHELL ONLY):"#;
+
+    let user_message = format!(
+        "Issue type: {issue_label}\n\nDescription: {description}\n\n--- BEGIN LOG ---\n{log_block}\n--- END LOG ---"
+    );
+
+    let req = llm::LlmRequest {
+        messages: vec![
+            llm::LlmMessage { role: "system".into(), content: system_prompt.to_string() },
+            llm::LlmMessage { role: "user".into(),   content: user_message },
+        ],
+        max_tokens:  Some(500),
+        temperature: Some(0.0),
+        system:      Some(system_prompt.to_string()),
+    };
+
+    let raw = provider.complete(&req).await.map(|r| r.content)?;
+    let (clean_command, confidence) = llm::sanitize_to_powershell(&raw);
+    let requires_reboot = llm::detect_reboot_requirement(&clean_command);
+    let safe = llm::is_safe_command(&clean_command);
+
+    let final_command = if !safe {
+        format!("Write-Warning 'Command requires approval: {}'", clean_command)
+    } else {
+        clean_command
+    };
+
+    Ok(llm::LlmFixResponse {
+        powershell_command: final_command,
+        requires_reboot,
+        confidence_score: confidence,
+        raw_ai_response: raw,
+    })
+}
+
 // ─── Diagnostic event collection ──────────────────────────────
 
 /// Collect system context + 48-hour event log data for AI analysis.
@@ -1276,7 +1360,7 @@ async fn run_health_check() -> Result<String, String> {
 async fn run_attestation(
     state: tauri::State<'_, AppState>,
 ) -> Result<AttestResult, String> {
-    let result = attestation::attest_environment();
+    let result = attestation::attest_environment().await;
     *state.attestation.lock().unwrap() = Some(result.clone());
     Ok(result)
 }
@@ -1439,20 +1523,48 @@ async fn export_logs(
 //  APP ENTRY POINT
 // ═══════════════════════════════════════════════════════════════
 
-// Admin elevation is now enforced by the embedded Windows manifest
-// (ShiroScout.exe.manifest → requireAdministrator).  Windows triggers
-// a single UAC prompt at launch; after that every PS command runs elevated.
-// The old is_elevated() soft warning has been removed — the manifest
-// guarantees the process token is already elevated before main() runs.
+// Admin elevation for dev/debug builds is checked at runtime via `net session`.
+// The compiled .exe uses requireAdministrator manifest, but in Tauri dev mode
+// the manifest is not applied — the process runs as whatever privilege the
+// terminal has. Without admin, all disk repair tools (chkdsk, sfc, DISM, etc.)
+// fail with "Access Denied" because the spawned PowerShell inherits the
+// non-admin token.
+
+/// Returns true if the current process has administrator privileges.
+/// Uses `net session` — this cmd only succeeds with elevated rights on Windows.
+fn is_elevated() -> bool {
+    std::process::Command::new("net")
+        .args(["session"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
 
 fn main() {
+    if !is_elevated() {
+        eprintln!(
+            "ERROR: ShiroScout must run as Administrator.\n\
+             Right-click your terminal or IDE and select 'Run as Administrator',\
+             then launch ShiroScout again.\n\n\
+             (All disk repair tools — CHKDSK, SFC, DISM, etc. — require admin\
+             privileges because PowerShell inherits the parent process token.)"
+        );
+        std::process::exit(1);
+    }
+
     if let Err(e) = history::init_db() {
         eprintln!("Warning: Could not initialize fix history DB: {}", e);
     }
 
     // Run attestation BEFORE opening the window so destructive commands are gated from the start.
     // Unauthorized machines get read-only access — this is non-blocking (we never exit).
-    let attest_result = attestation::attest_environment();
+    // Uses a minimal temporary Tokio runtime to await the async attestation. This is safe
+    // because we are not inside the Tauri-managed runtime yet — it hasn't started.
+    let attest_result = tokio::runtime::Runtime::new()
+        .expect("Failed to create Tokio runtime for startup attestation")
+        .block_on(attestation::attest_environment());
     if !attest_result.authorized {
         eprintln!(
             "WARNING: Machine attestation failed — {}. Read-only mode.",
@@ -1494,6 +1606,7 @@ fn main() {
             // AI (Multi-provider)
             ai_chat,
             ai_analyze_session,
+            ai_generate_fix,
             get_api_key_status,
             // Multi-provider LLM management
             test_llm_connection,

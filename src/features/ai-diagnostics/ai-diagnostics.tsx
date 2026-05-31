@@ -2,11 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import {
-  aiAnalyzeSession,
-  aiChat,
-  collectDiagnosticEvents,
-} from "@/lib/tauri-commands";
 import { useTrackPs } from "@/hooks/use-track-ps";
 import {
   addTicketAction,
@@ -14,6 +9,11 @@ import {
   getMaxConcurrentFixes,
   shouldAutoApprove,
 } from "@/lib/allowlist";
+import {
+  aiAnalyzeSession,
+  aiChat,
+  collectDiagnosticEvents,
+} from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type FixLevel = "L1" | "L2" | "L3" | "L4";
@@ -758,11 +758,15 @@ export default function AiDiagnostics() {
       parsedFindings = parsedFindings.map((f) => {
         const cmd = f.command?.trim() ?? "";
         if (/\bwmic\b/i.test(cmd) || /\bGet-WmiObject\b/i.test(cmd)) {
-          addLog("log-err", `[AI] Deprecated command detected: ${cmd.substring(0, 50)}. Re-run analysis.`);
+          addLog(
+            "log-err",
+            `[AI] Deprecated command detected: ${cmd.substring(0, 50)}. Re-run analysis.`
+          );
           return {
             ...f,
             approveState: "error" as const,
-            result: "AI produced deprecated PowerShell command (wmic/Get-WmiObject). Re-run analysis.",
+            result:
+              "AI produced deprecated PowerShell command (wmic/Get-WmiObject). Re-run analysis.",
           };
         }
         return f;
@@ -773,7 +777,10 @@ export default function AiDiagnostics() {
         if (f.command) {
           const cleaned = f.command.replace(/\s*\([^)]*\)\s*$/, "").trim();
           if (cleaned !== f.command) {
-            addLog("log-warn", `[AI] Stripped note from command: ${f.command.substring(0, 50)}`);
+            addLog(
+              "log-warn",
+              `[AI] Stripped note from command: ${f.command.substring(0, 50)}`
+            );
             return { ...f, command: cleaned };
           }
         }
@@ -784,11 +791,15 @@ export default function AiDiagnostics() {
       parsedFindings = parsedFindings.map((f) => {
         const cmd = f.command?.trim() ?? "";
         if (/\\\\\?\\GLOBALROOT/i.test(cmd)) {
-          addLog("log-err", `[AI] GLOBALROOT device path detected. Use drive letter: ${cmd.substring(0, 50)}`);
+          addLog(
+            "log-err",
+            `[AI] GLOBALROOT device path detected. Use drive letter: ${cmd.substring(0, 50)}`
+          );
           return {
             ...f,
             approveState: "error" as const,
-            result: "AI used GLOBALROOT device path instead of drive letter (C:, D:, etc.).",
+            result:
+              "AI used GLOBALROOT device path instead of drive letter (C:, D:, etc.).",
           };
         }
         return f;
@@ -940,7 +951,9 @@ export default function AiDiagnostics() {
 
   // ── Standalone fix runner (closure-free — works with direct finding ref) ──
   async function runFix(finding: AiFinding): Promise<void> {
-    if (!finding.command) return;
+    if (!finding.command) {
+      return;
+    }
 
     setFindings((p) =>
       p.map((f) =>
@@ -1021,9 +1034,7 @@ export default function AiDiagnostics() {
       const msg = err instanceof Error ? err.message : String(err);
       setFindings((p) =>
         p.map((f) =>
-          f.id === finding.id
-            ? { ...f, approveState: "error", result: msg }
-            : f
+          f.id === finding.id ? { ...f, approveState: "error", result: msg } : f
         )
       );
       addLog("log-err", `[AI] Fix error: ${finding.title} — ${msg}`);
@@ -1034,7 +1045,9 @@ export default function AiDiagnostics() {
   const handleRun = useCallback(
     async (id: string) => {
       const finding = findings.find((f) => f.id === id);
-      if (!finding) return;
+      if (!finding) {
+        return;
+      }
       await runFix(finding);
     },
     [findings]

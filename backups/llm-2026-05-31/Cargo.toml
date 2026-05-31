@@ -1,0 +1,51 @@
+[package]
+name    = "shiroscout"
+version = "0.1.0"
+edition = "2021"
+
+# ── Tauri build config ───────────────────────────────────────
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+# ── Runtime dependencies ─────────────────────────────────────
+[dependencies]
+# Tauri core
+tauri               = { version = "2", features = [] }
+tauri-plugin-shell  = "2"
+tauri-plugin-opener = "2"
+
+# Async runtime
+tokio         = { version = "1", features = ["full"] }
+
+# Serialization
+serde         = { version = "1", features = ["derive"] }
+serde_json    = "1"
+
+# HTTP client (for LLM providers)
+reqwest       = { version = "0.12", features = ["json", "stream"] }
+
+# Secure API key storage (OS keychain)
+keyring       = "2"
+
+# Local fix history database
+rusqlite      = { version = "0.31", features = ["bundled"] }
+
+# Async trait support for LLM provider trait
+async-trait   = "0.1"
+
+# App data directory helper (replaces dirs_next)
+dirs          = "5"
+
+# Error handling
+thiserror     = "1"
+anyhow        = "1"
+
+# Time
+chrono        = { version = "0.4", features = ["serde"] }
+
+# Email (SMTP connectivity test)
+lettre        = { version = "0.11", features = ["tokio1", "tokio1-native-tls", "builder"] }
+
+# Environment attestation (hardware fingerprint + DPAPI)
+sha2          = "0.10"
+base64        = "0.22"

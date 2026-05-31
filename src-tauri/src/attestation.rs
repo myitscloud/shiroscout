@@ -20,14 +20,13 @@ pub struct AttestResult {
 /// Read the motherboard UUID via WMI.
 /// This identifier is stable across reboots, OS reinstalls, Hyper-V changes,
 /// and driver updates. It only changes when the physical motherboard is replaced.
-fn get_motherboard_uuid() -> Result<String, String> {
+async fn get_motherboard_uuid() -> Result<String, String> {
     let cmd = "(Get-CimInstance Win32_ComputerSystemProduct).UUID";
     let opts = ps::PsOptions {
         target: None,
         timeout_secs: Some(5),
     };
-    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("Tokio error: {e}"))?;
-    let result = rt.block_on(ps::run_ps(cmd, opts)).map_err(|e| e.message)?;
+    let result = ps::run_ps(cmd, opts).await.map_err(|e| e.message)?;
     let uuid = result.stdout.trim().to_string();
     if uuid.is_empty() {
         return Err("Could not read motherboard UUID".to_string());
@@ -74,8 +73,8 @@ fn load_and_verify(hash: &str) -> Result<bool, String> {
 
 /// Main attestation entry point. Called at app startup and optionally on-demand.
 /// Returns AttestResult with authorization status and a human-readable reason.
-pub fn attest_environment() -> AttestResult {
-    let uuid = match get_motherboard_uuid() {
+pub async fn attest_environment() -> AttestResult {
+    let uuid = match get_motherboard_uuid().await {
         Ok(u) => u,
         Err(e) => {
             return AttestResult {

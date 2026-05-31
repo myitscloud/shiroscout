@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import { useTerminal } from "@/features/terminal/terminal-context";
 import { getDrives, getSmartData, runPs } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -597,24 +598,38 @@ async function execRunTool(
   addLog: (
     cls: "log-ok" | "log-warn" | "log-err" | "log-info" | "log-ai",
     msg: string
-  ) => void
+  ) => void,
+  startEntry: (command: string, page: string) => string,
+  finishEntry: (id: string, result: Awaited<ReturnType<typeof runPs>>) => void,
+  failEntry: (id: string, errMsg: string) => void
 ): Promise<void> {
+  const entryId = startEntry(cmd, "Disk");
   setStatus(label, "running");
   addLog("log-info", `[DISK] ${label}: ${cmd.slice(0, 55)}…`);
   try {
-    const result = await runPs(cmd, undefined, 120);
+    const result = await runPs(cmd, undefined, 3600);
+    finishEntry(entryId, result);
     if (!result.success) {
-      throw new Error(result.stderr?.split("\n")[0] || "Command failed");
+      const detail =
+        result.stderr?.trim() ||
+        result.stdout?.trim() ||
+        `(no output — exit code ${result.exit_code})`;
+      setStatus(label, "error");
+      addLog(
+        "log-err",
+        `[ERR] ${label} failed (exit ${result.exit_code}, ${result.duration_ms}ms): ${detail}`
+      );
+      setTimeout(() => setStatus(label, "idle"), 6000);
+      return;
     }
     setStatus(label, "done");
     addLog("log-ok", `[OK] ${label} completed (${result.duration_ms}ms)`);
     setTimeout(() => setStatus(label, "idle"), 5000);
   } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    failEntry(entryId, errMsg);
     setStatus(label, "error");
-    addLog(
-      "log-err",
-      `[ERR] ${label}: ${err instanceof Error ? err.message : String(err)}`
-    );
+    addLog("log-err", `[ERR] ${label}: ${errMsg}`);
     setTimeout(() => setStatus(label, "idle"), 6000);
   }
 }
@@ -714,7 +729,8 @@ function SmartPanel({
             <line x1="6" x2="18" y1="6" y2="18" />
           </svg>
           <span>
-            SMART check failed: {smartError}. Click "SMART Status Check" to retry.
+            SMART check failed: {smartError}. Click "SMART Status Check" to
+            retry.
           </span>
         </div>
       )}
@@ -874,6 +890,7 @@ function SmartPanel({
 // ─── Main Disk page ───────────────────────────────────────────
 export default function Disk() {
   const { addLog } = useEnvironment();
+  const { startEntry, finishEntry, failEntry } = useTerminal();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
   const [drives, setDrives] = useState<DriveInfo[]>(DRIVES);
   const [smartData, setSmartData] = useState<SmartData | null>(null);
@@ -882,7 +899,13 @@ export default function Disk() {
 
   useEffect(() => {
     loadDrives(setDrives);
-    execSmartCheck(setStatus, setSmartData, setSmartLoading, setSmartError, addLog);
+    execSmartCheck(
+      setStatus,
+      setSmartData,
+      setSmartLoading,
+      setSmartError,
+      addLog
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -892,9 +915,17 @@ export default function Disk() {
 
   const runTool = useCallback(
     async (label: string, cmd: string) => {
-      await execRunTool(label, cmd, setStatus, addLog);
+      await execRunTool(
+        label,
+        cmd,
+        setStatus,
+        addLog,
+        startEntry,
+        finishEntry,
+        failEntry
+      );
     },
-    [addLog, setStatus]
+    [addLog, setStatus, startEntry, finishEntry, failEntry]
   );
 
   const handleResetTools = useCallback(() => {
@@ -902,9 +933,13 @@ export default function Disk() {
   }, []);
 
   const handleSmartClick = useCallback(() => {
-    execSmartCheck(setStatus, setSmartData, setSmartLoading, setSmartError, addLog).catch(
-      () => {}
-    );
+    execSmartCheck(
+      setStatus,
+      setSmartData,
+      setSmartLoading,
+      setSmartError,
+      addLog
+    ).catch(() => {});
   }, [addLog, setStatus]);
 
   return (
@@ -1078,7 +1113,7 @@ export default function Disk() {
             variant="success"
           />
           <ToolBtn
-            cmd="chkdsk c: /spotfix"
+            cmd="echo Y | chkdsk c: /spotfix"
             info="Targeted repair of specific NTFS errors previously logged by /Scan. Fixes only known defects instead of scanning the entire volume. Fast on SSDs/NVMe. Run after Step 1 if errors were found."
             label="CHKDSK /Spotfix (Step 2)"
             onRun={runTool}
@@ -1175,7 +1210,11 @@ export default function Disk() {
             </svg>
             SMART Attributes — C: (Harddisk0)
           </CardTitle>
-          <SmartPanel smartData={smartData} smartError={smartError} smartLoading={smartLoading} />
+          <SmartPanel
+            smartData={smartData}
+            smartError={smartError}
+            smartLoading={smartLoading}
+          />
         </Card>
       </div>
     </div>

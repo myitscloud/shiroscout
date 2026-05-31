@@ -1,10 +1,28 @@
 // src-tauri/src/ps.rs
 use serde::{Deserialize, Serialize};
 use std::process::Stdio;
+use std::sync::OnceLock;
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::time::timeout;
+
+/// Returns the preferred PowerShell executable on this machine.
+/// Checks once at startup — prefers pwsh.exe (PS 7+) when available,
+/// falls back to powershell.exe (Windows PowerShell 5.1) otherwise.
+fn get_powershell_exe() -> &'static str {
+    static PS_EXE: OnceLock<&str> = OnceLock::new();
+    PS_EXE.get_or_init(|| {
+        let ok = std::process::Command::new("pwsh.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", "exit 0"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if ok { "pwsh.exe" } else { "powershell.exe" }
+    })
+}
 
 /// Validate that a hostname contains only safe characters.
 /// Accepts letters, digits, dots, hyphens, and underscores; max 253 chars.
@@ -51,6 +69,7 @@ pub struct PsResult {
     pub success: bool,
     pub duration_ms: u64,
     pub command: String,
+    pub pid: Option<u32>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -79,7 +98,7 @@ impl Default for PsOptions {
 
 pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError> {
     let start = std::time::Instant::now();
-    let mut child = Command::new("powershell.exe")
+    let mut child = Command::new(get_powershell_exe())
         .args([
             "-NoProfile",
             "-NonInteractive",
@@ -95,6 +114,7 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
             message: format!("Failed to spawn PowerShell: {}", e),
             command: cmd.to_string(),
         })?;
+    let pid = child.id();
 
     let result = timeout(Duration::from_secs(timeout_secs), async {
         let mut stdout_buf = Vec::new();
@@ -113,14 +133,29 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
     let duration_ms = start.elapsed().as_millis() as u64;
     match result {
         Ok((out, err, status)) => {
-            let exit_code = status.map(|s| s.code().unwrap_or(-1)).unwrap_or(-1);
+            let mut stderr = String::from_utf8_lossy(&err).trim().to_string();
+            let exit_code = match &status {
+                Ok(s) => s.code().unwrap_or(-1),
+                Err(e) => {
+                    // child.wait() failed — the process was killed or crashed.
+                    // Surface the OS-level error in stderr so diagnostics are visible.
+                    let wait_err = format!("[ShiroScout] Process wait error: {e}");
+                    if stderr.is_empty() {
+                        stderr = wait_err;
+                    } else {
+                        stderr = format!("{stderr}\n{wait_err}");
+                    }
+                    -1
+                }
+            };
             Ok(PsResult {
                 stdout: String::from_utf8_lossy(&out).trim().to_string(),
-                stderr: String::from_utf8_lossy(&err).trim().to_string(),
+                stderr,
                 exit_code,
                 success: exit_code == 0,
                 duration_ms,
                 command: cmd.to_string(),
+                pid,
             })
         }
         Err(_) => Err(PsError {
@@ -298,6 +333,7 @@ mod tests {
             success: true,
             duration_ms: 50,
             command: "echo test".to_string(),
+            pid: Some(1),
         };
         assert!(r.success);
         assert_eq!(r.exit_code, 0);
@@ -312,6 +348,7 @@ mod tests {
             success: false,
             duration_ms: 10,
             command: "Get-Item C:\\secret".to_string(),
+            pid: Some(1),
         };
         assert!(!r.success);
         assert_ne!(r.exit_code, 0);
@@ -336,6 +373,7 @@ mod tests {
             success: true,
             duration_ms: 100,
             command: "Write-Host hello".to_string(),
+            pid: Some(1),
         };
         let cloned = r.clone();
         assert_eq!(cloned.stdout, r.stdout);

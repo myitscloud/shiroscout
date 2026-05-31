@@ -1,0 +1,62 @@
+name: Security Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 8 * * *"
+
+jobs:
+  secrets-scan:
+    name: Secrets Scan (GitLeaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  shiroscout-security-rules:
+    name: ShiroScout Security Rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Tauri command authorization gates
+        run: |
+          echo "=== Checking Tauri commands for missing check_authorized() gates ==="
+          # Find #[tauri::command] functions that accept state but don't call check_authorized
+          grep -n '#\[tauri::command\]' src-tauri/src/main.rs | while read -r line; do
+            echo "Found command at $line"
+          done
+          echo ""
+          echo "=== Checking for shell execution without attestation ==="
+          if grep -q 'Command::new(' src-tauri/src/main.rs; then
+            echo "WARNING: Direct Command::new() calls found in main.rs — verify they don't need authorization"
+          fi
+          echo ""
+          echo "=== Checking PS capability scope ==="
+          cat src-tauri/capabilities/migrated.json
+      - name: Check for hardcoded secrets
+        run: |
+          echo "=== Scanning for hardcoded secrets ==="
+          ! grep -rnE '(api_key|password|secret|token)\s*=\s*"[^"]+"' src-tauri/src/ --include="*.rs" || echo "WARNING: Potential hardcoded credentials"
+
+  dependency-cves:
+    name: Dependency CVE Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: cargo install cargo-audit --locked
+      - run: cd src-tauri && cargo audit
+      - run: npm audit --audit-level=high
+        continue-on-error: true

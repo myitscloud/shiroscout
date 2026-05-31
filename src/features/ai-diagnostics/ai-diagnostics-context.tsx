@@ -240,11 +240,15 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
       parsedFindings = parsedFindings.map((f) => {
         const cmd = f.command?.trim() ?? "";
         if (/\bwmic\b/i.test(cmd) || /\bGet-WmiObject\b/i.test(cmd)) {
-          addLog("log-err", `[AI] Deprecated command detected: ${cmd.substring(0, 50)}. Re-run analysis.`);
+          addLog(
+            "log-err",
+            `[AI] Deprecated command detected: ${cmd.substring(0, 50)}. Re-run analysis.`
+          );
           return {
             ...f,
             approveState: "error" as const,
-            result: "AI produced deprecated PowerShell command (wmic/Get-WmiObject). Re-run analysis.",
+            result:
+              "AI produced deprecated PowerShell command (wmic/Get-WmiObject). Re-run analysis.",
           };
         }
         return f;
@@ -255,7 +259,10 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
         if (f.command) {
           const cleaned = f.command.replace(/\s*\([^)]*\)\s*$/, "").trim();
           if (cleaned !== f.command) {
-            addLog("log-warn", `[AI] Stripped note from command: ${f.command.substring(0, 50)}`);
+            addLog(
+              "log-warn",
+              `[AI] Stripped note from command: ${f.command.substring(0, 50)}`
+            );
             return { ...f, command: cleaned };
           }
         }
@@ -266,11 +273,15 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
       parsedFindings = parsedFindings.map((f) => {
         const cmd = f.command?.trim() ?? "";
         if (/\\\\\?\\GLOBALROOT/i.test(cmd)) {
-          addLog("log-err", `[AI] GLOBALROOT device path detected. Use drive letter: ${cmd.substring(0, 50)}`);
+          addLog(
+            "log-err",
+            `[AI] GLOBALROOT device path detected. Use drive letter: ${cmd.substring(0, 50)}`
+          );
           return {
             ...f,
             approveState: "error" as const,
-            result: "AI used GLOBALROOT device path instead of drive letter (C:, D:, etc.).",
+            result:
+              "AI used GLOBALROOT device path instead of drive letter (C:, D:, etc.).",
           };
         }
         return f;

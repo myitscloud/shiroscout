@@ -11,7 +11,7 @@ import {
   useContext,
   useReducer,
 } from "react";
-import type { PsResult } from "@/lib/tauri-commands";
+import { type PsResult, runPs } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 
@@ -21,6 +21,7 @@ export interface TerminalEntry {
   exitCode: number;
   id: string;
   page: string;
+  pid: number | null;
   status: "running" | "done" | "error";
   stderr: string;
   stdout: string;
@@ -36,6 +37,8 @@ export interface TerminalContextValue {
   failEntry: (id: string, errMsg: string) => void;
   /** Update the entry with the PsResult after the command completes. */
   finishEntry: (id: string, result: PsResult) => void;
+  /** Run an ad-hoc command typed into the terminal command bar. */
+  runAdHoc: (command: string) => Promise<void>;
   /** Add a "running" entry before calling runPs(). Returns the entry id. */
   startEntry: (command: string, page: string) => string;
 }
@@ -81,6 +84,7 @@ type Action =
       exitCode: number;
       durationMs: number;
       success: boolean;
+      pid: number | null;
     }
   | { type: "FAIL"; id: string; errMsg: string }
   | { type: "CLEAR" };
@@ -98,6 +102,7 @@ function reducer(state: TerminalEntry[], action: Action): TerminalEntry[] {
         durationMs: 0,
         success: false,
         page: action.page,
+        pid: null,
         status: "running",
       };
       return [entry, ...state].slice(0, MAX_ENTRIES);
@@ -112,6 +117,7 @@ function reducer(state: TerminalEntry[], action: Action): TerminalEntry[] {
               exitCode: action.exitCode,
               durationMs: action.durationMs,
               success: action.success,
+              pid: action.pid,
               status: action.success ? "done" : "error",
             }
           : e
@@ -156,6 +162,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
       exitCode: result.exit_code,
       durationMs: result.duration_ms,
       success: result.success,
+      pid: result.pid ?? null,
     });
   }, []);
 
@@ -167,9 +174,44 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "CLEAR" });
   }, []);
 
+  const runAdHoc = useCallback(async (command: string) => {
+    const trimmed = command.trim();
+    if (!trimmed) {
+      return;
+    }
+    const id = nextId();
+    dispatch({ type: "START", id, ts: ts(), command: trimmed, page: "Ad Hoc" });
+    try {
+      const result = await runPs(trimmed, undefined, 3600);
+      dispatch({
+        type: "FINISH",
+        id,
+        stdout: result.stdout,
+        stderr: result.stderr,
+        exitCode: result.exit_code,
+        durationMs: result.duration_ms,
+        success: result.success,
+        pid: result.pid ?? null,
+      });
+    } catch (err) {
+      dispatch({
+        type: "FAIL",
+        id,
+        errMsg: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }, []);
+
   return (
     <TerminalContext.Provider
-      value={{ entries, startEntry, finishEntry, failEntry, clearEntries }}
+      value={{
+        entries,
+        startEntry,
+        finishEntry,
+        failEntry,
+        clearEntries,
+        runAdHoc,
+      }}
     >
       {children}
     </TerminalContext.Provider>

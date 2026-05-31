@@ -1,0 +1,527 @@
+// src-tauri/src/llm.rs
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct LlmMessage {
+    pub role:    String,
+    pub content: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct LlmRequest {
+    pub messages:    Vec<LlmMessage>,
+    pub max_tokens:  Option<u32>,
+    pub temperature: Option<f32>,
+    pub system:      Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct LlmResponse {
+    pub content:  String,
+    pub model:    String,
+    pub provider: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ProviderConfig {
+    pub id:       String,
+    pub api_key:  String,
+    pub base_url: Option<String>,
+    pub model:    String,
+    pub enabled:  bool,
+}
+
+#[async_trait]
+pub trait LlmProvider: Send + Sync {
+    async fn complete(&self, req: &LlmRequest) -> Result<LlmResponse, String>;
+    async fn list_models(&self) -> Result<Vec<String>, String>;
+    fn provider_id(&self) -> &str;
+}
+
+// ─── Anthropic ────────────────────────────────────────────────
+pub struct AnthropicProvider { config: ProviderConfig, client: reqwest::Client }
+impl AnthropicProvider {
+    pub fn new(config: ProviderConfig) -> Self {
+        Self { config, client: reqwest::Client::new() }
+    }
+}
+#[async_trait]
+impl LlmProvider for AnthropicProvider {
+    async fn complete(&self, req: &LlmRequest) -> Result<LlmResponse, String> {
+        let system_content = req.system.clone()
+            .or_else(|| req.messages.iter().find(|m| m.role == "system").map(|m| m.content.clone()))
+            .unwrap_or_default();
+
+        let messages: Vec<serde_json::Value> = req.messages.iter()
+            .filter(|m| m.role != "system")
+            .map(|m| serde_json::json!({ "role": m.role, "content": m.content }))
+            .collect();
+
+        let body = serde_json::json!({
+            "model":       self.config.model,
+            "system":      system_content,
+            "messages":    messages,
+            "max_tokens":  req.max_tokens.unwrap_or(1024),
+            "temperature": req.temperature.unwrap_or(0.7),
+        });
+
+        let resp = self.client
+            .post("https://api.anthropic.com/v1/messages")
+            .header("x-api-key",         &self.config.api_key)
+            .header("anthropic-version", "2023-06-01")
+            .header("content-type",      "application/json")
+            .json(&body).send().await.map_err(|e| e.to_string())?;
+
+        if !resp.status().is_success() {
+            return Err(format!("Anthropic error: {}", resp.text().await.unwrap_or_default()));
+        }
+        let data: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(LlmResponse {
+            content:  data["content"][0]["text"].as_str().unwrap_or("").to_string(),
+            model:    data["model"].as_str().unwrap_or(&self.config.model).to_string(),
+            provider: "anthropic".to_string(),
+        })
+    }
+    async fn list_models(&self) -> Result<Vec<String>, String> {
+        Ok(vec![
+            "claude-opus-4-5".to_string(),
+            "claude-sonnet-4-5-20251022".to_string(),
+            "claude-haiku-4-5".to_string(),
+            "claude-3-5-sonnet-20241022".to_string(),
+            "claude-3-haiku-20240307".to_string(),
+        ])
+    }
+    fn provider_id(&self) -> &str { "anthropic" }
+}
+
+// ─── OpenAI-compatible (OpenAI / DeepSeek / OpenRouter / Mistral / Groq / LM Studio) ───────
+pub struct OpenAiCompatible { config: ProviderConfig, base_url: String, client: reqwest::Client }
+impl OpenAiCompatible {
+    pub fn new(config: ProviderConfig) -> Self {
+        let base_url = config.base_url.clone().unwrap_or_else(|| "https://api.openai.com".to_string());
+        Self { config, base_url, client: reqwest::Client::new() }
+    }
+}
+#[async_trait]
+impl LlmProvider for OpenAiCompatible {
+    async fn complete(&self, req: &LlmRequest) -> Result<LlmResponse, String> {
+        let body = serde_json::json!({
+            "model":       self.config.model,
+            "messages":    req.messages.iter().map(|m| serde_json::json!({ "role": m.role, "content": m.content })).collect::<Vec<_>>(),
+            "max_tokens":  req.max_tokens.unwrap_or(1024),
+            "temperature": req.temperature.unwrap_or(0.7),
+        });
+        let resp = self.client
+            .post(format!("{}/v1/chat/completions", self.base_url))
+            .header("Authorization", format!("Bearer {}", self.config.api_key))
+            .json(&body).send().await.map_err(|e| e.to_string())?;
+        if !resp.status().is_success() {
+            return Err(format!("OpenAI error: {}", resp.text().await.unwrap_or_default()));
+        }
+        let data: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(LlmResponse {
+            content:  data["choices"][0]["message"]["content"].as_str().unwrap_or("").to_string(),
+            model:    data["model"].as_str().unwrap_or(&self.config.model).to_string(),
+            provider: self.config.id.clone(),
+        })
+    }
+    async fn list_models(&self) -> Result<Vec<String>, String> {
+        let resp = self.client
+            .get(format!("{}/v1/models", self.base_url))
+            .header("Authorization", format!("Bearer {}", self.config.api_key))
+            .send().await;
+        match resp {
+            Ok(r) if r.status().is_success() => {
+                let data: serde_json::Value = r.json().await.map_err(|e| e.to_string())?;
+                let models = data["data"].as_array().unwrap_or(&vec![])
+                    .iter().filter_map(|m| m["id"].as_str().map(|s| s.to_string())).collect();
+                Ok(models)
+            }
+            _ => Ok(match self.config.id.as_str() {
+                "openai"     => vec!["gpt-4o".to_string(), "gpt-4o-mini".to_string(), "gpt-4-turbo".to_string()],
+                "deepseek"   => vec!["deepseek-v4-flash".to_string(), "deepseek-reasoner".to_string()],
+                "openrouter" => vec!["openai/gpt-4o".to_string(), "anthropic/claude-3.5-sonnet".to_string(), "google/gemini-pro".to_string()],
+                "mistral"    => vec!["mistral-large-latest".to_string(), "mistral-small-latest".to_string()],
+                "groq"       => vec!["llama-3.3-70b-versatile".to_string(), "mixtral-8x7b-32768".to_string()],
+                _            => vec![],
+            }),
+        }
+    }
+    fn provider_id(&self) -> &str { &self.config.id }
+}
+
+// ─── Google Gemini ────────────────────────────────────────────
+pub struct GeminiProvider { config: ProviderConfig, client: reqwest::Client }
+impl GeminiProvider {
+    pub fn new(config: ProviderConfig) -> Self {
+        Self { config, client: reqwest::Client::new() }
+    }
+}
+#[async_trait]
+impl LlmProvider for GeminiProvider {
+    async fn complete(&self, req: &LlmRequest) -> Result<LlmResponse, String> {
+        let contents: Vec<serde_json::Value> = req.messages.iter()
+            .map(|m| serde_json::json!({
+                "role": if m.role == "assistant" { "model" } else { "user" },
+                "parts": [{ "text": m.content }]
+            })).collect();
+        let body = serde_json::json!({
+            "contents": contents,
+            "generationConfig": { "maxOutputTokens": req.max_tokens.unwrap_or(1024), "temperature": req.temperature.unwrap_or(0.7) }
+        });
+        let url = format!(
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
+            self.config.model, self.config.api_key
+        );
+        let resp = self.client.post(&url).json(&body).send().await.map_err(|e| e.to_string())?;
+        if !resp.status().is_success() {
+            return Err(format!("Gemini error: {}", resp.text().await.unwrap_or_default()));
+        }
+        let data: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(LlmResponse {
+            content:  data["candidates"][0]["content"]["parts"][0]["text"].as_str().unwrap_or("").to_string(),
+            model:    self.config.model.clone(),
+            provider: "gemini".to_string(),
+        })
+    }
+    async fn list_models(&self) -> Result<Vec<String>, String> {
+        Ok(vec!["gemini-2.0-flash".to_string(), "gemini-1.5-pro".to_string(), "gemini-1.5-flash".to_string()])
+    }
+    fn provider_id(&self) -> &str { "gemini" }
+}
+
+// ─── Ollama (local / air-gapped) ─────────────────────────────
+pub struct OllamaProvider { config: ProviderConfig, base_url: String, client: reqwest::Client }
+impl OllamaProvider {
+    pub fn new(config: ProviderConfig) -> Self {
+        let base_url = config.base_url.clone().unwrap_or_else(|| "http://localhost:11434".to_string());
+        Self { config, base_url, client: reqwest::Client::new() }
+    }
+}
+#[async_trait]
+impl LlmProvider for OllamaProvider {
+    async fn complete(&self, req: &LlmRequest) -> Result<LlmResponse, String> {
+        let body = serde_json::json!({
+            "model":    self.config.model,
+            "messages": req.messages.iter().map(|m| serde_json::json!({ "role": m.role, "content": m.content })).collect::<Vec<_>>(),
+            "stream":   false,
+            "options":  { "num_predict": req.max_tokens.unwrap_or(1024), "temperature": req.temperature.unwrap_or(0.7) }
+        });
+        let resp = self.client.post(format!("{}/api/chat", self.base_url))
+            .json(&body).send().await
+            .map_err(|e| format!("Ollama not reachable (is Ollama running?): {}", e))?;
+        if !resp.status().is_success() {
+            return Err(format!("Ollama error: {}", resp.text().await.unwrap_or_default()));
+        }
+        let data: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(LlmResponse {
+            content:  data["message"]["content"].as_str().unwrap_or("").to_string(),
+            model:    self.config.model.clone(),
+            provider: "ollama".to_string(),
+        })
+    }
+    async fn list_models(&self) -> Result<Vec<String>, String> {
+        let resp = self.client.get(format!("{}/api/tags", self.base_url))
+            .send().await.map_err(|e| format!("Ollama not reachable: {}", e))?;
+        let data: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        let models = data["models"].as_array().unwrap_or(&vec![])
+            .iter().filter_map(|m| m["name"].as_str().map(|s| s.to_string())).collect();
+        Ok(models)
+    }
+    fn provider_id(&self) -> &str { "ollama" }
+}
+
+// ─── Factory + Registry ───────────────────────────────────────
+pub fn build_provider(config: ProviderConfig) -> Box<dyn LlmProvider> {
+    match config.id.as_str() {
+        "anthropic" => Box::new(AnthropicProvider::new(config)),
+        "gemini"    => Box::new(GeminiProvider::new(config)),
+        "ollama"    => Box::new(OllamaProvider::new(config)),
+        _           => Box::new(OpenAiCompatible::new(config)),
+    }
+}
+
+pub fn provider_entry_to_config(entry: &crate::config::LlmProviderEntry) -> ProviderConfig {
+    let api_key = keyring::Entry::new("shiroscout", &entry.id)
+        .ok()
+        .and_then(|e| e.get_password().ok())
+        .unwrap_or_default();
+    ProviderConfig {
+        id: entry.id.clone(),
+        api_key,
+        base_url: entry.base_url.clone(),
+        model: entry.model.clone().unwrap_or_default(),
+        enabled: entry.enabled,
+    }
+}
+
+/// Build a `ProviderConfig` from a `LlmProviderEntry` and load the API key from the OS keyring.
+pub fn build_provider_from_entry(entry: &crate::config::LlmProviderEntry) -> Box<dyn LlmProvider> {
+    build_provider(provider_entry_to_config(entry))
+}
+
+/// Find the primary (enabled, with API key) provider from the saved config and build it.
+/// If no explicit primary is configured, auto-selects the first enabled provider that has
+/// a stored API key (or is a local provider).
+/// Returns None if no usable provider is found.
+pub fn build_primary_from_config(config: &crate::config::AppConfig) -> Option<Box<dyn LlmProvider>> {
+    let providers = config.llm_providers.as_ref()?;
+    let primary_id = config.llm_primary_id.as_deref().unwrap_or("");
+
+    // Try the explicitly configured primary first
+    if !primary_id.is_empty() {
+        if let Some(entry) = providers.iter().find(|p| p.id == primary_id && p.enabled) {
+            if provider_is_usable(entry) {
+                return Some(build_provider_from_entry(entry));
+            }
+        }
+    }
+
+    // Fallback: auto-select the first enabled provider that has a usable key
+    for entry in providers.iter().filter(|p| p.enabled) {
+        if provider_is_usable(entry) {
+            return Some(build_provider_from_entry(entry));
+        }
+    }
+
+    None
+}
+
+/// Returns true if a provider entry is usable:
+/// - Local providers (ollama, lmstudio) are always usable (no key needed)
+/// - Cloud providers require a stored API key
+fn provider_is_usable(entry: &crate::config::LlmProviderEntry) -> bool {
+    if entry.category == "local" {
+        return true;
+    }
+    let api_key = keyring::Entry::new("shiroscout", &entry.id)
+        .ok()
+        .and_then(|e| e.get_password().ok())
+        .unwrap_or_default();
+    !api_key.is_empty()
+}
+
+/// List models for a provider identified by its ID. Loads config from the saved LLM config.
+/// Returns the model names available from that provider.
+pub async fn list_models_for_provider(entry: &crate::config::LlmProviderEntry) -> Result<Vec<String>, String> {
+    let provider = build_provider_from_entry(entry);
+    provider.list_models().await
+}
+
+// ─── Local Provider Detection ─────────────────────────────────
+
+#[derive(Debug, serde::Serialize)]
+pub struct DetectedLocalProvider {
+    pub id:       String,
+    pub name:     String,
+    pub url:      String,
+    pub reachable: bool,
+    pub models:   Vec<String>,
+}
+
+pub async fn detect_local_providers() -> Vec<DetectedLocalProvider> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_millis(300))
+        .build()
+        .unwrap();
+
+    let probes = vec![
+        ("ollama",  "Ollama",    "http://127.0.0.1:11434", "/api/tags"),
+        ("lmstudio","LM Studio", "http://127.0.0.1:1234",  "/v1/models"),
+    ];
+
+    let mut results = Vec::new();
+    for (id, name, base_url, endpoint) in probes {
+        let url = format!("{}{}", base_url, endpoint);
+        match client.get(&url).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                let models = parse_local_models(id, resp).await;
+                results.push(DetectedLocalProvider {
+                    id: id.to_string(), name: name.to_string(),
+                    url: base_url.to_string(), reachable: true, models,
+                });
+            }
+            _ => {
+                results.push(DetectedLocalProvider {
+                    id: id.to_string(), name: name.to_string(),
+                    url: base_url.to_string(), reachable: false, models: vec![],
+                });
+            }
+        }
+    }
+    results
+}
+
+async fn parse_local_models(provider_id: &str, resp: reqwest::Response) -> Vec<String> {
+    let data: serde_json::Value = match resp.json().await {
+        Ok(v) => v,
+        Err(_) => return vec![],
+    };
+    match provider_id {
+        "ollama" => data["models"].as_array().unwrap_or(&vec![])
+            .iter().filter_map(|m| m["name"].as_str().map(|s| s.to_string())).collect(),
+        _ => data["data"].as_array().unwrap_or(&vec![])
+            .iter().filter_map(|m| m["id"].as_str().map(|s| s.to_string())).collect(),
+    }
+}
+
+// ─── Connection Testing ───────────────────────────────────────
+
+#[derive(Debug, serde::Serialize)]
+pub struct LlmConnectionTestResult {
+    #[serde(rename = "providerId")]
+    pub provider_id: String,
+    pub reachable: bool,
+    #[serde(rename = "latencyMs")]
+    pub latency_ms: u64,
+    pub error: Option<String>,
+    pub models: Vec<String>,
+}
+
+pub async fn test_provider_connection(entry: &crate::config::LlmProviderEntry) -> LlmConnectionTestResult {
+    let base_url = entry.base_url.as_deref().unwrap_or("");
+    let (endpoint, needs_auth) = match entry.provider_type.as_str() {
+        "ollama" => ("/api/tags", false),
+        "anthropic" => ("", true),
+        "gemini" => ("", true),
+        _ => ("/v1/models", true),
+    };
+
+    let client = reqwest::Client::new();
+    let start = std::time::Instant::now();
+
+    let result = if matches!(entry.provider_type.as_str(), "gemini") {
+        let api_key = keyring::Entry::new("shiroscout", &entry.id).ok()
+            .and_then(|e| e.get_password().ok()).unwrap_or_default();
+        let model = entry.model.as_deref().unwrap_or("gemini-2.0-flash");
+        let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{}?key={}", model, api_key);
+        client.get(&url).timeout(std::time::Duration::from_secs(5)).send().await
+    } else if needs_auth && !endpoint.is_empty() {
+        let mut req = client.get(format!("{}{}", base_url, endpoint))
+            .timeout(std::time::Duration::from_secs(5));
+        let api_key = keyring::Entry::new("shiroscout", &entry.id).ok()
+            .and_then(|e| e.get_password().ok()).unwrap_or_default();
+        if !api_key.is_empty() {
+            req = req.header("Authorization", format!("Bearer {}", api_key));
+        }
+        req.send().await
+    } else {
+        client.get(format!("{}{}", base_url, endpoint))
+            .timeout(std::time::Duration::from_secs(5)).send().await
+    };
+
+    let elapsed = start.elapsed().as_millis() as u64;
+
+    match result {
+        Ok(resp) => {
+            let success = resp.status().is_success();
+            let status_str = resp.status().to_string();
+            let models = if success { parse_local_models(&entry.id, resp).await } else { vec![] };
+            LlmConnectionTestResult {
+                provider_id: entry.id.clone(),
+                reachable: success,
+                latency_ms: elapsed,
+                error: if success { None } else { Some(format!("HTTP {}", status_str)) },
+                models,
+            }
+        }
+        Err(e) => {
+            LlmConnectionTestResult {
+                provider_id: entry.id.clone(),
+                reachable: false,
+                latency_ms: elapsed,
+                error: Some(e.to_string()),
+                models: vec![],
+            }
+        }
+    }
+}
+
+// ─── Keyring-backed single-provider client (OpenRouter) ───────
+pub struct LlmClient {
+    api_key: String,
+    client:  reqwest::Client,
+}
+
+impl LlmClient {
+    pub fn from_keyring() -> Result<Self, String> {
+        let entry = keyring::Entry::new("openrouter", "api_key")
+            .map_err(|e| format!("Keyring error: {e}"))?;
+        let api_key = entry.get_password().unwrap_or_default();
+        if api_key.is_empty() {
+            return Err("No OpenRouter API key configured. Set it in Settings.".to_string());
+        }
+        Ok(Self { api_key, client: reqwest::Client::new() })
+    }
+
+    pub async fn chat(&self, system: &str, user: &str) -> Result<String, String> {
+        let body = serde_json::json!({
+            "model": "deepseek/deepseek-chat",
+            "messages": [
+                { "role": "system",  "content": system },
+                { "role": "user",    "content": user   }
+            ]
+        });
+        let resp = self.client
+            .post("https://openrouter.ai/api/v1/chat/completions")
+            .header("Authorization", format!("Bearer {}", self.api_key))
+            .header("Content-Type", "application/json")
+            .json(&body).send().await.map_err(|e| e.to_string())?;
+        if !resp.status().is_success() {
+            return Err(format!("OpenRouter error: {}", resp.text().await.unwrap_or_default()));
+        }
+        let data: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(data["choices"][0]["message"]["content"].as_str().unwrap_or("").to_string())
+    }
+}
+
+pub fn api_key_exists() -> bool {
+    keyring::Entry::new("openrouter", "api_key")
+        .ok().and_then(|e| e.get_password().ok())
+        .map(|k| !k.is_empty()).unwrap_or(false)
+}
+
+pub fn validate_api_key(key: &str) -> Result<(), String> {
+    let trimmed = key.trim();
+    if trimmed.is_empty() { return Err("API key must not be empty".to_string()); }
+    if trimmed.len() < 16 { return Err(format!("API key is too short ({} chars, minimum 16)", trimmed.len())); }
+    if trimmed.len() > 512 { return Err(format!("API key is too long ({} chars, maximum 512)", trimmed.len())); }
+    if !trimmed.is_ascii() { return Err("API key must contain ASCII characters only".to_string()); }
+    if trimmed.chars().any(|c| c.is_control()) { return Err("API key must not contain control characters".to_string()); }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn validate_api_key_accepts_typical_openrouter_key() {
+        let key = "sk-or-v1-abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123";
+        assert!(validate_api_key(key).is_ok());
+    }
+    #[test] fn validate_api_key_accepts_minimum_length() { assert!(validate_api_key(&"a".repeat(16)).is_ok()); }
+    #[test] fn validate_api_key_rejects_empty() { assert!(validate_api_key("").is_err()); }
+    #[test] fn validate_api_key_rejects_whitespace_only() { assert!(validate_api_key("   \t  ").is_err()); }
+    #[test] fn validate_api_key_rejects_too_short() {
+        let err = validate_api_key(&"a".repeat(15)).unwrap_err();
+        assert!(err.contains("too short"), "unexpected error: {err}");
+    }
+    #[test] fn validate_api_key_rejects_too_long() {
+        let err = validate_api_key(&"a".repeat(513)).unwrap_err();
+        assert!(err.contains("too long"), "unexpected error: {err}");
+    }
+    #[test] fn validate_api_key_rejects_non_ascii() {
+        assert!(validate_api_key("sk-or-v1-aaaaa🔑aaaaaaaaaaa").is_err());
+        assert!(validate_api_key("sk-or-v1-aaaaaéaaaaaaaaaaa").is_err());
+    }
+    #[test] fn validate_api_key_rejects_control_chars() {
+        assert!(validate_api_key("sk-or-v1-aaaaaa\naaaaaaaaa").is_err());
+        assert!(validate_api_key("sk-or-v1-aaaaaa\raaaaaaaaa").is_err());
+        assert!(validate_api_key("sk-or-v1-aaaaaa\taaaaaaaaa").is_err());
+        assert!(validate_api_key("sk-or-v1-aaaaaa\0aaaaaaaaa").is_err());
+    }
+    #[test] fn validate_api_key_trims_before_length_check() {
+        assert!(validate_api_key("  sk-or-v1-abcdefghijklmnop  ").is_ok());
+    }
+}

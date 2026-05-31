@@ -1,0 +1,37 @@
+name: PR Agent
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+jobs:
+  pr-agent:
+    name: Automated PR Review
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    if: |
+      (github.event_name == 'pull_request') ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/review'))
+    steps:
+      - uses: codiumai/pr-agent@v0.26
+        env:
+          OPENAI_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          github_action_config.auto_review: "true"
+          github_action_config.auto_describe: "true"
+          github_action_config.auto_improve: "true"
+          pr_reviewer.extra_instructions: |
+            Focus on:
+            1. Security — any unguarded Tauri commands, missing input validation, injected PS commands
+            2. PowerShell modernity — flag any wmic, Get-WmiObject, net stop/start usage
+            3. Error handling — missing try/catch, unhandled promise rejections
+            4. TypeScript correctness — missing dependency arrays in hooks, implicit any
+            5. Adherence to ShiroScout conventions (see CLAUDE.md and .clinerules)
+          pr_description.extra_instructions: |
+            Include affected pages/features, type of change, and testing notes.
+            Follow the template in .github/pull_request_template.md.

@@ -330,6 +330,9 @@ pub async fn get_smart_data() -> Result<serde_json::Value, String> {
     let cmd = r#"Get-Disk | Select-Object -First 1 | Get-StorageReliabilityCounter | Select-Object Temperature,Wear,ReadErrorsTotal,WriteErrorsTotal,StartStopCycleCount,PowerOnHours,ReadLatencyMax,WriteLatencyMax | ConvertTo-Json -Compress"#;
     let opts = PsOptions { target: None, timeout_secs: Some(60) };
     let result = run_ps(cmd, opts).await.map_err(|e| e.message)?;
+    if result.stdout.trim().is_empty() {
+        return Err("SMART data unavailable: storage controller does not expose reliability counters (common on virtual machines or non-local disks)".into());
+    }
     serde_json::from_str(result.stdout.trim())
         .map_err(|e| format!("Failed to parse SMART data: {e}"))
 }
@@ -715,7 +718,7 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
         "clear_temp" => "Remove-Item $env:TEMP\\* -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item $env:WINDIR\\Temp\\* -Recurse -Force -ErrorAction SilentlyContinue",
         "empty_recycle_bin" => "Clear-RecycleBin -Force -ErrorAction SilentlyContinue",
         "clear_prefetch" => "Remove-Item $env:WINDIR\\Prefetch\\* -Force -ErrorAction SilentlyContinue",
-        "disk_cleanup" => "cleanmgr /d C: /sageset:65535 | Out-Null; cleanmgr /d C: /sagerun:65535",
+        "disk_cleanup" => "Dism.exe /online /Cleanup-Image /StartComponentCleanup",
         "release_renew_ip" => "ipconfig /release; Start-Sleep -Seconds 2; ipconfig /renew",
         "flush_arp" => "arp -d *",
         "restart_nic" => "Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | Restart-NetAdapter -Confirm:$false",
@@ -725,7 +728,7 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
         "dism_health" => "DISM /Online /Cleanup-Image /RestoreHealth",
         "chkdsk" => "chkdsk C: /f /r",
         "repair_wmi" => "winmgmt /salvagerepository",
-        "reset_windows_update" => "net stop wuauserv; net stop bits; Remove-Item $env:WINDIR\\SoftwareDistribution\\* -Recurse -Force -ErrorAction SilentlyContinue; net start wuauserv; net start bits",
+        "reset_windows_update" => "Stop-Service wuauserv,bits,cryptsvc -Force; Remove-Item $env:WINDIR\\SoftwareDistribution\\* -Recurse -Force -ErrorAction SilentlyContinue; Start-Service wuauserv,bits,cryptsvc",
         "restart_spooler" => "Restart-Service Spooler -Force",
         "clear_print_queue" => "Get-PrintJob -PrinterName * | Remove-PrintJob; Restart-Service Spooler -Force",
         "renew_kerberos" => "klist purge",
@@ -775,7 +778,7 @@ mod tests {
             "clear_temp" => Ok("Remove-Item $env:TEMP\\* -Recurse -Force -EA 0; Remove-Item $env:WINDIR\\Temp\\* -Recurse -Force -EA 0"),
             "empty_recycle_bin" => Ok("Clear-RecycleBin -Force -EA 0"),
             "clear_prefetch" => Ok("Remove-Item $env:WINDIR\\Prefetch\\* -Force -EA 0"),
-            "disk_cleanup" => Ok("cleanmgr /d C: /sageset:65535 | Out-Null; cleanmgr /d C: /sagerun:65535"),
+            "disk_cleanup" => Ok("Dism.exe /online /Cleanup-Image /StartComponentCleanup"),
             "release_renew_ip" => Ok("ipconfig /release; Start-Sleep -Seconds 2; ipconfig /renew"),
             "flush_arp" => Ok("arp -d *"),
             "restart_nic" => Ok("Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | Restart-NetAdapter -Confirm:$false"),
