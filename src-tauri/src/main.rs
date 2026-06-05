@@ -10,6 +10,8 @@ mod attestation;
 mod dpapi;
 mod ps_audit;
 mod cmdlet_reference;
+mod commands;
+mod system;
 
 use ps::{PsOptions, PsResult};
 use environment::{EnvironmentResult};
@@ -99,7 +101,7 @@ fn validate_username(username: &str) -> Result<(), String> {
 /// Wrap a string in PowerShell single-quote literals, escaping any embedded
 /// single quotes by doubling them (`'` → `''`). Standard PS quoting; prevents
 /// injection when values are interpolated into PS commands.
-fn shell_escape_single(s: &str) -> String {
+pub(crate) fn shell_escape_single(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
 
@@ -1597,6 +1599,30 @@ fn main() {
             ai_chat,
             ai_analyze_session,
             get_api_key_status,
+            // Dashboard, System (commands.rs)
+            commands::get_dashboard_stats,
+            commands::get_dashboard_issues,
+            commands::get_processes,
+            commands::kill_process,
+            commands::get_services,
+            commands::start_service,
+            commands::stop_service,
+            commands::restart_service,
+            commands::get_drives,
+            commands::get_smart_data,
+            commands::get_network_adapters,
+            commands::get_events,
+            commands::get_system_info,
+            commands::check_workstation_features,
+            commands::run_app_diag_ps,
+            commands::get_group_policy_results,
+            commands::run_gpupdate,
+            commands::get_update_history,
+            commands::get_installed_software,
+            commands::get_security_logs,
+            commands::execute_fix,
+            // Collect diagnostic events for AI (main.rs — VM-aware version)
+            collect_diagnostic_events,
             // Multi-provider LLM management
             test_llm_connection,
             detect_local_llms,

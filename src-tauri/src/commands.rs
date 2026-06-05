@@ -162,13 +162,6 @@ pub async fn get_security_logs() -> Result<serde_json::Value, String> {
     system::get_security_logs().await
 }
 
-// ─── AI Diagnostics ───────────────────────────────────────────
-
-#[tauri::command]
-pub async fn collect_diagnostic_events() -> Result<Vec<String>, String> {
-    system::collect_diagnostic_events().await
-}
-
 // ─── Quick Fixes ──────────────────────────────────────────────
 
 #[tauri::command]
