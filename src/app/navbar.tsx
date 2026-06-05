@@ -179,7 +179,9 @@ function NetworkPopover({ onClose }: { onClose: () => void }) {
     return () => document.removeEventListener("mousedown", handler);
   }, [onClose]);
 
-  const isLoading = checking || (!networkInfo.ipv4 && !networkInfo.hostname);
+  const isLoading = checking;
+  const hasNoNetworkData = !isLoading && !networkInfo.ipv4 && !networkInfo.gateway && !networkInfo.mac;
+  const isStaleHostname = !isLoading && !!networkInfo.hostname && !networkInfo.ipv4 && !networkInfo.mac;
 
   function Row({ label, value }: { label: string; value: string }) {
     return (
@@ -319,6 +321,44 @@ function NetworkPopover({ onClose }: { onClose: () => void }) {
             <polyline points="21 3 21 9 15 9" />
           </svg>
           Gathering network information…
+        </div>
+      ) : isStaleHostname ? (
+        <div
+          style={{
+            padding: "12px 0",
+            color: ss.textMuted,
+            fontSize: 11,
+            lineHeight: 1.6,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+            <svg fill="none" height="13" stroke={ss.ledYellow} strokeWidth="2" viewBox="0 0 24 24" width="13">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" x2="12" y1="8" y2="12" />
+              <line x1="12" x2="12.01" y1="16" y2="16" />
+            </svg>
+            <span style={{ fontWeight: 600, color: ss.ledYellow }}>Partial network data</span>
+          </div>
+          Network adapter details could not be retrieved. Try pressing Enter in the hostname field above to re-scan.
+        </div>
+      ) : hasNoNetworkData ? (
+        <div
+          style={{
+            padding: "12px 0",
+            color: ss.textMuted,
+            fontSize: 11,
+            lineHeight: 1.6,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+            <svg fill="none" height="13" stroke={ss.ledRed} strokeWidth="2" viewBox="0 0 24 24" width="13">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="15" x2="9" y1="9" y2="15" />
+              <line x1="9" x2="15" y1="9" y2="15" />
+            </svg>
+            <span style={{ fontWeight: 600, color: ss.ledRed }}>No network data</span>
+          </div>
+          The target PC may be unreachable or PowerShell may not have returned adapter information. Verify the PC is online and retry.
         </div>
       ) : (
         <>

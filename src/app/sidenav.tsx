@@ -44,19 +44,19 @@ const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       { label: "Disk", path: "/fix/disk", icon: <DiskIcon /> },
       { label: "Network", path: "/fix/network", icon: <NetworkIcon /> },
-      { label: "Quick Fixes", path: "/fix/quick-fixes", icon: <QuickFixesIcon />, badge: { text: "3", variant: "err" } },
+      { label: "Quick Fixes", path: "/fix/quick-fixes", icon: <QuickFixesIcon /> },
       { label: "Advanced", path: "/fix/advanced", icon: <AdvancedIcon /> },
-      { label: "Windows Update", path: "/logs/windows-update", icon: <WindowsUpdateIcon />, badge: { text: "1", variant: "warn" } },
+      { label: "Windows Update", path: "/logs/windows-update", icon: <WindowsUpdateIcon /> },
       { label: "Software", path: "/tools/software", icon: <SoftwareIcon /> },
       { label: "Startup", path: "/tools/startup", icon: <StartupIcon /> },
       { label: "Processes", path: "/tools/processes", icon: <ProcessesIcon /> },
-      { label: "Services", path: "/fix/services", icon: <ServicesIcon />, badge: { text: "1", variant: "err" } },
+      { label: "Services", path: "/fix/services", icon: <ServicesIcon /> },
     ],
   },
   {
     title: "AI Assistant",
     items: [
-      { label: "AI Diagnostics", path: "/ai/diagnostics", icon: <AiDiagnosticsIcon />, badge: { text: "LLM", variant: "ai" } },
+      { label: "AI Diagnostics", path: "/ai/diagnostics", icon: <AiDiagnosticsIcon /> },
       { label: "Fix History", path: "/ai/fix-history", icon: <FixHistoryIcon /> },
     ],
   },
@@ -71,9 +71,9 @@ const NAV_SECTIONS: NavSectionDef[] = [
   {
     title: "DOMAIN TOOLS",
     items: [
-      { label: "Group Policy", path: "/tools/gp", icon: <GroupPolicyIcon />, badge: { text: "AD", variant: "ad" }, lockReason: "domain" },
-      { label: "AD Users", path: "/tools/ad-users", icon: <AdUsersIcon />, badge: { text: "AD", variant: "ad" }, lockReason: "domain" },
-      { label: "SCCM Updates", path: "/sccm/updates", icon: <SccmUpdatesIcon />, badge: { text: "!", variant: "warn" }, lockReason: "sccm" },
+      { label: "Group Policy", path: "/tools/gp", icon: <GroupPolicyIcon />, lockReason: "domain" },
+      { label: "AD Users", path: "/tools/ad-users", icon: <AdUsersIcon />, lockReason: "domain" },
+      { label: "SCCM Updates", path: "/sccm/updates", icon: <SccmUpdatesIcon />, lockReason: "sccm" },
       { label: "Action Items", path: "/sccm/actions", icon: <ActionItemsIcon />, lockReason: "sccm" },
       { label: "Software Center", path: "/sccm/software-center", icon: <SoftwareCenterIcon />, lockReason: "sccm" },
     ],
@@ -82,7 +82,7 @@ const NAV_SECTIONS: NavSectionDef[] = [
     title: "Logs",
     items: [
       { label: "Event Viewer", path: "/logs/event-logs", icon: <EventViewerIcon /> },
-      { label: "Security", path: "/logs/security", icon: <SecurityIcon />, badge: { text: "2", variant: "err" } },
+      { label: "Security", path: "/logs/security", icon: <SecurityIcon /> },
       { label: "Application", path: "/logs/application", icon: <ApplicationIcon /> },
       { label: "Network Logs", path: "/logs/network", icon: <NetworkLogsIcon /> },
       { label: "Export Logs", path: "/logs/export", icon: <ExportLogsIcon /> },
@@ -91,12 +91,12 @@ const NAV_SECTIONS: NavSectionDef[] = [
   {
     title: "Integrations",
     items: [
-      { label: "Integrations", path: "/integrations", icon: <IntegrationsIcon />, badge: { text: "New", variant: "new" } },
+      { label: "Integrations", path: "/integrations", icon: <IntegrationsIcon /> },
       { label: "Tickets", path: "/integrations/tickets", icon: <TicketsIcon /> },
     ],
   },
   {
-    title: "",
+    title: "Settings",
     items: [
       { label: "Settings", path: "/settings", icon: <SettingsIcon /> },
     ],
