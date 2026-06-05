@@ -17,6 +17,18 @@ import {
   saveApiKey,
 } from "@/lib/tauri-commands";
 
+function humanizeError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  const m = msg.toLowerCase();
+  if (m.includes("timed out")) return `Connection timed out — check server address and firewall (${msg})`;
+  if (m.includes("authentication") || m.includes("unauthorized") || m.includes("invalid api key")) return `Authentication failed — verify your API key (${msg})`;
+  if (m.includes("connection refused") || m.includes("refused")) return `Could not reach server — verify the base URL and port (${msg})`;
+  if (m.includes("not found") || m.includes("404")) return `Endpoint not found — verify the base URL and model name (${msg})`;
+  if (m.includes("rate limit") || m.includes("429")) return `Rate limited — wait and try again (${msg})`;
+  if (m.includes("no primary")) return `No LLM provider configured — enable one in Settings → LLM Providers`;
+  return `Error: ${msg}`;
+}
+
 // ─── Status helpers ───────────────────────────────────────────
 type ConnStatus = "untested" | "testing" | "connected" | "error" | "slow";
 
@@ -204,7 +216,7 @@ export default function LlmProvidersPanel() {
       await saveLlmConfig({ providers: providers.map((p) => ({ ...p })), primaryId, fallbackEnabled, fallbackTimeoutSecs });
       setSaved(true); addLog("log-ok", "[SETTINGS] LLM provider config saved");
       setTimeout(() => setSaved(false), 2500);
-    } catch (err) { addLog("log-err", `[ERR] Save LLM config: ${String(err)}`); }
+    } catch (err) { addLog("log-err", humanizeError(err)); }
     finally { setSaving(false); }
   }, [providers, primaryId, fallbackEnabled, fallbackTimeoutSecs, addLog]);
 
@@ -213,7 +225,7 @@ export default function LlmProvidersPanel() {
     try {
       const result: LlmConnectionTest = await testLlmConnection(id);
       setConnStatus((p) => ({ ...p, [id]: { status: result.reachable ? (result.latencyMs > 2000 ? "slow" : "connected") : "error", latencyMs: result.latencyMs } }));
-    } catch (err) { setConnStatus((p) => ({ ...p, [id]: { status: "error" } })); addLog("log-err", `[ERR] Connection test for ${id}: ${String(err)}`); }
+    } catch (err) { setConnStatus((p) => ({ ...p, [id]: { status: "error" } })); addLog("log-err", humanizeError(err)); }
   }, [addLog]);
 
   const handleAutodetect = useCallback(async () => {
@@ -224,7 +236,7 @@ export default function LlmProvidersPanel() {
         setConnStatus((p) => ({ ...p, [d.id]: { status: d.reachable ? "connected" : "error", latencyMs: undefined } }));
         if (d.reachable && d.models.length > 0) setProviders((p) => p.map((pr) => pr.id === d.id ? { ...pr, model: d.models[0], enabled: true, baseUrl: d.url } : pr));
       }
-    } catch (err) { addLog("log-err", `[ERR] Autodetect: ${String(err)}`); }
+    } catch (err) { addLog("log-err", humanizeError(err)); }
     finally { setAutoDetecting(false); }
   }, [addLog]);
 
@@ -234,7 +246,7 @@ export default function LlmProvidersPanel() {
   const handleSaveApiKey = useCallback(async (id: string) => {
     const key = keyDrafts[id]; if (!key) return;
     try { await saveApiKey(id, key); setProviders((p) => p.map((pr) => (pr.id === id ? { ...pr, apiKeySet: true } : pr))); setKeyDrafts((d) => ({ ...d, [id]: "" })); addLog("log-ok", `[SETTINGS] API key saved for ${id}`); }
-    catch (err) { addLog("log-err", `[ERR] Save API key (${id}): ${String(err)}`); }
+    catch (err) { addLog("log-err", humanizeError(err)); }
   }, [keyDrafts, addLog]);
 
   const cloudProviders = providers.filter((p) => p.category === "cloud");

@@ -2,6 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { loadConfig, saveConfig } from "@/lib/tauri-commands";
+
+function humanizeError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  const m = msg.toLowerCase();
+  if (m.includes("timed out")) return `Connection timed out — check server address and firewall (${msg})`;
+  if (m.includes("authentication") || m.includes("invalid credentials") || m.includes("unauthorized")) return `Authentication failed — check username/password (${msg})`;
+  if (m.includes("connection refused") || m.includes("refused")) return `Could not reach server — verify address and port (${msg})`;
+  if (m.includes("not found") || m.includes("404")) return `Server not found — check the address (${msg})`;
+  if (m.includes("dns") || m.includes("resolve") || m.includes("name")) return `DNS resolution failed — check hostname (${msg})`;
+  if (m.includes("tls") || m.includes("ssl") || m.includes("certificate")) return `TLS/SSL error — encryption may not be supported (${msg})`;
+  return `Error: ${msg}`;
+}
 import LlmProvidersPanel from "@/features/settings/llm-providers";
 
 function Card({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
@@ -75,12 +87,12 @@ export default function Settings() {
       if (cfg.smtpServer) setSmtpServer(cfg.smtpServer);
       if (cfg.smtpFrom) setSmtpFrom(cfg.smtpFrom);
       if (cfg.snowInstance) setSnowInstance(cfg.snowInstance);
-    }).catch((err) => addLog("log-err", `[ERR] Failed to load config: ${String(err)}`));
+    }).catch((err) => addLog("log-err", humanizeError(err)));
   }, [addLog]);
 
-  async function saveDetSection() { setDetSaving(true); try { await saveConfig({ autoDetect, recheckOnChange, pingInterval, latencyThreshold }); flashDetSaved(); addLog("log-ok", "[SETTINGS] Detection settings saved"); } catch (err) { flashDetError(); addLog("log-err", `[ERR] Save detection settings: ${String(err)}`); } finally { setDetSaving(false); } }
-  async function saveDispSection() { setDispSaving(true); try { await saveConfig({ textPrimary, textSecondary, textMuted }); flashDispSaved(); addLog("log-ok", "[SETTINGS] Display settings saved"); } catch (err) { flashDispError(); addLog("log-err", `[ERR] Save display settings: ${String(err)}`); } finally { setDispSaving(false); } }
-  async function saveIntSection() { setIntSaving(true); try { await saveConfig({ smtpServer, smtpFrom, snowInstance }); flashIntSaved(); addLog("log-ok", "[SETTINGS] Integration settings saved"); } catch (err) { flashIntError(); addLog("log-err", `[ERR] Save integration settings: ${String(err)}`); } finally { setIntSaving(false); } }
+  async function saveDetSection() { setDetSaving(true); try { await saveConfig({ autoDetect, recheckOnChange, pingInterval, latencyThreshold }); flashDetSaved(); addLog("log-ok", "[SETTINGS] Detection settings saved"); } catch (err) { flashDetError(); addLog("log-err", humanizeError(err)); } finally { setDetSaving(false); } }
+  async function saveDispSection() { setDispSaving(true); try { await saveConfig({ textPrimary, textSecondary, textMuted }); flashDispSaved(); addLog("log-ok", "[SETTINGS] Display settings saved"); } catch (err) { flashDispError(); addLog("log-err", humanizeError(err)); } finally { setDispSaving(false); } }
+  async function saveIntSection() { setIntSaving(true); try { await saveConfig({ smtpServer, smtpFrom, snowInstance }); flashIntSaved(); addLog("log-ok", "[SETTINGS] Integration settings saved"); } catch (err) { flashIntError(); addLog("log-err", humanizeError(err)); } finally { setIntSaving(false); } }
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
