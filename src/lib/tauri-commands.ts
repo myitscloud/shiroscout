@@ -251,3 +251,34 @@ export async function runAndRecordFix(opts: {
   } catch (e) { console.warn("Failed to record fix to history:", e); }
   return result;
 }
+
+// ─── Cmdlet Reference (Tier 3) ──────────────────────────────────
+
+export interface CmdletField {
+  name: string;
+  field_type: string;
+  description: string;
+}
+
+export interface CmdletQueryResult {
+  cmdlet_name: string;
+  description: string;
+  fields_json: string;       // JSON array of CmdletField
+  ps_version_notes: string;
+  example_usage: string;
+}
+
+/** Query a single cmdlet reference by exact name. */
+export async function queryCmdlet(cmdletName: string): Promise<CmdletQueryResult | null> {
+  return invoke<CmdletQueryResult | null>("query_cmdlet", { cmdletName });
+}
+
+/** Search cmdlet references by partial name match. */
+export async function searchCmdlets(query: string): Promise<CmdletQueryResult[]> {
+  return invoke<CmdletQueryResult[]>("search_cmdlets", { query });
+}
+
+/** List all cmdlets in the reference database. */
+export async function listCmdlets(): Promise<CmdletQueryResult[]> {
+  return invoke<CmdletQueryResult[]>("list_cmdlets");
+}

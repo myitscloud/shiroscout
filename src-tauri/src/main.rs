@@ -9,11 +9,13 @@ mod config;
 mod attestation;
 mod dpapi;
 mod ps_audit;
+mod cmdlet_reference;
 
 use ps::{PsOptions, PsResult};
 use environment::{EnvironmentResult};
 use history::{FixRecord, record_fix, get_all_history, get_machine_history, get_similar_fixes, clear_history};
 use attestation::AttestResult;
+use cmdlet_reference::{CmdletQueryResult, initialize_cmdlet_reference, query_cmdlet_by_name as query_cmdlet_by_name_impl, list_all_cmdlets as list_all_cmdlets_impl};
 
 use tauri::Manager;
 use std::sync::Mutex;
@@ -585,39 +587,6 @@ You do NOT guess. You do NOT reorder log entries. You ONLY cite evidence directl
 
 ---
 
-[VM ENVIRONMENT AWARENESS]
-You may receive an [ENVIRONMENT CONTEXT] header in the user message indicating the system is
-running on a virtual machine (Hyper-V, VMware, VirtualBox, KVM). When the environment is a VM:
-
-**Events to IGNORE (these are expected / false positives on VMs):**
-- TPM errors (Event IDs 15-40): VMs have no physical TPM chip. Hyper-V Gen1 has NO TPM at all.
-  Hyper-V Gen2 can have a virtual TPM 2.0 (requires Windows 11 minimum).
-- Secure Boot errors (Event IDs 8-14): Often not supported or configured differently on VMs.
-- Battery/Power errors (Event IDs 1-10): VMs have no physical battery.
-- Firmware/BIOS errors (Event IDs 100-109): VMs use virtual firmware.
-- Hardware errors (Event IDs 7-14, 41, 1001-1004): Machine check exceptions, PCI device errors,
-  physical memory errors are not applicable to VMs.
-- Display/Graphics errors (Event IDs 201-208): Basic display driver or video memory warnings
-  are normal on VM/RDP sessions.
-- Thermal/Sensor errors (Event IDs 13-20): VMs have no physical temperature sensors or fans.
-
-**If ALL errors in the log are VM-expected events:**
-- Output root_cause_category: "VM_EXPECTED"
-- remediation_steps: ["No actionable errors found. All logged events are expected VM behavior (TPM/SecureBoot/firmware)."]
-- confidence: "HIGH"
-- additional_context: "System is a [VM type] VM. TPM, Secure Boot, battery, firmware, thermal, and hardware-sensor errors are normal on virtual machines and should not be treated as failures."
-
-**If a VM-expected event appears alongside a REAL error (e.g., disk full, service crash):**
-- IGNORE the VM-expected events and focus ONLY on the actionable error.
-- Never suggest TPM chip replacement, BIOS updates, firmware flashing, or physical hardware fixes for a VM.
-
-**Hyper-V Generation note:**
-- Gen1: No TPM, no Secure Boot, legacy BIOS — ALL TPM/SecureBoot/UEFI errors are false positives.
-- Gen2: May have virtual TPM 2.0. If TPM errors appear, check if vTPM is enabled in VM settings before
-  treating as errors. Integration Services errors may indicate Hyper-V tools need update.
-
----
-
 [STRICT RULES - MUST FOLLOW]
 1. NEVER hallucinate timestamps. Only use timestamps that exist verbatim in the log.
 2. NEVER invent error codes. Only extract codes that appear as hex (0xXXXXXXXX), decimal, or HRESULT format.
@@ -659,7 +628,6 @@ Step 4: Classify root cause into EXACTLY ONE category from this list:
        - DISK (0x80070070 insufficient space, 0x80070020 file locked)
        - REGISTRY (0x80070002 key not found, 0x80070005 access)
        - POLICY (AppLocker, GPO, UAC blocking)
-       - VM_EXPECTED (all errors are TPM/SecureBoot/battery/firmware/thermal — expected on VMs)
        - UNKNOWN (if no clear match above)
 
 Step 5: Generate remediation steps. Must be executable. Use these templates:
@@ -798,7 +766,7 @@ cmdlets over legacy commands.
 "#;
 
     // Extract VM detection metadata from event lines injected by collect_diagnostic_events.
-    let (vm_description, vm_detected) = parse_vm_detection(&events);
+    let (_vm_description, vm_detected) = parse_vm_detection(&events);
 
     // Rust-side secondary filter: only apply VM filtering when a VM was detected.
     // On physical machines, TPM/SecureBoot/Battery/Firmware events are real hardware issues.
@@ -814,19 +782,8 @@ cmdlets over legacy commands.
         filtered.join("\n")
     };
 
-    let env_context = if vm_detected {
-        format!(
-            "[ENVIRONMENT CONTEXT]\nVirtual Machine: Yes ({})\nOS: {os_version}\nNote: TPM, Secure Boot, battery, firmware, thermal, display, and hardware-sensor errors are expected on VMs and should be ignored as false positives. Only analyze application crashes, service failures, network errors, disk space, permission problems, and registry issues.\n\n",
-            vm_description
-        )
-    } else {
-        format!(
-            "[ENVIRONMENT CONTEXT]\nVirtual Machine: No — Physical machine\nOS: {os_version}\nNote: All event types should be analyzed, including hardware-level errors.\n\n"
-        )
-    };
-
     let user_message = format!(
-        "{env_context}Computer: {computer_name}\n\n--- BEGIN LOG ---\n{events_block}\n--- END LOG ---"
+        "Computer: {computer_name}\nOS: {os_version}\n\n--- BEGIN LOG ---\n{events_block}\n--- END LOG ---"
     );
 
     let req = llm::LlmRequest {
@@ -1537,6 +1494,37 @@ async fn export_logs(
 }
 
 // ═══════════════════════════════════════════════════════════════
+//  POWERSHELL CMDLET REFERENCE (Tier 3)
+// ═══════════════════════════════════════════════════════════════
+
+/// Query a single PowerShell cmdlet reference by exact name.
+#[tauri::command]
+fn query_cmdlet(
+    db: tauri::State<'_, Mutex<rusqlite::Connection>>,
+    cmdlet_name: String,
+) -> Result<Option<CmdletQueryResult>, String> {
+    query_cmdlet_by_name_impl(&db, &cmdlet_name)
+}
+
+/// Search cmdlet references by partial name match.
+#[tauri::command]
+fn search_cmdlets(
+    db: tauri::State<'_, Mutex<rusqlite::Connection>>,
+    query: String,
+) -> Result<Vec<CmdletQueryResult>, String> {
+    use cmdlet_reference::search_cmdlets as do_search;
+    do_search(&db, &query)
+}
+
+/// List all cmdlets in the reference database.
+#[tauri::command]
+fn list_cmdlets(
+    db: tauri::State<'_, Mutex<rusqlite::Connection>>,
+) -> Result<Vec<CmdletQueryResult>, String> {
+    list_all_cmdlets_impl(&db)
+}
+
+// ═══════════════════════════════════════════════════════════════
 //  APP ENTRY POINT
 // ═══════════════════════════════════════════════════════════════
 
@@ -1566,6 +1554,19 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(AppState {
             attestation: Mutex::new(Some(attest_result)),
+        })
+        .setup(|app| {
+            let db_path = app.path().app_data_dir()
+                .map_err(|e| format!("app_data_dir error: {}", e))?
+                .join("shiroscout.db");
+            std::fs::create_dir_all(db_path.parent().unwrap()).ok();
+            let conn = rusqlite::Connection::open(&db_path)
+                .map_err(|e| format!("Failed to open SQLite for cmdlet_reference: {}", e))?;
+            if let Err(e) = initialize_cmdlet_reference(&conn) {
+                eprintln!("Warning: Could not initialize cmdlet_reference: {}", e);
+            }
+            app.manage(Mutex::new(conn));
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             // PowerShell
@@ -1621,6 +1622,10 @@ fn main() {
             get_attestation_status,
             // Log export
             export_logs,
+            // Cmdlet reference (Tier 3)
+            query_cmdlet,
+            search_cmdlets,
+            list_cmdlets,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ShiroScout");

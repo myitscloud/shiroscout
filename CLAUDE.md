@@ -38,6 +38,22 @@ ShiroScout replaces legacy tools (LazyWinAdmin, BatchPatch) with a fast, AI-assi
 
 ---
 
+## Reference Repos (Multi-Root Workspace)
+
+The workspace `../agent-harness.code-workspace` includes 14 reference repos in `../_agent-repos/`. Each has a `CONTEXT.md` with relevance notes. Open the workspace for full access.
+
+### Pattern Extraction Docs (in `docs/`)
+
+| Document | Source | Content |
+|----------|--------|---------|
+| `docs/litellm-gateway-patterns.md` | litellm | Provider abstraction, fallback, rate limiting, cost tracking → Rust `llm.rs` |
+| `docs/claude-tool-use-patterns.md` | claude-quickstarts | Tool-calling agent loop, Tauri command → tool schema mapping, system prompt design |
+| `docs/powershell-cmdlet-reference.md` | powershell | Cmdlet output formats, JSON parsing gotchas, PS 5.1 vs 7 differences |
+| `docs/openclaw-agent-routing.md` | openclaw | Multi-agent router pattern, diagnostic vs remediation agents, middleware pipeline |
+| `docs/tauri-command-audit.md` | shiroscout | Full cross-reference: 62 backend commands vs 62 frontend invocations, dead commands, orphan commands, parameter mismatches |
+
+---
+
 ## Key File Map
 
 ```
