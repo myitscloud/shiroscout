@@ -1554,6 +1554,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState {
             attestation: Mutex::new(Some(attest_result)),
         })
@@ -1621,6 +1622,8 @@ fn main() {
             commands::get_installed_software,
             commands::get_security_logs,
             commands::execute_fix,
+            commands::write_export_file,
+            commands::write_export_file_base64,
             // Collect diagnostic events for AI (main.rs — VM-aware version)
             collect_diagnostic_events,
             // Multi-provider LLM management

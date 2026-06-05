@@ -148,6 +148,38 @@ pub async fn get_update_history() -> Result<Vec<system::WindowsUpdateInfo>, Stri
     system::get_update_history().await
 }
 
+// ─── Export file writers ──────────────────────────────────────
+
+/// Write text content to a file path chosen by the frontend's save dialog.
+/// Validates the path to prevent path-traversal before writing.
+#[tauri::command]
+pub async fn write_export_file(content: String, path: String) -> Result<(), String> {
+    if !crate::is_safe_export_path(&path) {
+        return Err("Export path must be absolute and must not contain '..'".to_string());
+    }
+    if let Some(parent) = std::path::Path::new(&path).parent() {
+        tokio::fs::create_dir_all(parent).await.map_err(|e| e.to_string())?;
+    }
+    tokio::fs::write(&path, content).await.map_err(|e| e.to_string())
+}
+
+/// Write base64-encoded binary content to a file path.
+/// Used for PDF exports where the content is binary (not valid UTF-8).
+#[tauri::command]
+pub async fn write_export_file_base64(base64_content: String, path: String) -> Result<(), String> {
+    if !crate::is_safe_export_path(&path) {
+        return Err("Export path must be absolute and must not contain '..'".to_string());
+    }
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    let bytes = STANDARD
+        .decode(base64_content.trim().as_bytes())
+        .map_err(|e| format!("Invalid base64 content: {e}"))?;
+    if let Some(parent) = std::path::Path::new(&path).parent() {
+        tokio::fs::create_dir_all(parent).await.map_err(|e| e.to_string())?;
+    }
+    tokio::fs::write(&path, bytes).await.map_err(|e| e.to_string())
+}
+
 // ─── Software ─────────────────────────────────────────────────
 
 #[tauri::command]

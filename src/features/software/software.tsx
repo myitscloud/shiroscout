@@ -1,300 +1,145 @@
-import { useEffect, useMemo, useState } from "react";
-import { useEnvironment } from "@/features/environment/use-environment";
+import { useMemo, useState } from "react";
+import { save } from "@tauri-apps/plugin-dialog";
 import { ss } from "@/features/shell/theme";
-import { runPs, getInstalledSoftware } from "@/lib/tauri-commands";
+import { useAppData } from "@/features/app-data/app-data-context";
+import type { InstalledSoftware } from "@/lib/tauri-commands";
+import { writeExportFile, writeExportFileBase64 } from "@/lib/tauri-commands";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 
-interface SoftwareEntry {
-  installed: string;
-  location: string;
-  name: string;
-  publisher: string;
-  size: string;
-  type: "x64" | "x86" | "MSI" | "MSIX";
-  version: string;
-}
-
-const SOFTWARE: SoftwareEntry[] = [
-  {
-    name: "Google Chrome",
-    version: "124.0.6367.207",
-    publisher: "Google LLC",
-    installed: "2024-03-12",
-    size: "312 MB",
-    type: "x64",
-    location: "C:\\Program Files\\Google\\Chrome",
-  },
-  {
-    name: "Microsoft 365 Apps",
-    version: "16.0.17328.20142",
-    publisher: "Microsoft Corporation",
-    installed: "2023-11-01",
-    size: "4.2 GB",
-    type: "x64",
-    location: "C:\\Program Files\\Microsoft Office",
-  },
-  {
-    name: "Microsoft Teams",
-    version: "24073.2601.2769",
-    publisher: "Microsoft Corporation",
-    installed: "2024-04-18",
-    size: "580 MB",
-    type: "x64",
-    location: "C:\\Users\\jsmith\\AppData\\Local\\Microsoft\\Teams",
-  },
-  {
-    name: "Microsoft Visual C++ 2022",
-    version: "14.38.33130.0",
-    publisher: "Microsoft Corporation",
-    installed: "2023-08-14",
-    size: "24 MB",
-    type: "x64",
-    location: "C:\\Program Files\\Microsoft Visual C++",
-  },
-  {
-    name: "Visual Studio Code",
-    version: "1.89.1",
-    publisher: "Microsoft Corporation",
-    installed: "2024-05-01",
-    size: "380 MB",
-    type: "x64",
-    location: "C:\\Users\\jsmith\\AppData\\Local\\Programs\\Microsoft VS Code",
-  },
-  {
-    name: "7-Zip 23.01",
-    version: "23.01",
-    publisher: "Igor Pavlov",
-    installed: "2024-01-08",
-    size: "5 MB",
-    type: "x64",
-    location: "C:\\Program Files\\7-Zip",
-  },
-  {
-    name: "Adobe Acrobat DC",
-    version: "24.002.20687",
-    publisher: "Adobe Inc.",
-    installed: "2024-04-02",
-    size: "890 MB",
-    type: "x64",
-    location: "C:\\Program Files\\Adobe\\Acrobat DC",
-  },
-  {
-    name: "Zoom",
-    version: "6.0.11.35001",
-    publisher: "Zoom Video Comm.",
-    installed: "2024-04-18",
-    size: "220 MB",
-    type: "x64",
-    location: "C:\\Users\\jsmith\\AppData\\Roaming\\Zoom",
-  },
-  {
-    name: "VLC media player",
-    version: "3.0.21",
-    publisher: "VideoLAN",
-    installed: "2023-12-15",
-    size: "98 MB",
-    type: "x64",
-    location: "C:\\Program Files\\VideoLAN\\VLC",
-  },
-  {
-    name: "Notepad++",
-    version: "8.6.5",
-    publisher: "Notepad++ Team",
-    installed: "2024-02-10",
-    size: "12 MB",
-    type: "x64",
-    location: "C:\\Program Files\\Notepad++",
-  },
-  {
-    name: "Python 3.12.3",
-    version: "3.12.3150.0",
-    publisher: "Python Software Found.",
-    installed: "2024-03-20",
-    size: "45 MB",
-    type: "x64",
-    location: "C:\\Program Files\\Python312",
-  },
-  {
-    name: "Git",
-    version: "2.44.0",
-    publisher: "The Git Development",
-    installed: "2024-01-22",
-    size: "310 MB",
-    type: "x64",
-    location: "C:\\Program Files\\Git",
-  },
-  {
-    name: "Node.js",
-    version: "20.12.2",
-    publisher: "Node.js Foundation",
-    installed: "2024-04-10",
-    size: "78 MB",
-    type: "x64",
-    location: "C:\\Program Files\\nodejs",
-  },
-  {
-    name: "WinSCP",
-    version: "6.3.3.14365",
-    publisher: "Martin Prikryl",
-    installed: "2024-02-28",
-    size: "42 MB",
-    type: "x86",
-    location: "C:\\Program Files (x86)\\WinSCP",
-  },
-  {
-    name: "PuTTY",
-    version: "0.81",
-    publisher: "Simon Tatham",
-    installed: "2024-01-05",
-    size: "4 MB",
-    type: "x86",
-    location: "C:\\Program Files (x86)\\PuTTY",
-  },
-  {
-    name: "Slack",
-    version: "4.38.125",
-    publisher: "Slack Technologies",
-    installed: "2024-03-30",
-    size: "490 MB",
-    type: "MSIX",
-    location: "C:\\Users\\jsmith\\AppData\\Local\\slack",
-  },
-  {
-    name: "Spotify",
-    version: "1.2.30.1135",
-    publisher: "Spotify AB",
-    installed: "2024-04-05",
-    size: "220 MB",
-    type: "MSIX",
-    location: "C:\\Users\\jsmith\\AppData\\Roaming\\Spotify",
-  },
-  {
-    name: "PowerShell 7.4.2",
-    version: "7.4.2.0",
-    publisher: "Microsoft Corporation",
-    installed: "2024-04-16",
-    size: "175 MB",
-    type: "MSI",
-    location: "C:\\Program Files\\PowerShell\\7",
-  },
-  {
-    name: "Malwarebytes",
-    version: "4.6.8.311",
-    publisher: "Malwarebytes Inc.",
-    installed: "2024-02-14",
-    size: "350 MB",
-    type: "x64",
-    location: "C:\\Program Files\\Malwarebytes",
-  },
-  {
-    name: "OneDrive",
-    version: "24.080.0421.0003",
-    publisher: "Microsoft Corporation",
-    installed: "2024-04-21",
-    size: "145 MB",
-    type: "x64",
-    location: "C:\\Users\\jsmith\\AppData\\Local\\Microsoft\\OneDrive",
-  },
-];
-
-type SortKey = "name" | "publisher" | "installed" | "size";
+type SortKey = "name" | "publisher";
 type SortDir = "asc" | "desc";
 
+const COLUMNS = ["Name", "Version", "Publisher", "Arch"] as const;
+
+function rowData(a: InstalledSoftware): string[] {
+  return [a.name, a.version ?? "—", a.publisher ?? "—", a.is64bit ? "x64" : "x86"];
+}
+
 export default function Software() {
-  const { addLog } = useEnvironment();
+  const { softwareList, softwareLoading, refreshSoftware } = useAppData();
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
-  const [uninstalling, setUninstalling] = useState<string | null>(null);
-  const [removed, setRemoved] = useState<Set<string>>(new Set());
-  const [apps, setApps] = useState<SoftwareEntry[]>(SOFTWARE);
-  const [loading, setLoading] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const sw = await getInstalledSoftware();
-        setApps(
-          sw.map((a) => ({
-            name: a.name,
-            version: a.version ?? "—",
-            publisher: a.publisher ?? "—",
-            installed: a.install_date ?? "—",
-            size: a.size_mb ? `${a.size_mb} MB` : "—",
-            type: "x64" as const,
-            location: "",
-          }))
-        );
-      } catch {
-        /* keep mock */
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, []);
-
-  function toggleSort(key: SortKey) {
-    if (sortKey === key) {
-      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    } else {
-      setSortKey(key);
-      setSortDir("asc");
-    }
+  function showToast(msg: string) {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2000);
   }
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
-    const list = apps
-      .filter((s) => !removed.has(s.name))
-      .filter(
-        (s) =>
-          !q ||
-          s.name.toLowerCase().includes(q) ||
-          s.publisher.toLowerCase().includes(q) ||
-          s.version.toLowerCase().includes(q)
-      );
-
+    const list = softwareList.filter(
+      (s) =>
+        !q ||
+        s.name.toLowerCase().includes(q) ||
+        (s.publisher ?? "").toLowerCase().includes(q) ||
+        (s.version ?? "").toLowerCase().includes(q)
+    );
     list.sort((a, b) => {
-      const av = a[sortKey],
-        bv = b[sortKey];
-      const cmp = av.localeCompare(bv);
-      return sortDir === "asc" ? cmp : -cmp;
+      const lookup = (s: InstalledSoftware, k: SortKey): string => {
+        switch (k) {
+          case "name":
+            return s.name;
+          case "publisher":
+            return s.publisher ?? "";
+        }
+      };
+      const c = lookup(a, sortKey).localeCompare(lookup(b, sortKey));
+      return sortDir === "asc" ? c : -c;
     });
     return list;
-  }, [search, sortKey, sortDir, removed]);
+  }, [search, sortKey, sortDir, softwareList]);
 
-  async function handleUninstall(app: SoftwareEntry) {
-    setUninstalling(app.name);
-    addLog("log-warn", `[SW] Uninstalling: ${app.name} ${app.version}…`);
-    try {
-      const result = await runPs(
-        `Get-Package -Name "${app.name}" -ErrorAction Stop | Uninstall-Package -Force -ErrorAction Stop`,
-        undefined,
-        120
-      );
-      if (!result.success) {
-        throw new Error(result.stderr?.split("\n")[0] || "Uninstall failed");
-      }
-      setRemoved((prev) => new Set([...prev, app.name]));
-      addLog("log-ok", `[OK] ${app.name} uninstalled successfully`);
-    } catch (err) {
-      addLog(
-        "log-err",
-        `[ERR] Uninstall failed: ${err instanceof Error ? err.message : String(err)}`
-      );
-    } finally {
-      setUninstalling(null);
-    }
+  function toggleSort(key: SortKey) {
+    setSortKey(sortKey === key ? sortKey : key);
+    setSortDir(sortKey === key ? ((d) => (d === "asc" ? "desc" : "asc"))(sortDir) : "asc");
   }
 
-  function TypeBadge({ type }: { type: SoftwareEntry["type"] }) {
-    const colorMap = {
-      x64: ss.accentBlue,
-      x86: ss.badgePurple,
-      MSI: ss.badgeWarn,
-      MSIX: ss.ledGreen,
-    };
+  // ── Export helpers ──────────────────────────────────────
+
+  function makeTsv(): string {
+    const header = COLUMNS.join("\t");
+    const rows = filtered.map((a) => rowData(a).join("\t"));
+    return [header, ...rows].join("\n");
+  }
+
+  function copyTsv() {
+    navigator.clipboard.writeText(makeTsv()).then(
+      () => showToast(`${filtered.length} apps copied to clipboard`),
+    );
+  }
+
+  async function saveTextFile(
+    defaultName: string,
+    ext: string,
+    content: string
+  ) {
+    const path = await save({
+      defaultPath: defaultName,
+      filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+    });
+    if (!path) return;
+    await writeExportFile(content, path);
+  }
+
+  async function downloadCsv() {
+    const header = COLUMNS.join(",");
+    const rows = filtered.map((a) =>
+      rowData(a)
+        .map((v) => `"${v.replace(/"/g, '""')}"`)
+        .join(",")
+    );
+    await saveTextFile("shiroscout-software.csv", "csv", [header, ...rows].join("\n"));
+  }
+
+  async function downloadJson() {
+    const data = filtered.map((a) => ({
+      name: a.name,
+      version: a.version ?? "—",
+      publisher: a.publisher ?? "—",
+      is64bit: a.is64bit,
+      uninstall_string: a.uninstall_string,
+    }));
+    await saveTextFile("shiroscout-software.json", "json", JSON.stringify(data, null, 2));
+  }
+
+  async function downloadPdf() {
+    const doc = new jsPDF({ orientation: "landscape" });
+    const now = new Date().toISOString().replace("T", " ").slice(0, 19);
+    doc.setFontSize(14);
+    doc.text("ShiroScout \u2014 Installed Software", 14, 18);
+    doc.setFontSize(9);
+    doc.setTextColor(0);
+    doc.text(`Exported: ${now}  \u2022  ${filtered.length} applications`, 14, 25);
+
+    autoTable(doc, {
+      startY: 30,
+      head: [COLUMNS as unknown as string[]],
+      body: filtered.map((a) => rowData(a)),
+      styles: { fontSize: 8, cellPadding: 2, textColor: [0, 0, 0] },
+      headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
+      alternateRowStyles: { fillColor: [245, 245, 245] },
+      margin: { top: 30 },
+    });
+
+    const dataUri = doc.output("datauristring");
+    const base64 = dataUri.split(",")[1];
+    const path = await save({
+      defaultPath: "shiroscout-software.pdf",
+      filters: [{ name: "PDF", extensions: ["pdf"] }],
+    });
+    if (!path) return;
+    await writeExportFileBase64(base64, path);
+  }
+
+  // ── Render helpers ──────────────────────────────────────
+
+  function TypeBadge({ is64bit }: { is64bit: boolean }) {
+    const type = is64bit ? "x64" : "x86";
+    const color = is64bit ? ss.accentBlue : ss.badgePurple;
     return (
       <span
         style={{
@@ -304,7 +149,7 @@ export default function Software() {
           fontFamily: ss.fontMono,
           fontWeight: 600,
           background: ss.bgRaised,
-          color: colorMap[type],
+          color,
           border: `1px solid ${ss.border}`,
         }}
       >
@@ -313,15 +158,7 @@ export default function Software() {
     );
   }
 
-  function SortHeader({
-    label,
-    k,
-    width,
-  }: {
-    label: string;
-    k: SortKey;
-    width?: number;
-  }) {
+  function SortHeader({ label, k, width }: { label: string; k: SortKey; width?: number }) {
     const active = sortKey === k;
     return (
       <th
@@ -342,42 +179,21 @@ export default function Software() {
           width,
         }}
       >
-        {label} {active ? (sortDir === "asc" ? "↑" : "↓") : ""}
+        {label} {active ? (sortDir === "asc" ? "\u2191" : "\u2193") : ""}
       </th>
     );
   }
+
+  // ── UI ──────────────────────────────────────────────────
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
       <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
 
-      {/* Header */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          marginBottom: 14,
-        }}
-      >
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
         <div>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontSize: 15,
-              fontWeight: 600,
-            }}
-          >
-            <svg
-              fill="none"
-              height="18"
-              stroke={ss.accentBlue}
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-              width="18"
-            >
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600 }}>
+            <svg fill="none" height="18" stroke={ss.accentBlue} strokeWidth="2" viewBox="0 0 24 24" width="18">
               <rect height="7" rx="1" width="7" x="3" y="3" />
               <rect height="7" rx="1" width="7" x="14" y="3" />
               <rect height="7" rx="1" width="7" x="3" y="14" />
@@ -386,308 +202,220 @@ export default function Software() {
             Installed Software
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            {loading
-              ? "Loading installed software…"
-              : `${filtered.length} applications installed · click column headers to sort`}
+            {softwareLoading
+              ? "Loading installed software\u2026"
+              : `${filtered.length} applications \u00b7 click column headers to sort`}
           </div>
         </div>
 
-        {/* Search */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            background: ss.bgRaised,
-            border: `1px solid ${ss.border}`,
-            borderRadius: 6,
-            padding: "0 10px",
-            height: 32,
-          }}
-        >
-          <svg
-            fill="none"
-            height="12"
-            stroke={ss.textMuted}
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="12"
-          >
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" x2="16.65" y1="21" y2="16.65" />
-          </svg>
-          <input
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, publisher, version…"
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <button
+            disabled={softwareLoading}
+            onClick={() => refreshSoftware()}
+            title="Rescan installed software"
             style={{
-              background: "none",
-              border: "none",
-              outline: "none",
-              fontFamily: ss.fontUI,
-              fontSize: 11,
-              color: ss.textPrimary,
-              width: 220,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 32,
+              height: 32,
+              borderRadius: 6,
+              background: ss.bgRaised,
+              border: `1px solid ${ss.border}`,
+              color: ss.textMuted,
+              cursor: softwareLoading ? "wait" : "pointer",
+              opacity: softwareLoading ? 0.5 : 1,
             }}
-            value={search}
-          />
-          {search && (
+          >
+            <svg
+              fill="none"
+              height="14"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2"
+              style={softwareLoading ? { animation: "ss-spin .8s linear infinite" } : undefined}
+              viewBox="0 0 24 24"
+              width="14"
+            >
+              <polyline points="23 4 23 10 17 10" />
+              <polyline points="1 20 1 14 7 14" />
+              <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+            </svg>
+          </button>
+
+          <div style={{ position: "relative" }}>
             <button
-              onClick={() => setSearch("")}
+              onClick={() => setExportOpen((o) => !o)}
               style={{
-                background: "none",
-                border: "none",
-                color: ss.textMuted,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                padding: "5px 12px",
+                borderRadius: 6,
+                background: ss.bgRaised,
+                border: `1px solid ${exportOpen ? ss.accentBlue : ss.border}`,
+                color: exportOpen ? ss.accentBlue : ss.textSecondary,
+                fontSize: 11,
                 cursor: "pointer",
-                fontSize: 14,
+                fontFamily: ss.fontUI,
+                whiteSpace: "nowrap",
               }}
             >
-              ×
+              <svg fill="none" height="12" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="12">
+                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" x2="12" y1="15" y2="3" />
+              </svg>
+              Export
             </button>
-          )}
+            {toast && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "100%",
+                  right: 0,
+                  marginTop: 4,
+                  padding: "5px 12px",
+                  background: ss.badgeOkBg,
+                  border: `1px solid ${ss.badgeOk}`,
+                  borderRadius: 6,
+                  color: ss.badgeOk,
+                  fontSize: 11,
+                  fontFamily: ss.fontUI,
+                  whiteSpace: "nowrap",
+                  zIndex: 30,
+                }}
+              >
+                {toast}
+              </div>
+            )}
+            {!toast && exportOpen && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "100%",
+                  right: 0,
+                  marginTop: 4,
+                  background: ss.bgSurface,
+                  border: `1px solid ${ss.border}`,
+                  borderRadius: 6,
+                  boxShadow: "0 4px 16px rgba(0,0,0,.45)",
+                  zIndex: 20,
+                  minWidth: 180,
+                  padding: "4px 0",
+                }}
+              >
+                {(
+                  [
+                    { label: "Copy TSV (Excel)", action: copyTsv },
+                    { label: "Download CSV", action: downloadCsv },
+                    { label: "Download JSON", action: downloadJson },
+                    { label: "Download PDF", action: downloadPdf },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.label}
+                    onClick={() => {
+                      item.action();
+                      setExportOpen(false);
+                    }}
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      textAlign: "left",
+                      padding: "6px 14px",
+                      background: "none",
+                      border: "none",
+                      color: ss.textPrimary,
+                      fontSize: 11,
+                      cursor: "pointer",
+                      fontFamily: ss.fontUI,
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = ss.bgRaised;
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = "none";
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              background: ss.bgRaised,
+              border: `1px solid ${ss.border}`,
+              borderRadius: 6,
+              padding: "0 10px",
+              height: 32,
+            }}
+          >
+            <svg fill="none" height="12" stroke={ss.textMuted} strokeWidth="2" viewBox="0 0 24 24" width="12">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" x2="16.65" y1="21" y2="16.65" />
+            </svg>
+            <input
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search name, publisher, version\u2026"
+              style={{ background: "none", border: "none", outline: "none", fontFamily: ss.fontUI, fontSize: 11, color: ss.textPrimary, width: 200 }}
+              value={search}
+            />
+            {search && (
+              <button
+                onClick={() => setSearch("")}
+                style={{ background: "none", border: "none", color: ss.textMuted, cursor: "pointer", fontSize: 14 }}
+              >
+                \u00d7
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Table */}
-      <div
-        style={{
-          background: ss.bgSurface,
-          border: `1px solid ${ss.border}`,
-          borderRadius: 8,
-          overflow: "hidden",
-        }}
-      >
+      <div style={{ background: ss.bgSurface, border: `1px solid ${ss.border}`, borderRadius: 8, overflow: "hidden" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>
               <SortHeader k="name" label="Name" />
-              <th
-                style={{
-                  padding: "7px 10px",
-                  textAlign: "left",
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: ss.textMuted,
-                  textTransform: "uppercase",
-                  letterSpacing: ".06em",
-                  borderBottom: `1px solid ${ss.border}`,
-                  background: ss.bgRaised,
-                }}
-              >
+              <th style={{ padding: "7px 10px", textAlign: "left", fontSize: 10, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".06em", borderBottom: `1px solid ${ss.border}`, background: ss.bgRaised }}>
                 Version
               </th>
               <SortHeader k="publisher" label="Publisher" />
-              <SortHeader k="installed" label="Installed" />
-              <SortHeader k="size" label="Size" />
-              <th
-                style={{
-                  padding: "7px 10px",
-                  textAlign: "left",
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: ss.textMuted,
-                  textTransform: "uppercase",
-                  letterSpacing: ".06em",
-                  borderBottom: `1px solid ${ss.border}`,
-                  background: ss.bgRaised,
-                }}
-              >
-                Type
-              </th>
-              <th
-                style={{
-                  padding: "7px 10px",
-                  textAlign: "center",
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: ss.textMuted,
-                  textTransform: "uppercase",
-                  letterSpacing: ".06em",
-                  borderBottom: `1px solid ${ss.border}`,
-                  background: ss.bgRaised,
-                  width: 90,
-                }}
-              >
-                Actions
+              <th style={{ padding: "7px 10px", textAlign: "left", fontSize: 10, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".06em", borderBottom: `1px solid ${ss.border}`, background: ss.bgRaised }}>
+                Arch
               </th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((app) => (
-              <tr
-                key={app.name}
-                style={{
-                  opacity: uninstalling === app.name ? 0.5 : 1,
-                  transition: "opacity .2s",
-                }}
-              >
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: ss.textPrimary,
-                      fontWeight: 500,
-                    }}
-                  >
-                    {app.name}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 9,
-                      color: ss.textMuted,
-                      marginTop: 1,
-                      fontFamily: ss.fontMono,
-                      maxWidth: 240,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {app.location}
-                  </div>
+              <tr key={app.name + (app.version ?? "") + (app.publisher ?? "")}>
+                <td style={{ padding: "6px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
+                  <div style={{ fontSize: 12, color: ss.textPrimary, fontWeight: 500 }}>{app.name}</div>
                 </td>
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                  }}
-                >
-                  <span
-                    style={{
-                      fontFamily: ss.fontMono,
-                      fontSize: 11,
-                      color: ss.textSecondary,
-                    }}
-                  >
-                    {app.version}
+                <td style={{ padding: "6px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
+                  <span style={{ fontFamily: ss.fontMono, fontSize: 11, color: ss.textSecondary }}>
+                    {app.version ?? "\u2014"}
                   </span>
                 </td>
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                  }}
-                >
-                  <span style={{ fontSize: 11, color: ss.textSecondary }}>
-                    {app.publisher}
-                  </span>
+                <td style={{ padding: "6px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
+                  <span style={{ fontSize: 11, color: ss.textSecondary }}>{app.publisher ?? "\u2014"}</span>
                 </td>
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                  }}
-                >
-                  <span
-                    style={{
-                      fontFamily: ss.fontMono,
-                      fontSize: 10,
-                      color: ss.textMuted,
-                    }}
-                  >
-                    {app.installed}
-                  </span>
-                </td>
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                  }}
-                >
-                  <span
-                    style={{
-                      fontFamily: ss.fontMono,
-                      fontSize: 10,
-                      color: ss.textMuted,
-                    }}
-                  >
-                    {app.size}
-                  </span>
-                </td>
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                  }}
-                >
-                  <TypeBadge type={app.type} />
-                </td>
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                    textAlign: "center",
-                  }}
-                >
-                  <button
-                    disabled={uninstalling === app.name}
-                    onClick={() => handleUninstall(app)}
-                    onMouseEnter={(e) => {
-                      const b = e.currentTarget;
-                      b.style.background = ss.badgeErrBg;
-                      b.style.color = ss.badgeErr;
-                      b.style.borderColor = "rgba(248,81,73,.4)";
-                    }}
-                    onMouseLeave={(e) => {
-                      const b = e.currentTarget;
-                      b.style.background = "none";
-                      b.style.color = ss.textMuted;
-                      b.style.borderColor = ss.border;
-                    }}
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 4,
-                      padding: "3px 8px",
-                      borderRadius: 5,
-                      background: "none",
-                      border: `1px solid ${ss.border}`,
-                      color: ss.textMuted,
-                      fontSize: 10,
-                      cursor: uninstalling === app.name ? "wait" : "pointer",
-                      fontFamily: ss.fontUI,
-                      transition: "all .12s",
-                    }}
-                  >
-                    {uninstalling === app.name ? (
-                      <svg
-                        fill="none"
-                        height="9"
-                        stroke={ss.accentBlue}
-                        strokeWidth="2.5"
-                        style={{ animation: "ss-spin .8s linear infinite" }}
-                        viewBox="0 0 24 24"
-                        width="9"
-                      >
-                        <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
-                        <polyline points="21 3 21 9 15 9" />
-                      </svg>
-                    ) : (
-                      <svg
-                        fill="none"
-                        height="9"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        viewBox="0 0 24 24"
-                        width="9"
-                      >
-                        <polyline points="3 6 5 6 21 6" />
-                        <path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" />
-                      </svg>
-                    )}
-                    Uninstall
-                  </button>
+                <td style={{ padding: "6px 10px", borderBottom: `1px solid ${ss.borderSubtle}` }}>
+                  <TypeBadge is64bit={app.is64bit} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-
     </div>
   );
 }

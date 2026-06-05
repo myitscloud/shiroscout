@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { useTrackedAction } from "@/hooks/use-tracked-action";
 import { ss } from "@/features/shell/theme";
 import {
   disableLocalUser,
@@ -731,6 +732,7 @@ async function dispatchUserAction(
 // ─── Main Users page ──────────────────────────────────────────
 export default function Users() {
   const { addLog } = useEnvironment();
+  const track = useTrackedAction("users");
   const [users, setUsers] = useState<LocalUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionMap, setActionMap] = useState<ActionMap>({});
@@ -901,7 +903,7 @@ export default function Users() {
       setAction(user.username, action, "running");
       addLog("log-info", `[USR] ${action.toUpperCase()} ${user.username}`);
       try {
-        await dispatchUserAction(user.username, action, cmd, extra);
+        await track(`${action}-${user.username}`, () => dispatchUserAction(user.username, action, cmd, extra));
 
         setUsers((prev) =>
           prev.map((u) => {

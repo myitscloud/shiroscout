@@ -1,0 +1,630 @@
+{
+  "generated": "2026-06-05T06:24:58",
+  "hostname": "DESKTOP-B2BLBUD",
+  "ps_version": "7.6.2",
+  "summary": {
+    "total": 77,
+    "passed": 34,
+    "failed": 43,
+    "skipped": 0,
+    "duration_s": 89.1
+  },
+  "results": [
+    {
+      "command": "Win32_OperatingSystem",
+      "category": "cim",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 1099
+    },
+    {
+      "command": "Win32_ComputerSystem",
+      "category": "cim",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 937
+    },
+    {
+      "command": "Win32_Processor",
+      "category": "cim",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 2563
+    },
+    {
+      "command": "Win32_BIOS",
+      "category": "cim",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 643
+    },
+    {
+      "command": "Win32_PhysicalMemory",
+      "category": "cim",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 890
+    },
+    {
+      "command": "Win32_VideoController",
+      "category": "cim",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 917
+    },
+    {
+      "command": "Win32_BaseBoard",
+      "category": "cim",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 723
+    },
+    {
+      "command": "Win32_LogicalDisk",
+      "category": "cim",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 809
+    },
+    {
+      "command": "Win32_StartupCommand",
+      "category": "cim",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 839
+    },
+    {
+      "command": "Win32_Service (CIM)",
+      "category": "cim",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 1143
+    },
+    {
+      "command": "Win32_Perf_Processor",
+      "category": "cim",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 3689
+    },
+    {
+      "command": "SoftwareLicensingProduct",
+      "category": "cim",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 1916
+    },
+    {
+      "command": "Get-NetIPAddress",
+      "category": "network",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 1822
+    },
+    {
+      "command": "Get-NetAdapter",
+      "category": "network",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 2539
+    },
+    {
+      "command": "Get-NetIPConfiguration",
+      "category": "network",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 4294
+    },
+    {
+      "command": "Get-DnsClientServerAddress",
+      "category": "network",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 1183
+    },
+    {
+      "command": "Get-NetRoute (Default)",
+      "category": "network",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 1306
+    },
+    {
+      "command": "Test-NetConnection",
+      "category": "network",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 4234
+    },
+    {
+      "command": "Resolve-DnsName",
+      "category": "network",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 1013
+    },
+    {
+      "command": "Test-Connection (ping)",
+      "category": "network",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 660
+    },
+    {
+      "command": "Clear-DnsClientCache",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 1058
+    },
+    {
+      "command": "ipconfig /flushdns",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\ipconfig.exe",
+      "duration_ms": 30
+    },
+    {
+      "command": "netsh winsock reset",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\netsh.exe",
+      "duration_ms": 15
+    },
+    {
+      "command": "netsh int ip reset",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\netsh.exe",
+      "duration_ms": 19
+    },
+    {
+      "command": "arp",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\ARP.EXE",
+      "duration_ms": 17
+    },
+    {
+      "command": "netstat",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\NETSTAT.EXE",
+      "duration_ms": 12
+    },
+    {
+      "command": "Restart-NetAdapter",
+      "category": "network-repair",
+      "status": "fail",
+      "error": "The Wait-Job cmdlet cannot finish working, because one or more jobs are blocked waiting for user interaction.  Process interactive job output by using the Receive-Job cmdlet, and then try again.",
+      "output": "",
+      "duration_ms": 1672
+    },
+    {
+      "command": "ipconfig /release",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\ipconfig.exe",
+      "duration_ms": 11
+    },
+    {
+      "command": "ipconfig /renew",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\ipconfig.exe",
+      "duration_ms": 11
+    },
+    {
+      "command": "Get-Service",
+      "category": "service",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 749
+    },
+    {
+      "command": "Start-Service",
+      "category": "service",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 768
+    },
+    {
+      "command": "Stop-Service",
+      "category": "service",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 772
+    },
+    {
+      "command": "Restart-Service",
+      "category": "service",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 916
+    },
+    {
+      "command": "Get-Process",
+      "category": "process",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 905
+    },
+    {
+      "command": "Stop-Process",
+      "category": "process",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 648
+    },
+    {
+      "command": "Get-PSDrive C:",
+      "category": "disk",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 851
+    },
+    {
+      "command": "Get-Disk",
+      "category": "disk",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 3573
+    },
+    {
+      "command": "Get-Partition",
+      "category": "disk",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 2318
+    },
+    {
+      "command": "Get-Volume",
+      "category": "disk",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 2000
+    },
+    {
+      "command": "Get-StorageReliabilityCounter",
+      "category": "disk",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 1918
+    },
+    {
+      "command": "Optimize-Volume",
+      "category": "disk",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 1720
+    },
+    {
+      "command": "cleanmgr",
+      "category": "disk",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\cleanmgr.exe",
+      "duration_ms": 18
+    },
+    {
+      "command": "chkdsk",
+      "category": "disk",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\chkdsk.exe",
+      "duration_ms": 12
+    },
+    {
+      "command": "Get-WinEvent (System)",
+      "category": "events",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 855
+    },
+    {
+      "command": "Get-WinEvent (Application)",
+      "category": "events",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 725
+    },
+    {
+      "command": "Get-WinEvent (Security)",
+      "category": "events",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 979
+    },
+    {
+      "command": "Get-EventLog",
+      "category": "events",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 2626
+    },
+    {
+      "command": "Get-MpComputerStatus",
+      "category": "security",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 2891
+    },
+    {
+      "command": "Start-MpScan",
+      "category": "security",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 3372
+    },
+    {
+      "command": "Get-Package",
+      "category": "software",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 4910
+    },
+    {
+      "command": "Uninstall-Package",
+      "category": "software",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 2820
+    },
+    {
+      "command": "HKLM Uninstall (registry)",
+      "category": "software",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 695
+    },
+    {
+      "command": "Get-LocalUser",
+      "category": "users",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 966
+    },
+    {
+      "command": "Get-LocalGroupMember",
+      "category": "users",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 648
+    },
+    {
+      "command": "Enable-LocalUser",
+      "category": "users",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 693
+    },
+    {
+      "command": "Disable-LocalUser",
+      "category": "users",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 779
+    },
+    {
+      "command": "Set-LocalUser",
+      "category": "users",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 824
+    },
+    {
+      "command": "net user",
+      "category": "users",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\net.exe",
+      "duration_ms": 13
+    },
+    {
+      "command": "Clear-RecycleBin",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 777
+    },
+    {
+      "command": "sfc",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\sfc.exe",
+      "duration_ms": 12
+    },
+    {
+      "command": "DISM",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\Dism.exe",
+      "duration_ms": 19
+    },
+    {
+      "command": "winmgmt",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\System32\\Wbem\\WinMgmt.exe",
+      "duration_ms": 13
+    },
+    {
+      "command": "klist",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\klist.exe",
+      "duration_ms": 13
+    },
+    {
+      "command": "regsvr32",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\regsvr32.exe",
+      "duration_ms": 16
+    },
+    {
+      "command": "Get-PrintJob",
+      "category": "quick-fix",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 1806
+    },
+    {
+      "command": "Remove-PrintJob",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 945
+    },
+    {
+      "command": "net stop/start (wuauserv)",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\net.exe",
+      "duration_ms": 13
+    },
+    {
+      "command": "gpresult",
+      "category": "gpo",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\gpresult.exe",
+      "duration_ms": 13
+    },
+    {
+      "command": "gpupdate",
+      "category": "gpo",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\gpupdate.exe",
+      "duration_ms": 10
+    },
+    {
+      "command": "Microsoft.Update.Session (COM)",
+      "category": "windows-update",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 1007
+    },
+    {
+      "command": "Set-ItemProperty (registry)",
+      "category": "startup",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 459
+    },
+    {
+      "command": "Remove-ItemProperty (registry)",
+      "category": "startup",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 592
+    },
+    {
+      "command": "schtasks",
+      "category": "startup",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\schtasks.exe",
+      "duration_ms": 11
+    },
+    {
+      "command": "Ping (ICMP)",
+      "category": "env",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 540
+    },
+    {
+      "command": "TCP port test",
+      "category": "env",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 3963
+    },
+    {
+      "command": "WSMan test",
+      "category": "env",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 619
+    },
+    {
+      "command": "RDP registry check",
+      "category": "env",
+      "status": "fail",
+      "error": "Parameter cannot be processed because the parameter name 'Error' is ambiguous. Possible matches include: -ErrorAction -ErrorVariable.",
+      "output": "",
+      "duration_ms": 467
+    }
+  ]
+}

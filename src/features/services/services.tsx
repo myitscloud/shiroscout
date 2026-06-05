@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { useTrackedAction } from "@/hooks/use-tracked-action";
 import { ss } from "@/features/shell/theme";
-import { getServices, startService as startSvc, stopService as stopSvc, restartService as restartSvc, type ServiceInfo } from "@/lib/tauri-commands";
+import { getServices, startService as startSvc, stopService as stopSvc, restartService as restartSvc } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type ServiceStatus = "Running" | "Stopped" | "Paused" | "Starting" | "Stopping";
@@ -644,6 +645,7 @@ function ServiceRow({
 // ─── Main Services page ───────────────────────────────────────
 export default function Services() {
   const { env, addLog } = useEnvironment();
+  const track = useTrackedAction("services");
 
   const [filter, setFilter] = useState<FilterType>("All");
   const [search, setSearch] = useState("");
@@ -743,9 +745,9 @@ export default function Services() {
       addLog("log-info", `[SVC] ${action.toUpperCase()} ${svc.name}`);
 
       try {
-        if (action === "start") await startSvc(svc.name);
-        else if (action === "stop") await stopSvc(svc.name);
-        else await restartSvc(svc.name);
+        if (action === "start") await track(`start-${svc.name}`, () => startSvc(svc.name));
+        else if (action === "stop") await track(`stop-${svc.name}`, () => stopSvc(svc.name));
+        else await track(`restart-${svc.name}`, () => restartSvc(svc.name));
 
         const newStatus: ServiceStatus =
           action === "start"

@@ -621,19 +621,40 @@ pub struct InstalledSoftware {
     pub version: String,
     pub install_date: String,
     pub size_mb: f64,
+    #[serde(default)]
+    pub uninstall_string: String,
+    #[serde(default)]
+    pub quiet_uninstall_string: String,
+    #[serde(default)]
+    pub is64bit: bool,
 }
 
 pub async fn get_installed_software() -> Result<Vec<InstalledSoftware>, String> {
     let cmd = r#"
-$apps = @()
-$apps += Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -EA 0
-$apps += Get-ItemProperty HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* -EA 0
-$apps | Where-Object { $_.DisplayName -and $_.DisplayName -notmatch 'Update for|Security Update|Hotfix' } |
-    Select-Object -Property @{n='name';e={$_.DisplayName}},@{n='publisher';e={$_.Publisher}},@{n='version';e={$_.DisplayVersion}},@{n='install_date';e={$_.InstallDate}},@{n='size_mb';e={[math]::Round($_.EstimatedSize / 1KB, 1)}} |
-    Sort-Object name -Unique |
-    ConvertTo-Json -Compress -Depth 2
+$base64 = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+$base32 = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry32)
+$r = @()
+foreach ($base in @($base64,$base32)) {
+  $uk = $base.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Uninstall')
+  if (!$uk) { continue }
+  $is64 = $base -eq $base64
+  foreach ($sn in $uk.GetSubKeyNames()) {
+    $k = $uk.OpenSubKey($sn)
+    $dn = $k.GetValue('DisplayName')
+    if (!$dn -or $k.GetValue('SystemComponent')) { continue }
+    $r += [PSCustomObject]@{
+      DisplayName         = $dn
+      DisplayVersion      = $k.GetValue('DisplayVersion')
+      Publisher           = $k.GetValue('Publisher')
+      UninstallString     = $k.GetValue('UninstallString')
+      QuietUninstallString= $k.GetValue('QuietUninstallString')
+      Is64Bit             = $is64
+    }
+  }
+}
+$r | Sort-Object DisplayName | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(20) };
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() {
         return Ok(vec![]);
@@ -644,8 +665,18 @@ $apps | Where-Object { $_.DisplayName -and $_.DisplayName -notmatch 'Update for|
     } else {
         format!("[{}]", trimmed)
     };
-    let mut items: Vec<InstalledSoftware> = serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse software: {e}"))?;
+    let raw_items: Vec<serde_json::Value> = serde_json::from_str(&json_str)
+        .map_err(|e| format!("Failed to parse software JSON: {e}"))?;
+    let mut items: Vec<InstalledSoftware> = raw_items.iter().map(|v| InstalledSoftware {
+        name: v.get("DisplayName").and_then(|n| n.as_str()).unwrap_or("").to_string(),
+        publisher: v.get("Publisher").and_then(|p| p.as_str()).unwrap_or("Unknown").to_string(),
+        version: v.get("DisplayVersion").and_then(|v| v.as_str()).unwrap_or("N/A").to_string(),
+        install_date: v.get("InstallDate").and_then(|d| d.as_str()).unwrap_or("Unknown").to_string(),
+        size_mb: v.get("size_mb").and_then(|s| s.as_f64()).unwrap_or(0.0),
+        uninstall_string: v.get("UninstallString").and_then(|u| u.as_str()).unwrap_or("").to_string(),
+        quiet_uninstall_string: v.get("QuietUninstallString").and_then(|q| q.as_str()).unwrap_or("").to_string(),
+        is64bit: v.get("Is64Bit").and_then(|b| b.as_bool()).unwrap_or(false),
+    }).collect();
     // Default empty fields for missing data
     for item in &mut items {
         if item.publisher.is_empty() { item.publisher = "Unknown".into(); }
@@ -715,7 +746,7 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
         "flush_dns" => "Clear-DnsClientCache; ipconfig /flushdns",
         "clear_temp" => "Remove-Item $env:TEMP\\* -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item $env:WINDIR\\Temp\\* -Recurse -Force -ErrorAction SilentlyContinue",
         "empty_recycle_bin" => "Clear-RecycleBin -Force -ErrorAction SilentlyContinue",
-        "clear_prefetch" => "Remove-Item $env:WINDIR\\Prefetch\\* -Force -ErrorAction SilentlyContinue",
+        "clear_prefetch" => "Remove-Item $env:WINDIR\\Prefetch\\* -Recurse -Force -Confirm:`$false -ErrorAction SilentlyContinue",
         "disk_cleanup" => "cleanmgr /d C: /sageset:65535 | Out-Null; cleanmgr /d C: /sagerun:65535",
         "release_renew_ip" => "ipconfig /release; Start-Sleep -Seconds 2; ipconfig /renew",
         "flush_arp" => "arp -d *",

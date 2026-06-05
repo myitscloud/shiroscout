@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { useTrackedAction } from "@/hooks/use-tracked-action";
 import { ss } from "@/features/shell/theme";
 import { runPs, getNetworkAdapters } from "@/lib/tauri-commands";
 
@@ -429,6 +430,7 @@ function InfoDot({ info }: { info: string }) {
 // ─── Main Network page ────────────────────────────────────────
 export default function Network() {
   const { pcName, addLog } = useEnvironment();
+  const track = useTrackedAction("network");
   const [tools, setTools] = useState<Record<string, ToolResult>>({});
   const [adapters, setAdapters] = useState<AdapterInfo[]>(ADAPTERS);
   const [pingTarget, setPingTarget] = useState("8.8.8.8");
@@ -485,7 +487,7 @@ export default function Network() {
       setToolStatus(label, "running");
       addLog("log-info", `[NET] ${label}: ${cmd.slice(0, 55)}…`);
       try {
-        const result = await runPs(cmd, undefined, 30);
+        const result = await track(cmd.slice(0, 60), () => runPs(cmd, undefined, 30));
         const output = result.stdout
           ? result.stdout.split("\n").filter(Boolean).slice(0, 20)
           : [];
@@ -506,7 +508,7 @@ export default function Network() {
         setTimeout(() => setToolStatus(label, "idle"), 8000);
       }
     },
-    [addLog, setToolStatus]
+    [addLog, setToolStatus, track]
   );
 
   return (
@@ -690,6 +692,9 @@ export default function Network() {
             variant="success"
             info="Sends 4 ICMP echo requests to your active gateway. Verifies local network connectivity. Safe read-only test — no changes made."
           />
+          <div style={{ marginBottom: 4 }}>
+            <span style={{ fontSize: 10, color: ss.textMuted, fontWeight: 500 }}>Enter IP or hostname to ping:</span>
+          </div>
           <div style={{ display: "flex", gap: 6, marginBottom: 5 }}>
             <input
               onChange={(e) => setPingTarget(e.target.value)}
@@ -753,6 +758,9 @@ export default function Network() {
             </svg>
             DNS Tools
           </CardTitle>
+          <div style={{ marginBottom: 4 }}>
+            <span style={{ fontSize: 10, color: ss.textMuted, fontWeight: 500 }}>Enter website to resolve:</span>
+          </div>
           <div style={{ display: "flex", gap: 6, marginBottom: 5 }}>
             <input
               onChange={(e) => setDnsTarget(e.target.value)}

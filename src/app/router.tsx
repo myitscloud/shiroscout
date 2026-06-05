@@ -6,6 +6,7 @@ import {
 } from "react-router";
 import ShiroShell from "@/features/shell/layout";
 import { AiDiagnosticsProvider } from "@/features/ai-diagnostics/ai-diagnostics-context";
+import { AppDataProvider } from "@/features/app-data/app-data-context";
 
 function ShiroLoadingScreen() {
   return (
@@ -63,9 +64,11 @@ function ShiroLoadingScreen() {
 function RootLayout() {
   return (
     <ShiroShell>
-      <AiDiagnosticsProvider>
-        <Outlet />
-      </AiDiagnosticsProvider>
+      <AppDataProvider>
+        <AiDiagnosticsProvider>
+          <Outlet />
+        </AiDiagnosticsProvider>
+      </AppDataProvider>
     </ShiroShell>
   );
 }

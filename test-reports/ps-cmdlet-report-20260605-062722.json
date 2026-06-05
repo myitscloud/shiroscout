@@ -1,0 +1,630 @@
+{
+  "generated": "2026-06-05T06:27:22",
+  "hostname": "DESKTOP-B2BLBUD",
+  "ps_version": "7.6.2",
+  "summary": {
+    "total": 77,
+    "passed": 76,
+    "failed": 1,
+    "skipped": 0,
+    "duration_s": 74.3
+  },
+  "results": [
+    {
+      "command": "Win32_OperatingSystem",
+      "category": "cim",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 791
+    },
+    {
+      "command": "Win32_ComputerSystem",
+      "category": "cim",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 675
+    },
+    {
+      "command": "Win32_Processor",
+      "category": "cim",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 1821
+    },
+    {
+      "command": "Win32_BIOS",
+      "category": "cim",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 658
+    },
+    {
+      "command": "Win32_PhysicalMemory",
+      "category": "cim",
+      "status": "pass",
+      "error": "",
+      "output": "2 objects returned",
+      "duration_ms": 702
+    },
+    {
+      "command": "Win32_VideoController",
+      "category": "cim",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 663
+    },
+    {
+      "command": "Win32_BaseBoard",
+      "category": "cim",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 689
+    },
+    {
+      "command": "Win32_LogicalDisk",
+      "category": "cim",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 780
+    },
+    {
+      "command": "Win32_StartupCommand",
+      "category": "cim",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 707
+    },
+    {
+      "command": "Win32_Service (CIM)",
+      "category": "cim",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 1111
+    },
+    {
+      "command": "Win32_Perf_Processor",
+      "category": "cim",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 1095
+    },
+    {
+      "command": "SoftwareLicensingProduct",
+      "category": "cim",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 1346
+    },
+    {
+      "command": "Get-NetIPAddress",
+      "category": "network",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 1456
+    },
+    {
+      "command": "Get-NetAdapter",
+      "category": "network",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 1684
+    },
+    {
+      "command": "Get-NetIPConfiguration",
+      "category": "network",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 3922
+    },
+    {
+      "command": "Get-DnsClientServerAddress",
+      "category": "network",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 997
+    },
+    {
+      "command": "Get-NetRoute (Default)",
+      "category": "network",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 1185
+    },
+    {
+      "command": "Test-NetConnection",
+      "category": "network",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 3838
+    },
+    {
+      "command": "Resolve-DnsName",
+      "category": "network",
+      "status": "pass",
+      "error": "",
+      "output": "2 objects returned",
+      "duration_ms": 857
+    },
+    {
+      "command": "Test-Connection (ping)",
+      "category": "network",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 622
+    },
+    {
+      "command": "Clear-DnsClientCache",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 924
+    },
+    {
+      "command": "ipconfig /flushdns",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\ipconfig.exe",
+      "duration_ms": 41
+    },
+    {
+      "command": "netsh winsock reset",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\netsh.exe",
+      "duration_ms": 20
+    },
+    {
+      "command": "netsh int ip reset",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\netsh.exe",
+      "duration_ms": 12
+    },
+    {
+      "command": "arp",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\ARP.EXE",
+      "duration_ms": 17
+    },
+    {
+      "command": "netstat",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\NETSTAT.EXE",
+      "duration_ms": 16
+    },
+    {
+      "command": "Restart-NetAdapter",
+      "category": "network-repair",
+      "status": "fail",
+      "error": "The Wait-Job cmdlet cannot finish working, because one or more jobs are blocked waiting for user interaction.  Process interactive job output by using the Receive-Job cmdlet, and then try again.",
+      "output": "",
+      "duration_ms": 1426
+    },
+    {
+      "command": "ipconfig /release",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\ipconfig.exe",
+      "duration_ms": 11
+    },
+    {
+      "command": "ipconfig /renew",
+      "category": "network-repair",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\ipconfig.exe",
+      "duration_ms": 14
+    },
+    {
+      "command": "Get-Service",
+      "category": "service",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 619
+    },
+    {
+      "command": "Start-Service",
+      "category": "service",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 557
+    },
+    {
+      "command": "Stop-Service",
+      "category": "service",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 661
+    },
+    {
+      "command": "Restart-Service",
+      "category": "service",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 630
+    },
+    {
+      "command": "Get-Process",
+      "category": "process",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 808
+    },
+    {
+      "command": "Stop-Process",
+      "category": "process",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 482
+    },
+    {
+      "command": "Get-PSDrive C:",
+      "category": "disk",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 672
+    },
+    {
+      "command": "Get-Disk",
+      "category": "disk",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 1961
+    },
+    {
+      "command": "Get-Partition",
+      "category": "disk",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 2021
+    },
+    {
+      "command": "Get-Volume",
+      "category": "disk",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 2274
+    },
+    {
+      "command": "Get-StorageReliabilityCounter",
+      "category": "disk",
+      "status": "pass",
+      "error": "",
+      "output": "OK",
+      "duration_ms": 2038
+    },
+    {
+      "command": "Optimize-Volume",
+      "category": "disk",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 1756
+    },
+    {
+      "command": "cleanmgr",
+      "category": "disk",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\cleanmgr.exe",
+      "duration_ms": 13
+    },
+    {
+      "command": "chkdsk",
+      "category": "disk",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\chkdsk.exe",
+      "duration_ms": 10
+    },
+    {
+      "command": "Get-WinEvent (System)",
+      "category": "events",
+      "status": "pass",
+      "error": "",
+      "output": "5 objects returned",
+      "duration_ms": 731
+    },
+    {
+      "command": "Get-WinEvent (Application)",
+      "category": "events",
+      "status": "pass",
+      "error": "",
+      "output": "5 objects returned",
+      "duration_ms": 721
+    },
+    {
+      "command": "Get-WinEvent (Security)",
+      "category": "events",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 771
+    },
+    {
+      "command": "Get-EventLog",
+      "category": "events",
+      "status": "pass",
+      "error": "",
+      "output": "5 objects returned",
+      "duration_ms": 2509
+    },
+    {
+      "command": "Get-MpComputerStatus",
+      "category": "security",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 3261
+    },
+    {
+      "command": "Start-MpScan",
+      "category": "security",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 3130
+    },
+    {
+      "command": "Get-Package",
+      "category": "software",
+      "status": "pass",
+      "error": "",
+      "output": "OK",
+      "duration_ms": 2872
+    },
+    {
+      "command": "Uninstall-Package",
+      "category": "software",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 2955
+    },
+    {
+      "command": "HKLM Uninstall (registry)",
+      "category": "software",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 635
+    },
+    {
+      "command": "Get-LocalUser",
+      "category": "users",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 670
+    },
+    {
+      "command": "Get-LocalGroupMember",
+      "category": "users",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 688
+    },
+    {
+      "command": "Enable-LocalUser",
+      "category": "users",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 616
+    },
+    {
+      "command": "Disable-LocalUser",
+      "category": "users",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 674
+    },
+    {
+      "command": "Set-LocalUser",
+      "category": "users",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 682
+    },
+    {
+      "command": "net user",
+      "category": "users",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\net.exe",
+      "duration_ms": 17
+    },
+    {
+      "command": "Clear-RecycleBin",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 543
+    },
+    {
+      "command": "sfc",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\sfc.exe",
+      "duration_ms": 15
+    },
+    {
+      "command": "DISM",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\Dism.exe",
+      "duration_ms": 11
+    },
+    {
+      "command": "winmgmt",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\System32\\Wbem\\WinMgmt.exe",
+      "duration_ms": 17
+    },
+    {
+      "command": "klist",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\klist.exe",
+      "duration_ms": 11
+    },
+    {
+      "command": "regsvr32",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\regsvr32.exe",
+      "duration_ms": 17
+    },
+    {
+      "command": "Get-PrintJob",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "OK",
+      "duration_ms": 1172
+    },
+    {
+      "command": "Remove-PrintJob",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 1064
+    },
+    {
+      "command": "net stop/start (wuauserv)",
+      "category": "quick-fix",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\net.exe",
+      "duration_ms": 15
+    },
+    {
+      "command": "gpresult",
+      "category": "gpo",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\gpresult.exe",
+      "duration_ms": 15
+    },
+    {
+      "command": "gpupdate",
+      "category": "gpo",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\gpupdate.exe",
+      "duration_ms": 13
+    },
+    {
+      "command": "Microsoft.Update.Session (COM)",
+      "category": "windows-update",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 652
+    },
+    {
+      "command": "Set-ItemProperty (registry)",
+      "category": "startup",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 584
+    },
+    {
+      "command": "Remove-ItemProperty (registry)",
+      "category": "startup",
+      "status": "pass",
+      "error": "",
+      "output": "WhatIf test",
+      "duration_ms": 562
+    },
+    {
+      "command": "schtasks",
+      "category": "startup",
+      "status": "pass",
+      "error": "",
+      "output": "C:\\WINDOWS\\system32\\schtasks.exe",
+      "duration_ms": 18
+    },
+    {
+      "command": "Ping (ICMP)",
+      "category": "env",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 648
+    },
+    {
+      "command": "TCP port test",
+      "category": "env",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 3848
+    },
+    {
+      "command": "WSMan test",
+      "category": "env",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 615
+    },
+    {
+      "command": "RDP registry check",
+      "category": "env",
+      "status": "pass",
+      "error": "",
+      "output": "1 objects returned",
+      "duration_ms": 599
+    }
+  ]
+}

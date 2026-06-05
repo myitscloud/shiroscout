@@ -83,7 +83,7 @@ const FIX_GROUPS: FixGroup[] = [
       },
       {
         label: "Clear Prefetch",
-        cmd: "Remove-Item $env:WINDIR\\Prefetch\\* -Force -ErrorAction SilentlyContinue",
+        cmd: "Remove-Item $env:WINDIR\\Prefetch\\* -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue",
         variant: "success",
         info: "Removes Windows Prefetch launch-cache data. First app launches will be slightly slower after. Fixes issues caused by stale prefetch files.",
       },

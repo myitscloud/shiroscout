@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { useTrackedAction } from "@/hooks/use-tracked-action";
 import { ss } from "@/features/shell/theme";
-import { getProcesses, killProcess as killProcessBackend, type ProcessInfo } from "@/lib/tauri-commands";
+import { getProcesses, killProcess as killProcessBackend } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 interface ProcessEntry {
@@ -281,6 +282,7 @@ function RamBar({ value }: { value: number }) {
 // ─── Main Processes page ──────────────────────────────────────
 export default function Processes() {
   const { addLog } = useEnvironment();
+  const track = useTrackedAction("processes");
   const [processes, setProcesses] = useState<ProcessEntry[]>(INITIAL_PROCESSES);
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("cpu");
@@ -356,7 +358,7 @@ export default function Processes() {
     setKilling(proc.pid);
     addLog("log-warn", `[PROC] Killing ${proc.name} (PID ${proc.pid})…`);
     try {
-      await killProcessBackend(proc.pid);
+      await track(`kill ${proc.name}`, () => killProcessBackend(proc.pid));
       setProcesses((prev) => prev.filter((p) => p.pid !== proc.pid));
       addLog("log-ok", `[OK] ${proc.name} (PID ${proc.pid}) terminated`);
     } catch (err) {

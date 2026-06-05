@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { useTrackedAction } from "@/hooks/use-tracked-action";
 import { ss } from "@/features/shell/theme";
-import { runPs, getDrives, getSmartData, executeFix } from "@/lib/tauri-commands";
+import { runPs, getDrives, getSmartData } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type ToolStatus = "idle" | "running" | "done" | "error";
@@ -838,6 +839,7 @@ function SmartPanel({
 // ─── Main Disk page ───────────────────────────────────────────
 export default function Disk() {
   const { addLog } = useEnvironment();
+  const track = useTrackedAction("disk");
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
   const [drives, setDrives] = useState<DriveInfo[]>(DRIVES);
   const [smartData, setSmartData] = useState<SmartData | null>(null);
@@ -855,7 +857,7 @@ export default function Disk() {
 
   const runTool = useCallback(
     async (label: string, cmd: string) => {
-      await execRunTool(label, cmd, setStatus, addLog);
+      await track(label, () => execRunTool(label, cmd, setStatus, addLog));
     },
     [addLog, setStatus]
   );

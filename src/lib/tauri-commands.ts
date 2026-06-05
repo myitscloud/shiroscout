@@ -50,6 +50,14 @@ export interface LlmConnectionTest { providerId: string; reachable: boolean; lat
 
 // ─── PowerShell commands ──────────────────────────────────────
 
+export async function writeExportFile(content: string, path: string): Promise<void> {
+  return invoke<void>("write_export_file", { content, path });
+}
+
+export async function writeExportFileBase64(base64Content: string, path: string): Promise<void> {
+  return invoke<void>("write_export_file_base64", { base64Content, path });
+}
+
 export async function runPs(cmd: string, target?: string, timeoutSecs?: number): Promise<PsResult> {
   return invoke<PsResult>("run_ps", { cmd, target, timeoutSecs });
 }
@@ -172,7 +180,7 @@ export async function checkWorkstationFeatures(): Promise<WorkstationFeatures> {
 
 export async function getSecurityLogs(): Promise<Record<string, unknown>> { return invoke<Record<string, unknown>>("get_security_logs"); }
 
-export interface InstalledSoftware { name: string; publisher: string; version: string; install_date: string; size_mb: number; }
+export interface InstalledSoftware { name: string; publisher: string; version: string; install_date: string; size_mb: number; uninstall_string: string; quiet_uninstall_string: string; is64bit: boolean; }
 export async function getInstalledSoftware(): Promise<InstalledSoftware[]> { return invoke<InstalledSoftware[]>("get_installed_software"); }
 
 export interface GpoResult { name: string; applied: boolean; details: string; }

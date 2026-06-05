@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { useTrackedAction } from "@/hooks/use-tracked-action";
 import { ss } from "@/features/shell/theme";
 import { runPs } from "@/lib/tauri-commands";
 
@@ -170,6 +171,7 @@ function LocationBadge({ location }: { location: Location }) {
 
 export default function Startup() {
   const { addLog } = useEnvironment();
+  const track = useTrackedAction("startup");
   const [entries, setEntries] = useState<StartupEntry[]>(INITIAL_STARTUP);
   const [toggling, setToggling] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -258,7 +260,7 @@ export default function Startup() {
     }
 
     try {
-      const result = await runPs(cmd);
+      const result = await track(`toggle-${entry.name}`, () => runPs(cmd));
       if (!result.success) {
         throw new Error(result.stderr?.split("\n")[0] || "Command failed");
       }

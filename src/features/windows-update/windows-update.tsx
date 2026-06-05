@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { useTrackedAction } from "@/hooks/use-tracked-action";
 import { ss } from "@/features/shell/theme";
-import { runPs, getUpdateHistory, getWuStatus, type WuStatus } from "@/lib/tauri-commands";
+import { runPs, getUpdateHistory } from "@/lib/tauri-commands";
 
 type UpdateStatus = "Installed" | "Pending" | "Failed" | "Downloading";
 type ToolStatus = "idle" | "running" | "done" | "error";
@@ -281,52 +282,10 @@ const INITIAL_WU_SETTINGS: WuSettings = {
   deliveryOpt: "…",
 };
 
-const WU_SETTINGS_PS = `
-$autoVal = 'Automatic (Default)'
-try {
-  $auv = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU' -EA Stop).AUOptions
-  $autoVal = switch ([int]$auv) {
-    2 { 'Notify Before Download' } 3 { 'Auto Download, Notify Install' }
-    4 { 'Auto Download and Schedule' } 5 { 'Local Admin Settings' }
-    default { "Policy Option $auv" }
-  }
-} catch {}
-$lastCheck = 'Unknown'
-try {
-  $t = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\Results\\Detect' -EA Stop).LastSuccessTime
-  $lastCheck = [datetime]::Parse($t).ToString('MM/dd/yyyy HH:mm')
-} catch {}
-$lastInstall = 'Unknown'
-try {
-  $t = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\Results\\Install' -EA Stop).LastSuccessTime
-  $lastInstall = [datetime]::Parse($t).ToString('MM/dd/yyyy')
-} catch {}
-$activeHours = 'Not configured'
-try {
-  $ux = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings' -EA Stop
-  if ($null -ne $ux.ActiveHoursStart -and $null -ne $ux.ActiveHoursEnd) {
-    $activeHours = "$($ux.ActiveHoursStart):00 — $($ux.ActiveHoursEnd):00"
-  }
-} catch {}
-$deliveryOpt = 'Enabled (Default)'
-try {
-  $dom = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization' -EA Stop).DODownloadMode
-  $deliveryOpt = switch ([int]$dom) {
-    0 { 'Disabled' } 1 { 'LAN Only' } 2 { 'LAN + Group' }
-    3 { 'LAN + Internet' } 99 { 'Bypass (BITS)' } default { "Mode $dom" }
-  }
-} catch {}
-[PSCustomObject]@{
-  autoUpdate  = $autoVal
-  lastCheck   = $lastCheck
-  lastInstall = $lastInstall
-  activeHours = $activeHours
-  deliveryOpt = $deliveryOpt
-} | ConvertTo-Json -Compress
-`.trim();
 
 export default function WindowsUpdate() {
   const { addLog } = useEnvironment();
+  const track = useTrackedAction("windows-update");
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
   const [updates, setUpdates] = useState<WindowsUpdate[]>(UPDATES);
   const [wuSettings, setWuSettings] = useState<WuSettings>(INITIAL_WU_SETTINGS);
@@ -384,7 +343,7 @@ export default function WindowsUpdate() {
       setStatus(label, "running");
       addLog("log-info", `[WU] ${label}: ${cmd.slice(0, 55)}…`);
       try {
-        const result = await runPs(cmd, undefined, 180);
+        const result = await track(cmd.slice(0, 60), () => runPs(cmd, undefined, 180));
         if (!result.success) {
           throw new Error(result.stderr?.split("\n")[0] || "Command failed");
         }
@@ -421,7 +380,7 @@ export default function WindowsUpdate() {
         setTimeout(() => setStatus(label, "idle"), 6000);
       }
     },
-    [addLog, setStatus]
+    [addLog, setStatus, track]
   );
 
   return (
@@ -804,27 +763,63 @@ export default function WindowsUpdate() {
               Update Tools
             </div>
             <ToolBtn
-              cmd="Get-WindowsUpdate -AcceptAll"
-              label="Check for Updates"
+              cmd="UsoClient StartScan"
+              label="Scan for Updates"
               onRun={runTool}
-              status={tools["Check for Updates"] ?? "idle"}
+              status={tools["Scan for Updates"] ?? "idle"}
               variant="success"
+              info="Triggers Windows Update to scan for available updates. Safe read-only first step."
             />
             <ToolBtn
-              cmd="Install-WindowsUpdate -AcceptAll -AutoReboot"
-              label="Install Pending"
+              cmd="if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') { Write-Output 'REBOOT REQUIRED' } else { Write-Output 'No reboot pending' }"
+              label="Check Reboot Status"
               onRun={runTool}
-              status={tools["Install Pending"] ?? "idle"}
-              variant="warning"
+              status={tools["Check Reboot Status"] ?? "idle"}
+              variant="success"
+              info="Checks the registry for the RebootRequired flag. Tells you whether a restart is needed to complete pending updates."
             />
             <ToolBtn
-              cmd="Get-HotFix | Sort InstalledOn -Desc | Select HotFixID,Description,InstalledOn"
+              cmd="UsoClient StartDownload"
+              label="Download Updates"
+              onRun={runTool}
+              status={tools["Download Updates"] ?? "idle"}
+              variant="success"
+              info="Downloads all pending updates to the local cache. Does NOT install them. Safe — no restart risk."
+            />
+            <ToolBtn
+              cmd="UsoClient StartInstall"
+              label="Install Downloaded"
+              onRun={runTool}
+              status={tools["Install Downloaded"] ?? "idle"}
+              variant="warning"
+              rebootReq={true}
+              info="Installs all previously downloaded updates. May trigger a reboot. Save your work first. Only run after Download Updates completes."
+            />
+            <ToolBtn
+              cmd="UsoClient ScanInstallWait"
+              label="Scan + Install (All-in-One)"
+              onRun={runTool}
+              status={tools["Scan + Install (All-in-One)"] ?? "idle"}
+              variant="warning"
+              rebootReq={true}
+              info="Full pipeline: scan, download, AND install pending updates in one command. Will block until complete. May reboot automatically. Save all work first."
+            />
+            <ToolBtn
+              cmd="$session = New-Object -ComObject Microsoft.Update.Session; $searcher = $session.CreateUpdateSearcher(); $updates = $searcher.Search('IsInstalled=0 and Type=''Software'''); $updates.Updates | Select-Object Title,@{n='KB';e={$_.KBArticleIDs -join ','}},MsrcSeverity,IsDownloaded | Format-Table -AutoSize"
+              label="List Available Updates"
+              onRun={runTool}
+              status={tools["List Available Updates"] ?? "idle"}
+              variant="success"
+              info="Queries Microsoft Update via COM to list all pending updates with KB numbers and severity. Read-only — no changes made."
+            />
+            <ToolBtn
+              cmd="Get-HotFix | Sort InstalledOn -Desc | Select-Object HotFixID,Description,InstalledOn -First 30 | Format-Table -AutoSize"
               label="List Installed KBs"
               onRun={runTool}
               status={tools["List Installed KBs"] ?? "idle"}
             />
             <ToolBtn
-              cmd="Stop-Service wuauserv,bits -Force; Remove-Item $env:WINDIR\\SoftwareDistribution\\* -Recurse -Force -EA 0; Start-Service wuauserv,bits"
+              cmd="Stop-Service wuauserv,bits -Force; Remove-Item $env:WINDIR\SoftwareDistribution\* -Recurse -Force -EA 0; Start-Service wuauserv,bits"
               label="Clear WU Cache"
               onRun={runTool}
               status={tools["Clear WU Cache"] ?? "idle"}
@@ -836,19 +831,6 @@ export default function WindowsUpdate() {
               onRun={runTool}
               status={tools["Reset WU Components"] ?? "idle"}
               variant="warning"
-            />
-            <ToolBtn
-              cmd="Get-WindowsUpdateLog -LogPath C:\\WULog.txt"
-              label="WU Diagnostics"
-              onRun={runTool}
-              status={tools["WU Diagnostics"] ?? "idle"}
-            />
-            <ToolBtn
-              cmd="wusa /uninstall /kb:5028997 /quiet /norestart"
-              label="Rollback KB5028997"
-              onRun={runTool}
-              status={tools["Rollback KB5028997"] ?? "idle"}
-              variant="danger"
             />
           </div>
 
