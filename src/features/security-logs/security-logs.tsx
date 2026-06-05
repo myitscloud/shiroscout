@@ -83,7 +83,8 @@ function OutcomeBadge({ outcome }: { outcome: SecurityEvent["outcome"] }) {
     Failure: { bg: ss.badgeErrBg, color: ss.badgeErr },
     Audit: { bg: ss.badgeInfoBg, color: ss.badgeInfo },
   };
-  const { bg, color } = map[outcome];
+  const style = map[outcome] ?? { bg: ss.bgRaised, color: ss.textMuted };
+  const { bg, color } = style;
   return (
     <span
       style={{
