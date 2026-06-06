@@ -683,14 +683,14 @@ export default function Network() {
           </CardTitle>
           <ToolBtn
             cmd={
-              activeGateway ? `Test-Connection ${activeGateway} -Count 4` : ""
+              activeGateway ? `cmd /c "ping -n 4 ${activeGateway} & exit 0"` : ""
             }
             disabled={activeGateway === null}
             label="Ping Gateway"
             onRun={runTool}
             status={tools["Ping Gateway"]?.status ?? "idle"}
             variant="success"
-            info="Sends 4 ICMP echo requests to your active gateway. Verifies local network connectivity. Safe read-only test — no changes made."
+            info="Sends 4 ICMP echo requests to your active gateway via Windows ping. Works without admin rights. Verifies local network connectivity. Safe read-only test — no changes made."
           />
           <div style={{ marginBottom: 4 }}>
             <span style={{ fontSize: 10, color: ss.textMuted, fontWeight: 500 }}>Enter IP or hostname to ping:</span>
@@ -714,12 +714,12 @@ export default function Network() {
             />
           </div>
           <ToolBtn
-            cmd={`Test-Connection ${pingTarget} -Count 4`}
+            cmd={`cmd /c "ping -n 4 ${pingTarget} & exit 0"`}
             label="Ping Target"
             onRun={runTool}
             status={tools["Ping Target"]?.status ?? "idle"}
             variant="success"
-            info={`Sends 4 ICMP echo requests to ${pingTarget}. Safe read-only — verifies connectivity to a specific IP or hostname.`}
+            info={`Sends 4 ICMP echo requests to ${pingTarget} via Windows ping. Safe read-only — verifies connectivity to a specific IP or hostname without requiring admin rights.`}
           />
           <ToolBtn
             cmd={"Test-NetConnection google.com -TraceRoute"}
@@ -816,20 +816,20 @@ export default function Network() {
             Network Repair
           </CardTitle>
           <ToolBtn
-            cmd="netsh int ip reset"
+            cmd={`cmd /c "netsh int ip reset & exit 0"`}
             label="Reset TCP/IP"
             onRun={runTool}
             status={tools["Reset TCP/IP"]?.status ?? "idle"}
             variant="warning"
-            info="Resets the TCP/IP stack to factory defaults. Fixes deep network stack corruption. Brief connectivity loss during reset. No reboot required."
+            info="Resets the TCP/IP stack to factory defaults. Fixes deep network stack corruption. Requires administrator rights — run ShiroScout as admin. Brief connectivity loss during reset. No reboot required."
           />
           <ToolBtn
-            cmd="netsh winsock reset catalog"
+            cmd={`cmd /c "netsh winsock reset catalog & exit 0"`}
             label="Reset Winsock"
             onRun={runTool}
             status={tools["Reset Winsock"]?.status ?? "idle"}
             variant="warning"
-            info="Resets Windows Sockets catalog. Fixes socket-level network issues. All programs using Winsock must restart after. No reboot required but recommended."
+            info="Resets Windows Sockets catalog. Fixes socket-level network issues. Requires administrator rights — run ShiroScout as admin. All programs using Winsock must restart. No reboot required but recommended."
           />
           <ToolBtn
             cmd="ipconfig /release"

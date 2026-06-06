@@ -59,7 +59,32 @@ export async function writeExportFileBase64(base64Content: string, path: string)
 }
 
 export async function runPs(cmd: string, target?: string, timeoutSecs?: number): Promise<PsResult> {
-  return invoke<PsResult>("run_ps", { cmd, target, timeoutSecs });
+  return invoke<PsResult>("run_ps", { cmd, target, timeout_secs: timeoutSecs });
+}
+
+/** Launch powercfg /energy as a background process. Returns immediately. */
+export async function runEnergyReport(): Promise<string> {
+  return invoke<string>("run_energy_report");
+}
+
+/** Launch Defender Quick Scan as a background process. Returns immediately. */
+export async function runDefenderQuickScan(): Promise<string> {
+  return invoke<string>("run_defender_quick_scan");
+}
+
+/** Launch Defender Full Scan as a background process. Returns immediately. */
+export async function runDefenderFullScan(): Promise<string> {
+  return invoke<string>("run_defender_full_scan");
+}
+
+/** Launch SFC /scannow as a background process. Returns immediately. */
+export async function runSfcScannow(): Promise<string> {
+  return invoke<string>("run_sfc_scannow");
+}
+
+/** Launch DISM RestoreHealth as a background process. Returns immediately. */
+export async function runDismRestoreHealth(): Promise<string> {
+  return invoke<string>("run_dism_restorehealth");
 }
 
 export async function getLocalHostname(): Promise<string> { return invoke<string>("get_local_hostname"); }

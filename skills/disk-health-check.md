@@ -64,7 +64,7 @@ Diagnose disk health issues including low free space, failing drives, and perfor
    ```powershell
    Get-Volume | Select-Object DriveLetter, FileSystem, HealthStatus, OperationalStatus, SizeRemaining
    ```
-   - If HealthStatus is not "Healthy", run `chkdsk`
+   - If HealthStatus is not "Healthy", run `Repair-Volume -DriveLetter X -OfflineScanAndFix`
 
 ### Phase 3: Performance Analysis
 
@@ -96,7 +96,7 @@ Diagnose disk health issues including low free space, failing drives, and perfor
 | C: drive < 10% free | Space hog consuming disk | Run cleanup tools; identify and remove large files |
 | C: drive < 5% free + Windows Update failing | No room for update staging | Free at least 10 GB; run Disk Cleanup as admin |
 | Disk Health = Warning | SMART errors | Backup immediately; schedule disk replacement |
-| File system errors in Event Log | NTFS corruption | `chkdsk C: /f` (requires reboot for system drive) |
+| File system errors in Event Log | NTFS corruption | `Repair-Volume -DriveLetter C -OfflineScanAndFix` (schedules boot-time scan on system drive) |
 | Pagefile filling drive | Memory pressure | Increase RAM; move pagefile to different drive |
 | VSS shadow copies filling drive | System Restore points | `vssadmin delete shadows /all` then reduce max size |
 | WinSxS consuming 20+ GB | Component store bloat | `Dism /online /Cleanup-Image /StartComponentCleanup /ResetBase` |
@@ -123,7 +123,7 @@ Diagnose disk health issues including low free space, failing drives, and perfor
 
 ## When to Escalate
 - Physical disk showing SMART failure — escalate to hardware team for replacement
-- File system corruption not fixed by chkdsk — may need data recovery
+- File system corruption not fixed by Repair-Volume — may need data recovery
 - Performance issue in virtualized environment — check hypervisor storage first
 - RAID array degradation — requires storage admin intervention
 - BitLocker-encrypted drive with errors — requires recovery key

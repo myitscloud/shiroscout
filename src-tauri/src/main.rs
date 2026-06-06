@@ -19,6 +19,7 @@ use history::{FixRecord, record_fix, get_all_history, get_machine_history, get_s
 use attestation::AttestResult;
 use cmdlet_reference::{CmdletQueryResult, initialize_cmdlet_reference, query_cmdlet_by_name as query_cmdlet_by_name_impl, list_all_cmdlets as list_all_cmdlets_impl};
 
+use tauri::Emitter;
 use tauri::Manager;
 use std::sync::Mutex;
 
@@ -407,6 +408,161 @@ async fn test_port_connectivity(
         results.push(PortResult { port, open, latency });
     }
     Ok(results)
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  BACKGROUND PROCESSES — long-running commands that return immediately
+// ═══════════════════════════════════════════════════════════════
+
+/// Spawn powercfg /energy in a background OS thread.
+/// Returns immediately — the 60-second trace runs independently.
+/// Emits `energy-report-status` events to the frontend as status changes.
+#[tauri::command]
+fn run_energy_report(window: tauri::Window) -> Result<String, String> {
+    let _ = window.emit("energy-report-status", "Running (this takes 60 seconds)...");
+    std::thread::spawn(move || {
+        let output = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy", "Bypass",
+                "-Command",
+                "powercfg /energy /output C:\\PowerReport.html"
+            ])
+            .output();
+        match output {
+            Ok(out) if out.status.success() => {
+                let _ = window.emit("energy-report-status", "Success: Report saved to C:\\PowerReport.html");
+            }
+            Ok(out) => {
+                let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+                let _ = window.emit("energy-report-status", format!("Error: {}", stderr));
+            }
+            Err(e) => {
+                let _ = window.emit("energy-report-status", format!("Failed to start process: {}", e));
+            }
+        }
+    });
+    Ok("Power diagnostics started in background".to_string())
+}
+
+/// Spawn Defender Quick Scan in a background OS thread.
+/// Returns immediately — the scan runs independently.
+#[tauri::command]
+fn run_defender_quick_scan(window: tauri::Window) -> Result<String, String> {
+    let _ = window.emit("defender-scan-status", "Quick Scan started...");
+    std::thread::spawn(move || {
+        let output = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy", "Bypass",
+                "-Command",
+                "Start-MpScan -ScanType QuickScan"
+            ])
+            .output();
+        match output {
+            Ok(out) if out.status.success() => {
+                let _ = window.emit("defender-scan-status", "Quick Scan completed successfully.");
+            }
+            Ok(out) => {
+                let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+                let _ = window.emit("defender-scan-status", format!("Quick Scan error: {}", stderr));
+            }
+            Err(e) => {
+                let _ = window.emit("defender-scan-status", format!("Failed to start Quick Scan: {}", e));
+            }
+        }
+    });
+    Ok("Defender Quick Scan started in background".to_string())
+}
+
+/// Spawn Defender Full Scan in a background OS thread.
+/// Returns immediately — the scan runs independently (30-90+ minutes).
+#[tauri::command]
+fn run_defender_full_scan(window: tauri::Window) -> Result<String, String> {
+    let _ = window.emit("defender-scan-status", "Full Scan started (this takes 30-90+ minutes)...");
+    std::thread::spawn(move || {
+        let output = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy", "Bypass",
+                "-Command",
+                "Start-MpScan -ScanType FullScan"
+            ])
+            .output();
+        match output {
+            Ok(out) if out.status.success() => {
+                let _ = window.emit("defender-scan-status", "Full Scan completed successfully.");
+            }
+            Ok(out) => {
+                let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+                let _ = window.emit("defender-scan-status", format!("Full Scan error: {}", stderr));
+            }
+            Err(e) => {
+                let _ = window.emit("defender-scan-status", format!("Failed to start Full Scan: {}", e));
+            }
+        }
+    });
+    Ok("Defender Full Scan started in background".to_string())
+}
+
+/// Spawn SFC /scannow in a background OS thread.
+/// Returns immediately — the scan runs independently (10-20+ minutes).
+#[tauri::command]
+fn run_sfc_scannow(window: tauri::Window) -> Result<String, String> {
+    let _ = window.emit("system-repair-status", "SFC /scannow started (this takes 10-20 minutes)...");
+    std::thread::spawn(move || {
+        let output = std::process::Command::new("sfc.exe")
+            .args(["/scannow"])
+            .output();
+        match output {
+            Ok(out) if out.status.success() => {
+                let _ = window.emit("system-repair-status", "SFC /scannow completed successfully.");
+            }
+            Ok(out) => {
+                let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+                let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+                let _ = window.emit("system-repair-status", format!("SFC result: {}. See CBS.log for details.", stdout.lines().last().unwrap_or(&stderr)));
+            }
+            Err(e) => {
+                let _ = window.emit("system-repair-status", format!("Failed to start SFC: {}", e));
+            }
+        }
+    });
+    Ok("SFC /scannow started in background".to_string())
+}
+
+/// Spawn DISM RestoreHealth in a background OS thread.
+/// Returns immediately — the scan runs independently (10-30+ minutes).
+#[tauri::command]
+fn run_dism_restorehealth(window: tauri::Window) -> Result<String, String> {
+    let _ = window.emit("system-repair-status", "DISM RestoreHealth started (this takes 10-30 minutes)...");
+    std::thread::spawn(move || {
+        let output = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy", "Bypass",
+                "-Command",
+                "DISM /Online /Cleanup-Image /RestoreHealth"
+            ])
+            .output();
+        match output {
+            Ok(out) if out.status.success() => {
+                let _ = window.emit("system-repair-status", "DISM RestoreHealth completed successfully.");
+            }
+            Ok(out) => {
+                let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+                let _ = window.emit("system-repair-status", format!("DISM error: {}", stderr));
+            }
+            Err(e) => {
+                let _ = window.emit("system-repair-status", format!("Failed to start DISM: {}", e));
+            }
+        }
+    });
+    Ok("DISM RestoreHealth started in background".to_string())
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1586,6 +1742,12 @@ fn main() {
             launch_rdp,
             send_wol,
             test_port_connectivity,
+            // Background processes
+            run_energy_report,
+            run_defender_quick_scan,
+            run_defender_full_scan,
+            run_sfc_scannow,
+            run_dism_restorehealth,
             // Environment
             run_environment_detection,
             // Fix history

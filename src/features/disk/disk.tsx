@@ -7,6 +7,12 @@ import { runPs, getDrives, getSmartData } from "@/lib/tauri-commands";
 // ─── Types ────────────────────────────────────────────────────
 type ToolStatus = "idle" | "running" | "done" | "error";
 
+interface ToolResult {
+  name: string;
+  output: string[];
+  status: ToolStatus;
+}
+
 interface DriveInfo {
   filesystem: string;
   health: "Healthy" | "Warning" | "Critical";
@@ -525,6 +531,50 @@ function SmartRow({
   );
 }
 
+// ─── Tool output panel (same pattern as Network page's ToolOutput) ──
+function ToolOutput({ result }: { result: ToolResult | undefined }) {
+  if (!result?.output?.length || result.status === "idle") {
+    return null;
+  }
+  return (
+    <div
+      style={{
+        background: "#090c10",
+        border: "1px solid #1f2937",
+        borderRadius: 5,
+        padding: "8px 10px",
+        fontFamily: ss.fontMono,
+        fontSize: 10,
+        maxHeight: 90,
+        overflowY: "auto",
+        marginTop: 6,
+      }}
+    >
+      {result.output.map((line, i) => {
+        let lineColor = "#6e7681";
+        if (
+          line.includes("Successfully") ||
+          line.includes("Reply") ||
+          line.includes("received")
+        ) {
+          lineColor = ss.ledGreen;
+        } else if (line.includes("error") || line.includes("failed")) {
+          lineColor = ss.ledRed;
+        }
+        return (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: output lines have no stable id
+            key={i}
+            style={{ color: lineColor, lineHeight: 1.6 }}
+          >
+            {line}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // ─── SMART helpers ────────────────────────────────────────────
 function fmt(val: number | null, suffix = ""): string {
   if (val === null) {
@@ -594,24 +644,33 @@ async function loadDrives(
 async function execRunTool(
   label: string,
   cmd: string,
-  setStatus: (name: string, s: ToolStatus) => void,
+  setStatus: (name: string, s: ToolStatus, output?: string[]) => void,
   addLog: (
     cls: "log-ok" | "log-warn" | "log-err" | "log-info" | "log-ai",
     msg: string
-  ) => void
+  ) => void,
+  timeoutSecs = 120,
 ): Promise<void> {
   setStatus(label, "running");
-  addLog("log-info", `[DISK] ${label}: ${cmd.slice(0, 55)}…`);
+  addLog("log-info", `[DISK] ${label} (${timeoutSecs}s): ${cmd.slice(0, 55)}…`);
   try {
-    const result = await runPs(cmd, undefined, 120);
+    const result = await runPs(cmd, undefined, timeoutSecs);
+    const output = result.stdout
+      ? result.stdout.split("\n").filter(Boolean).slice(0, 20)
+      : [];
     if (!result.success) {
       throw new Error(result.stderr?.split("\n")[0] || "Command failed");
     }
-    setStatus(label, "done");
+    setStatus(
+      label,
+      "done",
+      output.length ? output : ["Command completed."]
+    );
     addLog("log-ok", `[OK] ${label} completed (${result.duration_ms}ms)`);
     setTimeout(() => setStatus(label, "idle"), 5000);
   } catch (err) {
-    setStatus(label, "error");
+    const msg = err instanceof Error ? err.message : String(err);
+    setStatus(label, "error", [`Error: ${msg}`]);
     addLog(
       "log-err",
       `[ERR] ${label}: ${err instanceof Error ? err.message : String(err)}`
@@ -840,7 +899,7 @@ function SmartPanel({
 export default function Disk() {
   const { addLog } = useEnvironment();
   const track = useTrackedAction("disk");
-  const [tools, setTools] = useState<Record<string, ToolStatus>>({});
+  const [tools, setTools] = useState<Record<string, ToolResult>>({});
   const [drives, setDrives] = useState<DriveInfo[]>(DRIVES);
   const [smartData, setSmartData] = useState<SmartData | null>(null);
   const [smartLoading, setSmartLoading] = useState(false);
@@ -851,9 +910,15 @@ export default function Disk() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const setStatus = useCallback((name: string, status: ToolStatus) => {
-    setTools((prev) => ({ ...prev, [name]: status }));
-  }, []);
+  const setStatus = useCallback(
+    (name: string, status: ToolStatus, output?: string[]) => {
+      setTools((prev) => ({
+        ...prev,
+        [name]: { name, status, output: output ?? prev[name]?.output ?? [] },
+      }));
+    },
+    []
+  );
 
   const runTool = useCallback(
     async (label: string, cmd: string) => {
@@ -953,7 +1018,7 @@ export default function Disk() {
             background: ss.bgRaised,
             border: `1px solid ${
               Object.values(tools).some(
-                (s) => s === "done" || s === "error"
+                (t) => t.status === "done" || t.status === "error"
               )
                 ? ss.accentBlueBorder
                 : ss.border
@@ -962,19 +1027,19 @@ export default function Disk() {
             padding: "4px 10px",
             fontSize: 10,
             color: Object.values(tools).some(
-              (s) => s === "done" || s === "error"
+              (t) => t.status === "done" || t.status === "error"
             )
               ? ss.accentBlue
               : ss.textMuted,
             cursor: Object.values(tools).some(
-              (s) => s === "done" || s === "error"
+              (t) => t.status === "done" || t.status === "error"
             )
               ? "pointer"
               : "default",
             fontFamily: ss.fontUI,
             whiteSpace: "nowrap",
             opacity: Object.values(tools).some(
-              (s) => s === "done" || s === "error"
+              (t) => t.status === "done" || t.status === "error"
             )
               ? 1
               : 0.5,
@@ -1034,39 +1099,34 @@ export default function Disk() {
             info="Runs Disk Cleanup to remove temporary files, Windows Update cache, Recycle Bin, and other system junk. Safe to run at any time."
             label="Disk Cleanup (C:)"
             onRun={runTool}
-            status={tools["Disk Cleanup (C:)"] ?? "idle"}
+            status={tools["Disk Cleanup (C:)"]?.status ?? "idle"}
             variant="success"
           />
+          <ToolOutput result={tools["Disk Cleanup (C:)"]} />
           <ToolBtn
-            cmd="echo Y | chkdsk C: /f"
-            info="Checks the disk for filesystem errors and attempts auto-repair. Schedules a scan on next reboot for system drives. Results appear in Event Log."
-            label="CHKDSK C: /f"
+            cmd="Repair-Volume -DriveLetter C -OfflineScanAndFix"
+            info="Takes the C: drive offline, scans for filesystem errors and bad sectors, and automatically repairs them. On system drives, schedules the scan for the next reboot. Returns immediately — does not hang or timeout. Check Event Log after reboot for scan results."
+            label="Repair C: (Offline Scan+Fix)"
             onRun={runTool}
-            status={tools["CHKDSK C: /f"] ?? "idle"}
+            status={tools["Repair C: (Offline Scan+Fix)"]?.status ?? "idle"}
             variant="warning"
           />
-          <ToolBtn
-            cmd="echo Y | chkdsk C: /f /r /x"
-            info="Full CHKDSK scan including bad sector recovery (/r) and forced dismount (/x). More thorough than /f alone. Takes 30-120 minutes on large drives."
-            label="CHKDSK C: /f /r"
-            onRun={runTool}
-            status={tools["CHKDSK C: /f /r"] ?? "idle"}
-            variant="warning"
-          />
+          <ToolOutput result={tools["Repair C: (Offline Scan+Fix)"]} />
           <ToolBtn
             cmd="Optimize-Volume -DriveLetter C -Verbose"
             info="Optimizes and defragments the C: drive. On SSDs, this runs TRIM instead of defrag. May take 5-30 minutes depending on fragmentation level."
             label="Optimize / Defrag C:"
             onRun={runTool}
-            status={tools["Optimize / Defrag C:"] ?? "idle"}
+            status={tools["Optimize / Defrag C:"]?.status ?? "idle"}
             variant="success"
           />
+          <ToolOutput result={tools["Optimize / Defrag C:"]} />
           <ToolBtn
             cmd=""
             info="Queries the Windows Storage Reliability Counter for SMART health data: temperature, wear level, error counts, and latency. Read-only, instant."
             label="SMART Status Check"
             onRun={() => handleSmartClick()}
-            status={tools["SMART Status Check"] ?? "idle"}
+            status={tools["SMART Status Check"]?.status ?? "idle"}
             variant="success"
           />
           <ToolBtn
@@ -1074,25 +1134,28 @@ export default function Disk() {
             info="Lists all physical disks with their model name, media type (SSD/HDD), total size, and reported health status from the storage driver."
             label="Physical Disk Info"
             onRun={runTool}
-            status={tools["Physical Disk Info"] ?? "idle"}
+            status={tools["Physical Disk Info"]?.status ?? "idle"}
             variant="success"
           />
+          <ToolOutput result={tools["Physical Disk Info"]} />
           <ToolBtn
-            cmd="vssadmin list shadows"
-            info="Lists all Volume Shadow Copy (VSS) snapshots on the system. Use to verify backup shadow copies exist before running disk operations."
+            cmd="vssadmin list shadows 2>&1; exit 0"
+            info="Lists all Volume Shadow Copy (VSS) snapshots on the system. Requires administrator privileges — if it returns an access error, restart ShiroScout as admin. Output appears in the terminal panel below."
             label="Shadow Copy (VSS) List"
             onRun={runTool}
-            status={tools["Shadow Copy (VSS) List"] ?? "idle"}
+            status={tools["Shadow Copy (VSS) List"]?.status ?? "idle"}
             variant="success"
           />
+          <ToolOutput result={tools["Shadow Copy (VSS) List"]} />
           <ToolBtn
             cmd="Dism.exe /online /Cleanup-Image /StartComponentCleanup /ResetBase"
-            info="Removes superseded Windows component store entries and resets the base, permanently freeing WinSxS disk space. Takes 5-20 minutes. Irreversible — old Windows versions cannot be uninstalled after."
+            info="Removes superseded Windows component store entries and resets the base, permanently freeing WinSxS disk space. Takes 5-20 minutes. Irreversible — old Windows versions cannot be uninstalled after. 5-minute timeout."
             label="Clear WinSxS Cache"
-            onRun={runTool}
-            status={tools["Clear WinSxS Cache"] ?? "idle"}
+            onRun={(label, cmd) => execRunTool(label, cmd, setStatus, addLog, 300).then(() => {}).catch(() => {})}
+            status={tools["Clear WinSxS Cache"]?.status ?? "idle"}
             variant="warning"
           />
+          <ToolOutput result={tools["Clear WinSxS Cache"]} />
         </Card>
 
         {/* SMART data */}

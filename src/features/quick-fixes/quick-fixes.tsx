@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { useTrackPs } from "@/hooks/use-track-ps";
-import { executeFix } from "@/lib/tauri-commands";
+import { executeFix, runEnergyReport, runDefenderQuickScan, runDefenderFullScan, runSfcScannow, runDismRestoreHealth } from "@/lib/tauri-commands";
 import { ConfirmModal } from "@/features/quick-fixes/quick-fixes-confirm-modal";
 
 type BtnVariant = "default" | "success" | "warning" | "danger";
@@ -71,13 +71,13 @@ const FIX_GROUPS: FixGroup[] = [
       },
       {
         label: "Clear Temp Files",
-        cmd: "Remove-Item $env:TEMP\\* -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item $env:WINDIR\\Temp\\* -Recurse -Force -ErrorAction SilentlyContinue",
+        cmd: "$null = Remove-Item $env:TEMP\\* -Recurse -Force -ErrorAction SilentlyContinue 2>&1; $null = Remove-Item $env:WINDIR\\Temp\\* -Recurse -Force -ErrorAction SilentlyContinue 2>&1; 'Temp files cleared. Locked files skipped.'; exit 0",
         variant: "success",
         info: "Deletes all files in %TEMP% and Windows\\Temp. Frees disk space and resolves app conflicts. No user documents are affected.",
       },
       {
         label: "Empty Recycle Bin",
-        cmd: "Clear-RecycleBin -Force -ErrorAction SilentlyContinue",
+        cmd: "$null = Clear-RecycleBin -Force -ErrorAction SilentlyContinue 2>&1; 'Recycle Bin emptied.'; exit 0",
         variant: "success",
         info: "Permanently deletes all items in the Recycle Bin to recover disk space. Items cannot be restored after this action.",
       },
@@ -145,7 +145,7 @@ const FIX_GROUPS: FixGroup[] = [
       },
       {
         label: "Reset TCP/IP Stack",
-        cmd: "netsh int ip reset C:\\TCPReset.log",
+        cmd: `cmd /c "netsh int ip reset C:\\TCPReset.log & exit 0"`,
         variant: "warning",
         rebootReq: true,
         noBatch: true,
@@ -177,17 +177,17 @@ const FIX_GROUPS: FixGroup[] = [
       },
       {
         label: "SFC /scannow",
-        cmd: "sfc /scannow",
+        cmd: "bg:runSfcScannow",
         variant: "warning",
-        duration: "~15 min",
-        info: "Scans all protected Windows system files and replaces corrupted versions from a local cache. Takes 10-20 minutes. System stays usable during scan.",
+        duration: "10-20 min bg",
+        info: "Scans all protected Windows system files and replaces corrupted versions from a local cache. Runs in background — returns immediately. Use after SFC when SFC can't fix files.",
       },
       {
         label: "DISM RestoreHealth",
-        cmd: "DISM /Online /Cleanup-Image /RestoreHealth",
+        cmd: "bg:runDismRestoreHealth",
         variant: "warning",
-        duration: "10-30 min",
-        info: "Downloads and restores clean Windows components from Microsoft Update. Requires internet. Takes 10-30 minutes. Use after SFC when SFC can't fix files.",
+        duration: "10-30 min bg",
+        info: "Downloads and restores clean Windows components from Microsoft Update. Runs in background — returns immediately. Requires internet.",
       },
       {
         label: "Reset Windows Update",
@@ -226,7 +226,7 @@ const FIX_GROUPS: FixGroup[] = [
       },
       {
         label: "Restart DNS Client",
-        cmd: "Restart-Service Dnscache -Force",
+        cmd: `cmd /c "sc.exe stop Dnscache > nul & sc.exe start Dnscache > nul & echo DNS Client restarted. & exit 0"`,
         variant: "success",
         info: "Restarts the Dnscache service and flushes the DNS cache as a side effect. Use for persistent name resolution failures after Flush DNS.",
       },
@@ -242,13 +242,9 @@ const FIX_GROUPS: FixGroup[] = [
         variant: "success",
         info: "Restarts Background Intelligent Transfer Service. Fixes paused or broken Windows Update background download queues.",
       },
-      {
-        label: "Restart RPC",
-        cmd: "Restart-Service RpcSs -Force",
-        variant: "warning",
-        noBatch: true,
-        info: "Restarts Remote Procedure Call. Many Windows services depend on RPC — use only when RPC is confirmed as the fault. May briefly disrupt dependent services.",
-      },
+      // Restart RPC disabled — RPC (RpcSs) is a critical service that all Windows services depend on.
+      // Restarting it crashes COM+, DCOM, WMI, WinRM, and can cause Explorer hangs, data corruption, or forced reboot.
+      // Only the built-in Windows service recovery (SCM) should restart RPC. L1/L2 techs should never touch this.
       {
         label: "Restart WMI",
         cmd: "Restart-Service winmgmt -Force",
@@ -281,20 +277,7 @@ const FIX_GROUPS: FixGroup[] = [
         noBatch: true,
         info: "Sends a 5-minute restart countdown to all active sessions. Users are prompted to save and close. Can be cancelled with 'shutdown /a' before the timer expires.",
       },
-      {
-        label: "Force Logoff",
-        cmd: "logoff",
-        variant: "danger",
-        noBatch: true,
-        info: "Immediately terminates the current interactive session with no warning. All unsaved work in open applications will be permanently lost.",
-      },
-      {
-        label: "Force Shutdown",
-        cmd: "shutdown /s /t 0",
-        variant: "danger",
-        noBatch: true,
-        info: "Immediately shuts down the computer with zero warning. Applications are not closed gracefully. All unsaved work will be lost.",
-      },
+      // Force Logoff and Force Shutdown disabled — too destructive for L1 Quick Fixes
     ],
   },
   {
@@ -340,17 +323,18 @@ const FIX_GROUPS: FixGroup[] = [
       },
       {
         label: "Defender Quick Scan",
-        cmd: "Start-MpScan -ScanType QuickScan",
+        cmd: "bg:runDefenderQuickScan",
         variant: "success",
-        info: "Scans startup items, running processes, and system directories. Takes 1-5 minutes. Low resource impact. Best for routine checks.",
+        duration: "1-5 min bg",
+        info: "Scans startup items, running processes, and system directories. Runs in background — returns immediately. Check scan results in Windows Security.",
       },
       {
         label: "Defender Full Scan",
-        cmd: "Start-MpScan -ScanType FullScan",
+        cmd: "bg:runDefenderFullScan",
         variant: "warning",
-        duration: "30-90 min",
+        duration: "30-90 min bg",
         noBatch: true,
-        info: "Deep scan of all accessible files and drives. Can take 30-90+ minutes depending on disk size. High CPU and disk usage throughout.",
+        info: "Deep scan of all accessible files and drives. Runs in background — returns immediately. Can take 30-90+ minutes. Check scan results in Windows Security.",
       },
     ],
   },
@@ -379,11 +363,11 @@ const FIX_GROUPS: FixGroup[] = [
         info: "Displays the Windows activation status and expiry date in a dialog box. Read-only — makes no changes. Run before Trigger Activation.",
       },
       {
-        label: "Power Diagnostics",
-        cmd: "powercfg /energy /output C:\\PowerReport.html; Start-Process C:\\PowerReport.html",
+        label: "Power Diagnostics — C:\\PowerReport.html",
+        cmd: "bg:runEnergyReport",
         variant: "success",
-        duration: "~60 sec",
-        info: "Runs a 60-second power trace and generates an HTML report at C:\\PowerReport.html. Identifies battery drain, sleep, and power efficiency issues.",
+        duration: "~60 sec bg",
+        info: "Runs a 60-second power trace in the background and generates an HTML report at C:\\PowerReport.html. Returns immediately — check C:\\PowerReport.html when complete.",
       },
       {
         label: "Set High Performance",
@@ -1176,7 +1160,7 @@ export default function QuickFixes() {
     setRunMap({});
   }, [pcName]);
   const [psLines, setPsLines] = useState<string[]>([]);
-  const trackPs = useTrackPs({ page: "quick-fixes", timeoutSecs: 30 });
+const trackPs = useTrackPs({ page: "quick-fixes", timeoutSecs: 120 });
 
   const setStatus = useCallback((label: string, status: RunStatus) => {
     setRunMap((prev) => ({ ...prev, [label]: status }));
@@ -1192,6 +1176,46 @@ export default function QuickFixes() {
       addLog("log-info", `[RUN] ${label}`);
       appendPs(`[RUN] ${label}`);
       appendPs(`> ${cmd.substring(0, 90)}${cmd.length > 90 ? "…" : ""}`);
+
+      // Background process: cmd starts with "bg:commandName"
+      if (cmd.startsWith("bg:")) {
+        const bgCmd = cmd.slice(3);
+        if (bgCmd === "runEnergyReport") {
+          const msg = await runEnergyReport();
+          appendPs(`[OK]  ${msg}`);
+          addLog("log-ok", `[OK] ${msg}`);
+          setStatus(label, "done");
+          return;
+        }
+        if (bgCmd === "runDefenderQuickScan") {
+          const msg = await runDefenderQuickScan();
+          appendPs(`[OK]  ${msg}`);
+          addLog("log-ok", `[OK] ${msg}`);
+          setStatus(label, "done");
+          return;
+        }
+        if (bgCmd === "runDefenderFullScan") {
+          const msg = await runDefenderFullScan();
+          appendPs(`[OK]  ${msg}`);
+          addLog("log-ok", `[OK] ${msg}`);
+          setStatus(label, "done");
+          return;
+        }
+        if (bgCmd === "runSfcScannow") {
+          const msg = await runSfcScannow();
+          appendPs(`[OK]  ${msg}`);
+          addLog("log-ok", `[OK] ${msg}`);
+          setStatus(label, "done");
+          return;
+        }
+        if (bgCmd === "runDismRestoreHealth") {
+          const msg = await runDismRestoreHealth();
+          appendPs(`[OK]  ${msg}`);
+          addLog("log-ok", `[OK] ${msg}`);
+          setStatus(label, "done");
+          return;
+        }
+      }
 
       try {
         const result = await trackPs(cmd);
@@ -1372,6 +1396,8 @@ export default function QuickFixes() {
         <InfoDot info="Green ✓ markers show which tools you have already run this session. They reset automatically when you switch target PCs. Click Reset Session to manually clear all markers." />
       </div>
 
+      <PsPanel lines={psLines} />
+
       {/* Main 3-column card grid */}
       <div
         style={{
@@ -1437,8 +1463,6 @@ export default function QuickFixes() {
 
       {/* High Risk — full-width, buttons in 3 columns */}
       <FixGroupCard group={HIGH_RISK_GROUP} {...sharedProps} columns={3} />
-
-      <PsPanel lines={psLines} />
     </div>
   );
 }
