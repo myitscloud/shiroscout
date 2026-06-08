@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShiroScout — Dashboard (Fluent UI Prototype)</title>
+  <script type="module" src="https://unpkg.com/@fluentui/web-components@2.6.1/dist/web-components.min.js"></script>
+  <style>
+    :root {
+      --bg-body: #0d1117;
+      --bg-surface: #161b22;
+      --bg-raised: #1c2128;
+      --bg-active: #21262d;
+      --border: #30363d;
+      --text-primary: #e5e5e6;
+      --text-secondary: #8b949e;
+      --text-muted: #6e7681;
+      --accent-blue: #58a6ff;
+      --accent-blue-bg: #1a3a5c;
+      --accent-blue-border: #1f4068;
+      --badge-ok: #3fb950;
+      --badge-ok-bg: #0f2d17;
+      --badge-warn: #d29922;
+      --badge-warn-bg: #1a1a00;
+      --badge-err: #f85149;
+      --badge-err-bg: #2d0f0f;
+      --badge-purple: #a371f7;
+      --badge-purple-bg: #1a1030;
+      --badge-info: #79c0ff;
+      --badge-info-bg: #0d2748;
+      --nav-width: 220px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg-body);
+      color: var(--text-primary);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── Sidebar ─────────────────────────────────────────── */
+    .sidebar {
+      width: var(--nav-width);
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      overflow-y: auto;
+    }
+
+    .sidebar-header {
+      padding: 16px 14px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-header svg { flex-shrink: 0; }
+
+    .sidebar-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .sidebar-subtitle {
+      font-size: 10px;
+      color: var(--text-muted);
+      letter-spacing: .04em;
+    }
+
+    .nav-section-title {
+      padding: 14px 14px 4px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: .09em;
+      text-transform: uppercase;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all .12s;
+      border-left: 3px solid transparent;
+    }
+
+    .nav-item:hover { background: var(--bg-active); color: var(--text-primary); }
+    .nav-item.active {
+      background: var(--bg-active);
+      color: var(--accent-blue);
+      border-left-color: var(--accent-blue);
+    }
+
+    .nav-item svg { flex-shrink: 0; }
+
+    .sidebar-footer {
+      margin-top: auto;
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      font-size: 10px;
+      font-family: 'Cascadia Code', 'Fira Code', monospace;
+    }
+
+    /* ── Main Content ────────────────────────────────────── */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 20px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .topbar-target {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .topbar-pc-name { font-size: 14px; font-weight: 600; }
+    .topbar-env-badge {
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: var(--badge-info-bg);
+      color: var(--badge-info);
+    }
+
+    .topbar-right { display: flex; align-items: center; gap: 12px; }
+
+    .content {
+      padding: 20px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    /* ── Cards ───────────────────────────────────────────── */
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .card-header {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      margin-bottom: 8px;
+    }
+
+    .card-value {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-family: 'Cascadia Code', 'Fira Code', monospace;
+    }
+
+    .card-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .card-icon-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ── Issues ──────────────────────────────────────────── */
+    .issues-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .issue-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .issue-card h3 {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      margin-bottom: 10px;
+    }
+
+    .issue-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 0;
+      font-size: 12px;
+    }
+
+    .issue-badge {
+      font-size: 9px;
+      padding: 2px 7px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-family: 'Cascadia Code', monospace;
+    }
+
+    .badge-err { background: var(--badge-err-bg); color: var(--badge-err); }
+    .badge-warn { background: var(--badge-warn-bg); color: var(--badge-warn); }
+    .badge-ok { background: var(--badge-ok-bg); color: var(--badge-ok); }
+
+    /* ── Quick Actions ───────────────────────────────────── */
+    .quick-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .quick-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--bg-raised);
+      color: var(--text-secondary);
+      transition: all .12s;
+      font-family: inherit;
+    }
+
+    .quick-btn:hover { background: var(--bg-active); color: var(--text-primary); border-color: #444c56; }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .dot-green { background: var(--badge-ok); }
+    .dot-blue  { background: var(--accent-blue); }
+    .dot-yellow { background: var(--badge-warn); }
+    .dot-red   { background: var(--badge-err); }
+
+    .divider { height: 1px; background: var(--border); margin: 6px 14px; }
+  </style>
+</head>
+<body>
+
+  <!-- ═══ SIDEBAR ═══ -->
+  <nav class="sidebar">
+    <div class="sidebar-header">
+      <svg fill="none" height="22" stroke="#58a6ff" stroke-width="2" viewBox="0 0 24 24" width="22">
+        <rect height="14" rx="2" width="20" x="2" y="3"/>
+        <path d="M8 21h8M12 17v4"/>
+        <path d="M9 8l2 2-2 2M13 10h3"/>
+      </svg>
+      <div>
+        <div class="sidebar-title">ShiroScout</div>
+        <div class="sidebar-subtitle">IT Diagnostics</div>
+      </div>
+    </div>
+
+    <div class="nav-section-title">Overview</div>
+    <div class="nav-item active">
+      <svg fill="none" height="14" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" width="14"><rect height="8" rx="2" width="7" x="3" y="3"/><rect height="8" rx="2" width="7" x="14" y="3"/><rect height="8" rx="2" width="7" x="3" y="13"/><rect height="8" rx="2" width="7" x="14" y="13"/></svg>
+      Dashboard
+    </div>
+
+    <div class="nav-section-title">Fix It</div>
+    <div class="nav-item">🖥 Disk</div>
+    <div class="nav-item">🌐 Network</div>
+    <div class="nav-item">⚡ Quick Fixes</div>
+    <div class="nav-item">🔧 Advanced</div>
+
+    <div class="nav-section-title">AI Assistant</div>
+    <div class="nav-item">🤖 AI Diagnostics</div>
+    <div class="nav-item">📋 Fix History</div>
+
+    <div class="divider"></div>
+    <div class="nav-section-title">Logs</div>
+    <div class="nav-item">📊 Event Viewer</div>
+    <div class="nav-item">🔒 Security</div>
+
+    <div class="sidebar-footer">
+      <div style="display:flex;align-items:center;gap:5px;">
+        <div class="status-dot dot-green"></div>
+        <span style="color:#3fb950;">CcmExec: RUNNING</span>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ═══ MAIN ═══ -->
+  <div class="main">
+    <!-- Top Bar -->
+    <div class="topbar">
+      <div class="topbar-target">
+        <svg fill="none" height="16" stroke="var(--accent-blue)" stroke-width="2" viewBox="0 0 24 24" width="16"><rect height="11" rx="2" width="18" x="3" y="11"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+        <span class="topbar-pc-name">DESKTOP-B2BLBUD</span>
+        <span class="topbar-env-badge">WORKGROUP</span>
+      </div>
+      <div class="topbar-right">
+        <span style="font-size:11px;color:var(--text-muted);">⚡ 2ms latency</span>
+        <span style="font-size:11px;color:var(--text-muted);">⏱ 14:22:05</span>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div class="content">
+      <!-- Stats -->
+      <div class="card-grid">
+        <div class="card">
+          <div class="card-header">CPU Usage</div>
+          <div class="card-icon-row">
+            <span class="status-dot dot-green"></span>
+            <span class="card-value">12%</span>
+          </div>
+          <div class="card-sub">Intel Core i7-1185G7 @ 3.00GHz</div>
+        </div>
+        <div class="card">
+          <div class="card-header">Memory</div>
+          <div class="card-icon-row">
+            <span class="status-dot dot-green"></span>
+            <span class="card-value">11.2</span>
+            <span style="font-size:14px;color:var(--text-muted);">/ 31.7 GB</span>
+          </div>
+          <div class="card-sub">35% used</div>
+        </div>
+        <div class="card">
+          <div class="card-header">Disk C:</div>
+          <div class="card-icon-row">
+            <span class="status-dot dot-yellow"></span>
+            <span class="card-value">312</span>
+            <span style="font-size:14px;color:var(--text-muted);">/ 476 GB</span>
+          </div>
+          <div class="card-sub" style="color:var(--badge-warn);">65% used</div>
+        </div>
+        <div class="card">
+          <div class="card-header">Uptime</div>
+          <div class="card-value">4d 7h 22m</div>
+          <div class="card-sub">Last boot: Jun 03 06:59</div>
+        </div>
+      </div>
+
+      <!-- Issues + Active Alerts -->
+      <div class="issues-grid">
+        <div class="issue-card">
+          <h3 style="color:var(--badge-err);">⚠ Active Issues</h3>
+          <div class="issue-row">
+            <span class="issue-badge badge-err">Critical</span>
+            <span style="flex:1;">High disk usage C: (65%)</span>
+          </div>
+          <div class="issue-row">
+            <span class="issue-badge badge-warn">Warning</span>
+            <span style="flex:1;">Windows Update: reboot required</span>
+          </div>
+          <div class="issue-row">
+            <span class="issue-badge badge-warn">Warning</span>
+            <span style="flex:1;">Defender signatures 12 days old</span>
+          </div>
+          <div class="issue-row">
+            <span class="issue-badge badge-ok">Current</span>
+            <span style="flex:1;">Defender definitions</span>
+          </div>
+        </div>
+        <div class="issue-card">
+          <h3 style="color:var(--badge-purple);">🔍 Recent Events</h3>
+          <div class="issue-row">
+            <span class="issue-badge badge-err">Err</span>
+            <span style="flex:1;">14:15:03 — DNS Client (1014): Name resolution timeout</span>
+          </div>
+          <div class="issue-row">
+            <span class="issue-badge badge-warn">Warn</span>
+            <span style="flex:1;">14:02:41 — Disk (51): Paging error on device</span>
+          </div>
+          <div class="issue-row">
+            <span class="issue-badge badge-err">Err</span>
+            <span style="flex:1;">13:48:12 — Service Control (7034): Spooler terminated</span>
+          </div>
+          <div class="issue-row">
+            <span class="issue-badge badge-warn">Warn</span>
+            <span style="flex:1;">13:30:00 — Time-Service (36): NTP sync failed</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Actions -->
+      <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:16px;">
+        <div class="card-header" style="margin-bottom:10px;">🚀 Quick Actions</div>
+        <div class="quick-actions">
+          <button class="quick-btn" style="border-left:3px solid var(--badge-ok);">
+            <span class="status-dot dot-green"></span> Flush DNS Cache
+          </button>
+          <button class="quick-btn" style="border-left:3px solid var(--badge-ok);">
+            <span class="status-dot dot-green"></span> Clear Temp Files
+          </button>
+          <button class="quick-btn" style="border-left:3px solid var(--accent-blue);">
+            <span class="status-dot dot-blue"></span> Release & Renew IP
+          </button>
+          <button class="quick-btn" style="border-left:3px solid var(--badge-warn);">
+            <span class="status-dot dot-yellow"></span> SFC /scannow
+          </button>
+          <button class="quick-btn" style="border-left:3px solid var(--badge-warn);">
+            <span class="status-dot dot-yellow"></span> Restart Print Spooler
+          </button>
+          <button class="quick-btn" style="border-left:3px solid var(--badge-err);">
+            <span class="status-dot dot-red"></span> CHKDSK C:
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom status bar -->
+      <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-muted);">
+        <div style="display:flex;align-items:center;gap:16px;">
+          <span>🛡 Defender: Enabled</span>
+          <span>🌐 NIC: Intel Wi-Fi 6 — Connected</span>
+          <span>💾 SQLite: 142 records</span>
+        </div>
+        <span>ShiroScout v0.2.0 — Fluent UI Prototype</span>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>

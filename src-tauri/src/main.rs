@@ -420,6 +420,7 @@ async fn test_port_connectivity(
 #[tauri::command]
 fn run_energy_report(window: tauri::Window) -> Result<String, String> {
     let _ = window.emit("energy-report-status", "Running (this takes 60 seconds)...");
+    ps_audit::log_command("energy_report", "powercfg /energy /output C:\\PowerReport.html");
     std::thread::spawn(move || {
         let output = std::process::Command::new("powershell.exe")
             .args([
@@ -451,6 +452,7 @@ fn run_energy_report(window: tauri::Window) -> Result<String, String> {
 #[tauri::command]
 fn run_defender_quick_scan(window: tauri::Window) -> Result<String, String> {
     let _ = window.emit("defender-scan-status", "Quick Scan started...");
+    ps_audit::log_command("defender_quick_scan", "Start-MpScan -ScanType QuickScan");
     std::thread::spawn(move || {
         let output = std::process::Command::new("powershell.exe")
             .args([
@@ -482,6 +484,7 @@ fn run_defender_quick_scan(window: tauri::Window) -> Result<String, String> {
 #[tauri::command]
 fn run_defender_full_scan(window: tauri::Window) -> Result<String, String> {
     let _ = window.emit("defender-scan-status", "Full Scan started (this takes 30-90+ minutes)...");
+    ps_audit::log_command("defender_full_scan", "Start-MpScan -ScanType FullScan");
     std::thread::spawn(move || {
         let output = std::process::Command::new("powershell.exe")
             .args([
@@ -513,6 +516,7 @@ fn run_defender_full_scan(window: tauri::Window) -> Result<String, String> {
 #[tauri::command]
 fn run_sfc_scannow(window: tauri::Window) -> Result<String, String> {
     let _ = window.emit("system-repair-status", "SFC /scannow started (this takes 10-20 minutes)...");
+    ps_audit::log_command("sfc_scannow", "sfc /scannow");
     std::thread::spawn(move || {
         let output = std::process::Command::new("sfc.exe")
             .args(["/scannow"])
@@ -539,6 +543,7 @@ fn run_sfc_scannow(window: tauri::Window) -> Result<String, String> {
 #[tauri::command]
 fn run_dism_restorehealth(window: tauri::Window) -> Result<String, String> {
     let _ = window.emit("system-repair-status", "DISM RestoreHealth started (this takes 10-30 minutes)...");
+    ps_audit::log_command("dism_restorehealth", "DISM /Online /Cleanup-Image /RestoreHealth");
     std::thread::spawn(move || {
         let output = std::process::Command::new("powershell.exe")
             .args([
@@ -1711,6 +1716,7 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
             attestation: Mutex::new(Some(attest_result)),
         })

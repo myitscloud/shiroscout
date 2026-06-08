@@ -38,6 +38,13 @@ pub struct AuditReport {
     pub summary: String,
 }
 
+/// Log a command to the audit trail without executing it.
+/// Used by background processes that spawn via std::process::Command
+/// instead of ps::run_ps(), so they still have an audit record.
+pub fn log_command(name: &str, cmd: &str) {
+    eprintln!("[PS_AUDIT] {}: {}", name, cmd);
+}
+
 /// Run the static audit on all known PS commands.
 pub fn run_static_audit() -> AuditReport {
     let mut findings = Vec::new();

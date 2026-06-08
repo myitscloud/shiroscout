@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { useAiDiagnostics } from "@/features/ai-diagnostics/ai-diagnostics-context";
 import { ss } from "@/features/shell/theme";
 import { NavItem } from "@/app/nav-item";
 import {
@@ -105,16 +106,25 @@ const NAV_SECTIONS: NavSectionDef[] = [
 
 // ─── Main Sidenav ─────────────────────────────────────────────
 
+/**
+ * DEVELOPMENT OVERRIDE — bypass domain/SCCM locks on menu items.
+ * TODO: Remove this flag and restore lock behaviour before production release.
+ * Tracked by: https://github.com/myitscloud-org/shiroscout/issues/119
+ */
+const DEV_UNLOCK = true;
+
 export function ShiroSidenav() {
   const { env } = useEnvironment();
   const navigate = useNavigate();
   const location = useLocation();
+  const ai = useAiDiagnostics();
 
   const isDomainLocked =
     env.envType === "workgroup" || env.envType === "checking";
   const isSccmLocked = env.sccm !== "running";
 
   function isLocked(item: NavItemDef) {
+    if (DEV_UNLOCK) return false;
     if (item.lockReason === "domain") return isDomainLocked;
     if (item.lockReason === "sccm") return isSccmLocked;
     return false;
@@ -208,9 +218,81 @@ export function ShiroSidenav() {
         </div>
       ))}
 
+      {/* AI Session Indicator — visible when analysis is active */}
+      {ai.analyzed && (
+        <div
+          style={{
+            marginTop: "auto",
+            padding: "10px 12px",
+            background: "rgba(139,92,246,.06)",
+            borderTop: `1px solid rgba(139,92,246,.2)`,
+            borderBottom: `1px solid rgba(139,92,246,.2)`,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 7,
+              marginBottom: 6,
+            }}
+          >
+            <span style={{ fontSize: 13 }}>🤖</span>
+            <div>
+              <div
+                style={{
+                  fontSize: 10,
+                  fontWeight: 600,
+                  color: ss.badgePurple,
+                  letterSpacing: ".04em",
+                }}
+              >
+                AI Session Active
+              </div>
+              <div
+                style={{
+                  fontSize: 9,
+                  color: ss.textMuted,
+                  fontFamily: ss.fontMono,
+                  marginTop: 1,
+                }}
+              >
+                {ai.findings.length} finding{ai.findings.length !== 1 ? "s" : ""}
+                {" · "}
+                {ai.findings.filter(f => f.approveState === "done").length} fixed
+              </div>
+            </div>
+          </div>
+          <button
+            onClick={() => navigate("/ai/diagnostics")}
+            style={{
+              width: "100%",
+              padding: "5px 0",
+              borderRadius: 5,
+              background: ss.badgePurpleBg,
+              border: "1px solid rgba(139,92,246,.3)",
+              color: ss.badgePurple,
+              fontSize: 10,
+              cursor: "pointer",
+              fontFamily: ss.fontUI,
+              fontWeight: 600,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 5,
+            }}
+          >
+            <svg fill="none" height="10" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="10">
+              <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
+            </svg>
+            Return to AI
+          </button>
+        </div>
+      )}
+
       <div
         style={{
-          marginTop: "auto",
+          marginTop: ai.analyzed ? 0 : "auto",
           padding: "10px 14px",
           borderTop: `1px solid ${ss.border}`,
         }}

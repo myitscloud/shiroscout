@@ -8,7 +8,7 @@ import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
   type LlmProviderEntry,
-  type LlmConnectionTest,
+  type LlmConnectionTestResult as LlmConnectionTest,
   type DetectedLocalProvider,
   detectLocalLlms,
   testLlmConnection,

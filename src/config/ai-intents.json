@@ -1,0 +1,1690 @@
+{
+  "version": "1.0.0",
+  "generatedAt": "2026-06-07T22:54:00Z",
+  "sourceFiles": [
+    "src/features/quick-fixes/quick-fixes.tsx",
+    "src-tauri/src/system.rs",
+    "src-tauri/src/commands.rs",
+    "src-tauri/src/main.rs"
+  ],
+  "totalCommands": 52,
+  "commands": [
+    {
+      "id": "flush_dns",
+      "buttonName": "Flush DNS Cache",
+      "category": "Network",
+      "powershellCommand": "Clear-DnsClientCache; ipconfig /flushdns",
+      "tauriCommand": "execute_fix",
+      "tauriArgs": { "fixId": "flush_dns" },
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Stale or poisoned DNS resolver cache entries causing name resolution failures",
+          "symptoms": [
+            "Browser shows DNS_PROBE_FINISHED errors",
+            "Some websites load while others don't",
+            "Server DNS address could not be found",
+            "Internet works in other apps but not browser"
+          ],
+          "whyItWorks": "Flushes the local DNS resolver cache, forcing fresh lookups from configured DNS servers",
+          "preconditions": ["Internet connectivity exists (ping 8.8.8.8 works)"],
+          "postconditions": ["DNS cache cleared; next site visit performs fresh DNS lookup"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "why won't Google load on my computer", "intent": "websites not loading" },
+        { "phrase": "internet works but some websites won't open", "intent": "partial web access" },
+        { "phrase": "browser says dns probe finished error", "intent": "DNS error in browser" },
+        { "phrase": "website shows old content won't refresh", "intent": "stale website content" },
+        { "phrase": "how to fix dns errors on windows laptop", "intent": "fix DNS problems" }
+      ],
+      "relevantEventIds": [1014, 1015, 1016],
+      "keywords": ["dns", "cache", "flush", "website", "browser", "google", "loading", "not found", "name resolution"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "clear_temp",
+      "buttonName": "Clear Temp Files",
+      "category": "Cleanup",
+      "powershellCommand": "Remove-Item $env:TEMP\\* -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item $env:WINDIR\\Temp\\* -Recurse -Force -ErrorAction SilentlyContinue",
+      "tauriCommand": "execute_fix",
+      "tauriArgs": { "fixId": "clear_temp" },
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Accumulated temporary files consuming disk space and causing application conflicts",
+          "symptoms": [
+            "Low disk space warnings",
+            "Applications running slower than usual",
+            "Installer fails with not enough space",
+            "Programs crash with temp file errors",
+            "Windows updates fail with disk space errors"
+          ],
+          "whyItWorks": "Frees gigabytes of stale temp files that apps and Windows left behind",
+          "preconditions": ["No running installers or updates in progress"],
+          "postconditions": ["Temp directories emptied; locked files skipped"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "why is my C drive almost full", "intent": "disk space disappearing" },
+        { "phrase": "how to free up disk space on windows", "intent": "free up storage" },
+        { "phrase": "computer says running out of storage", "intent": "low storage warning" },
+        { "phrase": "can't install program says not enough space", "intent": "installer space error" },
+        { "phrase": "clear junk files from my PC", "intent": "remove junk files" }
+      ],
+      "relevantEventIds": [2012],
+      "keywords": ["temp", "files", "disk", "space", "full", "cleanup", "storage", "junk", "c drive"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "empty_recycle_bin",
+      "buttonName": "Empty Recycle Bin",
+      "category": "Cleanup",
+      "powershellCommand": "Clear-RecycleBin -Force -ErrorAction SilentlyContinue",
+      "tauriCommand": "execute_fix",
+      "tauriArgs": { "fixId": "empty_recycle_bin" },
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Recycle Bin consuming significant disk space with deleted files still recoverable",
+          "symptoms": [
+            "Recycle Bin shows large file count",
+            "Disk space not reclaimed after deleting files",
+            "Recycle Bin is corrupted error",
+            "Cannot delete items from desktop"
+          ],
+          "whyItWorks": "Permanently deletes all Recycle Bin contents, reclaiming disk space",
+          "preconditions": ["No files in Recycle Bin that may need restoration"],
+          "postconditions": ["Recycle Bin emptied; space reclaimed; items cannot be recovered"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to empty recycle bin that's stuck", "intent": "stuck recycle bin" },
+        { "phrase": "deleted files still taking up space", "intent": "deleted files using space" },
+        { "phrase": "recycle bin won't empty says in use", "intent": "recycle bin error" },
+        { "phrase": "free up space by emptying trash permanently", "intent": "permanently delete trash" },
+        { "phrase": "why is recycle bin so big on my computer", "intent": "large recycle bin" }
+      ],
+      "relevantEventIds": [],
+      "keywords": ["recycle", "bin", "empty", "trash", "delete", "space", "files"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "clear_prefetch",
+      "buttonName": "Clear Prefetch",
+      "category": "Cleanup",
+      "powershellCommand": "Remove-Item $env:WINDIR\\Prefetch\\* -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue",
+      "tauriCommand": "execute_fix",
+      "tauriArgs": { "fixId": "clear_prefetch" },
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Stale prefetch files causing slow application launches or corrupted launch behavior",
+          "symptoms": [
+            "Programs take unusually long to open",
+            "Application launches hang or crash immediately",
+            "Same program worked fine yesterday but not today",
+            "Disk activity spike when opening programs"
+          ],
+          "whyItWorks": "Removes stale prefetch cache so Windows rebuilds fresh launch data",
+          "preconditions": ["Applications are closed"],
+          "postconditions": ["First app launches will be slightly slower as prefetch rebuilds"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "programs take forever to open on my PC", "intent": "slow program launch" },
+        { "phrase": "why did my apps suddenly stop opening", "intent": "apps not launching" },
+        { "phrase": "how to speed up slow program startup windows", "intent": "speed up startup" },
+        { "phrase": "computer freezes when I open any application", "intent": "freeze on app open" },
+        { "phrase": "my programs keep crashing when I try to open them", "intent": "programs crash on open" }
+      ],
+      "relevantEventIds": [1000, 1002],
+      "keywords": ["prefetch", "slow", "opening", "launch", "programs", "apps", "startup", "freeze"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "disk_cleanup",
+      "buttonName": "Disk Cleanup (C:)",
+      "category": "Cleanup",
+      "powershellCommand": "cleanmgr /d C: /sageset:65535 | Out-Null; cleanmgr /d C: /sagerun:65535",
+      "tauriCommand": "execute_fix",
+      "tauriArgs": { "fixId": "disk_cleanup" },
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Accumulated Windows Update leftovers, thumbnails, and temp system files consuming disk space",
+          "symptoms": [
+            "Low disk space on C:",
+            "Windows Update fails with space errors",
+            "System restore points failing",
+            "Can't create new files on desktop"
+          ],
+          "whyItWorks": "Runs built-in Windows Disk Cleanup with all categories selected",
+          "preconditions": ["No pending Windows Updates requiring restart"],
+          "postconditions": ["Multiple GB freed from update leftovers, thumbnails, error reports, and temp files"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "my C drive keeps filling up for no reason", "intent": "disk filling up" },
+        { "phrase": "how to clean up windows update files taking space", "intent": "clean update files" },
+        { "phrase": "windows disk cleanup tool not working", "intent": "disk cleanup help" },
+        { "phrase": "free up gigabytes of space windows 11", "intent": "free many GB" },
+        { "phrase": "my computer says disk almost full what do i delete", "intent": "disk full what to delete" }
+      ],
+      "relevantEventIds": [2012],
+      "keywords": ["disk", "cleanup", "C drive", "full", "space", "windows update", "leftovers", "cleanmgr"],
+      "durationEstimate": "varies",
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "release_renew_ip",
+      "buttonName": "Release & Renew IP",
+      "category": "Network",
+      "powershellCommand": "ipconfig /release; Start-Sleep -Seconds 2; ipconfig /renew",
+      "tauriCommand": "execute_fix",
+      "tauriArgs": { "fixId": "release_renew_ip" },
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "Stale DHCP lease causing IP conflict or incorrect network configuration",
+          "symptoms": [
+            "Unidentified network or No Internet access",
+            "Yellow triangle on network icon",
+            "IP address starts with 169.254.x.x (APIPA)",
+            "IP address conflict error",
+            "Can't connect after moving between networks"
+          ],
+          "whyItWorks": "Drops current DHCP lease and requests fresh IP from router",
+          "preconditions": ["Router/DHCP server is operational"],
+          "postconditions": ["New IP address assigned; brief ~5s connectivity drop during renewal"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "wifi says no internet secured but it is connected", "intent": "wifi no internet" },
+        { "phrase": "how to fix unidentified network on windows", "intent": "unidentified network" },
+        { "phrase": "my IP address is wrong and I can't get online", "intent": "wrong IP address" },
+        { "phrase": "router won't give my computer an internet connection", "intent": "router no connection" },
+        { "phrase": "yellow triangle on network icon no internet", "intent": "yellow triangle network" }
+      ],
+      "relevantEventIds": [4199, 1000, 1014],
+      "keywords": ["IP", "release", "renew", "DHCP", "network", "internet", "yellow", "triangle", "unidentified"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "flush_arp",
+      "buttonName": "Flush ARP Cache",
+      "category": "Network",
+      "powershellCommand": "arp -d *",
+      "tauriCommand": "execute_fix",
+      "tauriArgs": { "fixId": "flush_arp" },
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Stale ARP entries mapping wrong MAC addresses to IP addresses on the local network",
+          "symptoms": [
+            "Can ping the internet but not local devices",
+            "Network printer unreachable",
+            "File shares stop working",
+            "Other computers on network show as offline"
+          ],
+          "whyItWorks": "Clears the ARP table, forcing fresh MAC-to-IP address resolution",
+          "preconditions": ["Local network is operational"],
+          "postconditions": ["ARP cache cleared; no connectivity disruption"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "can't connect to my network printer anymore", "intent": "printer unreachable" },
+        { "phrase": "other computers on my network not showing up", "intent": "network PCs missing" },
+        { "phrase": "I can get online but can't access shared folders", "intent": "shares inaccessible" },
+        { "phrase": "why can I reach the internet but not my other PC", "intent": "local network broken" },
+        { "phrase": "network devices disappeared from my computer", "intent": "devices missing" }
+      ],
+      "relevantEventIds": [],
+      "keywords": ["ARP", "cache", "local", "network", "printer", "shares", "devices", "not found"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "restart_nic",
+      "buttonName": "Restart NIC",
+      "category": "Network",
+      "powershellCommand": "Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | Restart-NetAdapter -Confirm:$false",
+      "tauriCommand": "execute_fix",
+      "tauriArgs": { "fixId": "restart_nic" },
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "Network adapter driver in a hung or inconsistent state causing connectivity failures",
+          "symptoms": [
+            "Network icon shows connected but nothing loads",
+            "Adapter status flickers between connected/disconnected",
+            "Speed stuck at 10Mbps when should be 1Gbps",
+            "WiFi shows available but won't connect",
+            "Ethernet says cable unplugged but it's plugged in"
+          ],
+          "whyItWorks": "Disables then re-enables the network adapter, resetting the driver stack",
+          "preconditions": ["Physical connection is intact (cable plugged / WiFi in range)"],
+          "postconditions": ["Brief 2-5 second connectivity drop; adapter restarts fresh"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "network cable unplugged but it's plugged in", "intent": "cable unplugged error" },
+        { "phrase": "wifi connected but nothing loads on my computer", "intent": "wifi no data" },
+        { "phrase": "my internet keeps disconnecting every few minutes", "intent": "internet drops" },
+        { "phrase": "how to reset network card without restarting PC", "intent": "reset network adapter" },
+        { "phrase": "ethernet says connected but no internet access", "intent": "ethernet no internet" }
+      ],
+      "relevantEventIds": [27, 10400],
+      "keywords": ["NIC", "adapter", "restart", "network", "disconnect", "cable", "wifi", "ethernet", "driver"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "reset_winsock",
+      "buttonName": "Reset Winsock",
+      "category": "Network",
+      "powershellCommand": "netsh winsock reset catalog",
+      "tauriCommand": "execute_fix",
+      "tauriArgs": { "fixId": "reset_winsock" },
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "Corrupted Winsock catalog causing applications to fail network communication",
+          "symptoms": [
+            "Browser says ERR_SOCKET_NOT_CONNECTED",
+            "Email client won't send/receive",
+            "VPN client fails to establish tunnel",
+            "Specific apps have network access but others don't",
+            "Windows Store apps say no internet while browser works"
+          ],
+          "whyItWorks": "Resets the Winsock catalog to factory default, clearing corrupted LSP entries",
+          "preconditions": ["Other network fixes (flush DNS, renew IP) have been tried first"],
+          "postconditions": ["Requires reboot to take effect"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "some apps work online but others don't", "intent": "partial app connectivity" },
+        { "phrase": "browser won't connect but other programs can", "intent": "browser-specific issue" },
+        { "phrase": "how to fix socket error on windows", "intent": "socket error fix" },
+        { "phrase": "my VPN stopped working after windows update", "intent": "VPN broke after update" },
+        { "phrase": "can't send emails but I can browse the internet", "intent": "email not sending" }
+      ],
+      "relevantEventIds": [1014, 36871, 36874],
+      "keywords": ["winsock", "reset", "socket", "apps", "browser", "connection", "email", "VPN"],
+      "rebootRequired": true,
+      "confirmationRequired": true
+    },
+    {
+      "id": "reset_tcpip",
+      "buttonName": "Reset TCP/IP Stack",
+      "category": "Network",
+      "powershellCommand": "netsh int ip reset C:\\TCPReset.log",
+      "tauriCommand": "execute_fix",
+      "tauriArgs": { "fixId": "reset_tcpip" },
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "Deep TCP/IP stack corruption affecting all IP-level network operations",
+          "symptoms": [
+            "Default gateway is not available error repeatedly",
+            "Can't get IP address at all (stuck on Identifying...)",
+            "Ping fails to everything including router",
+            "Network Troubleshooter can't fix the problem",
+            "After virus removal network completely broken"
+          ],
+          "whyItWorks": "Fully resets TCP/IP stack and routing tables, rewriting registry keys",
+          "preconditions": ["Winsock reset has been tried first"],
+          "postconditions": ["Requires reboot; static IP configurations will need to be re-entered"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "default gateway not available keeps happening", "intent": "gateway error" },
+        { "phrase": "network stuck on identifying forever", "intent": "identifying stuck" },
+        { "phrase": "after removing virus my internet is completely gone", "intent": "no internet after virus" },
+        { "phrase": "can't ping anything not even my router", "intent": "ping fails" },
+        { "phrase": "windows network troubleshooter didn't fix anything", "intent": "troubleshooter failed" }
+      ],
+      "relevantEventIds": [4199, 4201, 4226, 1000],
+      "keywords": ["TCP/IP", "stack", "reset", "gateway", "not available", "identifying", "ping", "broken", "virus"],
+      "rebootRequired": true,
+      "confirmationRequired": true
+    },
+    {
+      "id": "sfc_scan",
+      "buttonName": "SFC /scannow",
+      "category": "System Repair",
+      "powershellCommand": "sfc /scannow",
+      "tauriCommand": "run_sfc_scannow",
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "durationEstimate": "10-20 min bg",
+      "background": true,
+      "problemScenarios": [
+        {
+          "problem": "Protected Windows system files are corrupted, replaced, or missing",
+          "symptoms": [
+            "Blue screen errors",
+            "Windows Explorer crashes repeatedly",
+            "Control Panel items won't open",
+            "This app can't run on your PC for built-in tools",
+            "DLL errors on startup"
+          ],
+          "whyItWorks": "Scans all protected system files and replaces corrupted versions from local cache",
+          "preconditions": ["DISM CheckHealth has been run first to verify component store health"],
+          "postconditions": ["Corrupted system files restored; may require reboot"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "my computer keeps getting blue screen errors", "intent": "blue screen crashes" },
+        { "phrase": "windows explorer keeps crashing and restarting", "intent": "explorer crashing" },
+        { "phrase": "how to fix corrupted windows system files", "intent": "fix corrupt system" },
+        { "phrase": "DLL errors when I start my computer", "intent": "DLL startup errors" },
+        { "phrase": "some windows settings pages won't open", "intent": "settings not opening" }
+      ],
+      "relevantEventIds": [41, 1001, 1000],
+      "keywords": ["SFC", "scannow", "system", "files", "corrupted", "blue", "screen", "BSOD", "explorer", "crashing", "DLL"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "dism_health",
+      "buttonName": "DISM RestoreHealth",
+      "category": "System Repair",
+      "powershellCommand": "DISM /Online /Cleanup-Image /RestoreHealth",
+      "tauriCommand": "run_dism_restore_health",
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "durationEstimate": "10-30 min bg",
+      "background": true,
+      "problemScenarios": [
+        {
+          "problem": "Component store itself is corrupted, so SFC can't repair system files using local cache",
+          "symptoms": [
+            "SFC reports found corrupt files but was unable to fix some",
+            "DISM CheckHealth reports component store is repairable",
+            "Windows Updates fail with 0x80070002 or 0x800f081f",
+            "Can't install .NET Framework or optional features"
+          ],
+          "whyItWorks": "Downloads clean versions of corrupted components from Windows Update",
+          "preconditions": ["Internet access; Windows Update functioning for component download"],
+          "postconditions": ["Component store repaired; follow-up SFC /scannow recommended"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "sfc found corrupt files but couldn't fix them", "intent": "sfc couldn't fix" },
+        { "phrase": "windows update keeps failing error code 0x800f081f", "intent": "update error code" },
+        { "phrase": "how to repair windows without reinstalling", "intent": "repair without reinstall" },
+        { "phrase": "can't install any windows updates they all fail", "intent": "all updates fail" },
+        { "phrase": "dism says component store is corrupted", "intent": "corrupted components" }
+      ],
+      "relevantEventIds": [1001, 20, 31],
+      "keywords": ["DISM", "RestoreHealth", "component", "store", "unfixable", "sfc", "scannow", "windows update", "failing"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "reset_windows_update",
+      "buttonName": "Reset Windows Update",
+      "category": "System Repair",
+      "powershellCommand": "Stop-Service wuauserv,bits,cryptsvc -Force; Remove-Item $env:WINDIR\\SoftwareDistribution\\* -Recurse -Force -EA 0; Start-Service wuauserv,bits,cryptsvc",
+      "tauriCommand": "execute_fix",
+      "tauriArgs": { "fixId": "reset_windows_update" },
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "Corrupted or stuck Windows Update download cache causing update failures",
+          "symptoms": [
+            "Updates stuck at Downloading 0% or Pending install for days",
+            "Update history shows repeated failures",
+            "Windows Update page hangs or shows spinning circle forever",
+            "Something went wrong in Windows Update",
+            "Updates install then roll back on restart"
+          ],
+          "whyItWorks": "Stops WU services, clears SoftwareDistribution cache, then restarts fresh",
+          "preconditions": ["No active update installation in progress"],
+          "postconditions": ["Windows Update cache cleared; pending downloads restarted"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "windows update stuck downloading forever", "intent": "update stuck" },
+        { "phrase": "updates keep failing and rolling back", "intent": "updates roll back" },
+        { "phrase": "how to fix windows update not working", "intent": "fix windows update" },
+        { "phrase": "windows update says something went wrong try again", "intent": "update error message" },
+        { "phrase": "can't install the latest windows update", "intent": "latest update fails" }
+      ],
+      "relevantEventIds": [20, 25, 31, 34, 35, 1000],
+      "keywords": ["windows", "update", "stuck", "downloading", "failing", "SoftwareDistribution", "cache", "reset", "rolling back"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "restart_spooler",
+      "buttonName": "Restart Print Spooler",
+      "category": "Services",
+      "powershellCommand": "Restart-Service Spooler -Force",
+      "tauriCommand": "execute_fix",
+      "tauriArgs": { "fixId": "restart_spooler" },
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "Print Spooler service hung or crashed, causing all printer operations to fail",
+          "symptoms": [
+            "Printer is offline when it's powered on and connected",
+            "Print jobs stuck in queue saying printing but nothing happens",
+            "Can't cancel or delete print jobs",
+            "Print Spooler service is not running error",
+            "Adding a printer hangs forever"
+          ],
+          "whyItWorks": "Stops and restarts the Print Spooler service, clearing stuck print jobs",
+          "preconditions": ["Printer is powered on and connected"],
+          "postconditions": ["Print Spooler restarted; stuck jobs cleared; printing should resume"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "my printer says printing but nothing comes out", "intent": "printer not printing" },
+        { "phrase": "how to clear stuck print jobs on windows", "intent": "clear stuck prints" },
+        { "phrase": "printer is offline but it's turned on and connected", "intent": "printer says offline" },
+        { "phrase": "can't delete a print job that's stuck forever", "intent": "stuck print job" },
+        { "phrase": "print spooler keeps stopping on my computer", "intent": "spooler stopping" }
+      ],
+      "relevantEventIds": [3, 7031, 7034],
+      "keywords": ["printer", "spooler", "stuck", "queue", "printing", "offline", "delete", "job", "cancel"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "clear_print_queue",
+      "buttonName": "Clear Print Queue",
+      "category": "Services",
+      "powershellCommand": "Get-PrintJob -PrinterName * | Remove-PrintJob; Restart-Service Spooler -Force",
+      "tauriCommand": "execute_fix",
+      "tauriArgs": { "fixId": "clear_print_queue" },
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "Corrupted print jobs stuck in queue preventing all new print jobs",
+          "symptoms": [
+            "Specific document stuck and blocks everything behind it",
+            "Print queue shows Error - Printing for one job",
+            "Can't delete individual print jobs from queue window",
+            "Printer appears constantly processing but never prints"
+          ],
+          "whyItWorks": "Removes ALL print jobs from all printers, then restarts spooler",
+          "preconditions": ["Print Spooler restart alone didn't fix the issue"],
+          "postconditions": ["All print queues emptied; lost jobs need to be re-sent"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "one document stuck in printer queue blocking everything", "intent": "blocked print queue" },
+        { "phrase": "how to force clear all print jobs at once", "intent": "clear all prints" },
+        { "phrase": "print queue says error printing and won't cancel", "intent": "error printing" },
+        { "phrase": "can't remove print jobs even as administrator", "intent": "admin can't clear print" },
+        { "phrase": "printer was working now all jobs just sit there", "intent": "jobs stuck sitting" }
+      ],
+      "relevantEventIds": [3, 372, 7031, 7034],
+      "keywords": ["print", "queue", "clear", "stuck", "job", "spooler", "cancel", "delete", "blocking"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "restart_dns_client",
+      "buttonName": "Restart DNS Client",
+      "category": "Services",
+      "powershellCommand": "sc.exe stop Dnscache; sc.exe start Dnscache",
+      "tauriCommand": "restart_service",
+      "tauriArgs": { "name": "Dnscache" },
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "DNS Client service (Dnscache) hung or not responding",
+          "symptoms": [
+            "Flushing DNS alone doesn't fix the problem",
+            "Intermittent server DNS address could not be found errors",
+            "DNS queries hang for 30+ seconds before timing out",
+            "DNS Client service shows as Stopping indefinitely"
+          ],
+          "whyItWorks": "Restarts the Dnscache service and flushes DNS cache as a side effect",
+          "preconditions": ["Flush DNS Cache has been tried first"],
+          "postconditions": ["DNS Client service restarted; all cached entries flushed"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "websites keep saying server dns address not found", "intent": "DNS not found recurring" },
+        { "phrase": "flushing dns didn't fix my internet problem", "intent": "flush DNS didn't help" },
+        { "phrase": "browser keeps timing out but internet is connected", "intent": "browser timeout" },
+        { "phrase": "some websites load some don't on every browser", "intent": "inconsistent website access" },
+        { "phrase": "dns problems keep coming back after fixing", "intent": "recurring DNS issues" }
+      ],
+      "relevantEventIds": [1014, 1015, 1016, 7031, 7034],
+      "keywords": ["DNS", "client", "service", "restart", "flush", "name", "resolution", "intermittent", "recurring"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "restart_wu_service",
+      "buttonName": "Restart Windows Update",
+      "category": "Services",
+      "powershellCommand": "Restart-Service wuauserv -Force",
+      "tauriCommand": "restart_service",
+      "tauriArgs": { "name": "wuauserv" },
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "Windows Update service hung, preventing manual update checks",
+          "symptoms": [
+            "Check for updates button does nothing",
+            "Windows Update page shows spinning circle indefinitely",
+            "Updates found but won't start downloading",
+            "WU service consuming high CPU while doing nothing",
+            "Windows Update Settings page crashes"
+          ],
+          "whyItWorks": "Stops and restarts wuauserv without touching cached download files",
+          "preconditions": ["No active update download/install in progress"],
+          "postconditions": ["Windows Update service restarted; existing update cache preserved"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "check for updates button does nothing", "intent": "check updates broken" },
+        { "phrase": "windows update spinning circle forever", "intent": "update spinning" },
+        { "phrase": "windows update settings page won't open", "intent": "update page broken" },
+        { "phrase": "how to restart windows update service", "intent": "restart update service" },
+        { "phrase": "updates found but won't download", "intent": "updates won't download" }
+      ],
+      "relevantEventIds": [7031, 7034, 20, 25],
+      "keywords": ["windows", "update", "service", "restart", "stuck", "spinning", "check", "download"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "restart_bits",
+      "buttonName": "Restart BITS",
+      "category": "Services",
+      "powershellCommand": "Restart-Service BITS -Force",
+      "tauriCommand": "restart_service",
+      "tauriArgs": { "name": "BITS" },
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "Background Intelligent Transfer Service (BITS) hung, preventing background downloads",
+          "symptoms": [
+            "Windows Update stuck at 0% downloading",
+            "Store app downloads stuck at pending",
+            "Defender definition updates not downloading",
+            "Large file transfers stalling in background apps"
+          ],
+          "whyItWorks": "Restarts BITS, which manages all background download queues for Windows",
+          "preconditions": ["Windows Update service has been checked first"],
+          "postconditions": ["BITS restarted; active download queues may need re-initiation"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "windows update stuck at 0 percent downloading", "intent": "update stuck at 0" },
+        { "phrase": "microsoft store apps won't download stuck pending", "intent": "store apps stuck" },
+        { "phrase": "defender updates not downloading", "intent": "defender won't update" },
+        { "phrase": "background downloads keep stopping", "intent": "downloads keep stopping" },
+        { "phrase": "windows update downloading but never finishes", "intent": "download never finishes" }
+      ],
+      "relevantEventIds": [7031, 7034, 59, 60],
+      "keywords": ["BITS", "download", "background", "stuck", "0%", "pending", "store", "defender"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "restart_wmi_service",
+      "buttonName": "Restart WMI",
+      "category": "Services",
+      "powershellCommand": "Restart-Service winmgmt -Force",
+      "tauriCommand": "restart_service",
+      "tauriArgs": { "name": "winmgmt" },
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "Windows Management Instrumentation (WMI) repository corrupted or hung",
+          "symptoms": [
+            "SCCM client shows errors",
+            "System Information (msinfo32) hangs",
+            "PowerShell WMI/CIM queries fail",
+            "Monitoring agents report errors",
+            "Event log shows WMI errors (ID 10)"
+          ],
+          "whyItWorks": "Restarts the WMI service; may briefly disrupt dependent services",
+          "preconditions": ["Repair WMI has been tried first"],
+          "postconditions": ["WMI restarted; SCCM and monitoring agents may briefly disconnect"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "system information tool hangs when I open it", "intent": "system info hangs" },
+        { "phrase": "sccm software center shows errors", "intent": "SCCM errors" },
+        { "phrase": "powershell commands keep failing with wmi errors", "intent": "PowerShell WMI errors" },
+        { "phrase": "how to restart wmi service windows", "intent": "restart WMI" },
+        { "phrase": "event viewer showing wmi errors", "intent": "WMI event errors" }
+      ],
+      "relevantEventIds": [10, 5612, 5630, 7031, 7034],
+      "keywords": ["WMI", "winmgmt", "service", "restart", "SCCM", "monitoring", "queries", "failing", "errors"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "schedule_restart",
+      "buttonName": "Schedule Restart (5m)",
+      "category": "Session Control",
+      "powershellCommand": "shutdown /r /t 300 /c \"ShiroScout scheduled restart\"",
+      "tauriCommand": "run_ps",
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "System needs a reboot to apply pending changes but user needs time to save work",
+          "symptoms": [
+            "Restart required prompt from Windows Update",
+            "Applications showing restart to complete installation",
+            "System running slowly after days of uptime",
+            "Memory leaks causing degraded performance"
+          ],
+          "whyItWorks": "Sends a 5-minute countdown restart with dialog warning active users",
+          "preconditions": ["User has been warned about the restart"],
+          "postconditions": ["5-minute countdown begins; can be cancelled with shutdown /a"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to schedule a restart on windows", "intent": "schedule restart" },
+        { "phrase": "computer needs restart but I'm working", "intent": "delayed restart" },
+        { "phrase": "windows wants me to restart for updates", "intent": "update restart needed" },
+        { "phrase": "my PC has been on for a week and is slow", "intent": "uptime too long" },
+        { "phrase": "can I delay the restart after updates install", "intent": "delay restart" }
+      ],
+      "relevantEventIds": [1074, 6006, 6008],
+      "keywords": ["restart", "schedule", "reboot", "shutdown", "5 minutes", "countdown", "updates"],
+      "rebootRequired": true,
+      "confirmationRequired": true
+    },
+    {
+      "id": "check_defender",
+      "buttonName": "Check Defender Status",
+      "category": "Security",
+      "powershellCommand": "Get-MpComputerStatus | Select-Object AntivirusEnabled,RealTimeProtectionEnabled,AntivirusSignatureLastUpdated | Format-List",
+      "tauriCommand": "run_ps",
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Uncertain whether Windows Defender is functioning and current",
+          "symptoms": [
+            "Security Center shows Unknown for virus protection",
+            "Recent malware scare makes user want to verify protection",
+            "System tray shows warning about antivirus",
+            "Defender icon missing from taskbar"
+          ],
+          "whyItWorks": "Displays AV enabled state, real-time protection status, and signature age",
+          "preconditions": ["Windows Defender is the active AV"],
+          "postconditions": ["Status displayed; no changes made"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "is my antivirus actually working", "intent": "verify antivirus" },
+        { "phrase": "how to check if windows defender is on", "intent": "check defender on" },
+        { "phrase": "security center says virus protection unknown", "intent": "protection unknown" },
+        { "phrase": "why is there a red X on my defender icon", "intent": "defender red X" },
+        { "phrase": "how do I know if my computer is protected", "intent": "check protection" }
+      ],
+      "relevantEventIds": [1000, 5001, 3002, 5008],
+      "keywords": ["defender", "status", "antivirus", "enabled", "protection", "check", "verify", "secure"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "list_quarantine",
+      "buttonName": "List Quarantined Items",
+      "category": "Security",
+      "powershellCommand": "Get-MpThreat | Select-Object ThreatName,SeverityID,Status | Format-Table",
+      "tauriCommand": "run_ps",
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Need to review what threats Defender has detected and isolated",
+          "symptoms": [
+            "Defender found a threat and user wants to know what it was",
+            "Multiple threats detected and quarantined",
+            "Unsure if a detected item is a false positive",
+            "Threat history needs review for compliance audit"
+          ],
+          "whyItWorks": "Displays all threats currently in Defender quarantine with severity",
+          "preconditions": ["Defender has detected and quarantined threats"],
+          "postconditions": ["Quarantine list displayed; no items removed or restored"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "what did windows defender find on my computer", "intent": "what did defender find" },
+        { "phrase": "how to see quarantined viruses in defender", "intent": "view quarantined" },
+        { "phrase": "defender said it found a threat what was it", "intent": "threat details" },
+        { "phrase": "is the thing defender quarantined a real virus", "intent": "false positive check" },
+        { "phrase": "how to check what defender removed from my PC", "intent": "check removed threats" }
+      ],
+      "relevantEventIds": [1006, 1007, 1008, 1116, 1118, 1119],
+      "keywords": ["defender", "quarantine", "threats", "virus", "detected", "found", "list", "history"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "update_defender_sigs",
+      "buttonName": "Update Definitions",
+      "category": "Security",
+      "powershellCommand": "Update-MpSignature",
+      "tauriCommand": "run_ps",
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Defender signatures are out of date, potentially missing new threats",
+          "symptoms": [
+            "Virus definitions out of date warning",
+            "Defender last updated days/weeks ago",
+            "Manually triggered update to ensure latest protection",
+            "Preparing for offline scan"
+          ],
+          "whyItWorks": "Downloads and installs latest virus definitions from Microsoft Update",
+          "preconditions": ["Internet connectivity"],
+          "postconditions": ["Defender definitions updated to latest available version"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to update windows defender manually", "intent": "manual defender update" },
+        { "phrase": "virus definitions are out of date on my PC", "intent": "definitions outdated" },
+        { "phrase": "defender won't update automatically", "intent": "defender auto update broken" },
+        { "phrase": "how to make sure my antivirus is up to date", "intent": "ensure AV current" },
+        { "phrase": "security intelligence update for windows defender", "intent": "security intelligence" }
+      ],
+      "relevantEventIds": [2000, 2001, 2002, 2003],
+      "keywords": ["defender", "definitions", "update", "signatures", "virus", "outdated", "security", "intelligence"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "enable_realtime",
+      "buttonName": "Enable Real-Time Prot.",
+      "category": "Security",
+      "powershellCommand": "Set-MpPreference -DisableRealtimeMonitoring $false",
+      "tauriCommand": "run_ps",
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Real-time protection was disabled and needs to be re-enabled",
+          "symptoms": [
+            "Real-time protection is off notification",
+            "Security Center shows red warning",
+            "Defender icon has red X",
+            "Another AV was uninstalled but Defender didn't reactivate"
+          ],
+          "whyItWorks": "Re-enables Defender's real-time scanning engine",
+          "preconditions": ["No other active AV conflicting; Defender not disabled by group policy"],
+          "postconditions": ["Real-time protection re-enabled; active threat monitoring resumes"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to turn on real time protection in defender", "intent": "turn on protection" },
+        { "phrase": "windows defender real time protection is off", "intent": "protection is off" },
+        { "phrase": "antivirus turned off and won't turn back on", "intent": "AV won't enable" },
+        { "phrase": "security center says virus protection disabled", "intent": "protection disabled" },
+        { "phrase": "defender stopped working after I uninstalled another antivirus", "intent": "defender after AV removal" }
+      ],
+      "relevantEventIds": [5001, 5007],
+      "keywords": ["defender", "real-time", "protection", "enable", "turn on", "disabled", "off", "red X"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "defender_quick_scan",
+      "buttonName": "Defender Quick Scan",
+      "category": "Security",
+      "powershellCommand": "Start-MpScan -ScanType QuickScan",
+      "tauriCommand": "run_defender_quick_scan",
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "durationEstimate": "1-5 min bg",
+      "background": true,
+      "problemScenarios": [
+        {
+          "problem": "Suspected malware infection but need fast scan of critical areas",
+          "symptoms": [
+            "Computer acting strangely (pop-ups, slow, new toolbars)",
+            "Suspicious file was downloaded",
+            "Redirected browser searches",
+            "Unknown processes in Task Manager",
+            "User clicked on suspicious email attachment"
+          ],
+          "whyItWorks": "Scans startup items, running processes, registry run keys, and system directories",
+          "preconditions": ["Defender definitions are up to date"],
+          "postconditions": ["Quick scan completed in 1-5 minutes; results in Windows Security"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to scan my computer for viruses fast", "intent": "quick virus scan" },
+        { "phrase": "my computer is acting weird pop ups everywhere", "intent": "weird popups" },
+        { "phrase": "I think I downloaded a virus what do I do", "intent": "possible virus" },
+        { "phrase": "browser keeps redirecting me to weird sites", "intent": "browser redirect" },
+        { "phrase": "quick virus scan windows defender", "intent": "quick defender scan" }
+      ],
+      "relevantEventIds": [1000, 1001, 1006, 1007, 1008],
+      "keywords": ["defender", "quick", "scan", "virus", "malware", "popups", "suspicious", "redirect", "weird"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "defender_full_scan",
+      "buttonName": "Defender Full Scan",
+      "category": "Security",
+      "powershellCommand": "Start-MpScan -ScanType FullScan",
+      "tauriCommand": "run_defender_full_scan",
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "durationEstimate": "30-90 min bg",
+      "background": true,
+      "problemScenarios": [
+        {
+          "problem": "Deep malware infection suspected that Quick Scan may have missed",
+          "symptoms": [
+            "Quick Scan found nothing but computer still acting compromised",
+            "Ransomware encryption detected",
+            "Files disappearing or being corrupted",
+            "Camera/microphone lights come on unexpectedly",
+            "Persistent malware that keeps coming back"
+          ],
+          "whyItWorks": "Deep scan of every accessible file on all drives including archives",
+          "preconditions": ["Quick Scan has been run first; system can run 30-90+ minutes"],
+          "postconditions": ["Full scan runs in background 30-90+ minutes; results in Windows Security"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "deep scan my entire computer for viruses", "intent": "deep full scan" },
+        { "phrase": "quick scan found nothing but my PC is still infected", "intent": "still infected" },
+        { "phrase": "I think I have ransomware what should I scan", "intent": "ransomware scan" },
+        { "phrase": "why is my computer still slow after virus scan", "intent": "still slow post-scan" },
+        { "phrase": "full system virus scan windows defender", "intent": "full defender scan" }
+      ],
+      "relevantEventIds": [1000, 1001, 1006, 1007, 1008, 1116, 1118, 1119],
+      "keywords": ["defender", "full", "scan", "deep", "ransomware", "virus", "malware", "infected", "persistent"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "check_activation",
+      "buttonName": "Check Activation",
+      "category": "Licensing",
+      "powershellCommand": "slmgr /xpr",
+      "tauriCommand": "run_ps",
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Uncertainty about Windows license activation status",
+          "symptoms": [
+            "Activate Windows watermark on desktop",
+            "Windows activation expired warning",
+            "Recently changed hardware triggering reactivation",
+            "Personalization settings grayed out"
+          ],
+          "whyItWorks": "Displays current activation status and expiration date — read-only",
+          "preconditions": ["None"],
+          "postconditions": ["Activation status displayed; no changes made"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to check if windows is activated", "intent": "check activation" },
+        { "phrase": "activate windows watermark won't go away", "intent": "watermark removal" },
+        { "phrase": "is my windows license about to expire", "intent": "license expiry" },
+        { "phrase": "windows says I need to activate again", "intent": "reactivation needed" },
+        { "phrase": "why can't I change my desktop background", "intent": "personalization locked" }
+      ],
+      "relevantEventIds": [8198, 8200, 8208],
+      "keywords": ["activation", "license", "windows", "activate", "watermark", "expired", "key", "product key"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "power_diag",
+      "buttonName": "Power Diagnostics",
+      "category": "Licensing & Power",
+      "powershellCommand": "powercfg /energy /output C:\\PowerReport.html",
+      "tauriCommand": "run_energy_report",
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "durationEstimate": "~60 sec bg",
+      "background": true,
+      "problemScenarios": [
+        {
+          "problem": "Laptop battery drains unusually fast or system not entering sleep properly",
+          "symptoms": [
+            "Battery lasts only 1 hour when it should last 4+",
+            "Laptop gets hot even when idle",
+            "Computer won't go to sleep when lid closed",
+            "Wakes from sleep randomly at night",
+            "Fans running constantly on battery power"
+          ],
+          "whyItWorks": "Runs 60-second power trace analyzing CPU states and device power policies",
+          "preconditions": ["Laptop is on battery power"],
+          "postconditions": ["HTML report generated at C:\\PowerReport.html"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "why does my laptop battery die so fast", "intent": "battery draining" },
+        { "phrase": "how to check what is draining my battery", "intent": "find battery drain" },
+        { "phrase": "laptop gets really hot even when not doing anything", "intent": "laptop overheating" },
+        { "phrase": "computer wakes up from sleep by itself", "intent": "unwanted wake" },
+        { "phrase": "battery life suddenly got worse after update", "intent": "battery worse after update" }
+      ],
+      "relevantEventIds": [1, 41, 42],
+      "keywords": ["battery", "power", "diagnostics", "drain", "sleep", "wake", "hot", "laptop", "energy"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "set_high_perf",
+      "buttonName": "Set High Performance",
+      "category": "Licensing & Power",
+      "powershellCommand": "powercfg -setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
+      "tauriCommand": "run_ps",
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "Power saving features throttling performance when maximum speed is needed",
+          "symptoms": [
+            "Computer feels sluggish during gaming or video editing",
+            "CPU stuck at low clock speed",
+            "Applications render slowly",
+            "File transfers take longer than expected"
+          ],
+          "whyItWorks": "Activates High Performance power plan, disabling CPU throttling",
+          "preconditions": ["System is plugged in (for laptops)"],
+          "postconditions": ["High Performance plan active; reduced battery life on laptops"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to make my computer run faster", "intent": "speed up PC" },
+        { "phrase": "computer is slow even when plugged in", "intent": "slow when plugged in" },
+        { "phrase": "games are laggy on my gaming laptop", "intent": "gaming lag" },
+        { "phrase": "why is my CPU speed stuck low", "intent": "low CPU speed" },
+        { "phrase": "how to turn off power saving mode", "intent": "disable power saving" }
+      ],
+      "relevantEventIds": [],
+      "keywords": ["high", "performance", "power", "plan", "speed", "slow", "throttling", "CPU", "gaming"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "trigger_activation",
+      "buttonName": "Trigger Activation",
+      "category": "Licensing & Power",
+      "powershellCommand": "slmgr /ato",
+      "tauriCommand": "run_ps",
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "Windows needs to contact Microsoft activation servers to validate license",
+          "symptoms": [
+            "Windows shows as not activated despite valid key",
+            "Activation troubleshooting suggests online activation",
+            "Hardware change triggered deactivation",
+            "KMS client can't reach KMS server"
+          ],
+          "whyItWorks": "Contacts Microsoft activation servers to activate or re-activate",
+          "preconditions": ["Internet connectivity; valid product key installed"],
+          "postconditions": ["Windows activation state may change; activation servers contacted"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to activate windows online", "intent": "online activation" },
+        { "phrase": "windows not activated after reinstalling", "intent": "reinstall activation" },
+        { "phrase": "changed my hard drive now windows says not activated", "intent": "hardware change activation" },
+        { "phrase": "windows activation troubleshooting online activation", "intent": "activation troubleshooter" },
+        { "phrase": "activate windows by phone not working online", "intent": "activation alternative" }
+      ],
+      "relevantEventIds": [8198, 8200, 8208, 12293],
+      "keywords": ["activate", "activation", "online", "slmgr", "ato", "license", "windows", "validate"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "list_gpos",
+      "buttonName": "List Applied GPOs",
+      "category": "Group Policy",
+      "powershellCommand": "gpresult /r",
+      "tauriCommand": "run_ps",
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Need to verify which Group Policy Objects are applied to this machine",
+          "symptoms": [
+            "User reports settings being enforced that shouldn't be",
+            "Software unexpectedly installed or removed",
+            "Desktop shortcuts keep appearing",
+            "Certain Control Panel items locked out"
+          ],
+          "whyItWorks": "Displays a text summary of all applied GPOs — read-only",
+          "preconditions": ["Domain-joined machine"],
+          "postconditions": ["GPO list displayed; no changes made"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "why are some settings locked on my work computer", "intent": "settings locked" },
+        { "phrase": "company keeps changing my desktop settings", "intent": "company changes" },
+        { "phrase": "how to see what group policies are applied", "intent": "view policies" },
+        { "phrase": "why can't I change this setting on my PC", "intent": "can't change setting" },
+        { "phrase": "what policies are enforced on my work laptop", "intent": "work policies" }
+      ],
+      "relevantEventIds": [1058, 1085, 7016],
+      "keywords": ["GPO", "group", "policy", "applied", "list", "locked", "settings", "company", "work"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "rejoin_check",
+      "buttonName": "Rejoin Domain Check",
+      "category": "Group Policy",
+      "powershellCommand": "Test-ComputerSecureChannel -Verbose",
+      "tauriCommand": "run_ps",
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Domain trust relationship may be broken, preventing domain authentication",
+          "symptoms": [
+            "Trust relationship failed error at login",
+            "Can't log in with domain account",
+            "Network drives won't map",
+            "Domain password changes not syncing"
+          ],
+          "whyItWorks": "Tests domain secure channel without attempting any repair — read-only",
+          "preconditions": ["Domain-joined machine"],
+          "postconditions": ["Trust status reported; if broken, Repair Domain Trust is next step"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "trust relationship failed error when logging in", "intent": "trust error login" },
+        { "phrase": "can't log into work computer domain account", "intent": "domain login fail" },
+        { "phrase": "domain trust broken after restoring from backup", "intent": "trust after restore" },
+        { "phrase": "network drives won't connect work computer", "intent": "drives not connecting" },
+        { "phrase": "work login says domain not available", "intent": "domain unavailable" }
+      ],
+      "relevantEventIds": [5723, 3210, 4096],
+      "keywords": ["domain", "trust", "relationship", "broken", "login", "secure", "channel", "failed"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "gpresult_html",
+      "buttonName": "GPResult Report",
+      "category": "Group Policy",
+      "powershellCommand": "gpresult /h C:\\GPReport.html /f; Start-Process C:\\GPReport.html",
+      "tauriCommand": "run_ps",
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Need detailed HTML report of all applied policies for audit or troubleshooting",
+          "symptoms": [
+            "Troubleshooting why specific settings are applied",
+            "Preparing for compliance audit",
+            "Comparing policy applications across machines",
+            "Verifying new policy deployments took effect"
+          ],
+          "whyItWorks": "Generates comprehensive HTML report and opens in browser — read-only",
+          "preconditions": ["Domain-joined machine"],
+          "postconditions": ["HTML report saved to C:\\GPReport.html and opened"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to get a report of all group policy settings", "intent": "policy report" },
+        { "phrase": "need to see what group policies are on this computer", "intent": "computer policies" },
+        { "phrase": "generate group policy report for auditor", "intent": "audit report" },
+        { "phrase": "check if new group policy was applied to my PC", "intent": "verify new policy" },
+        { "phrase": "how to export group policy settings to html", "intent": "export settings" }
+      ],
+      "relevantEventIds": [1058, 1085],
+      "keywords": ["GPResult", "report", "HTML", "group", "policy", "audit", "compliance", "settings"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "sync_dc_time",
+      "buttonName": "Sync DC Time",
+      "category": "Group Policy",
+      "powershellCommand": "w32tm /resync /force",
+      "tauriCommand": "run_ps",
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "System clock has drifted more than 5 minutes from domain controller",
+          "symptoms": [
+            "Clock on this computer is not synchronized with domain error",
+            "Kerberos authentication errors in event log",
+            "Mapped drives disconnect",
+            "There is a time difference between client and server"
+          ],
+          "whyItWorks": "Forces NTP time synchronization with the domain time source",
+          "preconditions": ["Domain-joined machine; can reach domain controller on network"],
+          "postconditions": ["System clock synced to domain time; Kerberos auth window restored"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "computer clock is wrong and I can't log in", "intent": "wrong clock login" },
+        { "phrase": "time synchronization error when accessing network", "intent": "time sync error" },
+        { "phrase": "computer time keeps getting out of sync", "intent": "drifting clock" },
+        { "phrase": "mapped drives keep disconnecting randomly", "intent": "drives disconnecting" },
+        { "phrase": "how to sync computer time with work server", "intent": "sync time" }
+      ],
+      "relevantEventIds": [35, 36, 37, 38, 5723],
+      "keywords": ["time", "sync", "clock", "domain", "Kerberos", "drift", "resync", "NTP", "wrong"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "gpupdate_force",
+      "buttonName": "Force GPUpdate",
+      "category": "Group Policy",
+      "powershellCommand": "gpupdate /force",
+      "tauriCommand": "run_gpupdate",
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "Group Policy changes haven't applied yet and need immediate enforcement",
+          "symptoms": [
+            "IT admin made policy change and needs it to apply now",
+            "New drive maps or printers not appearing",
+            "Security policy changes not yet enforced",
+            "Software deployment through GPO not starting"
+          ],
+          "whyItWorks": "Forces immediate Group Policy refresh for computer and user",
+          "preconditions": ["Domain-joined machine; user aware new policies may apply immediately"],
+          "postconditions": ["All GPOs re-applied; new restrictions or software may appear immediately"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to force group policy update immediately", "intent": "force policy update" },
+        { "phrase": "IT made changes but they aren't showing on my PC", "intent": "IT changes missing" },
+        { "phrase": "new drives aren't showing up after policy change", "intent": "new drives missing" },
+        { "phrase": "gpupdate force not applying new policies", "intent": "gpupdate not working" },
+        { "phrase": "how to refresh group policy without restarting", "intent": "refresh without restart" }
+      ],
+      "relevantEventIds": [1058, 1085],
+      "keywords": ["GPUpdate", "force", "group", "policy", "refresh", "apply", "immediately", "IT", "changes"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "repair_trust",
+      "buttonName": "Repair Domain Trust",
+      "category": "Group Policy",
+      "powershellCommand": "Test-ComputerSecureChannel -Repair -Credential (Get-Credential)",
+      "tauriCommand": "run_ps",
+      "safetyTier": "HIGH RISK",
+      "safetyLevel": 3,
+      "problemScenarios": [
+        {
+          "problem": "Domain secure channel is broken, preventing all domain authentication",
+          "symptoms": [
+            "The trust relationship between this workstation and the primary domain failed",
+            "Cannot log in with any domain account",
+            "Rejoin Domain Check confirmed trust is broken",
+            "Machine was restored from snapshot/backup"
+          ],
+          "whyItWorks": "Re-establishes the secure channel between workstation and domain",
+          "preconditions": ["Rejoin Domain Check confirmed break; domain admin credentials available"],
+          "postconditions": ["Secure channel repaired; domain authentication restored; may require reboot"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "trust relationship failed how to fix it", "intent": "fix trust" },
+        { "phrase": "how to rejoin domain without leaving and rejoining", "intent": "rejoin domain" },
+        { "phrase": "workstation domain trust broken repair", "intent": "trust repair" },
+        { "phrase": "can't log in with any domain account on my PC", "intent": "no domain login" },
+        { "phrase": "fix domain trust without reinstalling windows", "intent": "repair without reinstall" }
+      ],
+      "relevantEventIds": [5723, 3210, 4096],
+      "keywords": ["domain", "trust", "repair", "broken", "rejoin", "secure", "channel", "NETLOGON", "admin"],
+      "rebootRequired": true,
+      "confirmationRequired": true
+    },
+    {
+      "id": "start_ccmexec",
+      "buttonName": "Start CcmExec",
+      "category": "SCCM",
+      "powershellCommand": "Start-Service CcmExec -Verbose",
+      "tauriCommand": "start_service",
+      "tauriArgs": { "name": "CcmExec" },
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "SCCM client service stopped, preventing management",
+          "symptoms": [
+            "Software Center is empty or shows errors",
+            "SCCM client shows as inactive in console",
+            "New deployments not reaching machine",
+            "Machine shows as Client = No in ConfigMgr console"
+          ],
+          "whyItWorks": "Starts the CcmExec service that powers the SCCM client",
+          "preconditions": ["SCCM client is installed"],
+          "postconditions": ["CcmExec service started; SCCM client begins communicating"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "software center is empty on my work computer", "intent": "empty software center" },
+        { "phrase": "how to start sccm client service", "intent": "start SCCM client" },
+        { "phrase": "configmgr client not showing in software center", "intent": "client missing" },
+        { "phrase": "IT can't see my computer in sccm", "intent": "PC not in SCCM" },
+        { "phrase": "software center says not connected", "intent": "not connected" }
+      ],
+      "relevantEventIds": [7036, 10002, 10003],
+      "keywords": ["SCCM", "CcmExec", "start", "software", "center", "client", "ConfigMgr", "management"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "hw_inv_cycle",
+      "buttonName": "HW Inventory Cycle",
+      "category": "SCCM",
+      "powershellCommand": "Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000001}'",
+      "tauriCommand": "run_ps",
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Hardware inventory data is stale in SCCM, showing outdated information",
+          "symptoms": [
+            "SCCM reports show wrong RAM, disk, or CPU info",
+            "Recently upgraded hardware not reflected in reports",
+            "Inventory date is weeks old in resource explorer",
+            "Collections based on hardware criteria not updating"
+          ],
+          "whyItWorks": "Triggers immediate hardware inventory collection and upload",
+          "preconditions": ["SCCM client is running"],
+          "postconditions": ["Hardware inventory collected and sent to management point"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to force hardware inventory update in sccm", "intent": "force HW update" },
+        { "phrase": "sccm showing old computer specs after upgrade", "intent": "old specs" },
+        { "phrase": "my computer hardware info is wrong in reports", "intent": "wrong HW info" },
+        { "phrase": "how to update sccm inventory for my PC", "intent": "update inventory" },
+        { "phrase": "sccm not detecting my new RAM or hard drive", "intent": "new hardware not detected" }
+      ],
+      "relevantEventIds": [10100, 10101],
+      "keywords": ["SCCM", "hardware", "inventory", "cycle", "trigger", "update", "specs", "wrong"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "sw_inv_cycle",
+      "buttonName": "SW Inventory Cycle",
+      "category": "SCCM",
+      "powershellCommand": "Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000002}'",
+      "tauriCommand": "run_ps",
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "Installed software inventory not reflecting recent installations/uninstallations",
+          "symptoms": [
+            "Recently installed software not showing in SCCM reports",
+            "Uninstalled software still appearing in inventory",
+            "Software metering data inaccurate",
+            "License compliance reports wrong"
+          ],
+          "whyItWorks": "Triggers immediate software inventory collection and upload",
+          "preconditions": ["SCCM client is running"],
+          "postconditions": ["Software inventory collected and sent to management point"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to update installed software list in sccm", "intent": "update software list" },
+        { "phrase": "sccm not showing my newly installed programs", "intent": "new programs missing" },
+        { "phrase": "software inventory not updating after uninstall", "intent": "uninstall not reflected" },
+        { "phrase": "how to force software scan in configmgr", "intent": "force software scan" },
+        { "phrase": "sccm software reports showing old info", "intent": "old software info" }
+      ],
+      "relevantEventIds": [10100, 10101],
+      "keywords": ["SCCM", "software", "inventory", "cycle", "trigger", "installed", "programs", "report"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "machine_policy",
+      "buttonName": "Machine Policy Retrieval",
+      "category": "SCCM",
+      "powershellCommand": "Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000021}'",
+      "tauriCommand": "run_ps",
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "SCCM client hasn't received updated machine policies",
+          "symptoms": [
+            "New deployments not appearing in Software Center",
+            "Policy changes made hours ago not applying",
+            "Deployment deadline passed but software not installing",
+            "Client settings changes not taking effect"
+          ],
+          "whyItWorks": "Forces client to download and evaluate latest machine policies immediately",
+          "preconditions": ["SCCM client is running"],
+          "postconditions": ["Latest machine policies downloaded and evaluated"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to refresh sccm policies on my computer", "intent": "refresh SCCM policies" },
+        { "phrase": "new software not showing in software center", "intent": "software not showing" },
+        { "phrase": "sccm deployment not appearing on my PC", "intent": "deployment missing" },
+        { "phrase": "IT pushed software but I don't see it yet", "intent": "pushed software missing" },
+        { "phrase": "how to force sccm client to update policies", "intent": "force policy update" }
+      ],
+      "relevantEventIds": [10000, 10002, 10003],
+      "keywords": ["SCCM", "machine", "policy", "retrieval", "update", "deployment", "software", "center"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "sw_update_scan",
+      "buttonName": "Software Update Scan",
+      "category": "SCCM",
+      "powershellCommand": "Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000113}'",
+      "tauriCommand": "run_ps",
+      "safetyTier": "BASIC",
+      "safetyLevel": 1,
+      "problemScenarios": [
+        {
+          "problem": "SCCM client hasn't re-evaluated which software updates are required",
+          "symptoms": [
+            "SCCM reports show patches as Required when they're already installed",
+            "Missing updates that should be showing",
+            "Update compliance reports inaccurate",
+            "Deployment status stuck at Unknown"
+          ],
+          "whyItWorks": "Triggers Software Updates Scan Cycle to re-evaluate update compliance",
+          "preconditions": ["SCCM client is running"],
+          "postconditions": ["Update compliance re-evaluated and reported to management point"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to rescan for updates in sccm", "intent": "rescan updates" },
+        { "phrase": "sccm says I need updates I already installed", "intent": "already installed" },
+        { "phrase": "software updates not showing correctly in sccm", "intent": "updates wrong" },
+        { "phrase": "how to force sccm update scan", "intent": "force update scan" },
+        { "phrase": "update compliance status wrong in configmgr", "intent": "compliance wrong" }
+      ],
+      "relevantEventIds": [10000, 10002, 10003],
+      "keywords": ["SCCM", "software", "update", "scan", "cycle", "compliance", "patches", "evaluate"],
+      "rebootRequired": false,
+      "confirmationRequired": false
+    },
+    {
+      "id": "restart_ccmexec",
+      "buttonName": "Restart CcmExec",
+      "category": "SCCM",
+      "powershellCommand": "Restart-Service CcmExec -Force",
+      "tauriCommand": "restart_service",
+      "tauriArgs": { "name": "CcmExec" },
+      "safetyTier": "ADVANCED",
+      "safetyLevel": 2,
+      "problemScenarios": [
+        {
+          "problem": "SCCM client appears hung or unresponsive",
+          "symptoms": [
+            "Software Center hangs when opened",
+            "SCCM actions don't complete",
+            "Client shows as active but not processing policy",
+            "High CPU from CcmExec process with no progress"
+          ],
+          "whyItWorks": "Restarts SCCM client service, reconnecting to management point",
+          "preconditions": ["Start CcmExec didn't resolve the issue"],
+          "postconditions": ["CcmExec restarted; brief disconnect from management point"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "software center is frozen and won't respond", "intent": "frozen software center" },
+        { "phrase": "how to restart sccm client service", "intent": "restart SCCM client" },
+        { "phrase": "sccm client stuck and not responding", "intent": "client stuck" },
+        { "phrase": "configmgr client needs restart to work again", "intent": "client needs restart" },
+        { "phrase": "ccmexec using high CPU and doing nothing", "intent": "high CPU ccmexec" }
+      ],
+      "relevantEventIds": [7036, 10002, 10003],
+      "keywords": ["SCCM", "CcmExec", "restart", "frozen", "stuck", "unresponsive", "client", "hung"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "clear_event_logs",
+      "buttonName": "Clear Event Logs",
+      "category": "High Risk",
+      "powershellCommand": "wevtutil cl System; wevtutil cl Application; wevtutil cl Security",
+      "tauriCommand": "run_ps",
+      "safetyTier": "HIGH RISK",
+      "safetyLevel": 4,
+      "problemScenarios": [
+        {
+          "problem": "Event logs are full or corrupted and need fresh start for troubleshooting",
+          "symptoms": [
+            "Event logs showing 20GB+ and consuming disk",
+            "System log reporting full",
+            "Troubleshooting requires clean log state",
+            "Prepare system for handoff to new user"
+          ],
+          "whyItWorks": "Permanently wipes System, Application, and Security event logs",
+          "preconditions": ["Logs have been exported/archived if needed for compliance"],
+          "postconditions": ["Event logs wiped clean; audit trail destroyed; cannot be undone"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to clear event logs that are too big", "intent": "clear large logs" },
+        { "phrase": "event viewer says log is full", "intent": "log full" },
+        { "phrase": "system log taking up too much space", "intent": "log using space" },
+        { "phrase": "how to wipe event logs before giving away PC", "intent": "wipe logs before transfer" },
+        { "phrase": "event logs filled with errors after fixing problem", "intent": "clear after fix" }
+      ],
+      "relevantEventIds": [1102, 104],
+      "keywords": ["clear", "event", "logs", "wipe", "full", "system", "security", "application", "audit"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "reset_firewall",
+      "buttonName": "Reset Firewall Rules",
+      "category": "High Risk",
+      "powershellCommand": "netsh advfirewall reset",
+      "tauriCommand": "run_ps",
+      "safetyTier": "HIGH RISK",
+      "safetyLevel": 3,
+      "problemScenarios": [
+        {
+          "problem": "Firewall rules have become corrupted or overly restrictive",
+          "symptoms": [
+            "Apps can't access network even when allowed",
+            "Excessive firewall rules from uninstalled applications",
+            "Malware added malicious firewall rules",
+            "Need to restore factory firewall defaults"
+          ],
+          "whyItWorks": "Resets Windows Firewall to factory defaults, removing ALL custom rules",
+          "preconditions": ["List of needed custom firewall rules has been documented"],
+          "postconditions": ["All custom rules removed; third-party app network access may break"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to reset windows firewall to default", "intent": "reset firewall" },
+        { "phrase": "too many firewall rules after removing programs", "intent": "excess firewall rules" },
+        { "phrase": "apps blocked by firewall but I didn't change anything", "intent": "unexpected blocks" },
+        { "phrase": "windows firewall blocking everything after virus", "intent": "firewall after virus" },
+        { "phrase": "how to clear all firewall rules and start over", "intent": "wipe firewall rules" }
+      ],
+      "relevantEventIds": [2003, 2004, 2005, 2006, 2009],
+      "keywords": ["firewall", "reset", "rules", "factory", "default", "blocked", "network", "apps", "remove"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "disable_firewall",
+      "buttonName": "Disable Firewall (All)",
+      "category": "High Risk",
+      "powershellCommand": "netsh advfirewall set allprofiles state off",
+      "tauriCommand": "run_ps",
+      "safetyTier": "HIGH RISK",
+      "safetyLevel": 4,
+      "problemScenarios": [
+        {
+          "problem": "Need to temporarily disable firewall to isolate connectivity issue",
+          "symptoms": [
+            "Suspecting firewall is blocking a specific application",
+            "Time-critical troubleshooting where firewall is likely culprit",
+            "Testing network connectivity with all software firewalls removed"
+          ],
+          "whyItWorks": "Disables Windows Firewall for Domain, Private, and Public profiles",
+          "preconditions": ["Machine is on a trusted network; this is temporary troubleshooting"],
+          "postconditions": ["Windows Firewall fully disabled; MUST be re-enabled after troubleshooting"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to turn off windows firewall completely", "intent": "disable firewall fully" },
+        { "phrase": "firewall blocking my program how to disable", "intent": "program blocked" },
+        { "phrase": "need to turn off firewall temporarily to test", "intent": "temporary firewall off" },
+        { "phrase": "windows firewall won't let my app connect", "intent": "app blocked by firewall" },
+        { "phrase": "disable all firewall profiles for troubleshooting", "intent": "disable all profiles" }
+      ],
+      "relevantEventIds": [2003, 2004, 2009, 2010],
+      "keywords": ["firewall", "disable", "all", "profiles", "off", "temporarily", "troubleshooting", "blocking"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "disable_defender_rt",
+      "buttonName": "Disable Defender Real-Time",
+      "category": "High Risk",
+      "powershellCommand": "Set-MpPreference -DisableRealtimeMonitoring $true",
+      "tauriCommand": "run_ps",
+      "safetyTier": "HIGH RISK",
+      "safetyLevel": 4,
+      "problemScenarios": [
+        {
+          "problem": "Need to test whether Defender real-time scanning interferes with application",
+          "symptoms": [
+            "Application installation blocked by Defender",
+            "Specific software flagged as false positive",
+            "Performance testing requires AV disabled",
+            "Legacy software conflicts with real-time scanning"
+          ],
+          "whyItWorks": "Disables Defender real-time protection",
+          "preconditions": ["Machine is offline or on isolated trusted network; strictly temporary"],
+          "postconditions": ["Real-time protection disabled; MUST be re-enabled immediately"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to disable windows defender temporarily", "intent": "temp disable defender" },
+        { "phrase": "defender blocking my program from installing", "intent": "install blocked" },
+        { "phrase": "need to turn off antivirus for testing", "intent": "AV off for test" },
+        { "phrase": "windows defender keeps deleting my files", "intent": "files being deleted" },
+        { "phrase": "how to stop defender real time protection", "intent": "stop real-time" }
+      ],
+      "relevantEventIds": [5001, 5007],
+      "keywords": ["defender", "disable", "real-time", "protection", "off", "temporarily", "antivirus", "blocking"],
+      "rebootRequired": false,
+      "confirmationRequired": true
+    },
+    {
+      "id": "chkdsk",
+      "buttonName": "CHKDSK C: (schedule)",
+      "category": "High Risk",
+      "powershellCommand": "echo Y | chkdsk C: /f /r /x",
+      "tauriCommand": "run_ps",
+      "safetyTier": "HIGH RISK",
+      "safetyLevel": 3,
+      "durationEstimate": "~60 min",
+      "problemScenarios": [
+        {
+          "problem": "File system corruption detected that requires offline disk repair",
+          "symptoms": [
+            "Blue screen UNMOUNTABLE_BOOT_VOLUME",
+            "Files becoming corrupted or unreadable",
+            "Disk checks fail during Windows startup",
+            "System freezes randomly with disk activity",
+            "Files and folders disappear"
+          ],
+          "whyItWorks": "Schedules full disk integrity check with auto-repair for next reboot",
+          "preconditions": ["Data backed up; user aware 30-120 minute downtime required"],
+          "postconditions": ["System reboots into chkdsk; 30-120 minute repair; system boots after completion"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to fix corrupted hard drive windows", "intent": "fix corrupt drive" },
+        { "phrase": "blue screen unmountable boot volume error", "intent": "unmountable boot" },
+        { "phrase": "computer keeps freezing and files getting corrupted", "intent": "freeze and corruption" },
+        { "phrase": "hard drive making clicking noises and slow", "intent": "noisy hard drive" },
+        { "phrase": "how to run chkdsk to repair disk errors", "intent": "chkdsk repair" }
+      ],
+      "relevantEventIds": [7, 11, 15, 41, 50, 51, 55, 137],
+      "keywords": ["CHKDSK", "check", "disk", "repair", "corrupted", "blue", "screen", "unmountable", "boot", "volume"],
+      "rebootRequired": true,
+      "confirmationRequired": true
+    },
+    {
+      "id": "rebuild_bcd",
+      "buttonName": "Rebuild BCD",
+      "category": "High Risk",
+      "powershellCommand": "bootrec /rebuildbcd",
+      "tauriCommand": "run_ps",
+      "safetyTier": "HIGH RISK",
+      "safetyLevel": 4,
+      "problemScenarios": [
+        {
+          "problem": "Boot Configuration Data (BCD) store is corrupted or missing",
+          "symptoms": [
+            "BOOTMGR is missing",
+            "Windows fails to start with Boot Configuration Data file missing",
+            "0xc000000f error on boot",
+            "Boot menu missing entries",
+            "Can't boot into Windows after disk clone/migration"
+          ],
+          "whyItWorks": "Scans all disks for Windows installations and rebuilds BCD store",
+          "preconditions": ["Booted from Windows recovery media or recovery environment"],
+          "postconditions": ["BCD rebuilt; Windows should boot; incorrect use can prevent booting"]
+        }
+      ],
+      "userSearchPhrases": [
+        { "phrase": "how to fix bootmgr is missing error", "intent": "bootmgr missing" },
+        { "phrase": "windows won't start boot configuration data missing", "intent": "BCD missing" },
+        { "phrase": "0xc000000f error when starting windows", "intent": "boot error code" },
+        { "phrase": "boot menu disappeared after disk clone", "intent": "boot menu gone" },
+        { "phrase": "how to rebuild boot files windows 11", "intent": "rebuild boot" }
+      ],
+      "relevantEventIds": [],
+      "keywords": ["BCD", "boot", "rebuild", "bootmgr", "missing", "won't", "start", "configuration", "data"],
+      "rebootRequired": true,
+      "confirmationRequired": true
+    }
+  ]
+}

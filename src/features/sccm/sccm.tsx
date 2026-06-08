@@ -253,7 +253,13 @@ const UPDATES = [
 export function SccmUpdates() {
   const { env, addLog } = useEnvironment();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
-  const isSccmLocked = env.sccm !== "running";
+  /**
+   * DEVELOPMENT OVERRIDE — bypass SCCM lock during development.
+   * TODO: Remove this flag and restore lock behaviour before production release.
+   * Tracked by: https://github.com/myitscloud-org/shiroscout/issues/119
+   */
+  const DEV_UNLOCK = true;
+  const isSccmLocked = !DEV_UNLOCK && env.sccm !== "running";
 
   const runTool = useCallback(
     async (label: string, _cmd: string) => {
@@ -532,7 +538,13 @@ export function SccmUpdates() {
 export function SccmActions() {
   const { env, addLog } = useEnvironment();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
-  const isSccmLocked = env.sccm !== "running";
+  /**
+   * DEVELOPMENT OVERRIDE — bypass SCCM lock during development.
+   * TODO: Remove this flag and restore lock behaviour before production release.
+   * Tracked by: https://github.com/myitscloud-org/shiroscout/issues/119
+   */
+  const DEV_UNLOCK = true;
+  const isSccmLocked = !DEV_UNLOCK && env.sccm !== "running";
 
   const runTool = useCallback(
     async (label: string, _cmd: string) => {
@@ -779,7 +791,13 @@ export function SccmSoftwareCenter() {
   const { env, addLog } = useEnvironment();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
   const [apps, setApps] = useState(SW_CENTER_APPS);
-  const isSccmLocked = env.sccm !== "running";
+  /**
+   * DEVELOPMENT OVERRIDE — bypass SCCM lock during development.
+   * TODO: Remove this flag and restore lock behaviour before production release.
+   * Tracked by: https://github.com/myitscloud-org/shiroscout/issues/119
+   */
+  const DEV_UNLOCK = true;
+  const isSccmLocked = !DEV_UNLOCK && env.sccm !== "running";
 
   const runTool = useCallback(
     async (label: string, _cmd: string) => {

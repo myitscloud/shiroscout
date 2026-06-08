@@ -197,8 +197,13 @@ export default function GroupPolicy() {
   const { env, addLog } = useEnvironment();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
 
-  const isDomainLocked =
-    env.envType === "workgroup" || env.envType === "checking";
+  /**
+   * DEVELOPMENT OVERRIDE — bypass domain lock during development.
+   * TODO: Remove this flag and restore lock behaviour before production release.
+   * Tracked by: https://github.com/myitscloud-org/shiroscout/issues/119
+   */
+  const DEV_UNLOCK = true;
+  const isDomainLocked = !DEV_UNLOCK && (env.envType === "workgroup" || env.envType === "checking");
 
   const runTool = useCallback(
     async (label: string, cmd: string) => {

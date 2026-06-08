@@ -775,16 +775,28 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
 }
 
 // ═══════════════════════════════════════════════════════════════
-//  TESTS
+//  TESTS — Fix ID + PS Output Shape Validation (#seam-validation)
 // ═══════════════════════════════════════════════════════════════
+//
+// Fix ID tests: verify known fix IDs are valid (compile-time check).
+//
+// PS shape tests: each runs the actual PowerShell script, parses its
+// JSON output into the expected Rust struct, and asserts deserialization
+// succeeds. This catches shape mismatches between PS output and Rust
+// structs at `cargo test` time — before they fail at runtime.
+//
+// PS tests require PowerShell 7 on the host machine. They run as part of
+// `cargo test` and will fail if PS 7 is unavailable or returns bad output.
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ps::{PsOptions, run_ps};
+
+    // ─── Fix ID Validation ─────────────────────────────────────
 
     #[test]
     fn test_fix_id_valid() {
-        // Verify known fix IDs don't return errors from the match (compile-time check)
         let ids = [
             "flush_dns", "clear_temp", "empty_recycle_bin", "clear_prefetch",
             "disk_cleanup", "release_renew_ip", "flush_arp", "restart_nic",
@@ -793,14 +805,10 @@ mod tests {
             "clear_print_queue", "renew_kerberos", "register_dlls", "reset_ie",
         ];
         for &id in &ids {
-            assert!(matches!(
-                super::get_fix_cmd(id),
-                Ok(_)
-            ), "Unknown fix_id: {}", id);
+            assert!(get_fix_cmd(id).is_ok(), "Unknown fix_id: {}", id);
         }
     }
 
-    // Helper for test
     fn get_fix_cmd(fix_id: &str) -> Result<&'static str, String> {
         match fix_id {
             "flush_dns" => Ok("Clear-DnsClientCache; ipconfig /flushdns"),
@@ -825,5 +833,211 @@ mod tests {
             "reset_ie" => Ok("RunDll32.exe InetCpl.cpl,ResetIEtoDefaults"),
             _ => Err(format!("Unknown fix_id: {}", fix_id)),
         }
+    }
+
+    /// Helper: run a PS command, parse stdout as JSON into T, return error string if it fails.
+    async fn run_and_parse<T: serde::de::DeserializeOwned>(cmd: &str, timeout: u64) -> Result<(T, String), String> {
+        let opts = PsOptions { target: None, timeout_secs: Some(timeout) };
+        let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
+        let stdout = result.stdout.trim().to_string();
+        if stdout.is_empty() {
+            return Err("PS returned empty stdout".to_string());
+        }
+        let json_str = if stdout.starts_with('[') {
+            stdout.clone()
+        } else {
+            format!("[{}]", stdout)
+        };
+        serde_json::from_str::<T>(&json_str)
+            .map(|parsed| (parsed, stdout.clone()))
+            .map_err(|e| format!("deserialization failed: {e}\nRaw: {}", &stdout[..stdout.len().min(300)]))
+    }
+
+    // ─── Dashboard Stats ───────────────────────────────────────
+
+    /// PS output → DashboardStats struct shape must match
+    #[tokio::test]
+    async fn ps_shape_dashboard_stats() {
+        let cmd = r#"
+$os  = Get-CimInstance Win32_OperatingSystem
+$tR  = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
+$uR  = [math]::Round(($os.TotalVisibleMemorySize - $os.FreePhysicalMemory) / 1MB, 1)
+$d   = Get-PSDrive C -ErrorAction SilentlyContinue
+$dT  = if ($d) { [math]::Round(($d.Used + $d.Free) / 1GB) } else { 0 }
+$dU  = if ($d) { [math]::Round($d.Used / 1GB) } else { 0 }
+$up  = (Get-Date) - $os.LastBootUpTime
+$cs  = Get-CimInstance Win32_ComputerSystem
+$bio = Get-CimInstance Win32_BIOS
+$ip  = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -ne '127.0.0.1' -and $_.PrefixOrigin -ne 'WellKnown' } | Select-Object -First 1).IPAddress
+$un  = $cs.UserName -replace '.*\\',''
+$lu  = Get-LocalUser $un -EA 0
+$ll  = if ($lu -and $lu.LastLogon) { $lu.LastLogon.ToString('MMM dd HH:mm') } else { '' }
+[PSCustomObject]@{
+  totalRAM=$tR; usedRAM=$uR; diskTotalGB=$dT; diskUsedGB=$dU
+  uptimeDays=$up.Days; uptimeHours=$up.Hours; lastBoot=$os.LastBootUpTime.ToString('MMM dd HH:mm')
+  osCaption=($os.Caption -replace 'Microsoft Windows ','Windows '); loggedUser=($cs.UserName -replace '.*\\','')
+  lastLogon=$ll; ipAddress=if($ip){$ip}else{''}; serialNum=$bio.SerialNumber
+  manufacturer=$cs.Manufacturer; model=$cs.Model; biosVer=$bio.SMBIOSBIOSVersion; biosDate=$bio.ReleaseDate.ToString('yyyy-MM-dd')
+} | ConvertTo-Json -Compress
+"#;
+        let (_stats, _raw) = run_and_parse::<DashboardStats>(cmd, 25).await
+            .expect("DashboardStats shape should parse from PS output");
+    }
+
+    // ─── Processes ─────────────────────────────────────────────
+
+    #[tokio::test]
+    async fn ps_shape_processes() {
+        let cmd = r#"Get-Process | Select-Object Id,Name,@{n='CPU';e={[math]::Round($_.CPU,2)}},@{n='RamMB';e={[math]::Round($_.WorkingSet64/1MB)}},Path | ConvertTo-Json -Compress -Depth 2"#;
+        let raw = {
+            let opts = PsOptions { target: None, timeout_secs: Some(30) };
+            let result = run_ps(cmd.trim(), opts).await.expect("PS should succeed");
+            let stdout = result.stdout.trim().to_string();
+            if stdout.is_empty() {
+                vec![]
+            } else {
+                #[derive(serde::Deserialize)]
+                struct RawProcess { Id: i32, Name: String, CPU: Option<f64>, RamMB: f64, Path: Option<String> }
+                serde_json::from_str::<Vec<RawProcess>>(&stdout)
+                    .expect("Process list should parse from PS output")
+            }
+        };
+        // At least one process should be running (the test runner itself)
+        assert!(!raw.is_empty(), "Should have at least one running process");
+    }
+
+    // ─── Services ──────────────────────────────────────────────
+
+    #[tokio::test]
+    async fn ps_shape_services() {
+        let cmd = r#"Get-Service | Select-Object Name,DisplayName,@{n='StatusStr';e={$_.Status.ToString()}},@{n='StartStr';e={$_.StartType.ToString()}} | ConvertTo-Json -Compress"#;
+        let (services, _raw) = run_and_parse::<Vec<ServiceInfo>>(cmd, 20).await
+            .expect("ServiceInfo list should parse from PS output");
+        assert!(!services.is_empty(), "Should have at least one service");
+    }
+
+    // ─── Drives ────────────────────────────────────────────────
+
+    #[tokio::test]
+    async fn ps_shape_drives() {
+        let cmd = r#"
+Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -ne $null -and $_.Used -gt 0 } | ForEach-Object {
+    $disk = Get-Disk -Number (Get-Partition -DriveLetter $_.Name[0]).DiskNumber -EA 0
+    $media = if ($disk) { $disk.BusType.ToString() } else { 'Unknown' }
+    $type = switch -Wildcard ($media) { 'NVMe' { 'SSD' } 'SATA' { if ($disk.MediaType -eq 'SSD') {'SSD'} else {'HDD'} } 'USB' { 'USB' } 'SCSI' { 'SSD' } default { 'HDD' } }
+    [PSCustomObject]@{ letter="$($_.Name):"; label=$_.Description; type=$type; totalGB=[math]::Round(($_.Used+$_.Free)/1GB,1); usedGB=[math]::Round($_.Used/1GB,1); filesystem='NTFS'; health='Healthy' }
+} | ConvertTo-Json -Compress
+"#;
+        let (drives, _raw) = run_and_parse::<Vec<DriveInfo>>(cmd, 20).await
+            .expect("DriveInfo list should parse from PS output");
+        assert!(!drives.is_empty(), "Should have at least one drive");
+    }
+
+    // ─── Network Adapters ──────────────────────────────────────
+
+    #[tokio::test]
+    async fn ps_shape_network_adapters() {
+        let cmd = r#"
+Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object {
+    $ip = Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $_.InterfaceIndex -EA 0 | Select-Object -First 1
+    $dns = Get-DnsClientServerAddress -AddressFamily IPv4 -InterfaceIndex $_.InterfaceIndex -EA 0 | Select-Object -First 1
+    [PSCustomObject]@{
+        name=$_.Name; status=$_.Status.ToString()
+        ipv4=if($ip){$ip.IPAddress}else{''}; subnet=if($ip){"$($ip.IPAddress)/$($ip.PrefixLength)"}else{''}
+        gateway=''; dns=if($dns-and$dns.ServerAddresses){($dns.ServerAddresses -join ', ')}else{''}
+        mac=if($_.MacAddress){$_.MacAddress}else{''}; speed=if($_.LinkSpeed){"$([math]::Round($_.LinkSpeed/1e9,1)) Gbps"}else{''}
+    }
+} | ConvertTo-Json -Compress
+"#;
+        let (_adapters, _raw) = run_and_parse::<Vec<AdapterInfo>>(cmd, 15).await
+            .expect("AdapterInfo list should parse from PS output");
+    }
+
+    // ─── Event Viewer ──────────────────────────────────────────
+
+    #[tokio::test]
+    async fn ps_shape_events() {
+        let cmd = r#"
+$evts = @()
+$evts += Get-WinEvent -LogName System -MaxEvents 5 -ErrorAction SilentlyContinue
+$evts += Get-WinEvent -LogName Application -MaxEvents 5 -ErrorAction SilentlyContinue
+$i = 0
+$evts | Sort-Object TimeCreated -Descending | Select-Object -First 10 | ForEach-Object {
+  $i++
+  [PSCustomObject]@{ id=$i; eventId=[int]$_.Id; level=switch($_.Level){1{'Critical'}2{'Error'}3{'Warning'}default{'Information'}}; source=if($_.LogName-eq'Security'){'Security'}elseif($_.LogName-eq'Application'){'Application'}else{'System'}; provider=$_.ProviderName; message=($_.Message -split '\r?\n')[0]; time=$_.TimeCreated.ToString('MM/dd HH:mm:ss') }
+} | ConvertTo-Json -Compress
+"#;
+        let (events, _raw) = run_and_parse::<Vec<EventLogEntry>>(cmd, 30).await
+            .expect("EventLogEntry list should parse from PS output");
+        if !events.is_empty() {
+            assert!(events[0].id > 0, "Event id should be > 0");
+        }
+    }
+
+    // ─── Workstation Features ──────────────────────────────────
+
+    #[tokio::test]
+    async fn ps_shape_workstation_features() {
+        let cmd = r#"
+$rdp = try { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -EA Stop).fDenyTSConnections -eq 0 } catch { $false }
+$psrem = try { if ((Get-Service WinRM -EA 0).Status -eq 'Running') { Test-WSMan -ComputerName localhost -EA 0 | Out-Null; $true } else { $false } } catch { $false }
+$cs = Get-CimInstance Win32_ComputerSystem
+$ws = if ($cs.PartOfDomain) { 'domain' } else { 'workgroup' }
+$sccm = (Test-Path "$env:SystemRoot\CCM") -or ((Get-Service CcmExec -EA 0).Status -eq 'Running')
+[PSCustomObject]@{ workstation=$ws; rdpEnabled=$rdp; psRemotingEnabled=$psrem; sccmInstalled=$sccm } | ConvertTo-Json -Compress
+"#;
+        let (_feat, _raw) = run_and_parse::<WorkstationFeatures>(cmd, 10).await
+            .expect("WorkstationFeatures should parse from PS output");
+    }
+
+    // ─── Windows Update History ────────────────────────────────
+
+    #[tokio::test]
+    async fn ps_shape_update_history() {
+        let cmd = r#"
+try {
+    $session = New-Object -ComObject Microsoft.Update.Session
+    $searcher = $session.CreateUpdateSearcher()
+    $history = $searcher.QueryHistory(0, 10)
+    $history | ForEach-Object {
+        [PSCustomObject]@{
+            title=$_.Title; kb=if($_.Title -match 'KB\d+'){$matches[0]}else{''}
+            installed=$true; date=$_.Date.ToString('yyyy-MM-dd HH:mm')
+            category=if($_.Categories.Count -gt 0){$_.Categories[0].Name}else{'Unknown'}
+        }
+    } | ConvertTo-Json -Compress
+} catch { '[]' }
+"#;
+        // This may return [] if no update history exists — that's still a valid shape
+        let result = run_ps(cmd.trim(), PsOptions { target: None, timeout_secs: Some(20) }).await;
+        if let Ok(result) = result {
+            let stdout = result.stdout.trim();
+            if !stdout.is_empty() && stdout != "[]" {
+                let json_str = if stdout.starts_with('[') { stdout.to_string() } else { format!("[{}]", stdout) };
+                serde_json::from_str::<Vec<WindowsUpdateInfo>>(&json_str)
+                    .expect("WindowsUpdateInfo list should parse from PS output");
+            }
+        }
+    }
+
+    // ─── Dashboard Issues ──────────────────────────────────────
+
+    #[tokio::test]
+    async fn ps_shape_dashboard_issues() {
+        let cmd = r#"
+$issues = @()
+$spl = Get-Service Spooler -EA 0
+if ($spl -and $spl.Status -ne 'Running') { $issues += [PSCustomObject]@{ label='Print Spooler stopped'; badge='Error'; variant='err' } }
+$d = Get-PSDrive C -EA 0
+if ($d) { $pct = [math]::Round($d.Used/($d.Used+$d.Free)*100); if ($pct -gt 90) { $issues += [PSCustomObject]@{ label="High disk usage C: ($pct%)"; badge='Critical'; variant='err' } } elseif ($pct -gt 75) { $issues += [PSCustomObject]@{ label="High disk usage C: ($pct%)"; badge='Warning'; variant='warn' } } }
+if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') { $issues += [PSCustomObject]@{ label='Windows Update: reboot required'; badge='Pending'; variant='warn' } }
+try { $def = Get-MpComputerStatus -EA Stop; $age = [math]::Round(((Get-Date) - $def.AntivirusSignatureLastUpdated).TotalDays); if ($age -gt 7) { $issues += [PSCustomObject]@{ label="Defender signatures $age days old"; badge='Outdated'; variant='err' } } elseif ($age -gt 3) { $issues += [PSCustomObject]@{ label="Defender signatures $age days old"; badge='Stale'; variant='warn' } } else { $issues += [PSCustomObject]@{ label='Defender definitions'; badge='Current'; variant='ok' } } } catch { $issues += [PSCustomObject]@{ label='Defender status unknown'; badge='Unknown'; variant='info' } }
+try { $evts = Get-WinEvent -FilterHashtable @{ LogName='Application','System'; Level=1,2; StartTime=(Get-Date).AddHours(-4) } -MaxEvents 100 -EA 0; if($evts){ $cnt=($evts|Measure-Object).Count; $crit=($evts|Where-Object{$_.Level-eq1}|Measure-Object).Count; $lbl=if($crit-gt0){"$cnt events ($crit critical) in last 4h"}else{"$cnt errors in last 4h"}; $var=if($crit-gt0){'err'}else{'warn'}; $bdg=if($crit-gt0){'Critical'}else{'Errors'}; $issues+=[PSCustomObject]@{label=$lbl;badge=$bdg;variant=$var} } } catch {}
+if ($issues.Count -eq 0) { $issues += [PSCustomObject]@{ label='No active issues detected'; badge='All Clear'; variant='ok' } }
+$issues | ConvertTo-Json -Compress
+"#;
+        let (issues, _raw) = run_and_parse::<Vec<DashboardIssue>>(cmd, 20).await
+            .expect("DashboardIssue list should parse from PS output");
+        assert!(!issues.is_empty(), "Should report at least 'All Clear' or issues");
     }
 }

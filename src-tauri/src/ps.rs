@@ -5,7 +5,6 @@ use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::time::timeout;
-
 /// Validate that a hostname contains only safe characters.
 /// Accepts letters, digits, dots, hyphens, and underscores; max 253 chars.
 /// Used before embedding a hostname into a PowerShell Invoke-Command string.

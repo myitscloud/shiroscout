@@ -1035,6 +1035,113 @@ export default function Advanced() {
             variant="success"
           />
         </Card>
+
+        {/* Disk Tools */}
+        <Card>
+          <GroupTitle
+            color={ss.ledGreen}
+            icon={
+              <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+                <title>Disk Tools</title>
+                <ellipse cx="12" cy="5" rx="9" ry="3" />
+                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+              </svg>
+            }
+          >
+            Disk Tools
+          </GroupTitle>
+          <FixBtn cmd="cleanmgr /d C: /sageset:65535; cleanmgr /d C: /sagerun:65535" info="Runs Disk Cleanup to remove temporary files, Windows Update cache, Recycle Bin, and other system junk." label="Disk Cleanup (C:)" onRun={runTool} status={t("Disk Cleanup (C:)")} variant="success" />
+          <FixBtn cmd="Repair-Volume -DriveLetter C -OfflineScanAndFix" info="Takes C: drive offline, scans for filesystem errors and repairs them. Schedules on next reboot for system drives." label="Repair C: (Offline Scan+Fix)" onRun={runTool} status={t("Repair C: (Offline Scan+Fix)")} variant="warning" />
+          <FixBtn cmd="Optimize-Volume -DriveLetter C -Verbose" info="Defragments HDD or trims SSD on drive C:. May take 5-30 minutes." label="Optimize / Defrag C:" onRun={runTool} status={t("Optimize / Defrag C:")} variant="success" />
+          <FixBtn cmd="Get-PhysicalDisk | Select FriendlyName,MediaType,Size,HealthStatus" info="Lists all physical disks with model, media type, size, and health status." label="Physical Disk Info" onRun={runTool} status={t("Physical Disk Info")} variant="success" />
+          <FixBtn cmd="vssadmin list shadows 2>&1; exit 0" info="Lists all Volume Shadow Copy (VSS) snapshots. Requires admin." label="Shadow Copy (VSS) List" onRun={runTool} status={t("Shadow Copy (VSS) List")} variant="success" />
+          <FixBtn cmd="Dism.exe /online /Cleanup-Image /StartComponentCleanup /ResetBase" info="Removes superseded WinSxS component store entries. Frees disk space permanently. Irreversible." label="Clear WinSxS Cache" onRun={runTool} status={t("Clear WinSxS Cache")} variant="warning" />
+        </Card>
+
+        {/* Ping & Connectivity */}
+        <Card>
+          <GroupTitle
+            color={ss.accentBlue}
+            icon={
+              <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+                <title>Ping</title>
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            }
+          >
+            Ping & Connectivity
+          </GroupTitle>
+          <FixBtn cmd='cmd /c "ping -n 4 8.8.8.8 & exit 0"' info="Pings Google DNS (8.8.8.8) to verify internet reachability. Safe read-only test." label="Ping 8.8.8.8" onRun={runTool} status={t("Ping 8.8.8.8")} variant="success" />
+          <FixBtn cmd="Test-NetConnection google.com -TraceRoute" info="Traces the network path to google.com, showing each hop. Useful for identifying where latency or packet loss occurs." label="Traceroute" onRun={runTool} status={t("Traceroute")} variant="success" />
+          <FixBtn cmd="netstat -ano | Select-Object -First 20" info="Shows active TCP connections and listening ports with owning process IDs. Read-only diagnostic." label="Netstat" onRun={runTool} status={t("Netstat")} variant="success" />
+          <FixBtn cmd="Get-NetTCPConnection | Where State -eq Listen | Select LocalPort,OwningProcess | Sort LocalPort -Unique | Format-Table" info="Lists all local listening ports with owning process IDs." label="Listening Ports" onRun={runTool} status={t("Listening Ports")} variant="success" />
+        </Card>
+
+        {/* DNS Tools */}
+        <Card>
+          <GroupTitle
+            color={ss.badgePurple}
+            icon={
+              <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+                <title>DNS</title>
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" x2="16.65" y1="21" y2="16.65" />
+              </svg>
+            }
+          >
+            DNS Tools
+          </GroupTitle>
+          <FixBtn cmd="Resolve-DnsName google.com" info="Resolves google.com to an IP address via DNS. Read-only. Use to verify DNS resolution." label="DNS Lookup" onRun={runTool} status={t("DNS Lookup")} variant="success" />
+          <FixBtn cmd="Clear-DnsClientCache; ipconfig /flushdns" info="Clears the local DNS resolver cache. Forces Windows to re-query DNS servers. Safe, instant." label="Flush DNS" onRun={runTool} status={t("Flush DNS")} variant="success" />
+        </Card>
+
+        {/* Network Repair */}
+        <Card>
+          <GroupTitle
+            color={ss.ledYellow}
+            icon={
+              <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+                <title>Repair</title>
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+            }
+          >
+            Network Repair
+          </GroupTitle>
+          <FixBtn cmd='cmd /c "netsh int ip reset & exit 0"' info="Resets TCP/IP stack to factory defaults. Fixes deep network corruption. Requires admin rights." label="Reset TCP/IP" onRun={runTool} status={t("Reset TCP/IP")} variant="warning" />
+          <FixBtn cmd='cmd /c "netsh winsock reset catalog & exit 0"' info="Resets Windows Sockets catalog. Requires admin rights. Reboot recommended." label="Reset Winsock" onRun={runTool} status={t("Reset Winsock")} variant="warning" />
+          <FixBtn cmd="ipconfig /release" info="Releases the current DHCP lease, dropping the IP address. Causes temporary connectivity loss." label="Release IP" onRun={runTool} status={t("Release IP")} variant="success" />
+          <FixBtn cmd="ipconfig /renew" info="Requests a fresh IP lease from the DHCP server. Restores connectivity after Release IP." label="Renew IP" onRun={runTool} status={t("Renew IP")} variant="success" />
+          <FixBtn cmd="Get-NetAdapter | Where Status -eq 'Up' | Restart-NetAdapter -Confirm:$false" info="Restarts all active network adapters. 2-5 sec connectivity drop. Resolves driver-level NIC hangs." label="Restart NIC" onRun={runTool} status={t("Restart NIC")} variant="warning" />
+        </Card>
+
+        {/* Windows Update Tools */}
+        <Card>
+          <GroupTitle
+            color={ss.accentBlue}
+            icon={
+              <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+                <title>Update Tools</title>
+                <polyline points="23 4 23 10 17 10" />
+                <polyline points="1 20 1 14 7 14" />
+                <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+              </svg>
+            }
+          >
+            Update Tools
+          </GroupTitle>
+          <FixBtn cmd="UsoClient StartScan" info="Triggers Windows Update to scan for available updates. Safe read-only first step." label="Scan for Updates" onRun={runTool} status={t("Scan for Updates")} variant="success" />
+          <FixBtn cmd="if (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired') { Write-Output 'REBOOT REQUIRED' } else { Write-Output 'No reboot pending' }" info="Checks the registry for the RebootRequired flag. Tells you whether a restart is needed to complete pending updates." label="Check Reboot Status" onRun={runTool} status={t("Check Reboot Status")} variant="success" />
+          <FixBtn cmd="UsoClient StartDownload" info="Downloads all pending updates to the local cache. Does NOT install them. Safe — no restart risk." label="Download Updates" onRun={runTool} status={t("Download Updates")} variant="success" />
+          <FixBtn cmd="UsoClient StartInstall" info="Installs all previously downloaded updates. May trigger a reboot. Save your work first. Only run after Download Updates completes." label="Install Downloaded" onRun={runTool} status={t("Install Downloaded")} variant="warning" />
+          <FixBtn cmd="UsoClient ScanInstallWait" info="Full pipeline: scan, download, AND install pending updates in one command. Will block until complete. May reboot automatically. Save all work first." label="Scan + Install (All-in-One)" onRun={runTool} status={t("Scan + Install (All-in-One)")} variant="warning" />
+          <FixBtn cmd="$session = New-Object -ComObject Microsoft.Update.Session; $searcher = $session.CreateUpdateSearcher(); $updates = $searcher.Search('IsInstalled=0 and Type=''Software'''); $updates.Updates | Select-Object Title,@{n='KB';e={$_.KBArticleIDs -join ','}},MsrcSeverity,IsDownloaded | Format-Table -AutoSize" info="Queries Microsoft Update via COM to list all pending updates with KB numbers and severity. Read-only — no changes made." label="List Available Updates" onRun={runTool} status={t("List Available Updates")} variant="success" />
+          <FixBtn cmd="Get-HotFix | Sort InstalledOn -Desc | Select-Object HotFixID,Description,InstalledOn -First 30 | Format-Table -AutoSize" info="Lists the 30 most recently installed updates (KB hotfixes) with dates." label="List Installed KBs" onRun={runTool} status={t("List Installed KBs")} variant="success" />
+          <FixBtn cmd="Stop-Service wuauserv,bits -Force; Remove-Item $env:WINDIR\\SoftwareDistribution\\* -Recurse -Force -EA 0; Start-Service wuauserv,bits" info="Stops WU services, deletes the SoftwareDistribution cache folder, and restarts services. Forces Windows Update to re-download everything." label="Clear WU Cache" onRun={runTool} status={t("Clear WU Cache")} variant="warning" />
+          <FixBtn cmd="net stop wuauserv; net stop cryptsvc; net stop bits; net stop msiserver; net start wuauserv; net start cryptsvc; net start bits" info="Restarts all core Windows Update components (wuauserv, cryptsvc, bits, msiserver). Fixes stuck or broken Windows Update." label="Reset WU Components" onRun={runTool} status={t("Reset WU Components")} variant="warning" />
+        </Card>
       </div>
     </div>
   );

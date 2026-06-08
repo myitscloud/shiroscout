@@ -10,9 +10,10 @@ tauri-build = { version = "2", features = [] }
 # ── Runtime dependencies ─────────────────────────────────────
 [dependencies]
 # Tauri core
-tauri               = { version = "2", features = [] }
-tauri-plugin-shell  = "2"
-tauri-plugin-opener = "2"
+tauri                  = { version = "2", features = [] }
+tauri-plugin-shell     = "2"
+tauri-plugin-opener    = "2"
+tauri-plugin-updater   = "2"
 
 # Async runtime
 tokio         = { version = "1", features = ["full"] }
@@ -20,6 +21,11 @@ tokio         = { version = "1", features = ["full"] }
 # Serialization
 serde         = { version = "1", features = ["derive"] }
 serde_json    = "1"
+
+# Auto-generate TypeScript type bindings from Rust structs
+# ts-rs disabled due to swc_common serde::__private conflict
+# GitHub: see issue after filing for upgrade to v12+
+# ts-rs         = "10"
 
 # HTTP client (for LLM providers)
 reqwest       = { version = "0.12", features = ["json", "stream"] }

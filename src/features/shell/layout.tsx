@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import ShiroLayout from "@/app/layout";
 import { EnvironmentProvider } from "@/features/environment/environment-provider";
 import { TerminalProvider } from "@/features/terminal/terminal-context";
+import { AiDiagnosticsProvider } from "@/features/ai-diagnostics/ai-diagnostics-context";
 
 interface ShiroShellProps {
   children: ReactNode;
@@ -18,7 +19,9 @@ export default function ShiroShell({ children }: ShiroShellProps) {
   return (
     <EnvironmentProvider>
       <TerminalProvider>
-        <ShiroLayout>{children}</ShiroLayout>
+        <AiDiagnosticsProvider>
+          <ShiroLayout>{children}</ShiroLayout>
+        </AiDiagnosticsProvider>
       </TerminalProvider>
     </EnvironmentProvider>
   );

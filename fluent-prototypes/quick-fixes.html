@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShiroScout — Quick Fixes (Fluent UI Prototype)</title>
+  <script type="module" src="https://unpkg.com/@fluentui/web-components@2.6.1/dist/web-components.min.js"></script>
+  <style>
+    :root {
+      --bg-body: #0d1117;
+      --bg-surface: #161b22;
+      --bg-raised: #1c2128;
+      --bg-active: #21262d;
+      --border: #30363d;
+      --text-primary: #e5e5e6;
+      --text-secondary: #8b949e;
+      --text-muted: #6e7681;
+      --accent-blue: #58a6ff;
+      --badge-ok: #3fb950; --badge-ok-bg: #0f2d17;
+      --badge-warn: #d29922; --badge-warn-bg: #1a1a00;
+      --badge-err: #f85149; --badge-err-bg: #2d0f0f;
+      --badge-purple: #a371f7;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg-body);
+      color: var(--text-primary);
+      padding: 24px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .page-title {
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .page-subtitle {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .output-panel {
+      background: #090c10;
+      border: 1px solid #1f2937;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-family: 'Cascadia Code', monospace;
+      font-size: 10px;
+      color: #6e7681;
+      min-height: 40px;
+      margin-bottom: 14px;
+    }
+    .risk-legend {
+      display: flex;
+      gap: 14px;
+      margin-bottom: 14px;
+      font-size: 10px;
+      color: var(--text-muted);
+      align-items: center;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .legend-bar {
+      width: 3px;
+      height: 14px;
+      border-radius: 2px;
+    }
+    /* ── Fix Group Cards ─────────────────────────────────── */
+    .fix-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .fix-group-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .group-title {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .07em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .fix-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      padding: 6px 9px;
+      margin-bottom: 5px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--border);
+      border-radius: 6px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all .12s;
+      text-align: left;
+      font-family: inherit;
+    }
+    .fix-btn:hover {
+      background: var(--bg-active);
+      color: var(--text-primary);
+    }
+    .btn-safe { border-left-color: var(--badge-ok); }
+    .btn-safe:hover { background: #0f2d17; color: var(--badge-ok); border-color: rgba(63,185,80,.35); }
+    .btn-caution { border-left-color: var(--badge-warn); }
+    .btn-caution:hover { background: #1a1a00; color: var(--badge-warn); border-color: rgba(210,153,34,.35); }
+    .btn-danger { border-left-color: var(--badge-err); }
+    .btn-danger:hover { background: #2d0f0f; color: var(--badge-err); border-color: rgba(248,81,73,.35); }
+    .btn-placeholder {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 9px;
+      font-size: 11px;
+      color: var(--text-muted);
+      opacity: .4;
+    }
+    .chip {
+      font-size: 9px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-family: 'Cascadia Code', monospace;
+      flex-shrink: 0;
+    }
+    .chip-reboot { background: var(--badge-warn-bg); color: var(--badge-warn); border: 1px solid rgba(210,153,34,.25); }
+    .chip-time { background: var(--bg-active); color: var(--text-muted); border: 1px solid var(--border); }
+    .badge-purple-bg { background: #1a1030; }
+    .danger-zone {
+      margin-top: 20px;
+      border: 1px solid rgba(248,81,73,.3);
+      border-radius: 8px;
+      padding: 12px;
+      background: var(--bg-surface);
+    }
+    .danger-zone-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--badge-err);
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      margin-bottom: 10px;
+      font-family: 'Cascadia Code', monospace;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .danger-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="page-header">
+    <div>
+      <div class="page-title">
+        <svg fill="none" height="18" stroke="var(--accent-blue)" stroke-width="2" viewBox="0 0 24 24" width="18"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        Quick Fixes
+      </div>
+      <div class="page-subtitle">One-click PowerShell remediation — colored left border = risk level</div>
+    </div>
+    <button style="background:var(--bg-raised);border:1px solid var(--border);border-radius:6px;padding:5px 12px;font-size:11px;color:var(--text-secondary);cursor:pointer;font-family:inherit;">Clear Output</button>
+  </div>
+
+  <!-- Risk Legend -->
+  <div class="risk-legend">
+    <div class="legend-item"><div class="legend-bar" style="background:var(--badge-ok);"></div>SAFE</div>
+    <div class="legend-item"><div class="legend-bar" style="background:var(--badge-warn);"></div>CAUTION</div>
+    <div class="legend-item"><div class="legend-bar" style="background:var(--badge-err);"></div>HIGH RISK</div>
+    <div style="flex:1;"></div>
+    <button style="display:flex;align-items:center;gap:4px;background:var(--bg-raised);border:1px solid var(--border);border-radius:5px;padding:4px 10px;font-size:10px;color:var(--text-muted);cursor:pointer;font-family:inherit;">⟳ Reset Session</button>
+  </div>
+
+  <!-- Output Panel -->
+  <div class="output-panel">— output panel — commands will appear here —</div>
+
+  <!-- Fix Group Cards Grid -->
+  <div class="fix-grid">
+    <!-- Cleanup -->
+    <div class="fix-group-card">
+      <div class="group-title" style="color:var(--badge-ok);">🗑 Cleanup</div>
+      <button class="fix-btn btn-safe">▶ Flush DNS Cache</button>
+      <button class="fix-btn btn-safe">▶ Clear Temp Files</button>
+      <button class="fix-btn btn-safe">▶ Empty Recycle Bin</button>
+      <button class="fix-btn btn-safe">▶ Clear Prefetch</button>
+      <button class="fix-btn btn-safe">▶ Disk Cleanup (C:) <span class="chip chip-time">varies</span></button>
+    </div>
+
+    <!-- Network -->
+    <div class="fix-group-card">
+      <div class="group-title" style="color:var(--accent-blue);">🌐 Network</div>
+      <button class="fix-btn btn-caution">▶ Release & Renew IP</button>
+      <button class="fix-btn btn-safe">▶ Flush ARP Cache</button>
+      <button class="fix-btn btn-caution">▶ Restart NIC</button>
+      <button class="fix-btn btn-caution">▶ Reset Winsock <span class="chip chip-reboot">reboot</span></button>
+      <button class="fix-btn btn-caution">▶ Reset TCP/IP Stack <span class="chip chip-reboot">reboot</span></button>
+    </div>
+
+    <!-- System Repair -->
+    <div class="fix-group-card">
+      <div class="group-title" style="color:var(--badge-warn);">🔧 System Repair</div>
+      <button class="fix-btn btn-safe">▶ DISM CheckHealth</button>
+      <button class="fix-btn btn-caution">▶ SFC /scannow <span class="chip chip-time">10-20m</span></button>
+      <button class="fix-btn btn-caution">▶ DISM RestoreHealth <span class="chip chip-time">10-30m</span></button>
+      <button class="fix-btn btn-caution">▶ Reset Windows Update</button>
+    </div>
+
+    <!-- Services -->
+    <div class="fix-group-card">
+      <div class="group-title" style="color:var(--badge-warn);">⚙ Services</div>
+      <button class="fix-btn btn-safe">▶ Restart Print Spooler</button>
+      <button class="fix-btn btn-safe">▶ Restart DNS Client</button>
+      <button class="fix-btn btn-safe">▶ Restart Windows Update</button>
+      <button class="fix-btn btn-safe">▶ Restart BITS</button>
+      <button class="fix-btn btn-caution">▶ Restart WMI</button>
+    </div>
+
+    <!-- Session Control -->
+    <div class="fix-group-card">
+      <div class="group-title" style="color:var(--badge-warn);">⏱ Session</div>
+      <button class="fix-btn btn-caution">▶ Schedule Restart (5m)</button>
+      <div class="btn-placeholder">Force Logoff — disabled</div>
+      <div class="btn-placeholder">Force Shutdown — disabled</div>
+    </div>
+
+    <!-- Security & Defender -->
+    <div class="fix-group-card">
+      <div class="group-title" style="color:var(--accent-blue);">🛡 Security & Defender</div>
+      <button class="fix-btn btn-safe">▶ Check Defender Status</button>
+      <button class="fix-btn btn-safe">▶ List Quarantined Items</button>
+      <button class="fix-btn btn-safe">▶ Update Definitions</button>
+      <button class="fix-btn btn-safe">▶ Enable Real-Time Prot.</button>
+      <button class="fix-btn btn-safe">▶ Defender Quick Scan <span class="chip chip-time">1-5m</span></button>
+      <button class="fix-btn btn-caution">▶ Defender Full Scan <span class="chip chip-time">30-90m</span></button>
+    </div>
+  </div>
+
+  <!-- Row 2 -->
+  <div class="fix-grid" style="margin-top:12px;">
+    <!-- Licensing & Power -->
+    <div class="fix-group-card">
+      <div class="group-title" style="color:var(--badge-purple);">⚡ Licensing & Power</div>
+      <button class="fix-btn btn-safe">▶ Check Activation</button>
+      <button class="fix-btn btn-safe">▶ Power Diagnostics <span class="chip chip-time">~60s</span></button>
+      <button class="fix-btn btn-safe">▶ Set High Performance</button>
+      <button class="fix-btn btn-caution">▶ Trigger Activation</button>
+    </div>
+
+    <!-- Group Policy (AD) -->
+    <div class="fix-group-card">
+      <div class="group-title" style="color:var(--badge-warn);">🏛 Group Policy (AD)</div>
+      <button class="fix-btn btn-safe">▶ List Applied GPOs</button>
+      <button class="fix-btn btn-safe">▶ Rejoin Domain Check</button>
+      <button class="fix-btn btn-safe">▶ GPResult Report</button>
+      <button class="fix-btn btn-safe">▶ Sync DC Time</button>
+      <button class="fix-btn btn-caution">▶ Force GPUpdate</button>
+      <button class="fix-btn btn-danger">▶ Repair Domain Trust</button>
+    </div>
+
+    <!-- SCCM Actions -->
+    <div class="fix-group-card">
+      <div class="group-title" style="color:var(--badge-warn);">📡 SCCM Actions</div>
+      <button class="fix-btn btn-safe">▶ Start CcmExec</button>
+      <button class="fix-btn btn-safe">▶ HW Inventory Cycle</button>
+      <button class="fix-btn btn-safe">▶ SW Inventory Cycle</button>
+      <button class="fix-btn btn-safe">▶ Machine Policy Retrieval</button>
+      <button class="fix-btn btn-safe">▶ Software Update Scan</button>
+      <button class="fix-btn btn-caution">▶ Restart CcmExec</button>
+    </div>
+  </div>
+
+  <!-- Danger Zone -->
+  <div class="danger-zone">
+    <div class="danger-zone-title">
+      <svg fill="none" height="14" stroke="var(--badge-err)" stroke-width="2" viewBox="0 0 24 24" width="14"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" x2="12" y1="9" y2="13"/><line x1="12" x2="12.01" y1="17" y2="17"/></svg>
+      ⚠ DANGER ZONE — actions below are irreversible or system-critical
+    </div>
+    <div class="danger-grid">
+      <button class="fix-btn btn-danger">▶ Clear Event Logs</button>
+      <button class="fix-btn btn-danger">▶ Reset Firewall Rules</button>
+      <button class="fix-btn btn-danger">▶ Disable Firewall (All)</button>
+      <button class="fix-btn btn-danger">▶ Disable Defender Real-Time</button>
+      <button class="fix-btn btn-danger">▶ CHKDSK C: (schedule) <span class="chip chip-reboot">reboot</span><span class="chip chip-time">~60m</span></button>
+      <button class="fix-btn btn-danger">▶ Rebuild BCD</button>
+    </div>
+  </div>
+
+</body>
+</html>

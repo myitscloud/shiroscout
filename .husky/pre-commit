@@ -1,0 +1,24 @@
+#!/bin/sh
+# ShiroScout pre-commit hook
+# Enforces version constraints: blocks Tauri v1 patterns, PowerShell 5.x cmdlets
+
+echo "🔍 Checking for banned version patterns (Tauri v1, PS 5.x)..."
+
+BANNED_PATTERNS="wmic|Get-WmiObject|tauri::api"
+MATCHES=$(git grep -n -E "$BANNED_PATTERNS" -- "src/" "src-tauri/" 2>/dev/null | grep -v node_modules | grep -v target)
+
+if [ -n "$MATCHES" ]; then
+  echo "❌ COMMIT BLOCKED — Found banned version patterns:"
+  echo ""
+  echo "$MATCHES"
+  echo ""
+  echo "Verbotene Muster:"
+  echo "  • wmic           → Use Get-CimInstance (PS 7.x) — wmic is removed in Win11 24H2"
+  echo "  • Get-WmiObject  → Use Get-CimInstance (PS 7.x) — Get-WmiObject is deprecated"
+  echo "  • tauri::api     → Use Tauri v2 APIs only — tauri::api is Tauri v1"
+  echo ""
+  echo "Fix these files before committing."
+  exit 1
+fi
+
+echo "✅ No banned version patterns found."

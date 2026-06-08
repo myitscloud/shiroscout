@@ -197,6 +197,17 @@ pub struct AppConfig {
     pub llm_fallback_enabled: Option<bool>,
     /// Seconds to wait before falling back to the next provider.
     pub llm_fallback_timeout_secs: Option<u32>,
+
+    // ── Auto-updater config ─────────────────────────────────
+    /// Update policy: "auto" = check + notify + install, "notify" = check + notify only,
+    /// "manual" = silent (enterprise-managed), "pinned" = locked to pinnedVersion.
+    /// Default: "auto"
+    pub update_policy: Option<String>,
+    /// When update_policy is "pinned", auto-updater will not check for versions beyond this one.
+    pub pinned_version: Option<String>,
+    /// Custom update check URL (for enterprise-hosted update servers).
+    /// Default: GitHub Releases endpoint for myitscloud-org/shiroscout
+    pub update_check_url: Option<String>,
 }
 
 impl AppConfig {
@@ -228,6 +239,9 @@ impl AppConfig {
             llm_primary_id: incoming.llm_primary_id.or(self.llm_primary_id),
             llm_fallback_enabled: incoming.llm_fallback_enabled.or(self.llm_fallback_enabled),
             llm_fallback_timeout_secs: incoming.llm_fallback_timeout_secs.or(self.llm_fallback_timeout_secs),
+            update_policy: incoming.update_policy.or(self.update_policy),
+            pinned_version: incoming.pinned_version.or(self.pinned_version),
+            update_check_url: incoming.update_check_url.or(self.update_check_url),
         }
     }
 }

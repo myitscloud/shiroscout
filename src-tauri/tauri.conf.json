@@ -22,11 +22,20 @@
   "plugins": {
     "process": {
       "active": true
+    },
+    "updater": {
+      "active": true,
+      "endpoints": [
+        "https://github.com/myitscloud-org/shiroscout/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   },
   "app": {
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:1420; img-src 'self' data:"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:1420 https://github.com; img-src 'self' data:"
     },
     "windows": [
       {
