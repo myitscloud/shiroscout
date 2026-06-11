@@ -19,8 +19,10 @@ mod system;
 mod sccm;
 mod audit;
 mod rate_limiter;
+mod cmd_catalog;
 
 use ps::{PsOptions, PsResult};
+use cmd_catalog::{CommandCategory, find_command};
 use environment::{EnvironmentResult};
 use history::{FixRecord, record_fix, get_all_history, get_machine_history, get_similar_fixes, clear_history};
 use attestation::AttestResult;
@@ -85,6 +87,120 @@ async fn get_local_hostname() -> String {
 #[tauri::command]
 async fn ping_host(host: String) -> u64 {
     ps::ping_host(&host).await.unwrap_or(0)
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  COMMAND CATALOG (Allowlist-based PS execution — Issue #121)
+//  Replaces the denylist-only run_ps with a named-command catalog.
+// ═══════════════════════════════════════════════════════════════
+
+/// Execute a named command from the allowlist catalog.
+/// Only commands registered in cmd_catalog can be executed.
+/// Maintenance/Destructive commands require attestation authorization.
+/// Remote execution is limited to commands that have `supports_remote: true`.
+#[tauri::command]
+async fn execute_catalog_command(
+    state: tauri::State<'_, AppState>,
+    command_name: String,
+    target: Option<String>,
+    timeout_secs: Option<u64>,
+) -> Result<PsResult, String> {
+    // Look up the command in the catalog
+    let catalog_cmd = find_command(&command_name)
+        .ok_or_else(|| format!("Unknown command: '{}'. Use list_catalog_commands to see available commands.", command_name))?;
+
+    // Attestation gate for maintenance/destructive commands
+    if catalog_cmd.category.requires_attestation() {
+        check_authorized(&state)?;
+    }
+
+    // Remote execution gate
+    if target.is_some() && !catalog_cmd.supports_remote {
+        return Err(format!("Command '{}' does not support remote execution", command_name));
+    }
+
+    // Audit logging
+    let start = std::time::Instant::now();
+    let audit_severity = match catalog_cmd.category {
+        CommandCategory::ReadOnly => audit::AuditSeverity::Info,
+        CommandCategory::Diagnostic => audit::AuditSeverity::Info,
+        CommandCategory::Maintenance => audit::AuditSeverity::Warning,
+        CommandCategory::Destructive => audit::AuditSeverity::Critical,
+    };
+
+    let opts = PsOptions {
+        target,
+        timeout_secs: Some(timeout_secs.unwrap_or(catalog_cmd.timeout_secs)),
+    };
+
+    let result = ps::run_ps(catalog_cmd.script, opts)
+        .await
+        .map_err(|e| e.message)?;
+
+    let duration_ms = start.elapsed().as_millis() as u64;
+    state.audit_logger.record(
+        audit_severity,
+        &format!("execute_catalog_command:{}", command_name),
+        &format!("Executed catalog command '{}'", catalog_cmd.description),
+        catalog_cmd.name,
+        if result.success { "success" } else { "failure" },
+        if result.success { None } else { Some(result.stderr.clone()) },
+        duration_ms,
+    );
+
+    Ok(result)
+}
+
+/// List all available commands in the catalog (for frontend enumeration).
+#[tauri::command]
+async fn list_catalog_commands() -> Vec<cmd_catalog::CatalogCommand> {
+    cmd_catalog::get_catalog()
+}
+
+/// Executes a validated AI-generated PowerShell command.
+/// This is the ONLY path for dynamic (non-catalog) PS execution.
+/// Strict gates:
+///   1. Attestation required (maintenance/destructive gated)
+///   2. Allowlist pattern matching + denylist backup
+///   3. Local execution ONLY (no remote)
+///   4. Audit logging of every execution
+///   5. Rate limited via the existing rate limiter
+#[tauri::command]
+async fn run_ai_ps(
+    state: tauri::State<'_, AppState>,
+    cmd: String,
+    timeout_secs: Option<u64>,
+) -> Result<PsResult, String> {
+    // Rate limit: max 5 AI commands per second (stricter than default)
+    state.rate_limiter.check("run_ai_ps")?;
+
+    // Validate against allowlist + denylist
+    cmd_catalog::validate_ai_command(&cmd)?;
+
+    // AI commands are local-only (no remote target parameter)
+    let opts = PsOptions {
+        target: None,
+        timeout_secs: Some(timeout_secs.unwrap_or(120)),
+    };
+
+    let start = std::time::Instant::now();
+    let result = ps::run_ps(&cmd, opts)
+        .await
+        .map_err(|e| e.message)?;
+    let duration_ms = start.elapsed().as_millis() as u64;
+
+    // Audit log the AI command execution
+    state.audit_logger.record(
+        audit::AuditSeverity::Info,
+        "run_ai_ps",
+        "Executed AI-generated PowerShell command",
+        &cmd.chars().take(60).collect::<String>(),
+        if result.success { "success" } else { "failure" },
+        if result.success { None } else { Some(result.stderr.clone()) },
+        duration_ms,
+    );
+
+    Ok(result)
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -2194,6 +2310,10 @@ fn main() {
             get_local_hostname,
             ping_host,
             check_ps7,
+            // Command catalog (allowlist-based PS execution — Issue #121)
+            execute_catalog_command,
+            list_catalog_commands,
+            run_ai_ps,
             // Local user management
             get_local_users,
             disable_local_user,

@@ -274,7 +274,7 @@ pub async fn run_remote(cmd: &str, target: &str, timeout_secs: u64) -> Result<Ps
 
 /// Check whether a PS command string contains a deny-listed pattern.
 /// Returns the offending pattern string if found, None otherwise.
-fn find_denylist_match(cmd: &str) -> Option<&'static str> {
+pub(crate) fn find_denylist_match(cmd: &str) -> Option<&'static str> {
     let lower = cmd.to_ascii_lowercase();
     for &pattern in DENYLIST {
         if lower.contains(pattern) {

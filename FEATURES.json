@@ -6,7 +6,7 @@
     "description": "C-1: run_ps accepts arbitrary PowerShell (denylist-only, bypassable)",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 122,
