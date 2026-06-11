@@ -180,6 +180,7 @@ export default function LlmProvidersPanel() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [autoDetecting, setAutoDetecting] = useState(false);
+  const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
     loadLlmConfig().then((cfg) => {
@@ -198,11 +199,25 @@ export default function LlmProvidersPanel() {
     }
   }, [primaryId, providers]);
 
+  // Auto-save whenever settings change (debounced 800ms)
+  useEffect(() => {
+    if (!dirty) return;
+    const timer = setTimeout(async () => {
+      try {
+        await saveLlmConfig({ providers: providers.map((p) => ({ ...p })), primaryId, fallbackEnabled, fallbackTimeoutSecs });
+        addLog("log-ok", "[SETTINGS] LLM provider config auto-saved");
+      } catch (err) { addLog("log-err", `[ERR] Auto-save LLM config: ${String(err)}`); }
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [providers, primaryId, fallbackEnabled, fallbackTimeoutSecs, dirty, addLog]);
+
+  const markDirty = useCallback(() => { setDirty(true); }, []);
+
   const handleSave = useCallback(async () => {
     setSaving(true);
     try {
       await saveLlmConfig({ providers: providers.map((p) => ({ ...p })), primaryId, fallbackEnabled, fallbackTimeoutSecs });
-      setSaved(true); addLog("log-ok", "[SETTINGS] LLM provider config saved");
+      setSaved(true); setDirty(false); addLog("log-ok", "[SETTINGS] LLM provider config saved");
       setTimeout(() => setSaved(false), 2500);
     } catch (err) { addLog("log-err", `[ERR] Save LLM config: ${String(err)}`); }
     finally { setSaving(false); }
@@ -222,15 +237,15 @@ export default function LlmProvidersPanel() {
       const detected: DetectedLocalProvider[] = await detectLocalLlms();
       for (const d of detected) {
         setConnStatus((p) => ({ ...p, [d.id]: { status: d.reachable ? "connected" : "error", latencyMs: undefined } }));
-        if (d.reachable && d.models.length > 0) setProviders((p) => p.map((pr) => pr.id === d.id ? { ...pr, model: d.models[0], enabled: true, baseUrl: d.url } : pr));
+        if (d.reachable && d.models.length > 0) { setProviders((p) => p.map((pr) => pr.id === d.id ? { ...pr, model: d.models[0], enabled: true, baseUrl: d.url } : pr)); markDirty(); }
       }
     } catch (err) { addLog("log-err", `[ERR] Autodetect: ${String(err)}`); }
     finally { setAutoDetecting(false); }
-  }, [addLog]);
+  }, [addLog, markDirty]);
 
-  const handleSetPrimary = useCallback((id: string) => { setPrimaryId(id); setProviders((p) => p.map((pr) => (pr.id === id ? { ...pr, enabled: true } : pr))); }, []);
-  const handleToggleFallback = useCallback((id: string) => { setProviders((p) => p.map((pr) => ({ ...pr, isFallback: pr.id === id ? !pr.isFallback : pr.isFallback }))); }, []);
-  const handleToggleEnabled = useCallback((id: string) => { setProviders((p) => p.map((pr) => pr.id === id ? { ...pr, enabled: !pr.enabled } : pr)); }, []);
+  const handleSetPrimary = useCallback((id: string) => { setPrimaryId(id); setProviders((p) => p.map((pr) => (pr.id === id ? { ...pr, enabled: true } : pr))); markDirty(); }, [markDirty]);
+  const handleToggleFallback = useCallback((id: string) => { setProviders((p) => p.map((pr) => ({ ...pr, isFallback: pr.id === id ? !pr.isFallback : pr.isFallback }))); markDirty(); }, [markDirty]);
+  const handleToggleEnabled = useCallback((id: string) => { setProviders((p) => p.map((pr) => pr.id === id ? { ...pr, enabled: !pr.enabled } : pr)); markDirty(); }, [markDirty]);
   const handleSaveApiKey = useCallback(async (id: string) => {
     const key = keyDrafts[id]; if (!key) return;
     try { await saveApiKey(id, key); setProviders((p) => p.map((pr) => (pr.id === id ? { ...pr, apiKeySet: true } : pr))); setKeyDrafts((d) => ({ ...d, [id]: "" })); addLog("log-ok", `[SETTINGS] API key saved for ${id}`); }
@@ -286,14 +301,14 @@ export default function LlmProvidersPanel() {
         <div style={{ fontSize: 11, fontWeight: 600, color: ss.textPrimary, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}><span>⚙</span> Fallback Configuration</div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
           <span style={{ fontSize: 11, color: ss.textSecondary }}>Enable automatic provider fallback</span>
-          <button onClick={() => setFallbackEnabled((v) => !v)} style={{ width: 36, height: 20, borderRadius: 10, background: fallbackEnabled ? ss.ledGreen : ss.bgActive, border: "none", cursor: "pointer", position: "relative", transition: "background .2s" }}>
+          <button onClick={() => { setFallbackEnabled((v) => !v); markDirty(); }} style={{ width: 36, height: 20, borderRadius: 10, background: fallbackEnabled ? ss.ledGreen : ss.bgActive, border: "none", cursor: "pointer", position: "relative", transition: "background .2s" }}>
             <div style={{ position: "absolute", top: 2, left: fallbackEnabled ? 18 : 2, width: 16, height: 16, borderRadius: "50%", background: "white", transition: "left .2s", boxShadow: "0 1px 3px rgba(0,0,0,.3)" }} />
           </button>
         </div>
         <div style={{ fontSize: 10, color: ss.textMuted, marginBottom: 6, fontFamily: ss.fontMono }}>Fallback chain: {fallbackChain}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ fontSize: 10, color: ss.textSecondary }}>Timeout:</span>
-          <input max={120} min={5} onChange={(e) => setFallbackTimeoutSecs(Number(e.target.value))} style={{ background: ss.bgRaised, border: `1px solid ${ss.border}`, borderRadius: 4, padding: "3px 8px", color: ss.textPrimary, fontSize: 10, fontFamily: ss.fontMono, outline: "none", width: 50 }} type="number" value={fallbackTimeoutSecs} />
+          <input max={120} min={5} onChange={(e) => { setFallbackTimeoutSecs(Number(e.target.value)); markDirty(); }} style={{ background: ss.bgRaised, border: `1px solid ${ss.border}`, borderRadius: 4, padding: "3px 8px", color: ss.textPrimary, fontSize: 10, fontFamily: ss.fontMono, outline: "none", width: 50 }} type="number" value={fallbackTimeoutSecs} />
           <span style={{ fontSize: 10, color: ss.textMuted }}>seconds per provider</span>
         </div>
       </div>

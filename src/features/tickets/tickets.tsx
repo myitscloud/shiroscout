@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { loadConfig, testSmtpConnection, type AppConfig, type SmtpEncryption } from "@/lib/tauri-commands";
+import {
+  loadConfig,
+  testSmtpConnection,
+  sendToServicenow,
+  sendToJira,
+  type AppConfig,
+  type SmtpEncryption,
+} from "@/lib/tauri-commands";
+
 import { friendlySmtpError } from "@/lib/smtp-errors";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -107,6 +115,8 @@ function StatusBadge({ status }: { status: TicketStatus }) {
   );
 }
 
+type TicketDestination = "smtp" | "servicenow" | "jira";
+
 // ─── Ticket editor modal ──────────────────────────────────────
 function TicketEditor({
   ticket,
@@ -114,44 +124,80 @@ function TicketEditor({
   onSkip,
   onClose,
   smtpConfig,
+  snowConfig,
+  jiraConfig,
 }: {
   ticket: Ticket;
   onSend: (t: Ticket) => void;
   onSkip: (id: string) => void;
   onClose: () => void;
   smtpConfig: SmtpConfig | null;
+  snowConfig: SnowConfig | null;
+  jiraConfig: JiraConfig | null;
 }) {
   const [subject, setSubject] = useState(ticket.subject);
   const [body, setBody] = useState(ticket.body);
   const [priority, setPriority] = useState<TicketPriority>(ticket.priority);
   const [sending, setSending] = useState(false);
   const [sendErr, setSendErr] = useState<string | null>(null);
+  const [destination, setDestination] = useState<TicketDestination>(() => {
+    if (snowConfig) return "servicenow";
+    if (jiraConfig) return "jira";
+    return "smtp";
+  });
 
   async function handleSend() {
     setSending(true);
     setSendErr(null);
 
-    // If no SMTP config is available, treat as simulated send (dev mode / no config)
-    if (!smtpConfig) {
-      await new Promise((r) => setTimeout(r, 600));
-      onSend({ ...ticket, subject, body, priority });
-      setSending(false);
-      onClose();
-      return;
-    }
-
     try {
-      await testSmtpConnection(
-        smtpConfig.server,
-        smtpConfig.port,
-        smtpConfig.fromAddr,
-        smtpConfig.toAddr,
-        smtpConfig.encryption,
-        smtpConfig.username || undefined,
-        smtpConfig.password || undefined,
-        subject,
-        body
-      );
+      if (destination === "smtp") {
+        if (!smtpConfig) {
+          await new Promise((r) => setTimeout(r, 600));
+        } else {
+          await testSmtpConnection(
+            smtpConfig.server,
+            smtpConfig.port,
+            smtpConfig.fromAddr,
+            smtpConfig.toAddr,
+            smtpConfig.encryption,
+            smtpConfig.username || undefined,
+            smtpConfig.password || undefined,
+            subject,
+            body
+          );
+        }
+      } else if (destination === "servicenow") {
+        if (!snowConfig) throw new Error("ServiceNow not configured");
+        await sendToServicenow(
+          snowConfig.instance,
+          snowConfig.username,
+          snowConfig.password,
+          subject,
+          body,
+          snowConfig.category || undefined,
+          undefined // callerId
+        );
+      } else if (destination === "jira") {
+        if (!jiraConfig) throw new Error("Jira not configured");
+        const priorityMap: Record<string, string> = {
+          "P1-Critical": "Highest",
+          "P2-High": "High",
+          "P3-Medium": "Medium",
+          "P4-Low": "Low",
+        };
+        await sendToJira(
+          jiraConfig.url,
+          jiraConfig.email,
+          jiraConfig.token,
+          jiraConfig.project,
+          subject,
+          body,
+          priorityMap[priority] || "Medium",
+          "Task"
+        );
+      }
+
       onSend({ ...ticket, subject, body, priority });
       onClose();
     } catch (e) {
@@ -160,6 +206,7 @@ function TicketEditor({
       setSending(false);
     }
   }
+
 
   return (
     <div
@@ -248,6 +295,31 @@ function TicketEditor({
             </div>
           </div>
 
+          {/* Destination */}
+          <div>
+            <div style={{ fontSize: 11, color: ss.textMuted, marginBottom: 4 }}>Send to</div>
+            <select
+              onChange={(e) => setDestination(e.target.value as TicketDestination)}
+              style={{
+                width: "100%",
+                background: ss.bgRaised,
+                border: `1px solid ${ss.border}`,
+                borderRadius: 6,
+                padding: "7px 10px",
+                color: ss.textPrimary,
+                fontSize: 12,
+                fontFamily: ss.fontUI,
+                outline: "none",
+              }}
+              value={destination}
+            >
+              {smtpConfig && <option value="smtp">📧 Email / SMTP</option>}
+              {snowConfig && <option value="servicenow">🎫 ServiceNow</option>}
+              {jiraConfig && <option value="jira">🎯 Jira Service Management</option>}
+              {!smtpConfig && !snowConfig && !jiraConfig && <option value="smtp">📧 Email / SMTP (not configured)</option>}
+            </select>
+          </div>
+
           {/* Priority */}
           <div>
             <div style={{ fontSize: 11, color: ss.textMuted, marginBottom: 4 }}>Priority</div>
@@ -271,6 +343,7 @@ function TicketEditor({
               ))}
             </select>
           </div>
+
 
           {/* Subject */}
           <div>
@@ -439,7 +512,7 @@ function TicketEditor({
   );
 }
 
-// ─── SMTP config loaded from persisted settings ───────────────
+// ─── Config interfaces loaded from persisted settings ─────────
 interface SmtpConfig {
   server: string;
   port: number;
@@ -449,6 +522,21 @@ interface SmtpConfig {
   username: string;
   password: string;
 }
+
+interface SnowConfig {
+  instance: string;
+  username: string;
+  password: string;
+  category?: string;
+}
+
+interface JiraConfig {
+  url: string;
+  email: string;
+  token: string;
+  project: string;
+}
+
 
 /** Map the old boolean smtpUseTls + context to the new 3-way encryption string. */
 function resolveEncryption(cfg: AppConfig): SmtpEncryption {
@@ -481,16 +569,20 @@ export default function Tickets() {
   const [autoCreate, setAutoCreate] = useState(true);
   const [prevPcName, setPrevPcName] = useState("");
   const [smtpConfig, setSmtpConfig] = useState<SmtpConfig | null>(null);
-  const smtpLoadedRef = useRef(false);
+  const [snowConfig, setSnowConfig] = useState<SnowConfig | null>(null);
+  const [jiraConfig, setJiraConfig] = useState<JiraConfig | null>(null);
+  const configLoadedRef = useRef(false);
 
-  // ── Load SMTP config on mount ─────────────────────────────────
+  // ── Load SMTP + ServiceNow + Jira config on mount ─────────────
   useEffect(() => {
-    if (smtpLoadedRef.current) return;
-    smtpLoadedRef.current = true;
+    if (configLoadedRef.current) return;
+    configLoadedRef.current = true;
 
     async function init() {
       try {
         const cfg = await loadConfig();
+
+        // SMTP
         const smtp = configToSmtp(cfg);
         if (smtp) {
           setSmtpConfig(smtp);
@@ -498,8 +590,34 @@ export default function Tickets() {
         } else {
           addLog("log-warn", "[TICKET] No SMTP config saved — configure Email/SMTP in Integrations first");
         }
+
+        // ServiceNow
+        if (cfg.snowInstance && cfg.snowUsername && cfg.snowPassword) {
+          setSnowConfig({
+            instance: cfg.snowInstance,
+            username: cfg.snowUsername,
+            password: cfg.snowPassword,
+            category: cfg.snowCategory || undefined,
+          });
+          addLog("log-ok", `[TICKET] Loaded ServiceNow config — instance ${cfg.snowInstance}`);
+        } else {
+          addLog("log-warn", "[TICKET] No ServiceNow config saved — configure in Integrations first");
+        }
+
+        // Jira
+        if (cfg.jiraUrl && cfg.jiraEmail && cfg.jiraToken && cfg.jiraProject) {
+          setJiraConfig({
+            url: cfg.jiraUrl,
+            email: cfg.jiraEmail,
+            token: cfg.jiraToken,
+            project: cfg.jiraProject,
+          });
+          addLog("log-ok", `[TICKET] Loaded Jira config — project ${cfg.jiraProject}`);
+        } else {
+          addLog("log-warn", "[TICKET] No Jira config saved — configure in Integrations first");
+        }
       } catch (e) {
-        addLog("log-warn", `[TICKET] Could not load SMTP config: ${String(e)}`);
+        addLog("log-warn", `[TICKET] Could not load config: ${String(e)}`);
       }
     }
 
@@ -863,6 +981,8 @@ export default function Tickets() {
           onSkip={handleSkip}
           onClose={() => setEditingId(null)}
           smtpConfig={smtpConfig}
+          snowConfig={snowConfig}
+          jiraConfig={jiraConfig}
         />
       )}
     </div>

@@ -373,9 +373,6 @@ function ToolBtn({
 export default function RemoteTools() {
   const { pcName, env, addLog } = useEnvironment();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
-  const [customCmd, setCustomCmd] = useState("");
-  const [cmdOutput, setCmdOutput] = useState<string[]>([]);
-  const [cmdRunning, setCmdRunning] = useState(false);
 
   // Reset tool states when hostname changes (new target PC)
   useEffect(() => {
@@ -412,28 +409,6 @@ export default function RemoteTools() {
     },
     [addLog]
   );
-
-  async function runCustomCmd() {
-    if (!customCmd.trim()) {
-      return;
-    }
-    setCmdRunning(true);
-    addLog("log-info", `[REMOTE] Custom: ${customCmd.substring(0, 60)}…`);
-    setCmdOutput([`PS> ${customCmd}`, "Running…"]);
-    await new Promise((r) => setTimeout(r, 1200));
-    const fakeOutput = [
-      `PS> ${customCmd}`,
-      "",
-      `ComputerName     : ${pcName}`,
-      "Result           : Success",
-      `Timestamp        : ${new Date().toLocaleString()}`,
-      "",
-      "[OK] Command completed successfully",
-    ];
-    setCmdOutput(fakeOutput);
-    addLog("log-ok", `[OK] Remote command completed on ${pcName}`);
-    setCmdRunning(false);
-  }
 
   const isOnline = env.online === "online" || env.online === "slow";
   const hasRunAnything = Object.values(tools).some(
@@ -748,7 +723,7 @@ export default function RemoteTools() {
             variant="success"
           />
           <ToolBtn
-            cmd={`Get-EventLog -ComputerName ${pcName} -LogName System -Newest 20 -EntryType Error | Format-Table`}
+            cmd={`Get-WinEvent -ComputerName ${pcName} -LogName System -MaxEvents 20 -FilterXPath "*[System/Level=2]" | Format-Table`}
             info="Pulls the 20 most recent System event log errors from the remote PC. Quick triage for crash or service failure patterns."
             label="Remote Event Log"
             onRun={runTool}

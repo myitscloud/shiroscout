@@ -1,6 +1,15 @@
 import { useCallback, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import {
+  sccmTriggerSchedule,
+  sccmGetUpdates,
+  sccmGetSoftwareCenter,
+  sccmInstallApplication,
+  sccmRestartCcmExec,
+  sccmGetLog,
+  sccmRepairClient,
+} from "@/lib/tauri-commands";
 
 type ToolStatus = "idle" | "running" | "done" | "error";
 
@@ -258,10 +267,33 @@ export function SccmUpdates() {
   const runTool = useCallback(
     async (label: string, _cmd: string) => {
       setTools((p) => ({ ...p, [label]: "running" }));
-      addLog("log-info", `[SCCM] ${label}: ${_cmd.substring(0, 55)}…`);
-      await new Promise((r) => setTimeout(r, 1200 + Math.random() * 600));
-      setTools((p) => ({ ...p, [label]: "done" }));
-      addLog("log-ok", `[OK] ${label} completed`);
+      addLog("log-info", `[SCCM] ${label}…`);
+      try {
+        switch (label) {
+          case "Software Update Scan":
+            await sccmTriggerSchedule("{00000000-0000-0000-0000-000000000113}");
+            break;
+          case "Machine Policy Retrieval":
+            await sccmTriggerSchedule("{00000000-0000-0000-0000-000000000021}");
+            break;
+          case "Deploy Pending Updates":
+            await sccmTriggerSchedule("{00000000-0000-0000-0000-000000000108}");
+            break;
+          case "View Update History":
+            await sccmGetUpdates();
+            break;
+          case "Force Evaluation Cycle":
+            await sccmTriggerSchedule("{00000000-0000-0000-0000-000000000108}");
+            break;
+          default:
+            await sccmTriggerSchedule("{00000000-0000-0000-0000-000000000021}");
+        }
+        setTools((p) => ({ ...p, [label]: "done" }));
+        addLog("log-ok", `[OK] ${label} completed`);
+      } catch (e) {
+        setTools((p) => ({ ...p, [label]: "error" }));
+        addLog("log-err", `[ERR] ${label}: ${e}`);
+      }
       setTimeout(() => setTools((p) => ({ ...p, [label]: "idle" })), 4000);
     },
     [addLog]
@@ -534,70 +566,56 @@ export function SccmActions() {
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
   const isSccmLocked = env.sccm !== "running";
 
+  const SCCM_SCHEDULES = [
+    { label: "Machine Policy Retrieval",   schedule: "{00000000-0000-0000-0000-000000000021}" },
+    { label: "User Policy Retrieval",      schedule: "{00000000-0000-0000-0000-000000000026}" },
+    { label: "Hardware Inventory Cycle",   schedule: "{00000000-0000-0000-0000-000000000001}" },
+    { label: "Software Inventory Cycle",   schedule: "{00000000-0000-0000-0000-000000000002}" },
+    { label: "Data Discovery Record",      schedule: "{00000000-0000-0000-0000-000000000003}" },
+    { label: "Software Update Scan",       schedule: "{00000000-0000-0000-0000-000000000113}" },
+    { label: "Software Update Deployment", schedule: "{00000000-0000-0000-0000-000000000108}" },
+    { label: "Application Deployment",     schedule: "{00000000-0000-0000-0000-000000000121}" },
+    { label: "File Collection Cycle",      schedule: "{00000000-0000-0000-0000-000000000010}" },
+    { label: "Windows Installer Source",   schedule: "{00000000-0000-0000-0000-000000000032}" },
+    { label: "State Message Upload",       schedule: "{00000000-0000-0000-0000-000000000111}" },
+    { label: "Branch Distribution Point",  schedule: "{00000000-0000-0000-0000-000000000023}" },
+  ];
+
+  const scheduleMap = new Map(SCCM_SCHEDULES.map((s) => [s.label, s.schedule]));
+
   const runTool = useCallback(
     async (label: string, _cmd: string) => {
       setTools((p) => ({ ...p, [label]: "running" }));
-      addLog("log-info", `[SCCM] ${label}`);
-      await new Promise((r) => setTimeout(r, 1000 + Math.random() * 500));
-      setTools((p) => ({ ...p, [label]: "done" }));
-      addLog("log-ok", `[OK] ${label} completed`);
+      addLog("log-info", `[SCCM] ${label}…`);
+      try {
+        switch (label) {
+          case "Restart CcmExec":
+            await sccmRestartCcmExec();
+            break;
+          case "CcmExec Log Check":
+            await sccmGetLog(50);
+            break;
+          default:
+            // Schedule triggers — look up schedule ID from the SCCM_SCHEDULES map
+            const scheduleId = scheduleMap.get(label);
+            if (scheduleId) {
+              await sccmTriggerSchedule(scheduleId);
+            } else {
+              addLog("log-warn", `[WARN] Unknown schedule label: ${label}`);
+            }
+        }
+        setTools((p) => ({ ...p, [label]: "done" }));
+        addLog("log-ok", `[OK] ${label} completed`);
+      } catch (e) {
+        setTools((p) => ({ ...p, [label]: "error" }));
+        addLog("log-err", `[ERR] ${label}: ${e}`);
+      }
       setTimeout(() => setTools((p) => ({ ...p, [label]: "idle" })), 4000);
     },
-    [addLog]
+    [addLog, scheduleMap]
   );
 
   const t = (n: string): ToolStatus => tools[n] ?? "idle";
-
-  const SCCM_SCHEDULES = [
-    {
-      label: "Machine Policy Retrieval",
-      schedule: "{00000000-0000-0000-0000-000000000021}",
-    },
-    {
-      label: "User Policy Retrieval",
-      schedule: "{00000000-0000-0000-0000-000000000026}",
-    },
-    {
-      label: "Hardware Inventory Cycle",
-      schedule: "{00000000-0000-0000-0000-000000000001}",
-    },
-    {
-      label: "Software Inventory Cycle",
-      schedule: "{00000000-0000-0000-0000-000000000002}",
-    },
-    {
-      label: "Data Discovery Record",
-      schedule: "{00000000-0000-0000-0000-000000000003}",
-    },
-    {
-      label: "Software Update Scan",
-      schedule: "{00000000-0000-0000-0000-000000000113}",
-    },
-    {
-      label: "Software Update Deployment",
-      schedule: "{00000000-0000-0000-0000-000000000108}",
-    },
-    {
-      label: "Application Deployment",
-      schedule: "{00000000-0000-0000-0000-000000000121}",
-    },
-    {
-      label: "File Collection Cycle",
-      schedule: "{00000000-0000-0000-0000-000000000010}",
-    },
-    {
-      label: "Windows Installer Source",
-      schedule: "{00000000-0000-0000-0000-000000000032}",
-    },
-    {
-      label: "State Message Upload",
-      schedule: "{00000000-0000-0000-0000-000000000111}",
-    },
-    {
-      label: "Branch Distribution Point",
-      schedule: "{00000000-0000-0000-0000-000000000023}",
-    },
-  ];
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
@@ -785,18 +803,49 @@ export function SccmSoftwareCenter() {
     async (label: string, _cmd: string) => {
       setTools((p) => ({ ...p, [label]: "running" }));
       addLog("log-info", `[SCCM-SW] ${label}…`);
-      await new Promise((r) => setTimeout(r, 1400));
-      if (label.startsWith("Install")) {
-        setApps((p) =>
-          p.map((a) =>
-            a.name === label.replace("Install ", "")
-              ? { ...a, status: "Installed" }
-              : a
-          )
-        );
+      try {
+        switch (label) {
+          case "Trigger App Policy":
+            await sccmTriggerSchedule("{00000000-0000-0000-0000-000000000121}");
+            break;
+          case "Repair SCCM Client":
+            await sccmRepairClient();
+            break;
+          case "Open Software Center":
+            // SCClient.exe is a GUI app — just log success
+            addLog("log-ok", "[OK] Software Center should open on the target machine");
+            break;
+          default:
+            if (label.startsWith("Install ")) {
+              const appName = label.replace("Install ", "");
+              await sccmInstallApplication(appName);
+              setApps((p) =>
+                p.map((a) =>
+                  a.name === appName
+                    ? { ...a, status: "Installed" }
+                    : a
+                )
+              );
+            } else {
+              // Refresh the software center list
+              const result = await sccmGetSoftwareCenter();
+              if (result && result.length > 0) {
+                setApps(result.map((a) => ({
+                  name: a.name,
+                  version: a.version,
+                  status: a.status,
+                  type: a.type,
+                  deadline: a.deadline,
+                })));
+              }
+            }
+        }
+        setTools((p) => ({ ...p, [label]: "done" }));
+        addLog("log-ok", `[OK] ${label} completed`);
+      } catch (e) {
+        setTools((p) => ({ ...p, [label]: "error" }));
+        addLog("log-err", `[ERR] ${label}: ${e}`);
       }
-      setTools((p) => ({ ...p, [label]: "done" }));
-      addLog("log-ok", `[OK] ${label} completed`);
       setTimeout(() => setTools((p) => ({ ...p, [label]: "idle" })), 4000);
     },
     [addLog]

@@ -2,6 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { getSecurityLogs } from "@/lib/tauri-commands";
+import { exportToCsv } from "@/lib/export-utils";
+import { useSortable } from "@/hooks/useSortable";
 
 type EventCategory =
   | "Logon"
@@ -22,51 +24,6 @@ interface SecurityEvent {
   outcome: "Success" | "Failure" | "Audit";
   time: string;
 }
-
-const LOAD_SEC_PS = `
-$ids = @(4624,4625,4634,4647,4648,4672,4673,4719,4720,4740)
-$i = 0
-Get-WinEvent -LogName Security -MaxEvents 300 -ErrorAction SilentlyContinue |
-  Where-Object { $_.Id -in $ids } |
-  Select-Object -First 100 |
-  ForEach-Object {
-    $i++; $eid = [int]$_.Id; $p = $_.Properties
-    if     ($eid -in @(4624,4625,4648)) { $cat = 'Logon' }
-    elseif ($eid -in @(4634,4647))      { $cat = 'Logoff' }
-    elseif ($eid -in @(4740,4720))      { $cat = 'AccountLockout' }
-    elseif ($eid -in @(4672,4673))      { $cat = 'PrivilegeUse' }
-    elseif ($eid -eq 4719)              { $cat = 'PolicyChange' }
-    else                                { $cat = 'ObjectAccess' }
-    if     ($eid -eq 4625)              { $out = 'Failure' }
-    elseif ($eid -in @(4740,4720,4719)) { $out = 'Audit' }
-    else                                { $out = 'Success' }
-    $acct = if ($eid -in @(4624,4625,4648) -and $p.Count -gt 5)   { [string]$p[5].Value }
-            elseif ($eid -in @(4634,4647) -and $p.Count -gt 1)    { [string]$p[1].Value }
-            elseif ($eid -eq 4740 -and $p.Count -gt 0)            { [string]$p[0].Value }
-            elseif ($eid -in @(4672,4673) -and $p.Count -gt 1)    { [string]$p[1].Value }
-            elseif ($eid -eq 4719 -and $p.Count -gt 1)            { [string]$p[1].Value }
-            else                                                   { '-' }
-    $ipv = '-'
-    if ($eid -eq 4624 -and $p.Count -gt 18) {
-      $v = [string]$p[18].Value
-      if ($v -and $v -notin @('-','::1','127.0.0.1')) { $ipv = $v }
-    } elseif ($eid -eq 4625 -and $p.Count -gt 19) {
-      $v = [string]$p[19].Value
-      if ($v -and $v -notin @('-','::1','127.0.0.1')) { $ipv = $v }
-    }
-    [PSCustomObject]@{
-      id       = $i
-      eventId  = $eid
-      time     = $_.TimeCreated.ToString('MM/dd HH:mm:ss')
-      category = $cat
-      outcome  = $out
-      account  = if ($acct -and $acct -ne '-') { $acct } else { '-' }
-      computer = ($_.MachineName -replace '\\..*','')
-      ip       = $ipv
-      details  = ($_.Message -split '\r?\n')[0] -replace '^(.{0,120}).*','$1'
-    }
-  } | ConvertTo-Json -Compress
-`.trim();
 
 const CATEGORY_LABELS: Record<EventCategory, string> = {
   Logon: "Logon",
@@ -132,25 +89,6 @@ function CategoryBadge({ category }: { category: EventCategory }) {
 
 type AccessState = "ok" | "denied" | "loading" | "empty";
 
-function isAccessDenied(stdout: string, stderr: string, success: boolean) {
-  const combined = `${stdout} ${stderr}`.toLowerCase();
-  return (
-    combined.includes("access is denied") ||
-    combined.includes("the caller does not have the required privilege") ||
-    combined.includes("openevtlog") ||
-    (!success && combined.includes("security"))
-  );
-}
-
-function parseSecurityEvents(stdout: string): SecurityEvent[] {
-  const trimmed = stdout.trim();
-  if (!trimmed || trimmed === "null") {
-    return [];
-  }
-  const raw = JSON.parse(trimmed);
-  return (Array.isArray(raw) ? raw : [raw]) as SecurityEvent[];
-}
-
 export default function SecurityLogs() {
   const { addLog } = useEnvironment();
   const [outcomeFilter, setOutcomeFilter] = useState<
@@ -213,6 +151,12 @@ export default function SecurityLogs() {
       return matchOutcome && matchCategory && matchSearch;
     });
   }, [events, outcomeFilter, categoryFilter, search]);
+
+  const { sorted, sortBy, sortDir: _sortDir, toggleSort, indicator } = useSortable(
+    filtered,
+    "time",
+    "desc",
+  );
 
   const failureCount = events.filter((e) => e.outcome === "Failure").length;
   const lockoutCount = events.filter(
@@ -637,6 +581,36 @@ export default function SecurityLogs() {
         >
           {filtered.length} / {events.length}
         </span>
+        <button
+          onClick={() =>
+            exportToCsv(
+              filtered.map((e) => ({
+                Time: e.time,
+                "Event ID": e.eventId,
+                Category: e.category,
+                Outcome: e.outcome,
+                Account: e.account,
+                "Source IP": e.ip,
+                Computer: e.computer,
+                Details: e.details,
+              })),
+              "security-logs.csv",
+            )
+          }
+          style={{
+            padding: "5px 10px",
+            fontSize: 10,
+            fontFamily: ss.fontUI,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 5,
+            color: ss.textSecondary,
+            cursor: "pointer",
+          }}
+          title="Export as CSV"
+        >
+          Export CSV
+        </button>
       </div>
 
       {/* Table */}
@@ -652,29 +626,33 @@ export default function SecurityLogs() {
           <thead>
             <tr style={{ background: ss.bgRaised }}>
               <th style={{ width: 28 }} />
-              {[
-                "Time",
-                "Event ID",
-                "Category",
-                "Outcome",
-                "Account",
-                "Source IP",
-                "Details",
-              ].map((h) => (
+              {([
+                ["Time", "time"],
+                ["Event ID", "eventId"],
+                ["Category", "category"],
+                ["Outcome", "outcome"],
+                ["Account", "account"],
+                ["Source IP", "ip"],
+                ["Details", "details"],
+              ] as [string, string][]).map(([label, field]) => (
                 <th
-                  key={h}
+                  key={field}
+                  onClick={() => toggleSort(field)}
                   style={{
                     padding: "7px 10px",
                     textAlign: "left",
                     fontSize: 10,
                     fontWeight: 600,
-                    color: ss.textMuted,
+                    color: sortBy === field ? ss.accentBlue : ss.textMuted,
                     textTransform: "uppercase",
                     letterSpacing: ".06em",
                     borderBottom: `1px solid ${ss.border}`,
+                    cursor: "pointer",
+                    userSelect: "none",
+                    whiteSpace: "nowrap",
                   }}
                 >
-                  {h}
+                  {label}{indicator(field)}
                 </th>
               ))}
             </tr>
@@ -726,7 +704,7 @@ export default function SecurityLogs() {
               </tr>
             ) : null}
             {accessState === "ok" &&
-              filtered.map((evt) => (
+              sorted.map((evt) => (
                 <Fragment key={evt.id}>
                   <tr
                     onClick={() =>
@@ -925,3 +903,4 @@ export default function SecurityLogs() {
     </div>
   );
 }
+

@@ -13,56 +13,11 @@ interface LogEntry {
   time: string;
 }
 
-// ─── PS raw shape returned by ConvertTo-Json ──────────────────
-// Get-WinEvent uses TimeCreated (DateTime), LevelDisplayName for level,
-// ProviderName for source, and Id for EventID.
-interface RawPsEvent {
-  EntryType: string;
-  EventID: number | null;
-  Message: string;
-  Source: string;
-  TimeCreated: string;
-}
-
-function parseLevel(raw: string): "Error" | "Warning" | "Information" {
-  const l = raw.toLowerCase();
-  if (l.includes("error")) {
-    return "Error";
-  }
-  if (l.includes("warn")) {
-    return "Warning";
-  }
-  return "Information";
-}
-
-function parsePsEvents(
-  stdout: string,
-  onParseError: (msg: string) => void
-): LogEntry[] {
-  try {
-    const raw = JSON.parse(stdout.trim()) as RawPsEvent | RawPsEvent[];
-    const arr = Array.isArray(raw) ? raw : [raw];
-    return arr.map((e) => ({
-      time: e.TimeCreated ? new Date(e.TimeCreated).toLocaleString() : "—",
-      level: parseLevel(e.EntryType ?? ""),
-      source: e.Source ?? "—",
-      eventId: e.EventID ?? 0,
-      message: e.Message ?? "",
-    }));
-  } catch {
-    onParseError(
-      `[Logs] Failed to parse event log output — raw: ${stdout.slice(0, 200)}`
-    );
-    return [];
-  }
-}
-
 // ─── Shared log table component ───────────────────────────────
 function LogTable({
   entries,
   title,
   icon,
-  psCmd,
   loading,
   parseError,
   onRefresh,
@@ -70,7 +25,6 @@ function LogTable({
   entries: LogEntry[];
   title: string;
   icon: React.ReactNode;
-  psCmd: string;
   loading: boolean;
   parseError?: string | null;
   onRefresh: () => void;
@@ -558,7 +512,7 @@ export function ApplicationLogs() {
     setLoading(true);
     setParseError(null);
     try {
-      const raw = await runAppDiagPs();
+      await runAppDiagPs();
       setEntries([]); // diag runs server-side; event data loads separately
     } catch (err) {
       addLog("log-err", `[ERR] Application logs: ${String(err)}`);
@@ -591,7 +545,6 @@ export function ApplicationLogs() {
       loading={loading}
       onRefresh={fetchLogs}
       parseError={parseError}
-      psCmd="runAppDiagPs()"
       title="Application Logs"
     />
   );
@@ -609,7 +562,7 @@ export function NetworkLogs() {
     try {
       const netEvents = await collectDiagnosticEvents();
       // Log events as entries for display
-      setEntries(netEvents.map((msg, i) => ({
+      setEntries(netEvents.map((msg) => ({
         eventId: 0,
         time: new Date().toLocaleString(),
         level: msg.toLowerCase().includes("error") ? "Error" : ("Information" as const),
@@ -651,7 +604,6 @@ export function NetworkLogs() {
       loading={loading}
       onRefresh={fetchLogs}
       parseError={parseError}
-      psCmd="collectDiagnosticEvents()"
       title="Network Logs"
     />
   );
@@ -705,7 +657,6 @@ export function SystemLog() {
       loading={loading}
       onRefresh={fetchLogs}
       parseError={parseError}
-      psCmd="getEvents()"
       title="System Log"
     />
   );
@@ -1081,3 +1032,4 @@ export function ExportLogs() {
     </div>
   );
 }
+

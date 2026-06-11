@@ -10,12 +10,28 @@ mod attestation;
 mod dpapi;
 mod ps_audit;
 mod cmdlet_reference;
+mod triage;
+mod rca;
+mod ad;
+mod gp;
+mod commands;
+mod system;
+mod sccm;
+mod audit;
+mod rate_limiter;
 
 use ps::{PsOptions, PsResult};
 use environment::{EnvironmentResult};
 use history::{FixRecord, record_fix, get_all_history, get_machine_history, get_similar_fixes, clear_history};
 use attestation::AttestResult;
 use cmdlet_reference::{CmdletQueryResult, initialize_cmdlet_reference, query_cmdlet_by_name as query_cmdlet_by_name_impl, list_all_cmdlets as list_all_cmdlets_impl};
+use crate::ad::{ad_search_users, ad_unlock_user, ad_enable_user, ad_disable_user, ad_reset_password, ad_get_user_properties};
+use crate::gp::{
+    gp_run_update, gp_get_result, gp_get_html_report, gp_test_secure_channel,
+    gp_run_dcdiag, gp_list_domain_controllers, gp_sync_time, gp_list_kerberos_tickets,
+    gp_dsregcmd_status, gp_whoami_groups, gp_net_config_workstation,
+    gp_check_gpo_errors, gp_list_logon_scripts, gp_check_domain_shares,
+};
 
 use tauri::Manager;
 use std::sync::Mutex;
@@ -34,8 +50,11 @@ pub struct LogEntry {
 // ─── App state ────────────────────────────────────────────────
 // Minimal — LLM state is now stateless (key loaded from keyring per call).
 // attestation cache stores the result of environment attestation at startup.
+// audit_logger and rate_limiter are shared across all Tauri commands.
 pub(crate) struct AppState {
     attestation: Mutex<Option<AttestResult>>,
+    pub(crate) audit_logger: audit::AuditLogger,
+    pub(crate) rate_limiter: rate_limiter::RateLimiter,
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -257,6 +276,232 @@ async fn check_ps7() -> Result<bool, String> {
     .await
     .map_err(|e| e.message)?;
     Ok(result.success && result.stdout.trim() == "True")
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  SERVICE MANAGEMENT (local + remote)
+// ═══════════════════════════════════════════════════════════════
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct ServiceInfo {
+    name: String,
+    display: String,
+    status: String,
+    startup: String,
+}
+
+/// Get services from local or remote PC.
+/// When `target` is Some, uses Invoke-Command -ComputerName.
+#[tauri::command]
+async fn get_services(target: Option<String>) -> Result<Vec<ServiceInfo>, String> {
+    let cmd = r#"
+Get-CimInstance -ClassName Win32_Service | ForEach-Object {
+    [PSCustomObject]@{
+        name    = $_.Name
+        display = $_.DisplayName
+        status  = $_.State
+        startup = $_.StartMode
+    }
+} | ConvertTo-Json -Compress
+"#;
+    let opts = PsOptions {
+        target,
+        timeout_secs: Some(30),
+    };
+    let result = ps::run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
+
+    if result.stdout.trim().is_empty() {
+        return Ok(vec![]);
+    }
+
+    // Handle single-object case (PS returns bare object, not array)
+    let trimmed = result.stdout.trim();
+    let json_str = if trimmed.starts_with('[') {
+        trimmed.to_string()
+    } else {
+        format!("[{}]", trimmed)
+    };
+
+    serde_json::from_str::<Vec<ServiceInfo>>(&json_str)
+        .map_err(|e| format!("Failed to parse service list: {e}\nRaw output: {}", result.stdout))
+}
+
+/// Start a service on local or remote PC.
+#[tauri::command]
+async fn start_service(state: tauri::State<'_, AppState>, name: String, target: Option<String>) -> Result<(), String> {
+    check_authorized(&state)?;
+    let escaped = shell_escape_single(&name);
+    let cmd = format!(
+        "Start-Service -Name {} -ErrorAction Stop",
+        escaped
+    );
+    let opts = PsOptions { target, timeout_secs: Some(30) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!("Failed to start service '{}': {}", name, result.stderr));
+    }
+    Ok(())
+}
+
+/// Stop a service on local or remote PC.
+#[tauri::command]
+async fn stop_service(state: tauri::State<'_, AppState>, name: String, target: Option<String>) -> Result<(), String> {
+    check_authorized(&state)?;
+    let escaped = shell_escape_single(&name);
+    let cmd = format!(
+        "Stop-Service -Name {} -Force -ErrorAction Stop",
+        escaped
+    );
+    let opts = PsOptions { target, timeout_secs: Some(30) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!("Failed to stop service '{}': {}", name, result.stderr));
+    }
+    Ok(())
+}
+
+/// Restart a service on local or remote PC.
+#[tauri::command]
+async fn restart_service(state: tauri::State<'_, AppState>, name: String, target: Option<String>) -> Result<(), String> {
+    check_authorized(&state)?;
+    let escaped = shell_escape_single(&name);
+    let cmd = format!(
+        "Restart-Service -Name {} -Force -ErrorAction Stop",
+        escaped
+    );
+    let opts = PsOptions { target, timeout_secs: Some(60) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!("Failed to restart service '{}': {}", name, result.stderr));
+    }
+    Ok(())
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  SCHEDULED TASKS MANAGEMENT (local + remote)
+// ═══════════════════════════════════════════════════════════════
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct ScheduledTaskInfo {
+    name: String,
+    path: String,
+    state: String,
+    enabled: bool,
+    last_run: Option<String>,
+    next_run: Option<String>,
+    author: Option<String>,
+    description: Option<String>,
+}
+
+/// Get scheduled tasks from local or remote PC.
+#[tauri::command]
+async fn get_scheduled_tasks(target: Option<String>) -> Result<Vec<ScheduledTaskInfo>, String> {
+    let cmd = r#"
+Get-ScheduledTask | ForEach-Object {
+    $info = $_ | Get-ScheduledTaskInfo -ErrorAction SilentlyContinue
+    [PSCustomObject]@{
+        name        = $_.TaskName
+        path        = $_.TaskPath
+        state       = $_.State
+        enabled     = $_.Enabled
+        last_run    = if ($info.LastRunTime -and $info.LastRunTime -ne '12/30/1899 00:00:00') { $info.LastRunTime.ToString('o') } else { $null }
+        next_run    = if ($info.NextRunTime -and $info.NextRunTime -ne '12/30/1899 00:00:00') { $info.NextRunTime.ToString('o') } else { $null }
+        author      = if ($_.Author) { $_.Author } else { $null }
+        description = if ($_.Description) { $_.Description } else { $null }
+    }
+} | ConvertTo-Json -Compress
+"#;
+    let opts = PsOptions {
+        target,
+        timeout_secs: Some(30),
+    };
+    let result = ps::run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
+
+    if result.stdout.trim().is_empty() {
+        return Ok(vec![]);
+    }
+
+    let trimmed = result.stdout.trim();
+    let json_str = if trimmed.starts_with('[') {
+        trimmed.to_string()
+    } else {
+        format!("[{}]", trimmed)
+    };
+
+    serde_json::from_str::<Vec<ScheduledTaskInfo>>(&json_str)
+        .map_err(|e| format!("Failed to parse scheduled tasks: {e}\nRaw output: {}", result.stdout))
+}
+
+/// Start (enable) a scheduled task on local or remote PC.
+#[tauri::command]
+async fn start_scheduled_task(state: tauri::State<'_, AppState>, name: String, path: String, target: Option<String>) -> Result<(), String> {
+    check_authorized(&state)?;
+    let escaped_name = shell_escape_single(&name);
+    let escaped_path = shell_escape_single(&path);
+    let cmd = format!(
+        "Start-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
+        escaped_name, escaped_path
+    );
+    let opts = PsOptions { target, timeout_secs: Some(30) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!("Failed to start scheduled task '{}': {}", name, result.stderr));
+    }
+    Ok(())
+}
+
+/// Stop (disable) a scheduled task on local or remote PC.
+#[tauri::command]
+async fn stop_scheduled_task(state: tauri::State<'_, AppState>, name: String, path: String, target: Option<String>) -> Result<(), String> {
+    check_authorized(&state)?;
+    let escaped_name = shell_escape_single(&name);
+    let escaped_path = shell_escape_single(&path);
+    let cmd = format!(
+        "Stop-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
+        escaped_name, escaped_path
+    );
+    let opts = PsOptions { target, timeout_secs: Some(30) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!("Failed to stop scheduled task '{}': {}", name, result.stderr));
+    }
+    Ok(())
+}
+
+/// Enable a scheduled task on local or remote PC.
+#[tauri::command]
+async fn enable_scheduled_task(state: tauri::State<'_, AppState>, name: String, path: String, target: Option<String>) -> Result<(), String> {
+    check_authorized(&state)?;
+    let escaped_name = shell_escape_single(&name);
+    let escaped_path = shell_escape_single(&path);
+    let cmd = format!(
+        "Enable-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
+        escaped_name, escaped_path
+    );
+    let opts = PsOptions { target, timeout_secs: Some(15) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!("Failed to enable scheduled task '{}': {}", name, result.stderr));
+    }
+    Ok(())
+}
+
+/// Disable a scheduled task on local or remote PC.
+#[tauri::command]
+async fn disable_scheduled_task(state: tauri::State<'_, AppState>, name: String, path: String, target: Option<String>) -> Result<(), String> {
+    check_authorized(&state)?;
+    let escaped_name = shell_escape_single(&name);
+    let escaped_path = shell_escape_single(&path);
+    let cmd = format!(
+        "Disable-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
+        escaped_name, escaped_path
+    );
+    let opts = PsOptions { target, timeout_secs: Some(15) };
+    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!("Failed to disable scheduled task '{}': {}", name, result.stderr));
+    }
+    Ok(())
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1188,6 +1433,202 @@ async fn get_api_key_status() -> Result<bool, String> {
 }
 
 // ═══════════════════════════════════════════════════════════════
+//  SERVICENOW / JIRA WEBHOOK COMMANDS (Phase 2 — Item 6)
+// ═══════════════════════════════════════════════════════════════
+
+/// Test ServiceNow connection by querying the REST API table endpoint.
+/// Returns "OK" on success or a descriptive error string on failure.
+#[tauri::command]
+async fn test_servicenow_connection(
+    instance: String,
+    username: String,
+    password: String,
+) -> Result<String, String> {
+    let url = format!(
+        "https://{}/api/now/table/incident?sysparm_limit=1",
+        instance.trim_end_matches('/')
+    );
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| format!("Failed to build HTTP client: {e}"))?;
+
+    let resp = client
+        .get(&url)
+        .basic_auth(username, Some(password))
+        .send()
+        .await
+        .map_err(|e| format!("ServiceNow connection failed: {e}"))?;
+
+    if resp.status().is_success() {
+        Ok("OK".to_string())
+    } else {
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        Err(format!("ServiceNow returned HTTP {status}: {body}"))
+    }
+}
+
+/// Create an incident in ServiceNow via REST API.
+/// Returns the incident number (e.g. "INC0010001") on success.
+#[tauri::command]
+async fn send_to_servicenow(
+    instance: String,
+    username: String,
+    password: String,
+    short_description: String,
+    description: String,
+    category: Option<String>,
+    caller_id: Option<String>,
+) -> Result<String, String> {
+    let url = format!(
+        "https://{}/api/now/table/incident",
+        instance.trim_end_matches('/')
+    );
+
+    let mut body = serde_json::json!({
+        "short_description": short_description,
+        "description": description,
+    });
+
+    if let Some(cat) = category {
+        if !cat.is_empty() {
+            body["category"] = serde_json::json!(cat);
+        }
+    }
+    if let Some(caller) = caller_id {
+        if !caller.is_empty() {
+            body["caller_id"] = serde_json::json!(caller);
+        }
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| format!("Failed to build HTTP client: {e}"))?;
+
+    let resp = client
+        .post(&url)
+        .basic_auth(username, Some(password))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("ServiceNow send failed: {e}"))?;
+
+    if resp.status().is_success() {
+        let json: serde_json::Value = resp.json().await.map_err(|e| format!("Failed to parse response: {e}"))?;
+        let number = json["result"]["number"]
+            .as_str()
+            .unwrap_or("unknown")
+            .to_string();
+        Ok(format!("Created ServiceNow incident {number}"))
+    } else {
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        Err(format!("ServiceNow returned HTTP {status}: {body}"))
+    }
+}
+
+/// Test Jira connection by querying the REST API server info endpoint.
+/// Returns "OK" on success or a descriptive error string on failure.
+#[tauri::command]
+async fn test_jira_connection(
+    jira_url: String,
+    email: String,
+    token: String,
+) -> Result<String, String> {
+    let base_url = jira_url.trim_end_matches('/');
+    let url = format!("{base_url}/rest/api/2/serverInfo");
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| format!("Failed to build HTTP client: {e}"))?;
+
+    let resp = client
+        .get(&url)
+        .basic_auth(&email, Some(&token))
+        .send()
+        .await
+        .map_err(|e| format!("Jira connection failed: {e}"))?;
+
+    if resp.status().is_success() {
+        Ok("OK".to_string())
+    } else {
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        Err(format!("Jira returned HTTP {status}: {body}"))
+    }
+}
+
+/// Create an issue in Jira via REST API.
+/// Returns the issue key (e.g. "IT-123") on success.
+#[tauri::command]
+async fn send_to_jira(
+    jira_url: String,
+    email: String,
+    token: String,
+    project_key: String,
+    summary: String,
+    description: String,
+    priority: Option<String>,
+    issue_type: Option<String>,
+) -> Result<String, String> {
+    let base_url = jira_url.trim_end_matches('/');
+    let url = format!("{base_url}/rest/api/2/issue");
+
+    let mut fields = serde_json::json!({
+        "project": { "key": project_key },
+        "summary": summary,
+        "description": {
+            "type": "doc",
+            "version": 1,
+            "content": [
+                {
+                    "type": "paragraph",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": description
+                        }
+                    ]
+                }
+            ]
+        },
+        "issuetype": { "name": issue_type.as_deref().unwrap_or("Task") },
+    });
+
+    if let Some(p) = priority {
+        if !p.is_empty() {
+            fields["priority"] = serde_json::json!({ "name": p });
+        }
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| format!("Failed to build HTTP client: {e}"))?;
+
+    let resp = client
+        .post(&url)
+        .basic_auth(&email, Some(&token))
+        .json(&serde_json::json!({ "fields": fields }))
+        .send()
+        .await
+        .map_err(|e| format!("Jira send failed: {e}"))?;
+
+    if resp.status().is_success() || resp.status().as_u16() == 201 {
+        let json: serde_json::Value = resp.json().await.map_err(|e| format!("Failed to parse response: {e}"))?;
+        let key = json["key"].as_str().unwrap_or("unknown").to_string();
+        Ok(format!("Created Jira issue {key}"))
+    } else {
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        Err(format!("Jira returned HTTP {status}: {body}"))
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
 //  APP CONFIG — async I/O via tokio::fs, path via AppHandle
 //  (fixes #7 std::fs blocking, #8 path casing, #9 AppHandle path)
 // ═══════════════════════════════════════════════════════════════
@@ -1195,7 +1636,7 @@ async fn get_api_key_status() -> Result<bool, String> {
 /// Shared helper — read and deserialise a config file from an explicit path.
 /// Returns `AppConfig::default()` when the file does not exist yet.
 /// Both `load_config` and `save_config` call this so the read logic is not duplicated (issue #24).
-async fn load_config_from_path(config_path: &std::path::Path) -> Result<config::AppConfig, String> {
+pub(crate) async fn load_config_from_path(config_path: &std::path::Path) -> Result<config::AppConfig, String> {
     match tokio::fs::read_to_string(config_path).await {
         Ok(contents) => serde_json::from_str(&contents).map_err(|e| e.to_string()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(config::AppConfig::default()),
@@ -1525,8 +1966,182 @@ fn list_cmdlets(
 }
 
 // ═══════════════════════════════════════════════════════════════
+//  TRIAGE AGENT (Phase 1 — Two-Agent Pipeline)
+// ═══════════════════════════════════════════════════════════════
+
+/// Quick scan: System, Application, Security logs only (Tier 1).
+/// Returns filtered events with PII redacted and noise categorized.
+#[tauri::command]
+async fn triage_quick_scan(hours_back: Option<u32>) -> Result<triage::TriageResult, String> {
+    let hours = hours_back.unwrap_or(24).min(48).max(1);
+    triage::quick_scan(hours).await
+}
+
+/// Deep scan: all available logs (Tier 2 — 25+ logs).
+/// Returns filtered events with PII redacted and noise categorized.
+#[tauri::command]
+async fn triage_deep_scan(hours_back: Option<u32>) -> Result<triage::TriageResult, String> {
+    let hours = hours_back.unwrap_or(24).min(48).max(1);
+    triage::deep_scan(hours).await
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  RCA AGENT (Phase 2 — Two-Agent Pipeline)
+// ═══════════════════════════════════════════════════════════════
+
+/// Quick scan + RCA: Triage quick scan followed by RCA analysis.
+#[tauri::command]
+async fn rca_quick_scan(
+    app: tauri::AppHandle,
+    hours_back: Option<u32>,
+    user_complaint: Option<String>,
+) -> Result<rca::RcaResult, String> {
+    let hours = hours_back.unwrap_or(24).min(48).max(1);
+    let complaint = user_complaint.unwrap_or_default();
+    rca::run_full_pipeline(
+        &["System", "Application", "Security"],
+        hours,
+        complaint,
+        app,
+    )
+    .await
+}
+
+/// Deep scan + RCA: Triage deep scan followed by RCA analysis.
+#[tauri::command]
+async fn rca_deep_scan(
+    app: tauri::AppHandle,
+    hours_back: Option<u32>,
+    user_complaint: Option<String>,
+) -> Result<rca::RcaResult, String> {
+    let hours = hours_back.unwrap_or(24).min(48).max(1);
+    let complaint = user_complaint.unwrap_or_default();
+    rca::run_full_pipeline(
+        &[], // empty = deep scan discovers all available logs
+        hours,
+        complaint,
+        app,
+    )
+    .await
+}
+
+/// RCA-only: analyze already-triaged events. Takes a triage result JSON
+/// and optional user complaint, runs RCA analysis, returns structured result.
+#[tauri::command]
+async fn rca_analyze(
+    app: tauri::AppHandle,
+    triage_result_json: String,
+    user_complaint: Option<String>,
+) -> Result<rca::RcaResult, String> {
+    let complaint = user_complaint.unwrap_or_default();
+
+    // Deserialize the triage result
+    let triage_result: triage::TriageResult = serde_json::from_str(&triage_result_json)
+        .map_err(|e| format!("Failed to parse triage result JSON: {}", e))?;
+
+    // Build triage summary
+    let top_event_ids: Vec<u32> = triage_result.relevant_events
+        .iter()
+        .map(|e| e.event_id)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .take(20)
+        .collect();
+
+    let mut source_counts: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+    for event in &triage_result.relevant_events {
+        *source_counts.entry(event.source.clone()).or_insert(0) += 1;
+    }
+    let mut source_vec: Vec<(String, u32)> = source_counts.into_iter().collect();
+    source_vec.sort_by(|a, b| b.1.cmp(&a.1));
+    let top_sources: Vec<String> = source_vec.into_iter().take(10).map(|(s, _)| s).collect();
+
+    let triage_summary = rca::RcaTriageSummary {
+        total_relevant_events: triage_result.relevant_events.len(),
+        total_filtered_noise: triage_result.filtered_noise.filtered_out_count,
+        top_event_ids,
+        top_sources,
+        time_range_hours: triage_result.time_range_hours,
+        logs_scanned: triage_result.logs_scanned.clone(),
+    };
+
+    // Query similar fixes
+    let similar_fixes = rca::query_similar_fixes(&triage_result.relevant_events).await;
+
+    // Serialize events for LLM
+    let events_json = serde_json::to_string(&triage_result.relevant_events)
+        .map_err(|e| format!("Failed to serialize triage events: {}", e))?;
+
+    // Run RCA
+    rca::run_rca(
+        triage_summary,
+        events_json,
+        complaint,
+        similar_fixes,
+        app,
+    )
+    .await
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  SCCM / CONFIGMGR COMMANDS (Phase 2)
+// ═══════════════════════════════════════════════════════════════
+
+/// Trigger a ConfigMgr client schedule by its schedule ID GUID.
+#[tauri::command]
+async fn sccm_trigger_schedule(schedule_id: String) -> Result<String, String> {
+    sccm::trigger_schedule(&schedule_id).await
+}
+
+/// Get SCCM update status from the ConfigMgr client WMI store.
+#[tauri::command]
+async fn sccm_get_updates() -> Result<Vec<sccm::SccmUpdateInfo>, String> {
+    sccm::get_update_status().await
+}
+
+/// Get available applications from SCCM Software Center.
+#[tauri::command]
+async fn sccm_get_software_center() -> Result<Vec<sccm::SccmApplication>, String> {
+    sccm::get_software_center().await
+}
+
+/// Install an SCCM application by name.
+#[tauri::command]
+async fn sccm_install_application(state: tauri::State<'_, AppState>, app_name: String) -> Result<String, String> {
+    check_authorized(&state)?;
+    sccm::install_application(&app_name).await
+}
+
+/// Restart the CcmExec service.
+#[tauri::command]
+async fn sccm_restart_ccmexec(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    check_authorized(&state)?;
+    sccm::restart_ccmexec().await
+}
+
+/// Get the last N lines from the CcmExec log file.
+#[tauri::command]
+async fn sccm_get_log(tail_lines: Option<u32>) -> Result<String, String> {
+    sccm::get_ccm_log(tail_lines.unwrap_or(50)).await
+}
+
+/// Run the SCCM client repair tool.
+#[tauri::command]
+async fn sccm_repair_client(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    check_authorized(&state)?;
+    sccm::repair_client().await
+}
+
+/// Check SCCM client health status.
+#[tauri::command]
+async fn sccm_check_health() -> Result<sccm::SccmHealthStatus, String> {
+    sccm::check_health().await
+}
+
+// ═══════════════════════════════════════════════════════════════
 //  APP ENTRY POINT
 // ═══════════════════════════════════════════════════════════════
+
 
 // Admin elevation is now enforced by the embedded Windows manifest
 // (ShiroScout.exe.manifest → requireAdministrator).  Windows triggers
@@ -1552,8 +2167,13 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
             attestation: Mutex::new(Some(attest_result)),
+            audit_logger: audit::AuditLogger::new(
+                std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
+            ),
+            rate_limiter: rate_limiter::RateLimiter::new(),
         })
         .setup(|app| {
             let db_path = app.path().app_data_dir()
@@ -1579,6 +2199,17 @@ fn main() {
             disable_local_user,
             enable_local_user,
             reset_local_user_password,
+            // Service Management (local + remote)
+            get_services,
+            start_service,
+            stop_service,
+            restart_service,
+            // Scheduled Tasks (local + remote)
+            get_scheduled_tasks,
+            start_scheduled_task,
+            stop_scheduled_task,
+            enable_scheduled_task,
+            disable_scheduled_task,
             // Remote tools
             launch_rdp,
             send_wol,
@@ -1626,7 +2257,82 @@ fn main() {
             query_cmdlet,
             search_cmdlets,
             list_cmdlets,
+            // ── Triage Agent (Phase 1) ─────────────────────
+            triage_quick_scan,
+            triage_deep_scan,
+            // ── RCA Agent (Phase 2) ────────────────────────
+            rca_quick_scan,
+            rca_deep_scan,
+            rca_analyze,
+            // ── AD User Management (Phase 2) ───────────────
+            ad_search_users,
+            ad_unlock_user,
+            ad_enable_user,
+            ad_disable_user,
+            ad_reset_password,
+            ad_get_user_properties,
+            // ── Group Policy (Phase 2) ─────────────────────
+            gp_run_update,
+            gp_get_result,
+            gp_get_html_report,
+            gp_test_secure_channel,
+            gp_run_dcdiag,
+            gp_list_domain_controllers,
+            gp_sync_time,
+            gp_list_kerberos_tickets,
+            gp_dsregcmd_status,
+            gp_whoami_groups,
+            gp_net_config_workstation,
+            gp_check_gpo_errors,
+            gp_list_logon_scripts,
+            gp_check_domain_shares,
+            // ── Commands from commands.rs (system queries) ──
+            commands::get_dashboard_stats,
+            commands::get_dashboard_issues,
+            commands::get_processes,
+            commands::kill_process,
+            commands::get_drives,
+            commands::get_smart_data,
+            commands::get_network_adapters,
+            commands::get_events,
+            commands::get_system_info,
+            commands::check_workstation_features,
+            commands::run_app_diag_ps,
+            commands::get_group_policy_results,
+            commands::run_gpupdate,
+            commands::get_update_history,
+            commands::get_installed_software,
+            commands::get_security_logs,
+            commands::execute_fix,
+            // ── Remote Registry Browser (Item 3) ────────────
+            commands::get_registry_keys,
+            commands::get_registry_values,
+            commands::set_registry_value,
+            commands::delete_registry_value,
+            commands::delete_registry_key,
+            // ── File Explorer Integration (Item 8) ──────────
+            commands::get_directory_contents,
+            commands::get_file_info,
+            commands::open_file_location,
+            commands::delete_file,
+            commands::copy_file,
+            commands::move_file,
+            // ── ServiceNow / Jira Webhooks (Phase 2 — Item 6) ──
+            test_servicenow_connection,
+            send_to_servicenow,
+            test_jira_connection,
+            send_to_jira,
+            // ── SCCM / ConfigMgr (Phase 2) ─────────────────────
+            sccm_trigger_schedule,
+            sccm_get_updates,
+            sccm_get_software_center,
+            sccm_install_application,
+            sccm_restart_ccmexec,
+            sccm_get_log,
+            sccm_repair_client,
+            sccm_check_health,
         ])
+
         .run(tauri::generate_context!())
         .expect("error while running ShiroScout");
 }

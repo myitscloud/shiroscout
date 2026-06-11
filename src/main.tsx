@@ -3,8 +3,11 @@ import { createTheme, ThemeProvider } from "@mui/material/styles";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "@/app";
+import { ThemeModeProvider, useThemeMode } from "@/features/shell/theme-mode";
+import "@/styles/print.css";
+import "@/styles/focus.css";
 
-const theme = createTheme({
+const DARK_THEME = createTheme({
   palette: {
     mode: "dark",
     background: {
@@ -22,11 +25,41 @@ const theme = createTheme({
   },
 });
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
+const LIGHT_THEME = createTheme({
+  palette: {
+    mode: "light",
+    background: {
+      default: "#ffffff",
+      paper: "#f6f8fa",
+    },
+    primary: { main: "#0969da" },
+    success: { main: "#1a7f37" },
+    error: { main: "#cf222e" },
+    warning: { main: "#9a6700" },
+    text: {
+      primary: "#1f2328",
+      secondary: "#656d76",
+    },
+  },
+});
+
+function ThemedApp() {
+  const { mode } = useThemeMode();
+  const theme = mode === "dark" ? DARK_THEME : LIGHT_THEME;
+
+  return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <App />
     </ThemeProvider>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+  <React.StrictMode>
+    <ThemeModeProvider>
+      <ThemedApp />
+    </ThemeModeProvider>
   </React.StrictMode>
 );
+

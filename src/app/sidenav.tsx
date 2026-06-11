@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import { useThemeMode } from "@/features/shell/theme-mode";
 
 // ─── Types ────────────────────────────────────────────────────
 interface NavItemDef {
@@ -308,6 +309,44 @@ const NAV_SECTIONS: NavSectionDef[] = [
         ),
       },
       {
+        label: "Remote Services",
+        path: "/tools/remote-services",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <rect height="8" rx="2" width="20" x="2" y="2" />
+            <rect height="8" rx="2" width="20" x="2" y="14" />
+            <line x1="6" x2="6.01" y1="6" y2="6" />
+            <line x1="6" x2="6.01" y1="18" y2="18" />
+          </svg>
+        ),
+        badge: { text: "New", variant: "new" },
+      },
+      {
+        label: "Remote Registry",
+        path: "/tools/remote-registry",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+            <circle cx="12" cy="12" r="2" />
+          </svg>
+        ),
+        badge: { text: "New", variant: "new" },
+      },
+      {
         label: "Users",
         path: "/fix/users",
         icon: (
@@ -325,8 +364,179 @@ const NAV_SECTIONS: NavSectionDef[] = [
           </svg>
         ),
       },
+      {
+        label: "RDM",
+        path: "/tools/rdm",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <rect height="14" rx="2" width="20" x="2" y="5" />
+            <line x1="2" x2="22" y1="10" y2="10" />
+            <line x1="8" x2="16" y1="2" y2="2" />
+            <line x1="12" x2="12" y1="2" y2="5" />
+          </svg>
+        ),
+        badge: { text: "New", variant: "new" },
+      },
+      {
+        label: "Scheduled Tasks",
+        path: "/tools/scheduled-tasks",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+          </svg>
+        ),
+        badge: { text: "New", variant: "new" },
+      },
+      {
+        label: "Device Manager",
+        path: "/tools/device-manager",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <rect height="14" rx="2" width="20" x="2" y="5" />
+            <line x1="2" x2="22" y1="10" y2="10" />
+            <line x1="8" x2="16" y1="2" y2="2" />
+            <line x1="12" x2="12" y1="2" y2="5" />
+          </svg>
+        ),
+        badge: { text: "New", variant: "new" },
+      },
+      {
+        label: "Installed Software",
+        path: "/tools/installed-software",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <rect height="7" rx="1" width="7" x="3" y="3" />
+            <rect height="7" rx="1" width="7" x="14" y="3" />
+            <rect height="7" rx="1" width="7" x="3" y="14" />
+            <path d="M17.5 14.5l3 3-3 3M14 17.5h3" />
+          </svg>
+        ),
+        badge: { text: "New", variant: "new" },
+      },
+      {
+        label: "Network Config",
+        path: "/tools/network-config",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <line x1="1" x2="23" y1="1" y2="23" />
+            <line x1="23" x2="1" y1="1" y2="23" />
+            <circle cx="12" cy="12" r="4" />
+            <circle cx="12" cy="12" r="10" />
+          </svg>
+        ),
+        badge: { text: "New", variant: "new" },
+      },
+      {
+        label: "Performance",
+        path: "/tools/perf-monitor",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+          </svg>
+        ),
+        badge: { text: "New", variant: "new" },
+      },
+      {
+        label: "Registry Browser",
+        path: "/tools/registry-browser",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+            <circle cx="12" cy="12" r="2" />
+          </svg>
+        ),
+        badge: { text: "New", variant: "new" },
+      },
+      {
+        label: "File Explorer",
+        path: "/tools/file-explorer",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
+            <line x1="12" x2="12" y1="11" y2="17" />
+            <line x1="9" x2="15" y1="14" y2="14" />
+          </svg>
+        ),
+        badge: { text: "New", variant: "new" },
+      },
+      {
+        label: "PS Console",
+        path: "/tools/terminal-console",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <polyline points="4 17 10 11 4 5" />
+            <line x1="12" x2="20" y1="19" y2="19" />
+          </svg>
+        ),
+        badge: { text: "New", variant: "new" },
+      },
     ],
   },
+
   {
     title: "DOMAIN TOOLS",
     items: [
@@ -561,6 +771,24 @@ const NAV_SECTIONS: NavSectionDef[] = [
           </svg>
         ),
       },
+      {
+        label: "Custom Webhooks",
+        path: "/integrations/custom-webhooks",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" />
+          </svg>
+        ),
+        badge: { text: "New", variant: "new" },
+      },
     ],
   },
   {
@@ -637,6 +865,7 @@ export function ShiroSidenav() {
   const { env } = useEnvironment();
   const navigate = useNavigate();
   const location = useLocation();
+  const { mode, toggleMode } = useThemeMode();
 
   const isDomainLocked =
     env.envType === "workgroup" || env.envType === "checking";
@@ -756,24 +985,81 @@ export function ShiroSidenav() {
       >
         <div
           style={{
-            fontSize: 10,
-            color: sccmFooterColor,
-            fontFamily: ss.fontMono,
             display: "flex",
             alignItems: "center",
-            gap: 5,
+            justifyContent: "space-between",
+            width: "100%",
           }}
         >
           <div
             style={{
-              width: 6,
-              height: 6,
-              borderRadius: "50%",
-              background: sccmFooterLedColor,
-              flexShrink: 0,
+              fontSize: 10,
+              color: sccmFooterColor,
+              fontFamily: ss.fontMono,
+              display: "flex",
+              alignItems: "center",
+              gap: 5,
             }}
-          />
-          {sccmFooterText}
+          >
+            <div
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: "50%",
+                background: sccmFooterLedColor,
+                flexShrink: 0,
+              }}
+            />
+            {sccmFooterText}
+          </div>
+
+          {/* Dark mode toggle */}
+          <button
+            onClick={toggleMode}
+            title={mode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 26,
+              height: 26,
+              borderRadius: 6,
+              background: "transparent",
+              border: `1px solid ${ss.border}`,
+              color: ss.textSecondary,
+              cursor: "pointer",
+              flexShrink: 0,
+              transition: "all .12s",
+            }}
+            onMouseEnter={(e) => {
+              (e.currentTarget as HTMLElement).style.background = ss.bgHover;
+              (e.currentTarget as HTMLElement).style.color = ss.textPrimary;
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLElement).style.background = "transparent";
+              (e.currentTarget as HTMLElement).style.color = ss.textSecondary;
+            }}
+          >
+            {mode === "dark" ? (
+              <svg fill="none" height="13" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="13">
+                <title>Light mode</title>
+                <circle cx="12" cy="12" r="5" />
+                <line x1="12" x2="12" y1="1" y2="3" />
+                <line x1="12" x2="12" y1="21" y2="23" />
+                <line x1="4.22" x2="5.64" y1="4.22" y2="5.64" />
+                <line x1="18.36" x2="19.78" y1="18.36" y2="19.78" />
+                <line x1="1" x2="3" y1="12" y2="12" />
+                <line x1="21" x2="23" y1="12" y2="12" />
+                <line x1="4.22" x2="5.64" y1="19.78" y2="18.36" />
+                <line x1="18.36" x2="19.78" y1="5.64" y2="4.22" />
+              </svg>
+            ) : (
+              <svg fill="none" height="13" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="13">
+                <title>Dark mode</title>
+                <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+              </svg>
+            )}
+          </button>
         </div>
       </div>
     </nav>

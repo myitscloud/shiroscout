@@ -8,7 +8,10 @@
 // Also provides a runtime self-test that actually spawns PowerShell to
 // verify read-only diagnostics work in the current environment.
 
+#![allow(dead_code)]
+
 use serde::{Deserialize, Serialize};
+
 
 /// A single audit finding.
 #[derive(Debug, Clone, Serialize, Deserialize)]

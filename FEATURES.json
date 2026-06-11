@@ -1,0 +1,677 @@
+[
+  {
+    "id": 121,
+    "category": "security",
+    "priority": "critical",
+    "description": "C-1: run_ps accepts arbitrary PowerShell (denylist-only, bypassable)",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 122,
+    "category": "qa",
+    "priority": "critical",
+    "description": "Q-1: Zero frontend test coverage",
+    "area": "QA",
+    "assigned_to": "test-writer",
+    "passes": false
+  },
+  {
+    "id": 123,
+    "category": "security",
+    "priority": "critical",
+    "description": "C-4: SMTP password stored in plaintext config.json",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 124,
+    "category": "security",
+    "priority": "critical",
+    "description": "C-7: No authentication / RBAC",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 125,
+    "category": "frontend",
+    "priority": "high",
+    "description": "F-1: Record<string, unknown> blind casts throughout codebase",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 126,
+    "category": "frontend",
+    "priority": "high",
+    "description": "F-4: No error boundaries on any feature component",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 127,
+    "category": "frontend",
+    "priority": "high",
+    "description": "F-7: 883-line sidebar monolith (Sidebar.tsx)",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 128,
+    "category": "frontend",
+    "priority": "high",
+    "description": "F-8: Destructive actions lack confirmation dialogs",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 129,
+    "category": "backend",
+    "priority": "high",
+    "description": "P-1: run_remote RCE path via hostname injection",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 130,
+    "category": "backend",
+    "priority": "high",
+    "description": "P-2: No PowerShell execution timeout",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 131,
+    "category": "backend",
+    "priority": "high",
+    "description": "P-3: No output size limit on PowerShell results",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 132,
+    "category": "backend",
+    "priority": "high",
+    "description": "P-4: shell_escape_single() insufficient for paths",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 133,
+    "category": "frontend",
+    "priority": "high",
+    "description": "F-2: No loading skeletons on any feature",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 134,
+    "category": "frontend",
+    "priority": "high",
+    "description": "F-3: No retry logic on failed Tauri invocations",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 135,
+    "category": "frontend",
+    "priority": "high",
+    "description": "F-9: No loading states on data-fetching pages",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 136,
+    "category": "frontend",
+    "priority": "high",
+    "description": "F-11: No error feedback to user on failed operations",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 137,
+    "category": "security",
+    "priority": "medium",
+    "description": "C-2: API keys stored in plaintext config.json",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 138,
+    "category": "security",
+    "priority": "medium",
+    "description": "C-3: No HTTPS enforcement for webhook URLs",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 139,
+    "category": "security",
+    "priority": "medium",
+    "description": "C-5: No CSP headers in Tauri config",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 140,
+    "category": "security",
+    "priority": "medium",
+    "description": "C-6: No audit logging of destructive operations",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 141,
+    "category": "security",
+    "priority": "medium",
+    "description": "C-8: No rate limiting on Tauri commands",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 142,
+    "category": "security",
+    "priority": "medium",
+    "description": "C-9: No input sanitization on webhook URLs",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 143,
+    "category": "security",
+    "priority": "medium",
+    "description": "C-10: No session timeout / idle lock",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 144,
+    "category": "security",
+    "priority": "medium",
+    "description": "C-11: No clipboard sanitization",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 145,
+    "category": "security",
+    "priority": "medium",
+    "description": "C-12: PowerShell output may contain sensitive data",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 146,
+    "category": "backend",
+    "priority": "medium",
+    "description": "P-5: Hardcoded PowerShell paths",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 147,
+    "category": "backend",
+    "priority": "medium",
+    "description": "P-6: No PowerShell execution logging",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 148,
+    "category": "backend",
+    "priority": "medium",
+    "description": "P-7: Error handling returns raw PS errors",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 149,
+    "category": "backend",
+    "priority": "medium",
+    "description": "P-8: No PowerShell version detection",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 150,
+    "category": "backend",
+    "priority": "medium",
+    "description": "P-9: SCCM functions lack error recovery",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 151,
+    "category": "backend",
+    "priority": "medium",
+    "description": "P-10: No parallel execution safety",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 152,
+    "category": "backend",
+    "priority": "medium",
+    "description": "P-11: No PowerShell execution timeout in SCCM",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 153,
+    "category": "frontend",
+    "priority": "medium",
+    "description": "F-12: No TypeScript strict mode",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 154,
+    "category": "frontend",
+    "priority": "medium",
+    "description": "F-14: No theme consistency",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 155,
+    "category": "frontend",
+    "priority": "medium",
+    "description": "F-15: No memoization on expensive renders",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 156,
+    "category": "frontend",
+    "priority": "medium",
+    "description": "F-16: No virtualization on long lists",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 157,
+    "category": "frontend",
+    "priority": "medium",
+    "description": "F-17: No keyboard shortcuts",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 158,
+    "category": "frontend",
+    "priority": "medium",
+    "description": "F-18: No dark mode toggle",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 159,
+    "category": "frontend",
+    "priority": "medium",
+    "description": "F-19: No search/filter on list pages",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 160,
+    "category": "frontend",
+    "priority": "medium",
+    "description": "F-20: No column sorting on data tables",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 161,
+    "category": "frontend",
+    "priority": "medium",
+    "description": "F-21: No export functionality",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 162,
+    "category": "architecture",
+    "priority": "medium",
+    "description": "A-1: No dependency injection pattern",
+    "area": "Architecture",
+    "assigned_to": "architect",
+    "passes": false
+  },
+  {
+    "id": 163,
+    "category": "architecture",
+    "priority": "medium",
+    "description": "A-2: No error type hierarchy",
+    "area": "Architecture",
+    "assigned_to": "architect",
+    "passes": false
+  },
+  {
+    "id": 164,
+    "category": "architecture",
+    "priority": "medium",
+    "description": "A-3: No configuration validation at startup",
+    "area": "Architecture",
+    "assigned_to": "architect",
+    "passes": false
+  },
+  {
+    "id": 165,
+    "category": "architecture",
+    "priority": "medium",
+    "description": "A-4: No health check endpoint",
+    "area": "Architecture",
+    "assigned_to": "architect",
+    "passes": false
+  },
+  {
+    "id": 166,
+    "category": "architecture",
+    "priority": "medium",
+    "description": "A-5: No graceful shutdown handling",
+    "area": "Architecture",
+    "assigned_to": "architect",
+    "passes": false
+  },
+  {
+    "id": 167,
+    "category": "architecture",
+    "priority": "medium",
+    "description": "A-6: No feature flags system",
+    "area": "Architecture",
+    "assigned_to": "architect",
+    "passes": false
+  },
+  {
+    "id": 168,
+    "category": "architecture",
+    "priority": "medium",
+    "description": "A-7: No telemetry / usage metrics",
+    "area": "Architecture",
+    "assigned_to": "architect",
+    "passes": false
+  },
+  {
+    "id": 169,
+    "category": "qa",
+    "priority": "medium",
+    "description": "Q-2: No Rust unit tests for triage/rca/sccm/llm",
+    "area": "QA",
+    "assigned_to": "test-writer",
+    "passes": false
+  },
+  {
+    "id": 170,
+    "category": "qa",
+    "priority": "medium",
+    "description": "Q-3: No integration tests",
+    "area": "QA",
+    "assigned_to": "test-writer",
+    "passes": false
+  },
+  {
+    "id": 171,
+    "category": "qa",
+    "priority": "medium",
+    "description": "Q-4: No E2E tests",
+    "area": "QA",
+    "assigned_to": "test-writer",
+    "passes": false
+  },
+  {
+    "id": 172,
+    "category": "qa",
+    "priority": "medium",
+    "description": "Q-5: No accessibility tests",
+    "area": "QA",
+    "assigned_to": "test-writer",
+    "passes": false
+  },
+  {
+    "id": 173,
+    "category": "qa",
+    "priority": "medium",
+    "description": "Q-6: No performance benchmarks",
+    "area": "QA",
+    "assigned_to": "test-writer",
+    "passes": false
+  },
+  {
+    "id": 174,
+    "category": "qa",
+    "priority": "medium",
+    "description": "Q-7: No security penetration tests",
+    "area": "QA",
+    "assigned_to": "test-writer",
+    "passes": false
+  },
+  {
+    "id": 175,
+    "category": "qa",
+    "priority": "medium",
+    "description": "Q-8: No CI pipeline for automated testing",
+    "area": "QA",
+    "assigned_to": "devops-build",
+    "passes": false
+  },
+  {
+    "id": 176,
+    "category": "qa",
+    "priority": "medium",
+    "description": "Q-9: No linting in CI pipeline",
+    "area": "QA",
+    "assigned_to": "devops-build",
+    "passes": false
+  },
+  {
+    "id": 177,
+    "category": "qa",
+    "priority": "medium",
+    "description": "Q-10: No documentation for PowerShell functions",
+    "area": "QA",
+    "assigned_to": "docs-writer",
+    "passes": false
+  },
+  {
+    "id": 178,
+    "category": "qa",
+    "priority": "medium",
+    "description": "Q-11: No API documentation for Tauri commands",
+    "area": "QA",
+    "assigned_to": "docs-writer",
+    "passes": false
+  },
+  {
+    "id": 179,
+    "category": "qa",
+    "priority": "medium",
+    "description": "Q-12: No contribution guidelines",
+    "area": "QA",
+    "assigned_to": "docs-writer",
+    "passes": false
+  },
+  {
+    "id": 180,
+    "category": "qa",
+    "priority": "medium",
+    "description": "Q-13: No code of conduct",
+    "area": "QA",
+    "assigned_to": "docs-writer",
+    "passes": false
+  },
+  {
+    "id": 181,
+    "category": "security",
+    "priority": "low",
+    "description": "C-13: No certificate pinning for webhook calls",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 182,
+    "category": "security",
+    "priority": "low",
+    "description": "C-14: No input length limits on form fields",
+    "area": "Security",
+    "assigned_to": "netsec-agent",
+    "passes": false
+  },
+  {
+    "id": 183,
+    "category": "backend",
+    "priority": "low",
+    "description": "P-12: Unused imports in multiple Rust files",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 184,
+    "category": "backend",
+    "priority": "low",
+    "description": "P-13: No PowerShell profile isolation",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 185,
+    "category": "qa",
+    "priority": "low",
+    "description": "P-14: No PowerShell execution mode documentation",
+    "area": "QA",
+    "assigned_to": "docs-writer",
+    "passes": false
+  },
+  {
+    "id": 186,
+    "category": "frontend",
+    "priority": "low",
+    "description": "F-22: No favicon customization",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 187,
+    "category": "frontend",
+    "priority": "low",
+    "description": "F-23: No page title customization per route",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 188,
+    "category": "frontend",
+    "priority": "low",
+    "description": "F-24: No toast notification system",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 189,
+    "category": "frontend",
+    "priority": "low",
+    "description": "F-25: No keyboard navigation indicators",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 190,
+    "category": "frontend",
+    "priority": "low",
+    "description": "F-26: No print styles",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 191,
+    "category": "architecture",
+    "priority": "low",
+    "description": "A-10: No TypeScript path aliases",
+    "area": "Architecture",
+    "assigned_to": "architect",
+    "passes": false
+  },
+  {
+    "id": 192,
+    "category": "architecture",
+    "priority": "low",
+    "description": "A-11: No barrel exports for feature modules",
+    "area": "Architecture",
+    "assigned_to": "architect",
+    "passes": false
+  },
+  {
+    "id": 193,
+    "category": "architecture",
+    "priority": "low",
+    "description": "A-12: No codegen / scaffolding tools",
+    "area": "Architecture",
+    "assigned_to": "architect",
+    "passes": false
+  },
+  {
+    "id": 194,
+    "category": "qa",
+    "priority": "low",
+    "description": "Q-14: No README badges",
+    "area": "QA",
+    "assigned_to": "docs-writer",
+    "passes": false
+  },
+  {
+    "id": 195,
+    "category": "qa",
+    "priority": "low",
+    "description": "Q-15: No CHANGELOG follows semver strictly",
+    "area": "QA",
+    "assigned_to": "docs-writer",
+    "passes": false
+  }
+]

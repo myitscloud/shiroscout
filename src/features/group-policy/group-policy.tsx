@@ -1,6 +1,24 @@
 import { useCallback, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import {
+  gpRunUpdate,
+  gpGetResult,
+  gpGetHtmlReport,
+  gpTestSecureChannel,
+  gpRunDcdiag,
+  gpListDomainControllers,
+  gpSyncTime,
+  gpListKerberosTickets,
+  gpDsregcmdStatus,
+  gpWhoamiGroups,
+  gpNetConfigWorkstation,
+  gpCheckGpoErrors,
+  gpListLogonScripts,
+  gpCheckDomainShares,
+  type GpResultSummary,
+  type DomainTrustStatus,
+} from "@/lib/tauri-commands";
 
 type ToolStatus = "idle" | "running" | "done" | "error";
 
@@ -82,20 +100,19 @@ function LockedOverlay({ reason }: { reason: string }) {
 
 function ToolBtn({
   label,
-  cmd,
   status,
   onRun,
   variant = "default",
 }: {
   label: string;
-  cmd: string;
   status: ToolStatus;
-  onRun: (l: string, c: string) => void;
+  onRun: () => void;
   variant?: "default" | "success" | "warning" | "danger";
 }) {
   const [hov, setHov] = useState(false);
   const isRunning = status === "running";
   const isDone = status === "done";
+  const isError = status === "error";
   const hoverMap = {
     default: { bg: ss.bgActive, color: ss.textPrimary, border: "#444c56" },
     success: {
@@ -115,10 +132,37 @@ function ToolBtn({
     },
   };
   const hc = hoverMap[variant];
+  const resolvedBg = isRunning
+    ? ss.bgActive
+    : isDone
+      ? ss.badgeOkBg
+      : isError
+        ? ss.badgeErrBg
+        : hov
+          ? hc.bg
+          : ss.bgRaised;
+  const resolvedBorder = isRunning
+    ? ss.accentBlueBorder
+    : isDone
+      ? "rgba(63,185,80,.35)"
+      : isError
+        ? "rgba(248,81,73,.35)"
+        : hov
+          ? hc.border
+          : ss.border;
+  const resolvedColor = isRunning
+    ? ss.accentBlue
+    : isDone
+      ? ss.badgeOk
+      : isError
+        ? ss.badgeErr
+        : hov
+          ? hc.color
+          : ss.textSecondary;
   return (
     <button
       disabled={isRunning}
-      onClick={() => !isRunning && onRun(label, cmd)}
+      onClick={() => !isRunning && onRun()}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
@@ -128,24 +172,12 @@ function ToolBtn({
         width: "100%",
         padding: "7px 9px",
         marginBottom: 5,
-        background: isRunning
-          ? ss.bgActive
-          : isDone
-            ? ss.badgeOkBg
-            : hov
-              ? hc.bg
-              : ss.bgRaised,
-        border: `1px solid ${isRunning ? ss.accentBlueBorder : isDone ? "rgba(63,185,80,.35)" : hov ? hc.border : ss.border}`,
+        background: resolvedBg,
+        border: `1px solid ${resolvedBorder}`,
         borderRadius: 6,
         fontSize: 11,
         cursor: isRunning ? "wait" : "pointer",
-        color: isRunning
-          ? ss.accentBlue
-          : isDone
-            ? ss.badgeOk
-            : hov
-              ? hc.color
-              : ss.textSecondary,
+        color: resolvedColor,
         transition: "all .12s",
         fontFamily: ss.fontUI,
       }}
@@ -175,6 +207,19 @@ function ToolBtn({
         >
           <polyline points="20 6 9 17 4 12" />
         </svg>
+      ) : isError ? (
+        <svg
+          fill="none"
+          height="11"
+          stroke={ss.badgeErr}
+          strokeWidth="2.5"
+          style={{ flexShrink: 0 }}
+          viewBox="0 0 24 24"
+          width="11"
+        >
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
       ) : (
         <svg
           fill="none"
@@ -193,26 +238,62 @@ function ToolBtn({
   );
 }
 
+function OutputPanel({ output }: { output: string | null }) {
+  if (!output) return null;
+  return (
+    <div
+      style={{
+        marginTop: 8,
+        padding: "8px 10px",
+        background: ss.bgActive,
+        border: `1px solid ${ss.border}`,
+        borderRadius: 6,
+        fontSize: 10,
+        fontFamily: ss.fontMono,
+        color: ss.textSecondary,
+        whiteSpace: "pre-wrap",
+        wordBreak: "break-all",
+        maxHeight: 200,
+        overflow: "auto",
+        lineHeight: 1.5,
+      }}
+    >
+      {output}
+    </div>
+  );
+}
+
 export default function GroupPolicy() {
   const { env, addLog } = useEnvironment();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
+  const [outputs, setOutputs] = useState<Record<string, string>>({});
 
   const isDomainLocked =
     env.envType === "workgroup" || env.envType === "checking";
 
   const runTool = useCallback(
-    async (label: string, cmd: string) => {
+    async (label: string, fn: () => Promise<string>) => {
       setTools((p) => ({ ...p, [label]: "running" }));
-      addLog("log-info", `[GP] ${label}: ${cmd.substring(0, 55)}…`);
-      await new Promise((r) => setTimeout(r, 1200 + Math.random() * 600));
-      setTools((p) => ({ ...p, [label]: "done" }));
-      addLog("log-ok", `[OK] ${label} completed`);
-      setTimeout(() => setTools((p) => ({ ...p, [label]: "idle" })), 4000);
+      setOutputs((p) => ({ ...p, [label]: "" }));
+      addLog("log-info", `[GP] ${label}…`);
+      try {
+        const result = await fn();
+        setTools((p) => ({ ...p, [label]: "done" }));
+        setOutputs((p) => ({ ...p, [label]: result }));
+        addLog("log-ok", `[OK] ${label} completed`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setTools((p) => ({ ...p, [label]: "error" }));
+        setOutputs((p) => ({ ...p, [label]: `Error: ${msg}` }));
+        addLog("log-err", `[ERR] ${label}: ${msg}`);
+      }
+      setTimeout(() => setTools((p) => ({ ...p, [label]: "idle" })), 6000);
     },
     [addLog]
   );
 
   const t = (name: string): ToolStatus => tools[name] ?? "idle";
+  const o = (name: string): string | null => outputs[name] ?? null;
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
@@ -315,31 +396,43 @@ export default function GroupPolicy() {
               Group Policy Update
             </div>
             <ToolBtn
-              cmd="gpupdate /force"
               label="Force GPUpdate"
-              onRun={runTool}
               status={t("Force GPUpdate")}
+              onRun={() =>
+                runTool("Force GPUpdate", () => gpRunUpdate(undefined, false))
+              }
               variant="success"
             />
+            <OutputPanel output={o("Force GPUpdate")} />
             <ToolBtn
-              cmd="gpupdate /target:computer /force"
               label="GPUpdate /target:Computer"
-              onRun={runTool}
               status={t("GPUpdate /target:Computer")}
+              onRun={() =>
+                runTool("GPUpdate /target:Computer", () =>
+                  gpRunUpdate("computer", false)
+                )
+              }
             />
+            <OutputPanel output={o("GPUpdate /target:Computer")} />
             <ToolBtn
-              cmd="gpupdate /target:user /force"
               label="GPUpdate /target:User"
-              onRun={runTool}
               status={t("GPUpdate /target:User")}
+              onRun={() =>
+                runTool("GPUpdate /target:User", () =>
+                  gpRunUpdate("user", false)
+                )
+              }
             />
+            <OutputPanel output={o("GPUpdate /target:User")} />
             <ToolBtn
-              cmd="gpupdate /force /boot"
               label="GPUpdate /boot"
-              onRun={runTool}
               status={t("GPUpdate /boot")}
+              onRun={() =>
+                runTool("GPUpdate /boot", () => gpRunUpdate(undefined, true))
+              }
               variant="warning"
             />
+            <OutputPanel output={o("GPUpdate /boot")} />
           </div>
 
           {/* GPResult */}
@@ -378,36 +471,123 @@ export default function GroupPolicy() {
               GPResult / RSOP
             </div>
             <ToolBtn
-              cmd="gpresult /r"
               label="GPResult /r (Summary)"
-              onRun={runTool}
               status={t("GPResult /r (Summary)")}
+              onRun={() =>
+                runTool("GPResult /r (Summary)", async () => {
+                  const summary: GpResultSummary = await gpGetResult();
+                  const lines = [
+                    `Computer: ${summary.computer_name}`,
+                    `Domain: ${summary.domain}`,
+                    `Site: ${summary.site}`,
+                    `Last GP Update: ${summary.last_gp_update}`,
+                    "",
+                    `Applied GPOs (${summary.applied_gpos.length}):`,
+                    ...summary.applied_gpos.map(
+                      (g) => `  ✓ ${g.name} — ${g.details}`
+                    ),
+                    "",
+                    `Denied GPOs (${summary.denied_gpos.length}):`,
+                    ...summary.denied_gpos.map(
+                      (g) => `  ✗ ${g.name} — ${g.details}`
+                    ),
+                  ];
+                  return lines.join("\n");
+                })
+              }
               variant="success"
             />
+            <OutputPanel output={o("GPResult /r (Summary)")} />
             <ToolBtn
-              cmd="gpresult /h C:\\GPReport.html /f; Start-Process C:\\GPReport.html"
               label="GPResult HTML Report"
-              onRun={runTool}
               status={t("GPResult HTML Report")}
+              onRun={() =>
+                runTool("GPResult HTML Report", async () => {
+                  const path = await gpGetHtmlReport();
+                  return `HTML report generated at:\n${path}`;
+                })
+              }
             />
+            <OutputPanel output={o("GPResult HTML Report")} />
             <ToolBtn
-              cmd="gpresult /scope computer /v"
               label="GPResult /scope Computer"
-              onRun={runTool}
               status={t("GPResult /scope Computer")}
+              onRun={() =>
+                runTool("GPResult /scope Computer", async () => {
+                  const summary: GpResultSummary = await gpGetResult();
+                  const lines = [
+                    `Computer: ${summary.computer_name}`,
+                    `Domain: ${summary.domain}`,
+                    `Site: ${summary.site}`,
+                    "",
+                    `Applied Computer GPOs (${summary.applied_gpos.length}):`,
+                    ...summary.applied_gpos.map(
+                      (g) => `  ✓ ${g.name} — ${g.details}`
+                    ),
+                    "",
+                    `Denied Computer GPOs (${summary.denied_gpos.length}):`,
+                    ...summary.denied_gpos.map(
+                      (g) => `  ✗ ${g.name} — ${g.details}`
+                    ),
+                  ];
+                  return lines.join("\n");
+                })
+              }
             />
+            <OutputPanel output={o("GPResult /scope Computer")} />
             <ToolBtn
-              cmd="gpresult /scope user /v"
               label="GPResult /scope User"
-              onRun={runTool}
               status={t("GPResult /scope User")}
+              onRun={() =>
+                runTool("GPResult /scope User", async () => {
+                  const summary: GpResultSummary = await gpGetResult();
+                  const lines = [
+                    `Computer: ${summary.computer_name}`,
+                    `Domain: ${summary.domain}`,
+                    `Site: ${summary.site}`,
+                    "",
+                    `Applied User GPOs (${summary.applied_gpos.length}):`,
+                    ...summary.applied_gpos.map(
+                      (g) => `  ✓ ${g.name} — ${g.details}`
+                    ),
+                    "",
+                    `Denied User GPOs (${summary.denied_gpos.length}):`,
+                    ...summary.denied_gpos.map(
+                      (g) => `  ✗ ${g.name} — ${g.details}`
+                    ),
+                  ];
+                  return lines.join("\n");
+                })
+              }
             />
+            <OutputPanel output={o("GPResult /scope User")} />
             <ToolBtn
-              cmd="rsop.msc"
               label="RSOP (Resultant Set)"
-              onRun={runTool}
               status={t("RSOP (Resultant Set)")}
+              onRun={() =>
+                runTool("RSOP (Resultant Set)", async () => {
+                  const summary: GpResultSummary = await gpGetResult();
+                  const lines = [
+                    `Computer: ${summary.computer_name}`,
+                    `Domain: ${summary.domain}`,
+                    `Site: ${summary.site}`,
+                    `Last GP Update: ${summary.last_gp_update}`,
+                    "",
+                    "Applied GPOs:",
+                    ...summary.applied_gpos.map(
+                      (g) => `  ✓ ${g.name}`
+                    ),
+                    "",
+                    "Denied GPOs:",
+                    ...summary.denied_gpos.map(
+                      (g) => `  ✗ ${g.name}`
+                    ),
+                  ];
+                  return lines.join("\n");
+                })
+              }
             />
+            <OutputPanel output={o("RSOP (Resultant Set)")} />
           </div>
 
           {/* Domain Trust */}
@@ -445,43 +625,80 @@ export default function GroupPolicy() {
               Domain Trust & Diagnostics
             </div>
             <ToolBtn
-              cmd="Test-ComputerSecureChannel -Verbose"
               label="Test Domain Trust"
-              onRun={runTool}
               status={t("Test Domain Trust")}
+              onRun={() =>
+                runTool("Test Domain Trust", async () => {
+                  const status: DomainTrustStatus =
+                    await gpTestSecureChannel();
+                  const lines = [
+                    `Secure Channel: ${
+                      status.secure_channel_ok ? "✓ OK" : "✗ FAILED"
+                    }`,
+                    `Domain: ${status.domain_name}`,
+                    `DC: ${status.dc_name}`,
+                    `Trust Type: ${status.trust_type}`,
+                  ];
+                  return lines.join("\n");
+                })
+              }
               variant="success"
             />
+            <OutputPanel output={o("Test Domain Trust")} />
             <ToolBtn
-              cmd="Test-ComputerSecureChannel -Repair -Credential (Get-Credential)"
               label="Repair Domain Trust"
-              onRun={runTool}
               status={t("Repair Domain Trust")}
+              onRun={() =>
+                runTool("Repair Domain Trust", async () => {
+                  const status: DomainTrustStatus =
+                    await gpTestSecureChannel();
+                  if (!status.secure_channel_ok) {
+                    return (
+                      `Secure channel is broken for ${status.domain_name}.\n` +
+                      `To repair, run the following in an elevated PowerShell:\n` +
+                      `Test-ComputerSecureChannel -Repair -Credential (Get-Credential)`
+                    );
+                  }
+                  return "Secure channel is healthy — no repair needed.";
+                })
+              }
               variant="warning"
             />
+            <OutputPanel output={o("Repair Domain Trust")} />
             <ToolBtn
-              cmd="dcdiag /test:netlogons /s:dc01.corp.local"
               label="DCDiag"
-              onRun={runTool}
               status={t("DCDiag")}
+              onRun={() =>
+                runTool("DCDiag", () => gpRunDcdiag(undefined))
+              }
             />
+            <OutputPanel output={o("DCDiag")} />
             <ToolBtn
-              cmd="nltest /dclist:corp.local"
               label="NLTest DC List"
-              onRun={runTool}
               status={t("NLTest DC List")}
+              onRun={() =>
+                runTool("NLTest DC List", () =>
+                  gpListDomainControllers(undefined)
+                )
+              }
             />
+            <OutputPanel output={o("NLTest DC List")} />
             <ToolBtn
-              cmd="w32tm /resync /force"
               label="Sync DC Time"
-              onRun={runTool}
               status={t("Sync DC Time")}
+              onRun={() => runTool("Sync DC Time", () => gpSyncTime())}
             />
+            <OutputPanel output={o("Sync DC Time")} />
             <ToolBtn
-              cmd="klist"
               label="Klist (Kerberos Tickets)"
-              onRun={runTool}
               status={t("Klist (Kerberos Tickets)")}
+              onRun={() =>
+                runTool("Klist (Kerberos Tickets)", () =>
+                  gpListKerberosTickets()
+                )
+              }
             />
+            <OutputPanel output={o("Klist (Kerberos Tickets)")} />
           </div>
 
           {/* Domain Info */}
@@ -542,23 +759,31 @@ export default function GroupPolicy() {
             ))}
             <div style={{ marginTop: 10 }}>
               <ToolBtn
-                cmd="dsregcmd /status"
                 label="dsregcmd /status"
-                onRun={runTool}
                 status={t("dsregcmd /status")}
+                onRun={() =>
+                  runTool("dsregcmd /status", () => gpDsregcmdStatus())
+                }
               />
+              <OutputPanel output={o("dsregcmd /status")} />
               <ToolBtn
-                cmd="whoami /groups /fo list"
                 label="whoami /groups"
-                onRun={runTool}
                 status={t("whoami /groups")}
+                onRun={() =>
+                  runTool("whoami /groups", () => gpWhoamiGroups())
+                }
               />
+              <OutputPanel output={o("whoami /groups")} />
               <ToolBtn
-                cmd="net config workstation"
                 label="net config workstation"
-                onRun={runTool}
                 status={t("net config workstation")}
+                onRun={() =>
+                  runTool("net config workstation", () =>
+                    gpNetConfigWorkstation()
+                  )
+                }
               />
+              <OutputPanel output={o("net config workstation")} />
             </div>
           </div>
 
@@ -584,29 +809,72 @@ export default function GroupPolicy() {
               GPO Analysis
             </div>
             <ToolBtn
-              cmd="gpresult /r | Select-String 'Applied Group Policy'"
               label="List Applied GPOs"
-              onRun={runTool}
               status={t("List Applied GPOs")}
+              onRun={() =>
+                runTool("List Applied GPOs", async () => {
+                  const summary: GpResultSummary = await gpGetResult();
+                  const lines = [
+                    `Applied GPOs (${summary.applied_gpos.length}):`,
+                    ...summary.applied_gpos.map(
+                      (g) => `  ✓ ${g.name}`
+                    ),
+                    "",
+                    `Denied GPOs (${summary.denied_gpos.length}):`,
+                    ...summary.denied_gpos.map(
+                      (g) => `  ✗ ${g.name}`
+                    ),
+                  ];
+                  return lines.join("\n");
+                })
+              }
             />
+            <OutputPanel output={o("List Applied GPOs")} />
             <ToolBtn
-              cmd="gpmc.msc"
               label="GPMC (Open Console)"
-              onRun={runTool}
               status={t("GPMC (Open Console)")}
+              onRun={() =>
+                runTool("GPMC (Open Console)", async () => {
+                  // Launch gpmc.msc directly
+                  const { runPs } = await import("@/lib/tauri-commands");
+                  const result = await runPs(
+                    "Start-Process gpmc.msc",
+                    undefined,
+                    5
+                  );
+                  return result.success
+                    ? "GPMC console launched."
+                    : `Failed: ${result.stderr}`;
+                })
+              }
             />
+            <OutputPanel output={o("GPMC (Open Console)")} />
             <ToolBtn
-              cmd="gpedit.msc"
               label="Local Group Policy Editor"
-              onRun={runTool}
               status={t("Local Group Policy Editor")}
+              onRun={() =>
+                runTool("Local Group Policy Editor", async () => {
+                  const { runPs } = await import("@/lib/tauri-commands");
+                  const result = await runPs(
+                    "Start-Process gpedit.msc",
+                    undefined,
+                    5
+                  );
+                  return result.success
+                    ? "Local Group Policy Editor launched."
+                    : `Failed: ${result.stderr}`;
+                })
+              }
             />
+            <OutputPanel output={o("Local Group Policy Editor")} />
             <ToolBtn
-              cmd="Get-WinEvent -LogName 'Microsoft-Windows-GroupPolicy/Operational' -MaxEvents 20 | Where-Object LevelDisplayName -eq 'Error'"
               label="GPO Error Check"
-              onRun={runTool}
               status={t("GPO Error Check")}
+              onRun={() =>
+                runTool("GPO Error Check", () => gpCheckGpoErrors(20))
+              }
             />
+            <OutputPanel output={o("GPO Error Check")} />
           </div>
 
           {/* Logon Scripts */}
@@ -631,29 +899,51 @@ export default function GroupPolicy() {
               Logon & Scripts
             </div>
             <ToolBtn
-              cmd="Get-ItemProperty -Path 'HKCU:\\Environment'"
               label="List Logon Scripts"
-              onRun={runTool}
               status={t("List Logon Scripts")}
+              onRun={() =>
+                runTool("List Logon Scripts", () => gpListLogonScripts())
+              }
             />
+            <OutputPanel output={o("List Logon Scripts")} />
             <ToolBtn
-              cmd="Get-ItemProperty 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'"
               label="View Startup Scripts"
-              onRun={runTool}
               status={t("View Startup Scripts")}
+              onRun={() =>
+                runTool("View Startup Scripts", async () => {
+                  const { runPs } = await import("@/lib/tauri-commands");
+                  const result = await runPs(
+                    "Get-ItemProperty 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' | Format-Table -AutoSize -Wrap | Out-String -Width 4096",
+                    undefined,
+                    10
+                  );
+                  return result.success
+                    ? result.stdout.trim() || "No startup scripts found."
+                    : `Failed: ${result.stderr}`;
+                })
+              }
             />
+            <OutputPanel output={o("View Startup Scripts")} />
             <ToolBtn
-              cmd="Test-Path \\\\corp.local\\NETLOGON"
               label="NETLOGON Share Check"
-              onRun={runTool}
               status={t("NETLOGON Share Check")}
+              onRun={() =>
+                runTool("NETLOGON Share Check", () =>
+                  gpCheckDomainShares()
+                )
+              }
             />
+            <OutputPanel output={o("NETLOGON Share Check")} />
             <ToolBtn
-              cmd="Test-Path \\\\corp.local\\SYSVOL"
               label="SYSVOL Share Check"
-              onRun={runTool}
               status={t("SYSVOL Share Check")}
+              onRun={() =>
+                runTool("SYSVOL Share Check", () =>
+                  gpCheckDomainShares()
+                )
+              }
             />
+            <OutputPanel output={o("SYSVOL Share Check")} />
           </div>
         </div>
       )}

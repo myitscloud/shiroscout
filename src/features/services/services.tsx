@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { getServices, startService as startSvc, stopService as stopSvc, restartService as restartSvc, type ServiceInfo } from "@/lib/tauri-commands";
+import { getServices, startService as startSvc, stopService as stopSvc, restartService as restartSvc } from "@/lib/tauri-commands";
+import { useToast } from "@/components/notifications/useToast";
+import { exportToCsv } from "@/lib/export-utils";
+import { useSortable } from "@/hooks/useSortable";
 
 // ─── Types ────────────────────────────────────────────────────
 type ServiceStatus = "Running" | "Stopped" | "Paused" | "Starting" | "Stopping";
@@ -644,18 +647,22 @@ function ServiceRow({
 // ─── Main Services page ───────────────────────────────────────
 export default function Services() {
   const { env, addLog } = useEnvironment();
+  const toast = useToast();
 
   const [filter, setFilter] = useState<FilterType>("All");
   const [search, setSearch] = useState("");
   const [actionMap, setActionMap] = useState<ActionMap>({});
   const [services, setServices] = useState<ServiceDef[]>(SERVICES);
+  const [remoteTarget, setRemoteTarget] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const isSccmLocked = env.sccm !== "running";
 
   useEffect(() => {
     async function loadServices() {
       try {
-        const svcList = await getServices();
+        const target = remoteTarget || undefined;
+        const svcList = await getServices(target);
         const statusMap: Record<string, ServiceStatus> = {
           Running: "Running",
           Stopped: "Stopped",
@@ -689,12 +696,13 @@ export default function Services() {
           }
         );
         setServices(loaded);
+        addLog("log-info", `[SVC] Loaded ${loaded.length} services${target ? ` from ${target}` : " (local)"}`);
       } catch {
         /* keep mock */
       }
     }
     loadServices();
-  }, []);
+  }, [remoteTarget, refreshKey, addLog]);
 
   // ── Filter + search ─────────────────────────────────────────
   const filtered = useMemo(() => {
@@ -719,14 +727,20 @@ export default function Services() {
     });
   }, [services, filter, search]);
 
+  // ── Sorting ──────────────────────────────────────────────────
+  const { sorted, sortBy, sortDir: _sortDir, toggleSort, indicator } = useSortable(filtered, "name", "asc");
+
   // ── Stats ────────────────────────────────────────────────────
   const runningCount = services.filter((s) => s.status === "Running").length;
   const stoppedCount = services.filter((s) => s.status === "Stopped").length;
   const pausedCount = services.filter((s) => s.status === "Paused").length;
 
+
   // ── Action runner ────────────────────────────────────────────
   const runAction = useCallback(
     async (svc: ServiceDef, action: "start" | "stop" | "restart") => {
+      const target = remoteTarget || undefined;
+
       // Set action running
       setActionMap((prev) => ({
         ...prev,
@@ -740,12 +754,12 @@ export default function Services() {
         },
       }));
 
-      addLog("log-info", `[SVC] ${action.toUpperCase()} ${svc.name}`);
+      addLog("log-info", `[SVC] ${action.toUpperCase()} ${svc.name}${target ? ` on ${target}` : ""}`);
 
       try {
-        if (action === "start") await startSvc(svc.name);
-        else if (action === "stop") await stopSvc(svc.name);
-        else await restartSvc(svc.name);
+        if (action === "start") await startSvc(svc.name, target);
+        else if (action === "stop") await stopSvc(svc.name, target);
+        else await restartSvc(svc.name, target);
 
         const newStatus: ServiceStatus =
           action === "start"
@@ -771,6 +785,8 @@ export default function Services() {
             [action]: "done",
           },
         }));
+
+        toast.success(`${svc.name} ${action} completed — status: ${newStatus}`);
 
         addLog(
           "log-ok",
@@ -804,6 +820,7 @@ export default function Services() {
             [action]: "error",
           },
         }));
+        toast.error(`${svc.name} ${action} failed: ${msg}`);
         addLog("log-err", `[ERR] ${svc.name} ${action} failed: ${msg}`);
         setTimeout(() => {
           setActionMap((prev) => ({
@@ -820,7 +837,7 @@ export default function Services() {
         }, 5000);
       }
     },
-    [addLog]
+    [addLog, remoteTarget]
   );
 
   function getActions(name: string) {
@@ -895,7 +912,10 @@ export default function Services() {
 
         {/* Refresh all */}
         <button
-          onClick={() => addLog("log-info", "[SVC] Refreshing service list…")}
+          onClick={() => {
+            addLog("log-info", `[SVC] Refreshing service list${remoteTarget ? ` from ${remoteTarget}` : ""}…`);
+            setRefreshKey((k) => k + 1);
+          }}
           style={{
             display: "flex",
             alignItems: "center",
@@ -1019,6 +1039,63 @@ export default function Services() {
         <FilterTab label="Stopped" value="Stopped" />
         <FilterTab label="Automatic" value="Automatic" />
 
+        {/* Remote target */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 5,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 6,
+            padding: "0 8px",
+            height: 28,
+          }}
+          title="Enter hostname or IP for remote PC (leave empty for local)"
+        >
+          <svg
+            fill="none"
+            height="10"
+            stroke={remoteTarget ? ss.accentBlue : ss.textMuted}
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="10"
+          >
+            <rect height="14" rx="2" width="14" x="5" y="5" />
+            <line x1="12" x2="12.01" y1="17" y2="17" />
+          </svg>
+          <input
+            onChange={(e) => setRemoteTarget(e.target.value)}
+            placeholder="Remote PC…"
+            style={{
+              background: "none",
+              border: "none",
+              outline: "none",
+              fontFamily: ss.fontMono,
+              fontSize: 10,
+              color: ss.textPrimary,
+              width: 110,
+            }}
+            value={remoteTarget}
+          />
+          {remoteTarget && (
+            <button
+              onClick={() => setRemoteTarget("")}
+              style={{
+                background: "none",
+                border: "none",
+                color: ss.textMuted,
+                cursor: "pointer",
+                fontSize: 13,
+                lineHeight: 1,
+                padding: 0,
+              }}
+            >
+              ×
+            </button>
+          )}
+        </div>
+
         <div style={{ flex: 1 }} />
 
         {/* Search */}
@@ -1087,6 +1164,34 @@ export default function Services() {
         >
           {filtered.length} / {services.length}
         </span>
+        <button
+          onClick={() =>
+            exportToCsv(
+              filtered.map((s) => ({
+                Name: s.name,
+                Display: s.display,
+                Status: s.status,
+                Startup: s.startup,
+                PID: s.pid ?? "",
+                Description: s.description,
+              })),
+              "services.csv",
+            )
+          }
+          style={{
+            padding: "5px 10px",
+            fontSize: 10,
+            fontFamily: ss.fontUI,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 5,
+            color: ss.textSecondary,
+            cursor: "pointer",
+          }}
+          title="Export as CSV"
+        >
+          Export CSV
+        </button>
       </div>
 
       {/* SCCM degraded notice */}
@@ -1136,60 +1241,72 @@ export default function Services() {
               <tr style={{ background: ss.bgRaised }}>
                 <th style={{ width: 28, padding: "7px 6px 7px 10px" }} />
                 <th
+                  onClick={() => toggleSort("name")}
                   style={{
                     padding: "7px 10px",
                     textAlign: "left",
                     fontSize: 10,
                     fontWeight: 600,
-                    color: ss.textMuted,
+                    color: sortBy === "name" ? ss.accentBlue : ss.textMuted,
                     textTransform: "uppercase",
                     letterSpacing: ".06em",
                     borderBottom: `1px solid ${ss.border}`,
+                    cursor: "pointer",
+                    userSelect: "none",
                   }}
                 >
-                  Service
+                  Service{indicator("name")}
                 </th>
                 <th
+                  onClick={() => toggleSort("status")}
                   style={{
                     padding: "7px 10px",
                     textAlign: "left",
                     fontSize: 10,
                     fontWeight: 600,
-                    color: ss.textMuted,
+                    color: sortBy === "status" ? ss.accentBlue : ss.textMuted,
                     textTransform: "uppercase",
                     letterSpacing: ".06em",
                     borderBottom: `1px solid ${ss.border}`,
+                    cursor: "pointer",
+                    userSelect: "none",
                   }}
                 >
-                  Status
+                  Status{indicator("status")}
                 </th>
                 <th
+                  onClick={() => toggleSort("startup")}
                   style={{
                     padding: "7px 10px",
                     textAlign: "left",
                     fontSize: 10,
                     fontWeight: 600,
-                    color: ss.textMuted,
+                    color: sortBy === "startup" ? ss.accentBlue : ss.textMuted,
                     textTransform: "uppercase",
                     letterSpacing: ".06em",
                     borderBottom: `1px solid ${ss.border}`,
+                    cursor: "pointer",
+                    userSelect: "none",
                   }}
                 >
-                  Startup
+                  Startup{indicator("startup")}
                 </th>
                 <th
+                  onClick={() => toggleSort("pid")}
                   style={{
                     padding: "7px 10px",
                     textAlign: "left",
                     fontSize: 10,
                     fontWeight: 600,
-                    color: ss.textMuted,
+                    color: sortBy === "pid" ? ss.accentBlue : ss.textMuted,
                     textTransform: "uppercase",
                     letterSpacing: ".06em",
                     borderBottom: `1px solid ${ss.border}`,
+                    cursor: "pointer",
+                    userSelect: "none",
                   }}
                 >
-                  PID
+                  PID{indicator("pid")}
                 </th>
                 <th
                   style={{
@@ -1206,6 +1323,7 @@ export default function Services() {
                   Actions
                 </th>
               </tr>
+
             </thead>
             <tbody>
               {filtered.length === 0 ? (
@@ -1223,7 +1341,7 @@ export default function Services() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((svc) => (
+                sorted.map((svc) => (
                   <ServiceRow
                     actions={getActions(svc.name)}
                     key={svc.name}
@@ -1234,6 +1352,7 @@ export default function Services() {
                     svc={svc}
                   />
                 ))
+
               )}
             </tbody>
           </table>
@@ -1243,3 +1362,5 @@ export default function Services() {
     </div>
   );
 }
+
+

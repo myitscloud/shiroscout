@@ -6,6 +6,8 @@ import {
 } from "react-router";
 import ShiroShell from "@/features/shell/layout";
 import { AiDiagnosticsProvider } from "@/features/ai-diagnostics/ai-diagnostics-context";
+import { ErrorBoundary } from "@/components/common/ErrorBoundary";
+import { usePageTitle } from "@/hooks/usePageTitle";
 
 function ShiroLoadingScreen() {
   return (
@@ -188,6 +190,98 @@ function RouteError() {
   );
 }
 
+// ─── Route title map ─────────────────────────────────────────────────────
+const routeTitles: Record<string, string> = {
+  "/": "Dashboard",
+  "/dashboard": "Dashboard",
+  "/fix/quick-fixes": "Quick Fixes",
+  "/fix/services": "Services",
+  "/fix/network": "Network",
+  "/fix/disk": "Disk",
+  "/fix/users": "Users",
+  "/fix/advanced": "Advanced",
+  "/logs/event-logs": "Event Logs",
+  "/logs/windows-update": "Windows Update",
+  "/logs/application": "Application Logs",
+  "/logs/network": "Network Logs",
+  "/logs/security": "Security Logs",
+  "/logs/system-files": "System Files",
+  "/logs/export": "Export Logs",
+  "/tools/system-info": "System Info",
+  "/tools/processes": "Processes",
+  "/tools/software": "Software",
+  "/tools/startup": "Startup",
+  "/tools/shares": "Shares",
+  "/tools/remote": "Remote",
+  "/tools/remote-services": "Remote Services",
+  "/tools/remote-registry": "Remote Registry",
+  "/tools/rdm": "Remote Desktop",
+  "/tools/scheduled-tasks": "Scheduled Tasks",
+  "/tools/device-manager": "Device Manager",
+  "/tools/installed-software": "Installed Software",
+  "/tools/network-config": "Network Config",
+  "/tools/perf-monitor": "Performance Monitor",
+  "/tools/registry-browser": "Registry Browser",
+  "/tools/file-explorer": "File Explorer",
+  "/tools/gp": "Group Policy",
+  "/tools/terminal-console": "Terminal",
+  "/tools/ad-users": "AD Users",
+  "/sccm/updates": "SCCM Updates",
+  "/sccm/actions": "SCCM Actions",
+  "/sccm/software-center": "Software Center",
+  "/ai/diagnostics": "AI Diagnostics",
+  "/ai/fix-history": "Fix History",
+  "/integrations": "Integrations",
+  "/integrations/tickets": "Tickets",
+  "/integrations/custom-webhooks": "Custom Webhooks",
+  "/settings": "Settings",
+};
+
+// ─── Wrapper that sets page title ─────────────────────────────────────────
+function PageTitleWrapper({
+  path,
+  children,
+}: {
+  path: string;
+  children: React.ReactNode;
+}) {
+  const title = routeTitles[path] || "ShiroScout";
+  usePageTitle(title);
+  return <>{children}</>;
+}
+
+// ─── Helper to create a route with error boundary + page title ────────────
+function route(path: string, importFn: () => Promise<unknown>) {
+  return {
+    path,
+    element: (
+      <ErrorBoundary>
+        <PageTitleWrapper path={path}>
+          <RouteComponent importFn={importFn} />
+        </PageTitleWrapper>
+      </ErrorBoundary>
+    ),
+  };
+}
+
+// Lazy-loaded route component
+function RouteComponent({
+  importFn,
+}: {
+  importFn: () => Promise<unknown>;
+}) {
+  const Component = React.lazy(
+    () => importFn() as Promise<{ default: React.ComponentType }>,
+  );
+  return (
+    <React.Suspense fallback={<ShiroLoadingScreen />}>
+      <Component />
+    </React.Suspense>
+  );
+}
+
+import React from "react";
+
 const createAppRouter = () =>
   createBrowserRouter([
     {
@@ -196,108 +290,63 @@ const createAppRouter = () =>
       HydrateFallback: ShiroLoadingScreen,
       children: [
         // ── Overview ──────────────────────────────────────
-        { path: "/", lazy: () => import("@/app/routes/home") },
-        { path: "/dashboard", lazy: () => import("@/app/routes/home") },
+        route("/", () => import("@/app/routes/home")),
+        route("/dashboard", () => import("@/app/routes/home")),
 
         // ── Fix It ────────────────────────────────────────
-        {
-          path: "/fix/quick-fixes",
-          lazy: () => import("@/app/routes/quick-fixes"),
-        }, // ✅
-        { path: "/fix/services", lazy: () => import("@/app/routes/services") }, // ✅
-        { path: "/fix/network", lazy: () => import("@/app/routes/network") }, // ✅
-        { path: "/fix/disk", lazy: () => import("@/app/routes/disk") }, // ✅
-        { path: "/fix/users", lazy: () => import("@/app/routes/users") }, // ✅
-        { path: "/fix/advanced", lazy: () => import("@/app/routes/advanced") }, // ✅
+        route("/fix/quick-fixes", () => import("@/app/routes/quick-fixes")),
+        route("/fix/services", () => import("@/app/routes/services")),
+        route("/fix/network", () => import("@/app/routes/network")),
+        route("/fix/disk", () => import("@/app/routes/disk")),
+        route("/fix/users", () => import("@/app/routes/users")),
+        route("/fix/advanced", () => import("@/app/routes/advanced")),
 
         // ── Logs ──────────────────────────────────────────
-        {
-          path: "/logs/event-logs",
-          lazy: () => import("@/app/routes/event-logs"),
-        }, // ✅
-        {
-          path: "/logs/windows-update",
-          lazy: () => import("@/app/routes/windows-update"),
-        }, // ✅
-        {
-          path: "/logs/application",
-          lazy: () => import("@/app/routes/application-logs"),
-        }, // ✅
-        {
-          path: "/logs/network",
-          lazy: () => import("@/app/routes/network-logs"),
-        }, // ✅
-        { path: "/logs/security", lazy: () => import("@/app/routes/security") }, // ✅
-        {
-          path: "/logs/system-files",
-          lazy: () => import("@/app/routes/system-files"),
-        }, // ✅
-        {
-          path: "/logs/export",
-          lazy: () => import("@/app/routes/export-logs"),
-        }, // ✅
+        route("/logs/event-logs", () => import("@/app/routes/event-logs")),
+        route("/logs/windows-update", () => import("@/app/routes/windows-update")),
+        route("/logs/application", () => import("@/app/routes/application-logs")),
+        route("/logs/network", () => import("@/app/routes/network-logs")),
+        route("/logs/security", () => import("@/app/routes/security")),
+        route("/logs/system-files", () => import("@/app/routes/system-files")),
+        route("/logs/export", () => import("@/app/routes/export-logs")),
 
         // ── Tools ─────────────────────────────────────────
-        {
-          path: "/tools/system-info",
-          lazy: () => import("@/app/routes/home"),
-        }, // ✅ (HW details merged into Dashboard)
-        {
-          path: "/tools/processes",
-          lazy: () => import("@/app/routes/processes"),
-        }, // ✅
-        {
-          path: "/tools/software",
-          lazy: () => import("@/app/routes/software"),
-        }, // ✅
-        { path: "/tools/startup", lazy: () => import("@/app/routes/startup") }, // ✅
-        {
-          path: "/tools/shares",
-          lazy: () => import("@/app/routes/placeholder"),
-        },
-        { path: "/tools/remote", lazy: () => import("@/app/routes/remote") }, // ✅
-        { path: "/tools/gp", lazy: () => import("@/app/routes/gp-tools") }, // ✅
-        {
-          path: "/tools/ad-users",
-          lazy: () => import("@/app/routes/ad-users"),
-        }, // ✅
+        route("/tools/system-info", () => import("@/app/routes/home")),
+        route("/tools/processes", () => import("@/app/routes/processes")),
+        route("/tools/software", () => import("@/app/routes/software")),
+        route("/tools/startup", () => import("@/app/routes/startup")),
+        route("/tools/shares", () => import("@/app/routes/placeholder")),
+        route("/tools/remote", () => import("@/app/routes/remote")),
+        route("/tools/remote-services", () => import("@/app/routes/remote-service-manager")),
+        route("/tools/remote-registry", () => import("@/app/routes/remote-registry")),
+        route("/tools/rdm", () => import("@/app/routes/rdm")),
+        route("/tools/scheduled-tasks", () => import("@/app/routes/scheduled-tasks")),
+        route("/tools/device-manager", () => import("@/app/routes/device-manager")),
+        route("/tools/installed-software", () => import("@/app/routes/installed-software")),
+        route("/tools/network-config", () => import("@/app/routes/network-config")),
+        route("/tools/perf-monitor", () => import("@/app/routes/perf-monitor")),
+        route("/tools/registry-browser", () => import("@/app/routes/registry-browser")),
+        route("/tools/file-explorer", () => import("@/app/routes/file-explorer")),
+        route("/tools/gp", () => import("@/app/routes/gp-tools")),
+        route("/tools/terminal-console", () => import("@/app/routes/terminal-console")),
+        route("/tools/ad-users", () => import("@/app/routes/ad-users")),
 
         // ── SCCM ──────────────────────────────────────────
-        {
-          path: "/sccm/updates",
-          lazy: () => import("@/app/routes/sccm-updates"),
-        }, // ✅
-        {
-          path: "/sccm/actions",
-          lazy: () => import("@/app/routes/sccm-actions"),
-        }, // ✅
-        {
-          path: "/sccm/software-center",
-          lazy: () => import("@/app/routes/sccm-software-center"),
-        }, // ✅
+        route("/sccm/updates", () => import("@/app/routes/sccm-updates")),
+        route("/sccm/actions", () => import("@/app/routes/sccm-actions")),
+        route("/sccm/software-center", () => import("@/app/routes/sccm-software-center")),
 
         // ── AI ────────────────────────────────────────────
-        {
-          path: "/ai/diagnostics",
-          lazy: () => import("@/app/routes/ai-diagnostics"),
-        }, // ✅
-        {
-          path: "/ai/fix-history",
-          lazy: () => import("@/app/routes/fix-history"),
-        }, // ✅
+        route("/ai/diagnostics", () => import("@/app/routes/ai-diagnostics")),
+        route("/ai/fix-history", () => import("@/app/routes/fix-history")),
 
         // ── Integrations & Tickets ─────────────────────────
-        {
-          path: "/integrations",
-          lazy: () => import("@/app/routes/integrations"),
-        }, // ✅
-        {
-          path: "/integrations/tickets",
-          lazy: () => import("@/app/routes/tickets"),
-        }, // ✅
+        route("/integrations", () => import("@/app/routes/integrations")),
+        route("/integrations/tickets", () => import("@/app/routes/tickets")),
+        route("/integrations/custom-webhooks", () => import("@/app/routes/custom-webhooks")),
 
         // ── Settings ──────────────────────────────────────
-        { path: "/settings", lazy: () => import("@/app/routes/settings") }, // ✅
+        route("/settings", () => import("@/app/routes/settings")),
       ],
     },
     { path: "*", lazy: () => import("@/app/routes/not-found") },

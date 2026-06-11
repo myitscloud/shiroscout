@@ -1,0 +1,114 @@
+/* ─── ShiroScout Print Styles ──────────────────────────────────────────────
+ * Hide navigation, sidebar, and non-essential UI elements when printing.
+ * Show content full-width for clean printouts.
+ */
+
+@media print {
+  /* Hide navigation and chrome */
+  nav,
+  .MuiDrawer-root,
+  .MuiAppBar-root,
+  .MuiBottomNavigation-root,
+  .sidebar,
+  .sidenav,
+  .navbar,
+  .footer,
+  [class*="sidebar"],
+  [class*="sidenav"],
+  [class*="navbar"],
+  [class*="footer"],
+  [class*="drawer"] {
+    display: none !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    max-width: 0 !important;
+    position: absolute !important;
+    visibility: hidden !important;
+  }
+
+  /* Hide interactive elements */
+  button,
+  .MuiButton-root,
+  .MuiIconButton-root,
+  .MuiFab-root,
+  .MuiSpeedDial-root,
+  .MuiTabs-root,
+  [role="tab"],
+  [role="tablist"],
+  .no-print {
+    display: none !important;
+  }
+
+  /* Hide notifications and overlays */
+  .MuiSnackbar-root,
+  .MuiModal-root,
+  .MuiDialog-root,
+  .MuiPopover-root,
+  .MuiTooltip-popper,
+  [class*="toast"],
+  [class*="notification"] {
+    display: none !important;
+  }
+
+  /* Show main content full-width */
+  main,
+  .MuiContainer-root,
+  .MuiBox-root,
+  [class*="content"],
+  [class*="main"] {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 100% !important;
+    flex: none !important;
+    position: static !important;
+  }
+
+  /* Ensure tables print properly */
+  table,
+  .MuiTable-root {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    page-break-inside: auto;
+  }
+
+  tr {
+    page-break-inside: avoid;
+    page-break-after: auto;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tfoot {
+    display: table-footer-group;
+  }
+
+  /* Ensure cards print well */
+  .MuiCard-root,
+  .MuiPaper-root {
+    box-shadow: none !important;
+    border: 1px solid #ccc !important;
+    page-break-inside: avoid;
+  }
+
+  /* Typography adjustments for print */
+  body {
+    font-size: 11pt;
+    line-height: 1.4;
+    color: #000 !important;
+    background: #fff !important;
+  }
+
+  a {
+    color: #000 !important;
+    text-decoration: underline;
+  }
+
+  /* Page margins */
+  @page {
+    margin: 1.5cm;
+  }
+}

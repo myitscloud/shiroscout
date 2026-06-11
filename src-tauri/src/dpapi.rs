@@ -21,7 +21,9 @@ struct DataBlob {
 
 // CryptProtectData flags
 const CRYPTPROTECT_UI_FORBIDDEN: u32 = 0x1;
+#[allow(dead_code)]
 const CRYPTPROTECT_LOCAL_MACHINE: u32 = 0x4;
+
 
 #[link(name = "crypt32")]
 extern "system" {
@@ -144,8 +146,8 @@ pub fn unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
         ));
     }
 
-    let result = if data_out.pb_data.is_null() || data_out.cb_data == 0 {
-        Err("CryptUnprotectData returned empty blob".to_string())
+    let result = if data_out.pb_data.is_null() {
+        Err("CryptUnprotectData returned null pointer".to_string())
     } else {
         let slice =
             unsafe { std::slice::from_raw_parts(data_out.pb_data, data_out.cb_data as usize) };

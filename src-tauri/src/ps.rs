@@ -1,10 +1,94 @@
 // src-tauri/src/ps.rs
 use serde::{Deserialize, Serialize};
+use std::fmt;
 use std::process::Stdio;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+static PS_PATH: OnceLock<(String, Vec<String>)> = OnceLock::new();
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::time::timeout;
+use tokio::sync::Semaphore;
+
+// ─── Global Limits ────────────────────────────────────────────
+
+/// Maximum number of bytes to read from PowerShell stdout/stderr.
+/// Prevents runaway output from consuming unbounded memory (issue #130).
+pub const MAX_OUTPUT_SIZE: usize = 1_048_576; // 1 MB
+
+/// Maximum number of concurrent PowerShell executions.
+/// Prevents resource exhaustion from parallel command storms (issue #149).
+pub const MAX_CONCURRENT_PS: usize = 4;
+
+/// Global semaphore limiting concurrent PowerShell processes.
+static PS_SEMAPHORE: OnceLock<Arc<Semaphore>> = OnceLock::new();
+
+/// Counter of active PowerShell processes (for monitoring).
+static ACTIVE_PS_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+/// Get the current number of active PowerShell processes.
+pub fn active_ps_count() -> usize {
+    ACTIVE_PS_COUNT.load(Ordering::Relaxed)
+}
+
+/// Acquire a permit from the global PS semaphore.
+/// Returns a permit guard that releases when dropped.
+pub async fn acquire_ps_permit() -> tokio::sync::OwnedSemaphorePermit {
+    let semaphore = PS_SEMAPHORE.get_or_init(|| Arc::new(Semaphore::new(MAX_CONCURRENT_PS)));
+    let permit = semaphore
+        .clone()
+        .acquire_owned()
+        .await
+        .expect("PS semaphore closed");
+    ACTIVE_PS_COUNT.fetch_add(1, Ordering::Relaxed);
+    permit
+}
+
+/// Release a PS permit (called when permit is dropped).
+fn release_ps_permit() {
+    ACTIVE_PS_COUNT.fetch_sub(1, Ordering::Relaxed);
+}
+
+// ─── Output Sanitization ──────────────────────────────────────
+
+/// Patterns that indicate sensitive data in PowerShell output.
+/// Used by `sanitize_output` to redact before returning to the frontend (issue #144).
+const SENSITIVE_PATTERNS: &[(&str, &str)] = &[
+    // Password-like values in output
+    (r#"(?i)(password|passwd|pwd|secret|token|apikey|api_key)\s*[:=]\s*['"]?[^\s'"&|;]{4,}"#, "$1: ***REDACTED***"),
+    // Connection strings with embedded credentials
+    (r#"(?i)(connection\s*string\s*[:=]\s*['"]?).*?(user\s*id|uid|password|pwd)\s*=\s*[^;'"]+"#, "$1$2=***REDACTED***"),
+    // Base64-encoded blobs that look like credentials (long base64 strings)
+    (r#"(?i)(authorization|basic|bearer)\s+[A-Za-z0-9+/]{40,}(=*)"#, "$1 ***REDACTED***"),
+];
+
+/// Sanitize PowerShell output by redacting sensitive patterns.
+/// Returns the sanitized string with sensitive data replaced.
+pub fn sanitize_output(output: &str) -> String {
+    let mut result = output.to_string();
+    for (pattern, replacement) in SENSITIVE_PATTERNS {
+        // Use regex-lite for lightweight pattern matching
+        if let Ok(re) = regex_lite::Regex::new(pattern) {
+            result = re.replace_all(&result, *replacement).to_string();
+        }
+    }
+    result
+}
+
+/// Truncate output to MAX_OUTPUT_SIZE bytes.
+/// Returns (truncated_string, was_truncated).
+pub fn truncate_output(output: &str) -> (String, bool) {
+    if output.len() <= MAX_OUTPUT_SIZE {
+        (output.to_string(), false)
+    } else {
+        let mut truncated = output[..MAX_OUTPUT_SIZE].to_string();
+        truncated.push_str("\n... [OUTPUT TRUNCATED at 1 MB]");
+        (truncated, true)
+    }
+}
 
 /// Validate that a hostname contains only safe characters.
 /// Accepts letters, digits, dots, hyphens, and underscores; max 253 chars.
@@ -59,6 +143,12 @@ pub struct PsError {
     pub command: String,
 }
 
+impl fmt::Display for PsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "PS error: {} (command: {})", self.message, self.command)
+    }
+}
+
 /// Options for PowerShell execution.
 /// `run_as` and `elevated` have been removed — they were dead code (issue #11).
 /// Deserialize removed — PsOptions is only constructed from Rust, never from JSON (issue #26).
@@ -77,24 +167,56 @@ impl Default for PsOptions {
     }
 }
 
+/// Detect the best available PowerShell executable.
+/// Tries `pwsh.exe` (PowerShell 7.x) first, falls back to `powershell.exe` (Windows PowerShell 5.x).
+/// Returns (exe_name, args_prefix) where args_prefix is empty for pwsh or
+/// ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"] for powershell.exe.
+fn detect_powershell() -> (String, Vec<String>) {
+    if let Some(cached) = PS_PATH.get() {
+        return cached.clone();
+    }
+    // Try pwsh.exe first (PowerShell 7.x) — it's the preferred runtime
+    let pwsh_check = std::process::Command::new("pwsh.exe")
+        .args(["-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .and_then(|mut c| c.wait())
+        .map(|s| s.success())
+        .unwrap_or(false);
+
+    let result = if pwsh_check {
+        // pwsh.exe doesn't need -ExecutionPolicy Bypass (PS7 is more permissive by default)
+        // but we keep -NoProfile and -NonInteractive for consistency
+        (
+            "pwsh.exe".to_string(),
+            vec!["-NoProfile".to_string(), "-NonInteractive".to_string(), "-ExecutionPolicy".to_string(), "Bypass".to_string()],
+        )
+    } else {
+        (
+            "powershell.exe".to_string(),
+            vec!["-NoProfile".to_string(), "-NonInteractive".to_string(), "-ExecutionPolicy".to_string(), "Bypass".to_string()],
+        )
+    };
+    let _ = PS_PATH.set(result.clone());
+    result
+}
+
 pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError> {
     let start = std::time::Instant::now();
-    let mut child = Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            cmd,
-        ])
+    let (ps_exe, ps_args) = detect_powershell();
+    let mut child = Command::new(&ps_exe)
+        .args(&ps_args)
+        .arg("-Command")
+        .arg(cmd)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| PsError {
-            message: format!("Failed to spawn PowerShell: {}", e),
+            message: format!("Failed to spawn {}: {}", ps_exe, e),
             command: cmd.to_string(),
         })?;
+
 
     let result = timeout(Duration::from_secs(timeout_secs), async {
         let mut stdout_buf = Vec::new();

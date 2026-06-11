@@ -20,8 +20,8 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
   return <button onClick={() => onChange(!value)} style={{ width: 40, height: 22, borderRadius: 11, background: value ? ss.ledGreen : ss.bgActive, border: "none", cursor: "pointer", position: "relative", transition: "background .2s", flexShrink: 0 }} type="button"><div style={{ position: "absolute", top: 3, left: value ? 21 : 3, width: 16, height: 16, borderRadius: "50%", background: "white", transition: "left .2s", boxShadow: "0 1px 3px rgba(0,0,0,.3)" }} /></button>;
 }
 
-function TextInput({ value, onChange, placeholder, type = "text", wide }: { value: string; onChange: (v: string) => void; placeholder?: string; type?: string; wide?: boolean }) {
-  return <input onChange={(e) => onChange(e.target.value)} placeholder={placeholder} style={{ background: ss.bgRaised, border: `1px solid ${ss.border}`, borderRadius: 6, padding: "5px 10px", color: ss.textPrimary, fontSize: 11, fontFamily: type === "password" || !wide ? ss.fontMono : ss.fontUI, outline: "none", width: wide ? 260 : 160 }} type={type} value={value} />;
+function TextInput({ value, onChange, placeholder, type = "text", wide, maxLength }: { value: string; onChange: (v: string) => void; placeholder?: string; type?: string; wide?: boolean; maxLength?: number }) {
+  return <input maxLength={maxLength} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} style={{ background: ss.bgRaised, border: `1px solid ${ss.border}`, borderRadius: 6, padding: "5px 10px", color: ss.textPrimary, fontSize: 11, fontFamily: type === "password" || !wide ? ss.fontMono : ss.fontUI, outline: "none", width: wide ? 260 : 160 }} type={type} value={value} />;
 }
 
 function NumberInput({ value, onChange, min, max }: { value: number; onChange: (v: number) => void; min?: number; max?: number }) {
@@ -29,9 +29,9 @@ function NumberInput({ value, onChange, min, max }: { value: number; onChange: (
 }
 
 function SaveBtn({ onClick, saved, saving, errored }: { onClick: () => void; saved: boolean; saving?: boolean; errored?: boolean }) {
-  let bg = ss.accentBlueBg; if (errored) bg = ss.badgeErrBg; else if (saved) bg = ss.badgeOkBg;
-  let borderColor = ss.accentBlueBorder; if (errored) borderColor = "rgba(248,81,73,.35)"; else if (saved) borderColor = "rgba(63,185,80,.35)";
-  let color = ss.accentBlue; if (errored) color = ss.badgeErr; else if (saved) color = ss.badgeOk;
+  let bg: string = ss.accentBlueBg; if (errored) bg = ss.badgeErrBg; else if (saved) bg = ss.badgeOkBg;
+  let borderColor: string = ss.accentBlueBorder; if (errored) borderColor = "rgba(248,81,73,.35)"; else if (saved) borderColor = "rgba(63,185,80,.35)";
+  let color: string = ss.accentBlue; if (errored) color = ss.badgeErr; else if (saved) color = ss.badgeOk;
   return <button disabled={saving} onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 5, padding: "7px 16px", borderRadius: 6, marginTop: 14, background: bg, border: `1px solid ${borderColor}`, color, fontSize: 11, cursor: saving ? "wait" : "pointer", fontFamily: ss.fontUI, transition: "all .2s" }} type="button">
     {errored && <><svg fill="none" height="11" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="11"><title>Error</title><line x1="18" x2="6" y1="6" y2="18" /><line x1="6" x2="18" y1="6" y2="18" /></svg>Save Failed</>}
     {!errored && saved && <><svg fill="none" height="11" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="11"><title>Saved</title><polyline points="20 6 9 17 4 12" /></svg>Saved!</>}
@@ -104,17 +104,20 @@ export default function Settings() {
         </Card>
 
         <Card><CardTitle color={ss.ledYellow}><svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12"><title>Display</title><circle cx="12" cy="12" r="5" /><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" /></svg>Display / Theme</CardTitle>
-          <SettingRow description="Main content text color" label="Primary text color"><div style={{ display: "flex", alignItems: "center", gap: 8 }}><div style={{ width: 20, height: 20, borderRadius: 4, background: textPrimary, border: `1px solid ${ss.border}`, flexShrink: 0 }} /><TextInput onChange={setTextPrimary} placeholder="#e5e5e6" value={textPrimary} /></div></SettingRow>
-          <SettingRow description="Labels and metadata" label="Secondary text color"><div style={{ display: "flex", alignItems: "center", gap: 8 }}><div style={{ width: 20, height: 20, borderRadius: 4, background: textSecondary, border: `1px solid ${ss.border}`, flexShrink: 0 }} /><TextInput onChange={setTextSecondary} placeholder="#cacaca" value={textSecondary} /></div></SettingRow>
-          <SettingRow description="Timestamps and hints" label="Muted text color"><div style={{ display: "flex", alignItems: "center", gap: 8 }}><div style={{ width: 20, height: 20, borderRadius: 4, background: textMuted, border: `1px solid ${ss.border}`, flexShrink: 0 }} /><TextInput onChange={setTextMuted} placeholder="#888888" value={textMuted} /></div></SettingRow>
+          <SettingRow description="Main content text color" label="Primary text color"><div style={{ display: "flex", alignItems: "center", gap: 8 }}><div style={{ width: 20, height: 20, borderRadius: 4, background: textPrimary, border: `1px solid ${ss.border}`, flexShrink: 0 }} /><TextInput maxLength={7} onChange={setTextPrimary} placeholder="#e5e5e6" value={textPrimary} /></div></SettingRow>
+          <SettingRow description="Labels and metadata" label="Secondary text color"><div style={{ display: "flex", alignItems: "center", gap: 8 }}><div style={{ width: 20, height: 20, borderRadius: 4, background: textSecondary, border: `1px solid ${ss.border}`, flexShrink: 0 }} /><TextInput maxLength={7} onChange={setTextSecondary} placeholder="#cacaca" value={textSecondary} /></div></SettingRow>
+          <SettingRow description="Timestamps and hints" label="Muted text color"><div style={{ display: "flex", alignItems: "center", gap: 8 }}><div style={{ width: 20, height: 20, borderRadius: 4, background: textMuted, border: `1px solid ${ss.border}`, flexShrink: 0 }} /><TextInput maxLength={7} onChange={setTextMuted} placeholder="#888888" value={textMuted} /></div></SettingRow>
+          <SettingRow description="Server for sending email reports" label="SMTP Server"><TextInput maxLength={255} onChange={setSmtpServer} placeholder="smtp.corp.local" value={smtpServer} wide /></SettingRow>
+          <SettingRow description="Sender email address" label="From Address"><TextInput maxLength={254} onChange={setSmtpFrom} placeholder="helpdesk@corp.local" value={smtpFrom} wide /></SettingRow>
+          <SettingRow description="Your ServiceNow instance URL" label="ServiceNow Instance"><TextInput maxLength={255} onChange={setSnowInstance} placeholder="corp.service-now.com" value={snowInstance} wide /></SettingRow>
           <div style={{ marginTop: 10, padding: "8px 10px", background: ss.bgRaised, borderRadius: 6, fontSize: 11, color: ss.textMuted }}>Color changes take effect after updating <span style={{ fontFamily: ss.fontMono, color: ss.accentBlue }}>src/features/shell/theme.ts</span></div>
           <SaveBtn errored={dispErrored} onClick={saveDispSection} saved={dispSaved} saving={dispSaving} />
         </Card>
 
         <Card><CardTitle color={ss.badgeOk}><svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12"><title>Integrations</title><circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M13 6h3a2 2 0 012 2v7" /><line x1="6" x2="6" y1="9" y2="21" /></svg>Integrations</CardTitle>
-          <SettingRow description="Server for sending email reports" label="SMTP Server"><TextInput onChange={setSmtpServer} placeholder="smtp.corp.local" value={smtpServer} wide /></SettingRow>
-          <SettingRow description="Sender email address" label="From Address"><TextInput onChange={setSmtpFrom} placeholder="helpdesk@corp.local" value={smtpFrom} wide /></SettingRow>
-          <SettingRow description="Your ServiceNow instance URL" label="ServiceNow Instance"><TextInput onChange={setSnowInstance} placeholder="corp.service-now.com" value={snowInstance} wide /></SettingRow>
+          <SettingRow description="Server for sending email reports" label="SMTP Server"><TextInput maxLength={255} onChange={setSmtpServer} placeholder="smtp.corp.local" value={smtpServer} wide /></SettingRow>
+          <SettingRow description="Sender email address" label="From Address"><TextInput maxLength={254} onChange={setSmtpFrom} placeholder="helpdesk@corp.local" value={smtpFrom} wide /></SettingRow>
+          <SettingRow description="Your ServiceNow instance URL" label="ServiceNow Instance"><TextInput maxLength={255} onChange={setSnowInstance} placeholder="corp.service-now.com" value={snowInstance} wide /></SettingRow>
           <div style={{ marginTop: 10 }}><div style={{ fontSize: 11, color: ss.textMuted, marginBottom: 8 }}>Additional integrations (Jira, Zendesk, Slack/Teams) can be configured on the Integrations page.</div><SaveBtn errored={intErrored} onClick={saveIntSection} saved={intSaved} saving={intSaving} /></div>
         </Card>
       </div>
@@ -126,3 +129,4 @@ export default function Settings() {
     </div>
   );
 }
+

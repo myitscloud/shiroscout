@@ -5,9 +5,12 @@ import {
   loadConfig,
   saveConfig,
   testSmtpConnection,
+  testServicenowConnection,
+  testJiraConnection,
   type AppConfig,
   type SmtpEncryption,
 } from "@/lib/tauri-commands";
+
 import { friendlySmtpError } from "@/lib/smtp-errors";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -137,7 +140,7 @@ const INTEGRATION_DEFS: Omit<IntegrationConfig, "state" | "values" | "isWorking"
   },
 ];
 
-const WORKING_IDS: Set<IntegrationId> = new Set(["smtp"]);
+const WORKING_IDS: Set<IntegrationId> = new Set(["smtp", "servicenow", "jira"]);
 
 /**
  * Merge loaded config into a value map for the SMTP integration.
@@ -158,6 +161,28 @@ function configToValues(cfg: AppConfig): Record<string, string> {
   if (cfg.smtpPort && (cfg.smtpPort === 25 || cfg.smtpPort === 1025)) {
     v.tls = "None";
   }
+  return v;
+}
+
+/**
+ * Merge loaded config into a value map for the ServiceNow integration.
+ */
+function configToSnowValues(cfg: AppConfig): Record<string, string> {
+  const v: Record<string, string> = {};
+  if (cfg.snowInstance) v.instance = cfg.snowInstance;
+  if (cfg.snowUsername) v.user = cfg.snowUsername;
+  if (cfg.snowCategory) v.category = cfg.snowCategory;
+  return v;
+}
+
+/**
+ * Merge loaded config into a value map for the Jira integration.
+ */
+function configToJiraValues(cfg: AppConfig): Record<string, string> {
+  const v: Record<string, string> = {};
+  if (cfg.jiraUrl) v.url = cfg.jiraUrl;
+  if (cfg.jiraEmail) v.email = cfg.jiraEmail;
+  if (cfg.jiraProject) v.project = cfg.jiraProject;
   return v;
 }
 
@@ -183,6 +208,31 @@ function valuesToSmtpConfig(values: Record<string, string>): AppConfig {
   }
   return cfg;
 }
+
+/**
+ * Extract ServiceNow values from a value map into an AppConfig partial.
+ */
+function valuesToSnowConfig(values: Record<string, string>): AppConfig {
+  const cfg: AppConfig = {};
+  if (values.instance) cfg.snowInstance = values.instance;
+  if (values.user) cfg.snowUsername = values.user;
+  if (values.password) cfg.snowPassword = values.password;
+  if (values.category) cfg.snowCategory = values.category;
+  return cfg;
+}
+
+/**
+ * Extract Jira values from a value map into an AppConfig partial.
+ */
+function valuesToJiraConfig(values: Record<string, string>): AppConfig {
+  const cfg: AppConfig = {};
+  if (values.url) cfg.jiraUrl = values.url;
+  if (values.email) cfg.jiraEmail = values.email;
+  if (values.token) cfg.jiraToken = values.token;
+  if (values.project) cfg.jiraProject = values.project;
+  return cfg;
+}
+
 
 // ─── Status badge ─────────────────────────────────────────────
 function StateBadge({ state }: { state: IntegrationState }) {
@@ -414,7 +464,7 @@ function ConfigModal({
                   }}
                 >
                   {testOk ? (
-                    <span>✓ Connection test successful — SMTP server reachable, test email sent</span>
+                    <span>✓ Connection test successful — {integration.id === "smtp" ? "SMTP server reachable, test email sent" : integration.id === "servicenow" ? "ServiceNow instance reachable, authentication verified" : "Jira instance reachable, authentication verified"}</span>
                   ) : (
                     <>
                       <span>✖ Connection test failed</span>
@@ -423,6 +473,7 @@ function ConfigModal({
                   )}
                 </div>
               )}
+
             </>
           ) : (
             <div
@@ -437,9 +488,10 @@ function ConfigModal({
               <div style={{ fontSize: 32, marginBottom: 10 }}>🔧</div>
               <div style={{ fontSize: 13, fontWeight: 600, color: ss.textPrimary, marginBottom: 6 }}>Coming Soon</div>
               <div style={{ fontSize: 12, color: ss.textMuted, lineHeight: 1.6 }}>
-                {integration.name} integration is planned for a future release. Currently only Email/SMTP is fully
-                functional for ticket creation.
+                {integration.name} integration is planned for a future release. Currently Email/SMTP, ServiceNow,
+                and Jira are fully functional for ticket creation.
               </div>
+
             </div>
           )}
         </div>
@@ -646,7 +698,7 @@ export default function Integrations() {
   const [modalId, setModalId] = useState<IntegrationId | null>(null);
   const configLoadedRef = useRef(false);
 
-  // ── Load saved SMTP config from disk on mount ─────────────────
+  // ── Load saved config from disk on mount ──────────────────────
   useEffect(() => {
     if (configLoadedRef.current) return;
     configLoadedRef.current = true;
@@ -654,9 +706,9 @@ export default function Integrations() {
     async function init() {
       try {
         const cfg = await loadConfig();
-        const smtpValues = configToValues(cfg);
 
-        // Only merge if the user previously saved something (at least host is set)
+        // SMTP
+        const smtpValues = configToValues(cfg);
         if (smtpValues.host) {
           setIntegrations((prev) =>
             prev.map((i) =>
@@ -667,6 +719,32 @@ export default function Integrations() {
           );
           addLog("log-ok", "[INT] Loaded saved SMTP configuration from disk");
         }
+
+        // ServiceNow
+        const snowValues = configToSnowValues(cfg);
+        if (snowValues.instance) {
+          setIntegrations((prev) =>
+            prev.map((i) =>
+              i.id === "servicenow"
+                ? { ...i, values: { ...i.values, ...snowValues }, state: "connected" }
+                : i
+            )
+          );
+          addLog("log-ok", "[INT] Loaded saved ServiceNow configuration from disk");
+        }
+
+        // Jira
+        const jiraValues = configToJiraValues(cfg);
+        if (jiraValues.url) {
+          setIntegrations((prev) =>
+            prev.map((i) =>
+              i.id === "jira"
+                ? { ...i, values: { ...i.values, ...jiraValues }, state: "connected" }
+                : i
+            )
+          );
+          addLog("log-ok", "[INT] Loaded saved Jira configuration from disk");
+        }
       } catch (e) {
         addLog("log-warn", `[INT] Could not load saved config: ${String(e)}`);
       }
@@ -675,6 +753,7 @@ export default function Integrations() {
     init();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
 
   const activeIntegration = integrations.find((i) => i.id === modalId);
 
@@ -690,12 +769,20 @@ export default function Integrations() {
       );
       addLog("log-ok", `[INT] ${id} integration saved and connected`);
 
-      // Persist SMTP values to disk via Tauri
+      // Persist to disk via Tauri
+      let cfg: AppConfig = {};
       if (id === "smtp") {
-        const smtpCfg = valuesToSmtpConfig(values);
-        saveConfig(smtpCfg)
-          .then(() => addLog("log-ok", "[INT] SMTP config persisted to disk"))
-          .catch((e) => addLog("log-err", `[INT] Failed to persist SMTP config: ${String(e)}`));
+        cfg = valuesToSmtpConfig(values);
+      } else if (id === "servicenow") {
+        cfg = valuesToSnowConfig(values);
+      } else if (id === "jira") {
+        cfg = valuesToJiraConfig(values);
+      }
+
+      if (Object.keys(cfg).length > 0) {
+        saveConfig(cfg)
+          .then(() => addLog("log-ok", `[INT] ${id} config persisted to disk`))
+          .catch((e) => addLog("log-err", `[INT] Failed to persist ${id} config: ${String(e)}`));
       }
 
       setModalId(null);
@@ -703,47 +790,85 @@ export default function Integrations() {
     [addLog]
   );
 
-  // ── Real SMTP test via Tauri ──────────────────────────────────
+
+  // ── Real connection tests via Tauri ───────────────────────────
   const handleTest = useCallback(
     async (id: IntegrationId): Promise<boolean> => {
-      if (id !== "smtp") return false;
+      const int = integrations.find((i) => i.id === id);
+      if (!int) return false;
+      const v = int.values;
 
-      const smtpInt = integrations.find((i) => i.id === "smtp");
-      if (!smtpInt) return false;
+      if (id === "smtp") {
+        const server = v.host;
+        const port = Number(v.port) || 587;
+        const fromAddr = v.from;
+        const toAddr = v.to;
+        const encMap: Record<string, SmtpEncryption> = {
+          None: "none", STARTTLS: "starttls", "SSL/TLS": "ssl_tls",
+        };
+        const encryption: SmtpEncryption = encMap[v.tls] ?? "starttls";
+        const username = v.user || undefined;
+        const password = v.password || undefined;
 
-      const v = smtpInt.values;
-      const server = v.host;
-      const port = Number(v.port) || 587;
-      const fromAddr = v.from;
-      const toAddr = v.to;
-      // Map UI dropdown to encryption string
-      const encMap: Record<string, SmtpEncryption> = {
-        None: "none",
-        STARTTLS: "starttls",
-        "SSL/TLS": "ssl_tls",
-      };
-      const encryption: SmtpEncryption = encMap[v.tls] ?? "starttls";
-      const username = v.user || undefined;
-      const password = v.password || undefined;
+        if (!server || !fromAddr || !toAddr) {
+          addLog("log-warn", "[INT] SMTP test skipped — missing required fields (host, from, to)");
+          throw new Error("Missing required fields: host, from, or to address");
+        }
 
-      if (!server || !fromAddr || !toAddr) {
-        addLog("log-warn", "[INT] SMTP test skipped — missing required fields (host, from, to)");
-        throw new Error("Missing required fields: host, from, or to address");
+        addLog("log-info", `[INT] Testing SMTP ${server}:${port} (${encryption}) → ${toAddr}…`);
+        try {
+          const result = await testSmtpConnection(server, port, fromAddr, toAddr, encryption, username, password);
+          addLog("log-ok", `[INT] SMTP test succeeded: ${result}`);
+          return true;
+        } catch (e) {
+          addLog("log-err", `[INT] SMTP test failed: ${String(e)}`);
+          throw e;
+        }
       }
 
-      addLog("log-info", `[INT] Testing SMTP ${server}:${port} (${encryption}) → ${toAddr}…`);
-
-      try {
-        const result = await testSmtpConnection(server, port, fromAddr, toAddr, encryption, username, password);
-        addLog("log-ok", `[INT] SMTP test succeeded: ${result}`);
-        return true;
-      } catch (e) {
-        addLog("log-err", `[INT] SMTP test failed: ${String(e)}`);
-        throw e;
+      if (id === "servicenow") {
+        const instance = v.instance;
+        const username = v.user;
+        const password = v.password;
+        if (!instance || !username || !password) {
+          addLog("log-warn", "[INT] ServiceNow test skipped — missing required fields (instance, username, password)");
+          throw new Error("Missing required fields: instance URL, username, or password");
+        }
+        addLog("log-info", `[INT] Testing ServiceNow ${instance}…`);
+        try {
+          const result = await testServicenowConnection(instance, username, password);
+          addLog("log-ok", `[INT] ServiceNow test succeeded: ${result}`);
+          return true;
+        } catch (e) {
+          addLog("log-err", `[INT] ServiceNow test failed: ${String(e)}`);
+          throw e;
+        }
       }
+
+      if (id === "jira") {
+        const jiraUrl = v.url;
+        const email = v.email;
+        const token = v.token;
+        if (!jiraUrl || !email || !token) {
+          addLog("log-warn", "[INT] Jira test skipped — missing required fields (url, email, token)");
+          throw new Error("Missing required fields: Jira URL, email, or API token");
+        }
+        addLog("log-info", `[INT] Testing Jira ${jiraUrl}…`);
+        try {
+          const result = await testJiraConnection(jiraUrl, email, token);
+          addLog("log-ok", `[INT] Jira test succeeded: ${result}`);
+          return true;
+        } catch (e) {
+          addLog("log-err", `[INT] Jira test failed: ${String(e)}`);
+          throw e;
+        }
+      }
+
+      return false;
     },
     [integrations, addLog]
   );
+
 
   const connectedCount = integrations.filter((i) => i.state === "connected").length;
 

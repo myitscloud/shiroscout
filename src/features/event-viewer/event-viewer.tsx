@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { getEvents, type EventLogEntry } from "@/lib/tauri-commands";
+import { getEvents } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type LogLevel = "Error" | "Warning" | "Information" | "Critical";
@@ -802,8 +802,8 @@ export default function EventViewer() {
                               color: ss.accentBlue,
                             }}
                           >
-                            PS&gt; Get-EventLog -LogName {evt.source}{" "}
-                            -InstanceId {evt.eventId} -Newest 10 | Format-List
+                            PS&gt; Get-WinEvent -LogName {evt.source}{" "}
+                            -FilterXPath "*[System/EventID={evt.eventId}]" -MaxEvents 10 | Format-List
                           </div>
                         </div>
                       </td>
@@ -818,3 +818,4 @@ export default function EventViewer() {
     </div>
   );
 }
+

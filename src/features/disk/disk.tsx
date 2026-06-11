@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs, getDrives, getSmartData, executeFix } from "@/lib/tauri-commands";
+import { runPs, getDrives, getSmartData } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type ToolStatus = "idle" | "running" | "done" | "error";
@@ -842,6 +842,7 @@ export default function Disk() {
   const [drives, setDrives] = useState<DriveInfo[]>(DRIVES);
   const [smartData, setSmartData] = useState<SmartData | null>(null);
   const [smartLoading, setSmartLoading] = useState(false);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     loadDrives(setDrives);
@@ -870,6 +871,22 @@ export default function Disk() {
     },
     [addLog, setStatus]
   );
+
+  // ── Search filtering ──────────────────────────────────────
+
+  const filteredDrives = useMemo(() => {
+    const q = search.toLowerCase();
+    return q
+      ? drives.filter(
+          (d) =>
+            d.letter.toLowerCase().includes(q) ||
+            d.label.toLowerCase().includes(q) ||
+            d.type.toLowerCase().includes(q) ||
+            d.filesystem.toLowerCase().includes(q) ||
+            d.health.toLowerCase().includes(q),
+        )
+      : drives;
+  }, [drives, search]);
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
@@ -995,6 +1012,39 @@ export default function Disk() {
         <InfoDot info="Green ✓ checkmarks show which tools you have already run this session. They reset automatically when you switch target PCs. Click Reset Session to manually clear all markers." />
       </div>
 
+      {/* Search */}
+      <div style={{ position: "relative", marginBottom: 12, maxWidth: 320 }}>
+        <svg
+          fill="none"
+          height="12"
+          stroke={ss.textMuted}
+          strokeWidth="2"
+          style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}
+          viewBox="0 0 24 24"
+          width="12"
+        >
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" x2="16.65" y1="21" y2="16.65" />
+        </svg>
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search drives…"
+          style={{
+            width: "100%",
+            padding: "6px 10px 6px 26px",
+            fontSize: 11,
+            fontFamily: ss.fontUI,
+            background: ss.bgSurface,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 5,
+            color: ss.textPrimary,
+            outline: "none",
+            boxSizing: "border-box",
+          }}
+        />
+      </div>
+
       {/* Drive cards */}
       <div
         style={{
@@ -1004,9 +1054,19 @@ export default function Disk() {
           marginBottom: 14,
         }}
       >
-        {drives.map((d) => (
-          <DriveCard drive={d} key={d.letter} />
-        ))}
+        {filteredDrives.length === 0 ? (
+          <div style={{ gridColumn: "1 / -1" }}>
+            <Card>
+              <div style={{ fontSize: 11, color: ss.textMuted, textAlign: "center", padding: "20px 0" }}>
+                {search ? "No drives match your search." : "No drives found."}
+              </div>
+            </Card>
+          </div>
+        ) : (
+          filteredDrives.map((d) => (
+            <DriveCard drive={d} key={d.letter} />
+          ))
+        )}
       </div>
 
       {/* Tools + SMART */}

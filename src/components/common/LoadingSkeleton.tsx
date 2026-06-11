@@ -1,0 +1,117 @@
+import React from "react";
+import {
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Card,
+  CardContent,
+  List,
+  ListItem,
+  ListItemText,
+  Box,
+  Paper,
+} from "@mui/material";
+
+interface TableSkeletonProps {
+  rows?: number;
+  columns?: number;
+}
+
+export function TableSkeleton({
+  rows = 5,
+  columns = 4,
+}: TableSkeletonProps): React.ReactElement {
+  return (
+    <TableContainer component={Paper}>
+      <Table>
+        <TableHead>
+          <TableRow>
+            {Array.from({ length: columns }).map((_, i) => (
+              <TableCell key={`header-${i}`}>
+                <Skeleton variant="text" width={`${60 + Math.random() * 30}%`} />
+              </TableCell>
+            ))}
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {Array.from({ length: rows }).map((_, rowIdx) => (
+            <TableRow key={`row-${rowIdx}`}>
+              {Array.from({ length: columns }).map((_, colIdx) => (
+                <TableCell key={`cell-${rowIdx}-${colIdx}`}>
+                  <Skeleton
+                    variant="text"
+                    width={`${40 + Math.random() * 50}%`}
+                  />
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+}
+
+interface CardSkeletonProps {
+  count?: number;
+}
+
+export function CardSkeleton({
+  count = 3,
+}: CardSkeletonProps): React.ReactElement {
+  return (
+    <Box display="flex" gap={2} flexWrap="wrap">
+      {Array.from({ length: count }).map((_, i) => (
+        <Card key={i} sx={{ minWidth: 275, flex: 1 }}>
+          <CardContent>
+            <Skeleton variant="text" width="60%" height={32} sx={{ mb: 1 }} />
+            <Skeleton variant="text" width="40%" sx={{ mb: 2 }} />
+            <Skeleton variant="rectangular" height={100} sx={{ mb: 1 }} />
+            <Skeleton variant="text" width="80%" />
+            <Skeleton variant="text" width="50%" />
+          </CardContent>
+        </Card>
+      ))}
+    </Box>
+  );
+}
+
+interface ListSkeletonProps {
+  items?: number;
+}
+
+export function ListSkeleton({
+  items = 5,
+}: ListSkeletonProps): React.ReactElement {
+  return (
+    <List>
+      {Array.from({ length: items }).map((_, i) => (
+        <ListItem key={i} divider>
+          <ListItemText
+            primary={<Skeleton variant="text" width="60%" />}
+            secondary={<Skeleton variant="text" width="40%" />}
+          />
+        </ListItem>
+      ))}
+    </List>
+  );
+}
+
+export function PageSkeleton(): React.ReactElement {
+  return (
+    <Box p={3}>
+      <Skeleton variant="text" width="30%" height={48} sx={{ mb: 2 }} />
+      <Skeleton variant="text" width="60%" sx={{ mb: 4 }} />
+      <CardSkeleton count={3} />
+      <Box sx={{ mt: 4 }}>
+        <TableSkeleton rows={5} columns={5} />
+      </Box>
+    </Box>
+  );
+}
+
+export default { TableSkeleton, CardSkeleton, ListSkeleton, PageSkeleton };
