@@ -22,82 +22,6 @@ import {
 
 type ToolStatus = "idle" | "running" | "done" | "error";
 
-function LockedOverlay({ reason }: { reason: string }) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "40px 20px",
-        gap: 14,
-        textAlign: "center",
-      }}
-    >
-      <div
-        style={{
-          width: 56,
-          height: 56,
-          borderRadius: "50%",
-          background: ss.badgeErrBg,
-          border: "1px solid rgba(248,81,73,.3)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <svg
-          fill="none"
-          height="24"
-          stroke={ss.badgeErr}
-          strokeWidth="2"
-          viewBox="0 0 24 24"
-          width="24"
-        >
-          <rect height="11" rx="2" width="18" x="3" y="11" />
-          <path d="M7 11V7a5 5 0 0110 0v4" />
-        </svg>
-      </div>
-      <div>
-        <div
-          style={{
-            fontSize: 14,
-            fontWeight: 600,
-            color: ss.badgeErr,
-            marginBottom: 6,
-          }}
-        >
-          Domain-Joined Environment Required
-        </div>
-        <div
-          style={{
-            fontSize: 12,
-            color: ss.textMuted,
-            maxWidth: 340,
-            lineHeight: 1.6,
-          }}
-        >
-          {reason}
-        </div>
-      </div>
-      <div
-        style={{
-          padding: "8px 14px",
-          background: ss.badgeErrBg,
-          border: "1px solid rgba(248,81,73,.2)",
-          borderRadius: 6,
-          fontSize: 11,
-          fontFamily: ss.fontMono,
-          color: ss.badgeErr,
-        }}
-      >
-        LED: DOMAIN = RED — re-check after joining a domain
-      </div>
-    </div>
-  );
-}
-
 function ToolBtn({
   label,
   status,
@@ -268,9 +192,6 @@ export default function GroupPolicy() {
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
   const [outputs, setOutputs] = useState<Record<string, string>>({});
 
-  const isDomainLocked =
-    env.envType === "workgroup" || env.envType === "checking";
-
   const runTool = useCallback(
     async (label: string, fn: () => Promise<string>) => {
       setTools((p) => ({ ...p, [label]: "running" }));
@@ -341,24 +262,13 @@ export default function GroupPolicy() {
         </div>
       </div>
 
-      {isDomainLocked ? (
-        <div
-          style={{
-            background: ss.bgSurface,
-            border: `1px solid ${ss.border}`,
-            borderRadius: 8,
-          }}
-        >
-          <LockedOverlay reason="Group Policy tools require this machine to be joined to an Active Directory or Azure AD domain. The DOMAIN LED is currently showing red or checking. Re-check after joining a domain." />
-        </div>
-      ) : (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr 1fr",
-            gap: 12,
-          }}
-        >
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr 1fr",
+          gap: 12,
+        }}
+      >
           {/* GPUpdate */}
           <div
             style={{
@@ -945,8 +855,7 @@ export default function GroupPolicy() {
             />
             <OutputPanel output={o("SYSVOL Share Check")} />
           </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

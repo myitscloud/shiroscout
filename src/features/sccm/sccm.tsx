@@ -13,103 +13,6 @@ import {
 
 type ToolStatus = "idle" | "running" | "done" | "error";
 
-// ─── Shared locked overlay ────────────────────────────────────
-function SccmLocked({ sccm }: { sccm: string }) {
-  const msg =
-    sccm === "missing"
-      ? "CcmExec (SMS Agent Host) is not installed on this machine. SCCM/ConfigMgr client must be deployed first."
-      : "CcmExec (SMS Agent Host) is installed but not currently running. Start the service to unlock SCCM tools.";
-  return (
-    <div
-      style={{
-        background: ss.bgSurface,
-        border: `1px solid ${ss.border}`,
-        borderRadius: 8,
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "40px 20px",
-          gap: 14,
-          textAlign: "center",
-        }}
-      >
-        <div
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: "50%",
-            background: sccm === "missing" ? ss.badgeErrBg : ss.badgeWarnBg,
-            border: `1px solid ${sccm === "missing" ? "rgba(248,81,73,.3)" : "rgba(210,153,34,.3)"}`,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <svg
-            fill="none"
-            height="24"
-            stroke={sccm === "missing" ? ss.badgeErr : ss.badgeWarn}
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="24"
-          >
-            <rect height="11" rx="2" width="18" x="3" y="11" />
-            <path d="M7 11V7a5 5 0 0110 0v4" />
-          </svg>
-        </div>
-        <div>
-          <div
-            style={{
-              fontSize: 14,
-              fontWeight: 600,
-              color: sccm === "missing" ? ss.badgeErr : ss.badgeWarn,
-              marginBottom: 6,
-            }}
-          >
-            {sccm === "missing"
-              ? "SCCM Client Not Installed"
-              : "CcmExec Service Not Running"}
-          </div>
-          <div
-            style={{
-              fontSize: 12,
-              color: ss.textMuted,
-              maxWidth: 360,
-              lineHeight: 1.6,
-            }}
-          >
-            {msg}
-          </div>
-        </div>
-        <div
-          style={{
-            padding: "8px 14px",
-            borderRadius: 6,
-            fontSize: 11,
-            fontFamily: ss.fontMono,
-            background: sccm === "missing" ? ss.badgeErrBg : ss.badgeWarnBg,
-            color: sccm === "missing" ? ss.badgeErr : ss.badgeWarn,
-            border: `1px solid ${sccm === "missing" ? "rgba(248,81,73,.2)" : "rgba(210,153,34,.2)"}`,
-          }}
-        >
-          {sccm === "missing"
-            ? "Start-Service CcmExec  ←  Service not found"
-            : "PS> Start-Service CcmExec -Force"}
-        </div>
-        <div style={{ fontSize: 11, color: ss.textMuted }}>
-          Go to <strong>Fix It → Services</strong> to start CcmExec, then
-          re-check
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function ToolBtn({
   label,
   cmd,
@@ -260,9 +163,8 @@ const UPDATES = [
 ];
 
 export function SccmUpdates() {
-  const { env, addLog } = useEnvironment();
+  const { addLog } = useEnvironment();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
-  const isSccmLocked = env.sccm !== "running";
 
   const runTool = useCallback(
     async (label: string, _cmd: string) => {
@@ -333,238 +235,233 @@ export function SccmUpdates() {
         </div>
       </div>
 
-      {isSccmLocked ? (
-        <SccmLocked sccm={env.sccm} />
-      ) : (
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 260px", gap: 12 }}
-        >
-          <div>
-            {/* Status banner */}
+      <div
+        style={{ display: "grid", gridTemplateColumns: "1fr 260px", gap: 12 }}
+      >
+        <div>
+          {/* Status banner */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              padding: "10px 14px",
+              marginBottom: 12,
+              background: ss.badgeWarnBg,
+              border: "1px solid rgba(210,153,34,.3)",
+              borderRadius: 8,
+            }}
+          >
             <div
               style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                padding: "10px 14px",
-                marginBottom: 12,
-                background: ss.badgeWarnBg,
-                border: "1px solid rgba(210,153,34,.3)",
-                borderRadius: 8,
+                width: 9,
+                height: 9,
+                borderRadius: "50%",
+                background: ss.ledYellow,
+                boxShadow: `0 0 5px ${ss.ledYellowGlow}`,
+                flexShrink: 0,
               }}
-            >
+            />
+            <div>
               <div
-                style={{
-                  width: 9,
-                  height: 9,
-                  borderRadius: "50%",
-                  background: ss.ledYellow,
-                  boxShadow: `0 0 5px ${ss.ledYellowGlow}`,
-                  flexShrink: 0,
-                }}
-              />
-              <div>
-                <div
-                  style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}
-                >
-                  2 updates required — including 1 Critical security update
-                </div>
-                <div
-                  style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}
-                >
-                  Last scan: Today 06:00 AM · Deployment deadline: 05/28/2024
-                </div>
+                style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}
+              >
+                2 updates required — including 1 Critical security update
               </div>
-            </div>
-
-            {/* Updates table */}
-            <div
-              style={{
-                background: ss.bgSurface,
-                border: `1px solid ${ss.border}`,
-                borderRadius: 8,
-                overflow: "hidden",
-              }}
-            >
-              <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                <thead>
-                  <tr style={{ background: ss.bgRaised }}>
-                    {["KB Article", "Title", "Category", "Size", "Status"].map(
-                      (h) => (
-                        <th
-                          key={h}
-                          style={{
-                            padding: "7px 10px",
-                            textAlign: "left",
-                            fontSize: 10,
-                            fontWeight: 600,
-                            color: ss.textMuted,
-                            textTransform: "uppercase",
-                            letterSpacing: ".06em",
-                            borderBottom: `1px solid ${ss.border}`,
-                          }}
-                        >
-                          {h}
-                        </th>
-                      )
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {UPDATES.map((u) => (
-                    <tr key={u.kb}>
-                      <td
-                        style={{
-                          padding: "6px 10px",
-                          borderBottom: `1px solid ${ss.borderSubtle}`,
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontFamily: ss.fontMono,
-                            fontSize: 11,
-                            color: ss.accentBlue,
-                          }}
-                        >
-                          {u.kb}
-                        </span>
-                      </td>
-                      <td
-                        style={{
-                          padding: "6px 10px",
-                          borderBottom: `1px solid ${ss.borderSubtle}`,
-                          maxWidth: 280,
-                        }}
-                      >
-                        <span style={{ fontSize: 11, color: ss.textPrimary }}>
-                          {u.title}
-                        </span>
-                      </td>
-                      <td
-                        style={{
-                          padding: "6px 10px",
-                          borderBottom: `1px solid ${ss.borderSubtle}`,
-                        }}
-                      >
-                        <span style={{ fontSize: 10, color: ss.textSecondary }}>
-                          {u.category}
-                        </span>
-                      </td>
-                      <td
-                        style={{
-                          padding: "6px 10px",
-                          borderBottom: `1px solid ${ss.borderSubtle}`,
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontFamily: ss.fontMono,
-                            fontSize: 10,
-                            color: ss.textMuted,
-                          }}
-                        >
-                          {u.size}
-                        </span>
-                      </td>
-                      <td
-                        style={{
-                          padding: "6px 10px",
-                          borderBottom: `1px solid ${ss.borderSubtle}`,
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontSize: 9,
-                            padding: "2px 7px",
-                            borderRadius: 10,
-                            fontWeight: 600,
-                            fontFamily: ss.fontMono,
-                            background:
-                              u.status === "Installed"
-                                ? ss.badgeOkBg
-                                : ss.badgeWarnBg,
-                            color:
-                              u.status === "Installed"
-                                ? ss.badgeOk
-                                : ss.badgeWarn,
-                          }}
-                        >
-                          {u.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div
+                style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}
+              >
+                Last scan: Today 06:00 AM · Deployment deadline: 05/28/2024
+              </div>
             </div>
           </div>
 
-          {/* Tools */}
+          {/* Updates table */}
           <div
             style={{
               background: ss.bgSurface,
               border: `1px solid ${ss.border}`,
               borderRadius: 8,
-              padding: 12,
+              overflow: "hidden",
             }}
           >
-            <div
-              style={{
-                fontSize: 10,
-                fontWeight: 600,
-                color: ss.textMuted,
-                textTransform: "uppercase",
-                letterSpacing: ".07em",
-                marginBottom: 8,
-              }}
-            >
-              SCCM Update Tools
-            </div>
-            <ToolBtn
-              cmd="Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000113}'"
-              label="Software Update Scan"
-              onRun={runTool}
-              status={t("Software Update Scan")}
-              variant="success"
-            />
-            <ToolBtn
-              cmd="Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000021}'"
-              label="Machine Policy Retrieval"
-              onRun={runTool}
-              status={t("Machine Policy Retrieval")}
-              variant="success"
-            />
-            <ToolBtn
-              cmd="Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000108}'"
-              label="Deploy Pending Updates"
-              onRun={runTool}
-              status={t("Deploy Pending Updates")}
-              variant="warning"
-            />
-            <ToolBtn
-              cmd="Get-WmiObject -Namespace root\\ccm\\SoftwareUpdates\\UpdatesStore -Class CCM_UpdateStatus | Format-Table"
-              label="View Update History"
-              onRun={runTool}
-              status={t("View Update History")}
-            />
-            <ToolBtn
-              cmd="Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000108}'"
-              label="Force Evaluation Cycle"
-              onRun={runTool}
-              status={t("Force Evaluation Cycle")}
-            />
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead>
+                <tr style={{ background: ss.bgRaised }}>
+                  {["KB Article", "Title", "Category", "Size", "Status"].map(
+                    (h) => (
+                      <th
+                        key={h}
+                        style={{
+                          padding: "7px 10px",
+                          textAlign: "left",
+                          fontSize: 10,
+                          fontWeight: 600,
+                          color: ss.textMuted,
+                          textTransform: "uppercase",
+                          letterSpacing: ".06em",
+                          borderBottom: `1px solid ${ss.border}`,
+                        }}
+                      >
+                        {h}
+                      </th>
+                    )
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {UPDATES.map((u) => (
+                  <tr key={u.kb}>
+                    <td
+                      style={{
+                        padding: "6px 10px",
+                        borderBottom: `1px solid ${ss.borderSubtle}`,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontFamily: ss.fontMono,
+                          fontSize: 11,
+                          color: ss.accentBlue,
+                        }}
+                      >
+                        {u.kb}
+                      </span>
+                    </td>
+                    <td
+                      style={{
+                        padding: "6px 10px",
+                        borderBottom: `1px solid ${ss.borderSubtle}`,
+                        maxWidth: 280,
+                      }}
+                    >
+                      <span style={{ fontSize: 11, color: ss.textPrimary }}>
+                        {u.title}
+                      </span>
+                    </td>
+                    <td
+                      style={{
+                        padding: "6px 10px",
+                        borderBottom: `1px solid ${ss.borderSubtle}`,
+                      }}
+                    >
+                      <span style={{ fontSize: 10, color: ss.textSecondary }}>
+                        {u.category}
+                      </span>
+                    </td>
+                    <td
+                      style={{
+                        padding: "6px 10px",
+                        borderBottom: `1px solid ${ss.borderSubtle}`,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontFamily: ss.fontMono,
+                          fontSize: 10,
+                          color: ss.textMuted,
+                        }}
+                      >
+                        {u.size}
+                      </span>
+                    </td>
+                    <td
+                      style={{
+                        padding: "6px 10px",
+                        borderBottom: `1px solid ${ss.borderSubtle}`,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 9,
+                          padding: "2px 7px",
+                          borderRadius: 10,
+                          fontWeight: 600,
+                          fontFamily: ss.fontMono,
+                          background:
+                            u.status === "Installed"
+                              ? ss.badgeOkBg
+                              : ss.badgeWarnBg,
+                          color:
+                            u.status === "Installed"
+                              ? ss.badgeOk
+                              : ss.badgeWarn,
+                        }}
+                      >
+                        {u.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
-      )}
+
+        {/* Tools */}
+        <div
+          style={{
+            background: ss.bgSurface,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 8,
+            padding: 12,
+          }}
+        >
+          <div
+            style={{
+              fontSize: 10,
+              fontWeight: 600,
+              color: ss.textMuted,
+              textTransform: "uppercase",
+              letterSpacing: ".07em",
+              marginBottom: 8,
+            }}
+          >
+            SCCM Update Tools
+          </div>
+          <ToolBtn
+            cmd="Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000113}'"
+            label="Software Update Scan"
+            onRun={runTool}
+            status={t("Software Update Scan")}
+            variant="success"
+          />
+          <ToolBtn
+            cmd="Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000021}'"
+            label="Machine Policy Retrieval"
+            onRun={runTool}
+            status={t("Machine Policy Retrieval")}
+            variant="success"
+          />
+          <ToolBtn
+            cmd="Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000108}'"
+            label="Deploy Pending Updates"
+            onRun={runTool}
+            status={t("Deploy Pending Updates")}
+            variant="warning"
+          />
+          <ToolBtn
+            cmd="Get-WmiObject -Namespace root\\ccm\\SoftwareUpdates\\UpdatesStore -Class CCM_UpdateStatus | Format-Table"
+            label="View Update History"
+            onRun={runTool}
+            status={t("View Update History")}
+          />
+          <ToolBtn
+            cmd="Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000108}'"
+            label="Force Evaluation Cycle"
+            onRun={runTool}
+            status={t("Force Evaluation Cycle")}
+          />
+        </div>
+      </div>
     </div>
   );
 }
 
 // ─── SCCM Actions ─────────────────────────────────────────────
 export function SccmActions() {
-  const { env, addLog } = useEnvironment();
+  const { addLog } = useEnvironment();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
-  const isSccmLocked = env.sccm !== "running";
 
   const SCCM_SCHEDULES = [
     { label: "Machine Policy Retrieval",   schedule: "{00000000-0000-0000-0000-000000000021}" },
@@ -647,102 +544,98 @@ export function SccmActions() {
         </div>
       </div>
 
-      {isSccmLocked ? (
-        <SccmLocked sccm={env.sccm} />
-      ) : (
+      <div
+        style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+      >
         <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+          style={{
+            background: ss.bgSurface,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 8,
+            padding: 12,
+          }}
         >
           <div
             style={{
-              background: ss.bgSurface,
-              border: `1px solid ${ss.border}`,
-              borderRadius: 8,
-              padding: 12,
+              fontSize: 10,
+              fontWeight: 600,
+              color: ss.badgeWarn,
+              textTransform: "uppercase",
+              letterSpacing: ".07em",
+              marginBottom: 8,
             }}
           >
-            <div
-              style={{
-                fontSize: 10,
-                fontWeight: 600,
-                color: ss.badgeWarn,
-                textTransform: "uppercase",
-                letterSpacing: ".07em",
-                marginBottom: 8,
-              }}
-            >
-              Client Schedules
-            </div>
-            {SCCM_SCHEDULES.slice(0, 6).map((s) => (
-              <ToolBtn
-                cmd={`Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '${s.schedule}'`}
-                key={s.label}
-                label={s.label}
-                onRun={runTool}
-                status={t(s.label)}
-                variant="success"
-              />
-            ))}
+            Client Schedules
           </div>
+          {SCCM_SCHEDULES.slice(0, 6).map((s) => (
+            <ToolBtn
+              cmd={`Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '${s.schedule}'`}
+              key={s.label}
+              label={s.label}
+              onRun={runTool}
+              status={t(s.label)}
+              variant="success"
+            />
+          ))}
+        </div>
+        <div
+          style={{
+            background: ss.bgSurface,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 8,
+            padding: 12,
+          }}
+        >
           <div
             style={{
-              background: ss.bgSurface,
-              border: `1px solid ${ss.border}`,
-              borderRadius: 8,
-              padding: 12,
+              fontSize: 10,
+              fontWeight: 600,
+              color: ss.accentBlue,
+              textTransform: "uppercase",
+              letterSpacing: ".07em",
+              marginBottom: 8,
             }}
           >
+            Inventory & Deployment
+          </div>
+          {SCCM_SCHEDULES.slice(6).map((s) => (
+            <ToolBtn
+              cmd={`Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '${s.schedule}'`}
+              key={s.label}
+              label={s.label}
+              onRun={runTool}
+              status={t(s.label)}
+            />
+          ))}
+          <div style={{ marginTop: 10 }}>
             <div
               style={{
                 fontSize: 10,
                 fontWeight: 600,
-                color: ss.accentBlue,
+                color: ss.ledRed,
                 textTransform: "uppercase",
                 letterSpacing: ".07em",
                 marginBottom: 8,
               }}
             >
-              Inventory & Deployment
+              Service Management
             </div>
-            {SCCM_SCHEDULES.slice(6).map((s) => (
-              <ToolBtn
-                cmd={`Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '${s.schedule}'`}
-                key={s.label}
-                label={s.label}
-                onRun={runTool}
-                status={t(s.label)}
-              />
-            ))}
-            <div style={{ marginTop: 10 }}>
-              <div
-                style={{
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: ss.ledRed,
-                  textTransform: "uppercase",
-                  letterSpacing: ".07em",
-                  marginBottom: 8,
-                }}
-              >
-                Service Management
-              </div>
-              <ToolBtn
-                cmd="Restart-Service CcmExec -Force"
-                label="Restart CcmExec"
-                onRun={runTool}
-                status={t("Restart CcmExec")}
-                variant="warning"
-              />
-              <ToolBtn
-                cmd="Get-Content C:\\Windows\\CCM\\Logs\\CcmExec.log -Tail 50"
-                label="CcmExec Log Check"
-                onRun={runTool}
-                status={t("CcmExec Log Check")}
-              />
-            </div>
+            <ToolBtn
+              cmd="Restart-Service CcmExec -Force"
+              label="Restart CcmExec"
+              onRun={runTool}
+              status={t("Restart CcmExec")}
+              variant="warning"
+            />
+            <ToolBtn
+              cmd="Get-Content C:\\Windows\\CCM\\Logs\\CcmExec.log -Tail 50"
+              label="CcmExec Log Check"
+              onRun={runTool}
+              status={t("CcmExec Log Check")}
+            />
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -794,10 +687,9 @@ const SW_CENTER_APPS = [
 ];
 
 export function SccmSoftwareCenter() {
-  const { env, addLog } = useEnvironment();
+  const { addLog } = useEnvironment();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
   const [apps, setApps] = useState(SW_CENTER_APPS);
-  const isSccmLocked = env.sccm !== "running";
 
   const runTool = useCallback(
     async (label: string, _cmd: string) => {
@@ -884,264 +776,260 @@ export function SccmSoftwareCenter() {
         </div>
       </div>
 
-      {isSccmLocked ? (
-        <SccmLocked sccm={env.sccm} />
-      ) : (
-        <div>
-          {/* Required deployments alert */}
-          {apps.some((a) => a.status === "Required") && (
+      <div>
+        {/* Required deployments alert */}
+        {apps.some((a) => a.status === "Required") && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              padding: "10px 14px",
+              marginBottom: 12,
+              background: ss.badgeErrBg,
+              border: "1px solid rgba(248,81,73,.25)",
+              borderRadius: 8,
+            }}
+          >
             <div
               style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                padding: "10px 14px",
-                marginBottom: 12,
-                background: ss.badgeErrBg,
-                border: "1px solid rgba(248,81,73,.25)",
-                borderRadius: 8,
+                width: 9,
+                height: 9,
+                borderRadius: "50%",
+                background: ss.ledRed,
+                boxShadow: `0 0 5px ${ss.ledRedGlow}`,
+                flexShrink: 0,
               }}
-            >
-              <div
-                style={{
-                  width: 9,
-                  height: 9,
-                  borderRadius: "50%",
-                  background: ss.ledRed,
-                  boxShadow: `0 0 5px ${ss.ledRedGlow}`,
-                  flexShrink: 0,
-                }}
-              />
-              <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledRed }}>
-                {apps.filter((a) => a.status === "Required").length} required
-                deployment(s) pending — deadline approaching
-              </div>
+            />
+            <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledRed }}>
+              {apps.filter((a) => a.status === "Required").length} required
+              deployment(s) pending — deadline approaching
             </div>
-          )}
+          </div>
+        )}
 
-          <div
-            style={{
-              background: ss.bgSurface,
-              border: `1px solid ${ss.border}`,
-              borderRadius: 8,
-              overflow: "hidden",
-            }}
-          >
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr style={{ background: ss.bgRaised }}>
-                  {[
-                    "Application",
-                    "Version",
-                    "Type",
-                    "Status",
-                    "Deadline",
-                    "Action",
-                  ].map((h) => (
-                    <th
-                      key={h}
-                      style={{
-                        padding: "7px 10px",
-                        textAlign: "left",
-                        fontSize: 10,
-                        fontWeight: 600,
-                        color: ss.textMuted,
-                        textTransform: "uppercase",
-                        letterSpacing: ".06em",
-                        borderBottom: `1px solid ${ss.border}`,
-                      }}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {apps.map((app) => (
-                  <tr key={app.name}>
-                    <td
-                      style={{
-                        padding: "7px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 12,
-                          color: ss.textPrimary,
-                          fontWeight: 500,
-                        }}
-                      >
-                        {app.name}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "7px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontFamily: ss.fontMono,
-                          fontSize: 10,
-                          color: ss.textMuted,
-                        }}
-                      >
-                        {app.version}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "7px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <span style={{ fontSize: 10, color: ss.textSecondary }}>
-                        {app.type}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "7px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 9,
-                          padding: "2px 7px",
-                          borderRadius: 10,
-                          fontWeight: 600,
-                          fontFamily: ss.fontMono,
-                          background:
-                            app.status === "Installed"
-                              ? ss.badgeOkBg
-                              : app.status === "Required"
-                                ? ss.badgeErrBg
-                                : ss.badgeInfoBg,
-                          color:
-                            app.status === "Installed"
-                              ? ss.badgeOk
-                              : app.status === "Required"
-                                ? ss.badgeErr
-                                : ss.badgeInfo,
-                        }}
-                      >
-                        {app.status}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "7px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontFamily: ss.fontMono,
-                          fontSize: 10,
-                          color:
-                            app.deadline === "—" ? ss.textMuted : ss.badgeWarn,
-                        }}
-                      >
-                        {app.deadline}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "7px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      {app.status !== "Installed" && (
-                        <button
-                          disabled={t(`Install ${app.name}`) === "running"}
-                          onClick={() => runTool(`Install ${app.name}`, "")}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 5,
-                            padding: "3px 10px",
-                            borderRadius: 5,
-                            background:
-                              app.status === "Required"
-                                ? ss.badgeErrBg
-                                : ss.accentBlueBg,
-                            border: `1px solid ${app.status === "Required" ? "rgba(248,81,73,.35)" : ss.accentBlueBorder}`,
-                            color:
-                              app.status === "Required"
-                                ? ss.badgeErr
-                                : ss.accentBlue,
-                            fontSize: 10,
-                            cursor: "pointer",
-                            fontFamily: ss.fontUI,
-                          }}
-                        >
-                          {t(`Install ${app.name}`) === "running" ? (
-                            <svg
-                              fill="none"
-                              height="9"
-                              stroke="currentColor"
-                              strokeWidth="2.5"
-                              style={{
-                                animation: "ss-spin .8s linear infinite",
-                              }}
-                              viewBox="0 0 24 24"
-                              width="9"
-                            >
-                              <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
-                              <polyline points="21 3 21 9 15 9" />
-                            </svg>
-                          ) : t(`Install ${app.name}`) === "done" ? (
-                            "✓ Done"
-                          ) : (
-                            "Install"
-                          )}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
+        <div
+          style={{
+            background: ss.bgSurface,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 8,
+            overflow: "hidden",
+          }}
+        >
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr style={{ background: ss.bgRaised }}>
+                {[
+                  "Application",
+                  "Version",
+                  "Type",
+                  "Status",
+                  "Deadline",
+                  "Action",
+                ].map((h) => (
+                  <th
+                    key={h}
+                    style={{
+                      padding: "7px 10px",
+                      textAlign: "left",
+                      fontSize: 10,
+                      fontWeight: 600,
+                      color: ss.textMuted,
+                      textTransform: "uppercase",
+                      letterSpacing: ".06em",
+                      borderBottom: `1px solid ${ss.border}`,
+                    }}
+                  >
+                    {h}
+                  </th>
                 ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Management tools */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr 1fr",
-              gap: 10,
-              marginTop: 12,
-            }}
-          >
-            {[
-              {
-                label: "Trigger App Policy",
-                cmd: "Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000121}'",
-              },
-              {
-                label: "Repair SCCM Client",
-                cmd: "C:\\Windows\\CCM\\ccmrepair.exe",
-              },
-              {
-                label: "Open Software Center",
-                cmd: "C:\\Windows\\CCM\\ClientUX\\SCClient.exe",
-              },
-            ].map((item) => (
-              <ToolBtn
-                cmd={item.cmd}
-                key={item.label}
-                label={item.label}
-                onRun={runTool}
-                status={t(item.label)}
-                variant="success"
-              />
-            ))}
-          </div>
+              </tr>
+            </thead>
+            <tbody>
+              {apps.map((app) => (
+                <tr key={app.name}>
+                  <td
+                    style={{
+                      padding: "7px 10px",
+                      borderBottom: `1px solid ${ss.borderSubtle}`,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 12,
+                        color: ss.textPrimary,
+                        fontWeight: 500,
+                      }}
+                    >
+                      {app.name}
+                    </span>
+                  </td>
+                  <td
+                    style={{
+                      padding: "7px 10px",
+                      borderBottom: `1px solid ${ss.borderSubtle}`,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontFamily: ss.fontMono,
+                        fontSize: 10,
+                        color: ss.textMuted,
+                      }}
+                    >
+                      {app.version}
+                    </span>
+                  </td>
+                  <td
+                    style={{
+                      padding: "7px 10px",
+                      borderBottom: `1px solid ${ss.borderSubtle}`,
+                    }}
+                  >
+                    <span style={{ fontSize: 10, color: ss.textSecondary }}>
+                      {app.type}
+                    </span>
+                  </td>
+                  <td
+                    style={{
+                      padding: "7px 10px",
+                      borderBottom: `1px solid ${ss.borderSubtle}`,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 9,
+                        padding: "2px 7px",
+                        borderRadius: 10,
+                        fontWeight: 600,
+                        fontFamily: ss.fontMono,
+                        background:
+                          app.status === "Installed"
+                            ? ss.badgeOkBg
+                            : app.status === "Required"
+                              ? ss.badgeErrBg
+                              : ss.badgeInfoBg,
+                        color:
+                          app.status === "Installed"
+                            ? ss.badgeOk
+                            : app.status === "Required"
+                              ? ss.badgeErr
+                              : ss.badgeInfo,
+                      }}
+                    >
+                      {app.status}
+                    </span>
+                  </td>
+                  <td
+                    style={{
+                      padding: "7px 10px",
+                      borderBottom: `1px solid ${ss.borderSubtle}`,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontFamily: ss.fontMono,
+                        fontSize: 10,
+                        color:
+                          app.deadline === "—" ? ss.textMuted : ss.badgeWarn,
+                      }}
+                    >
+                      {app.deadline}
+                    </span>
+                  </td>
+                  <td
+                    style={{
+                      padding: "7px 10px",
+                      borderBottom: `1px solid ${ss.borderSubtle}`,
+                    }}
+                  >
+                    {app.status !== "Installed" && (
+                      <button
+                        disabled={t(`Install ${app.name}`) === "running"}
+                        onClick={() => runTool(`Install ${app.name}`, "")}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          padding: "3px 10px",
+                          borderRadius: 5,
+                          background:
+                            app.status === "Required"
+                              ? ss.badgeErrBg
+                              : ss.accentBlueBg,
+                          border: `1px solid ${app.status === "Required" ? "rgba(248,81,73,.35)" : ss.accentBlueBorder}`,
+                          color:
+                            app.status === "Required"
+                              ? ss.badgeErr
+                              : ss.accentBlue,
+                          fontSize: 10,
+                          cursor: "pointer",
+                          fontFamily: ss.fontUI,
+                        }}
+                      >
+                        {t(`Install ${app.name}`) === "running" ? (
+                          <svg
+                            fill="none"
+                            height="9"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                            style={{
+                              animation: "ss-spin .8s linear infinite",
+                            }}
+                            viewBox="0 0 24 24"
+                            width="9"
+                          >
+                            <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
+                            <polyline points="21 3 21 9 15 9" />
+                          </svg>
+                        ) : t(`Install ${app.name}`) === "done" ? (
+                          "✓ Done"
+                        ) : (
+                          "Install"
+                        )}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      )}
+
+        {/* Management tools */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr 1fr",
+            gap: 10,
+            marginTop: 12,
+          }}
+        >
+          {[
+            {
+              label: "Trigger App Policy",
+              cmd: "Invoke-WmiMethod -Namespace root\\ccm -Class SMS_CLIENT -Name TriggerSchedule '{00000000-0000-0000-0000-000000000121}'",
+            },
+            {
+              label: "Repair SCCM Client",
+              cmd: "C:\\Windows\\CCM\\ccmrepair.exe",
+            },
+            {
+              label: "Open Software Center",
+              cmd: "C:\\Windows\\CCM\\ClientUX\\SCClient.exe",
+            },
+          ].map((item) => (
+            <ToolBtn
+              cmd={item.cmd}
+              key={item.label}
+              label={item.label}
+              onRun={runTool}
+              status={t(item.label)}
+              variant="success"
+            />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

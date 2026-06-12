@@ -49,7 +49,7 @@ export async function safeInvoke<T>(
     );
   }
 
-  const maxRetries = retryOpts?.maxRetries ?? 2;
+  const maxRetries = retryOpts?.maxRetries ?? 0;
   const retryDelayMs = retryOpts?.retryDelayMs ?? 1000;
   let lastError: unknown;
 

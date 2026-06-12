@@ -6,7 +6,7 @@ import { useToast } from "@/components/notifications/useToast";
 import { exportToCsv } from "@/lib/export-utils";
 import { useSortable } from "@/hooks/useSortable";
 
-// ─── Types ────────────────────────────────────────────────────
+// â”€â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 type ServiceStatus = "Running" | "Stopped" | "Paused" | "Starting" | "Stopping";
 type StartupType = "Automatic" | "Manual" | "Disabled" | "Automatic (Delayed)";
 type ActionStatus = "idle" | "running" | "done" | "error";
@@ -28,9 +28,9 @@ type ActionMap = Record<
   { start: ActionStatus; stop: ActionStatus; restart: ActionStatus }
 >;
 
-// ─── Service catalog ──────────────────────────────────────────
+// â”€â”€â”€ Service catalog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const SERVICES: ServiceDef[] = [
-  // ── Core Windows ────────────────────────────────────────────
+  // â”€â”€ Core Windows â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   {
     name: "Spooler",
     display: "Print Spooler",
@@ -68,7 +68,7 @@ const SERVICES: ServiceDef[] = [
     display: "Remote Procedure Call (RPC)",
     status: "Running",
     startup: "Automatic",
-    description: "Core Windows service — stopping may crash the system",
+    description: "Core Windows service â€” stopping may crash the system",
     critical: true,
     pid: 1044,
   },
@@ -167,13 +167,13 @@ const SERVICES: ServiceDef[] = [
     description: "Repairs Windows Update components if damaged",
     critical: false,
   },
-  // ── SCCM / ConfigMgr ────────────────────────────────────────
+  // â”€â”€ SCCM / ConfigMgr â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   {
     name: "CcmExec",
     display: "SMS Agent Host (SCCM)",
     status: "Stopped",
     startup: "Automatic",
-    description: "ConfigMgr client — manages software deployments and updates",
+    description: "ConfigMgr client â€” manages software deployments and updates",
     sccmOnly: true,
   },
   {
@@ -184,7 +184,7 @@ const SERVICES: ServiceDef[] = [
     description: "Installs and updates the ConfigMgr client",
     sccmOnly: true,
   },
-  // ── Network ─────────────────────────────────────────────────
+  // â”€â”€ Network â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   {
     name: "Dhcp",
     display: "DHCP Client",
@@ -212,7 +212,7 @@ const SERVICES: ServiceDef[] = [
   },
 ];
 
-// ─── Shared micro-components ──────────────────────────────────
+// â”€â”€â”€ Shared micro-components â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function StatusBadge({ status }: { status: ServiceStatus }) {
   const map: Record<
     ServiceStatus,
@@ -221,8 +221,8 @@ function StatusBadge({ status }: { status: ServiceStatus }) {
     Running: { bg: ss.badgeOkBg, color: ss.badgeOk, label: "Running" },
     Stopped: { bg: ss.badgeErrBg, color: ss.badgeErr, label: "Stopped" },
     Paused: { bg: ss.badgeWarnBg, color: ss.badgeWarn, label: "Paused" },
-    Starting: { bg: ss.badgeInfoBg, color: ss.badgeInfo, label: "Starting…" },
-    Stopping: { bg: ss.badgeWarnBg, color: ss.badgeWarn, label: "Stopping…" },
+    Starting: { bg: ss.badgeInfoBg, color: ss.badgeInfo, label: "Startingâ€¦" },
+    Stopping: { bg: ss.badgeWarnBg, color: ss.badgeWarn, label: "Stoppingâ€¦" },
   };
   const { bg, color, label } = map[status];
   return (
@@ -276,7 +276,7 @@ function StartupBadge({ type }: { type: StartupType }) {
   );
 }
 
-// ─── Action button ────────────────────────────────────────────
+// â”€â”€â”€ Action button â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 interface SvcBtnProps {
   disabled?: boolean;
   icon: React.ReactNode;
@@ -423,7 +423,7 @@ function SvcBtn({
   );
 }
 
-// ─── Service row ──────────────────────────────────────────────
+// â”€â”€â”€ Service row â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 interface ServiceRowProps {
   actions: { start: ActionStatus; stop: ActionStatus; restart: ActionStatus };
   onRestart: () => void;
@@ -494,7 +494,7 @@ function ServiceRow({
                   fontFamily: ss.fontMono,
                   fontWeight: 600,
                 }}
-                title="Critical system service — stop with caution"
+                title="Critical system service â€” stop with caution"
               >
                 CRITICAL
               </span>
@@ -539,7 +539,7 @@ function ServiceRow({
               color: ss.textMuted,
             }}
           >
-            {svc.pid ?? "—"}
+            {svc.pid ?? "â€”"}
           </span>
         </td>
 
@@ -634,7 +634,7 @@ function ServiceRow({
                   color: ss.textMuted,
                 }}
               >
-                Service: {svc.name} ({svc.display}) — {svc.description}
+                Service: {svc.name} ({svc.display}) â€” {svc.description}
               </span>
             </div>
           </td>
@@ -644,9 +644,9 @@ function ServiceRow({
   );
 }
 
-// ─── Main Services page ───────────────────────────────────────
+// â”€â”€â”€ Main Services page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export default function Services() {
-  const { env, addLog } = useEnvironment();
+  const { addLog } = useEnvironment();
   const toast = useToast();
 
   const [filter, setFilter] = useState<FilterType>("All");
@@ -656,7 +656,6 @@ export default function Services() {
   const [remoteTarget, setRemoteTarget] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const isSccmLocked = env.sccm !== "running";
 
   useEffect(() => {
     async function loadServices() {
@@ -704,7 +703,7 @@ export default function Services() {
     loadServices();
   }, [remoteTarget, refreshKey, addLog]);
 
-  // ── Filter + search ─────────────────────────────────────────
+  // â”€â”€ Filter + search â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const filtered = useMemo(() => {
     return services.filter((svc) => {
       const matchFilter =
@@ -727,16 +726,16 @@ export default function Services() {
     });
   }, [services, filter, search]);
 
-  // ── Sorting ──────────────────────────────────────────────────
+  // â”€â”€ Sorting â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const { sorted, sortBy, sortDir: _sortDir, toggleSort, indicator } = useSortable(filtered, "name", "asc");
 
-  // ── Stats ────────────────────────────────────────────────────
+  // â”€â”€ Stats â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const runningCount = services.filter((s) => s.status === "Running").length;
   const stoppedCount = services.filter((s) => s.status === "Stopped").length;
   const pausedCount = services.filter((s) => s.status === "Paused").length;
 
 
-  // ── Action runner ────────────────────────────────────────────
+  // â”€â”€ Action runner â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const runAction = useCallback(
     async (svc: ServiceDef, action: "start" | "stop" | "restart") => {
       const target = remoteTarget || undefined;
@@ -786,11 +785,11 @@ export default function Services() {
           },
         }));
 
-        toast.success(`${svc.name} ${action} completed — status: ${newStatus}`);
+        toast.success(`${svc.name} ${action} completed â€” status: ${newStatus}`);
 
         addLog(
           "log-ok",
-          `[OK] ${svc.name} ${action} completed — status: ${newStatus}`
+          `[OK] ${svc.name} ${action} completed â€” status: ${newStatus}`
         );
 
         // Reset to idle after 3 seconds
@@ -844,7 +843,7 @@ export default function Services() {
     return actionMap[name] ?? { start: "idle", stop: "idle", restart: "idle" };
   }
 
-  // ── Filter tabs ──────────────────────────────────────────────
+  // â”€â”€ Filter tabs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   function FilterTab({ label, value }: { label: string; value: FilterType }) {
     const active = filter === value;
     return (
@@ -906,14 +905,14 @@ export default function Services() {
             Windows Services
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            Start, stop, and restart services — click a row to expand details
+            Start, stop, and restart services â€” click a row to expand details
           </div>
         </div>
 
         {/* Refresh all */}
         <button
           onClick={() => {
-            addLog("log-info", `[SVC] Refreshing service list${remoteTarget ? ` from ${remoteTarget}` : ""}…`);
+            addLog("log-info", `[SVC] Refreshing service list${remoteTarget ? ` from ${remoteTarget}` : ""}â€¦`);
             setRefreshKey((k) => k + 1);
           }}
           style={{
@@ -1021,7 +1020,7 @@ export default function Services() {
         ))}
       </div>
 
-      {/* Toolbar — filter tabs + search */}
+      {/* Toolbar â€” filter tabs + search */}
       <div
         style={{
           display: "flex",
@@ -1066,7 +1065,7 @@ export default function Services() {
           </svg>
           <input
             onChange={(e) => setRemoteTarget(e.target.value)}
-            placeholder="Remote PC…"
+            placeholder="Remote PCâ€¦"
             style={{
               background: "none",
               border: "none",
@@ -1091,7 +1090,7 @@ export default function Services() {
                 padding: 0,
               }}
             >
-              ×
+              Ã—
             </button>
           )}
         </div>
@@ -1124,7 +1123,7 @@ export default function Services() {
           </svg>
           <input
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search services…"
+            placeholder="Search servicesâ€¦"
             style={{
               background: "none",
               border: "none",
@@ -1149,7 +1148,7 @@ export default function Services() {
                 padding: 0,
               }}
             >
-              ×
+              Ã—
             </button>
           )}
         </div>
@@ -1195,37 +1194,6 @@ export default function Services() {
       </div>
 
       {/* SCCM degraded notice */}
-      {isSccmLocked && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "7px 12px",
-            marginBottom: 10,
-            background: ss.badgeWarnBg,
-            border: "1px solid rgba(210,153,34,.25)",
-            borderRadius: 6,
-            fontSize: 11,
-            color: ss.badgeWarn,
-          }}
-        >
-          <svg
-            fill="none"
-            height="12"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="12"
-          >
-            <rect height="11" rx="2" width="18" x="3" y="11" />
-            <path d="M7 11V7a5 5 0 0110 0v4" />
-          </svg>
-          SCCM services (CcmExec, ccmsetup) are locked — CcmExec not running.
-          Start it below to unlock.
-        </div>
-      )}
-
       {/* Services table */}
       <div
         style={{
@@ -1348,8 +1316,8 @@ export default function Services() {
                     onRestart={() => runAction(svc, "restart")}
                     onStart={() => runAction(svc, "start")}
                     onStop={() => runAction(svc, "stop")}
-                    sccmLocked={isSccmLocked}
                     svc={svc}
+                    sccmLocked={false}
                   />
                 ))
 

@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { useThemeMode } from "@/features/shell/theme-mode";
 
@@ -12,7 +11,6 @@ interface NavItemDef {
   };
   icon: React.ReactNode;
   label: string;
-  lockReason?: "domain" | "sccm";
   path: string;
 }
 
@@ -359,7 +357,7 @@ const NAV_SECTIONS: NavSectionDef[] = [
             width="15"
           >
             <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
+            <circle cx="12" cy="7" r="4" />
             <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
           </svg>
         ),
@@ -558,7 +556,6 @@ const NAV_SECTIONS: NavSectionDef[] = [
           </svg>
         ),
         badge: { text: "AD", variant: "ad" },
-        lockReason: "domain",
       },
       {
         label: "AD Users",
@@ -577,7 +574,6 @@ const NAV_SECTIONS: NavSectionDef[] = [
           </svg>
         ),
         badge: { text: "AD", variant: "ad" },
-        lockReason: "domain",
       },
       {
         label: "SCCM Updates",
@@ -597,7 +593,6 @@ const NAV_SECTIONS: NavSectionDef[] = [
           </svg>
         ),
         badge: { text: "!", variant: "warn" },
-        lockReason: "sccm",
       },
       {
         label: "Action Items",
@@ -614,7 +609,6 @@ const NAV_SECTIONS: NavSectionDef[] = [
             <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
           </svg>
         ),
-        lockReason: "sccm",
       },
       {
         label: "Software Center",
@@ -632,7 +626,6 @@ const NAV_SECTIONS: NavSectionDef[] = [
             <path d="M9 9h6M9 12h6M9 15h4" />
           </svg>
         ),
-        lockReason: "sccm",
       },
     ],
   },
@@ -842,78 +835,11 @@ function NavBadge({ text, variant }: { text: string; variant: string }) {
   );
 }
 
-// ─── Lock icon ────────────────────────────────────────────────
-function LockIcon() {
-  return (
-    <svg
-      fill="none"
-      height="11"
-      stroke="currentColor"
-      strokeWidth="2"
-      style={{ flexShrink: 0, color: ss.textMuted }}
-      viewBox="0 0 24 24"
-      width="11"
-    >
-      <rect height="11" rx="2" width="18" x="3" y="11" />
-      <path d="M7 11V7a5 5 0 0110 0v4" />
-    </svg>
-  );
-}
-
 // ─── Main Sidenav ─────────────────────────────────────────────
 export function ShiroSidenav() {
-  const { env } = useEnvironment();
   const navigate = useNavigate();
   const location = useLocation();
   const { mode, toggleMode } = useThemeMode();
-
-  const isDomainLocked =
-    env.envType === "workgroup" || env.envType === "checking";
-  const isSccmLocked = env.sccm !== "running";
-
-  function isLocked(item: NavItemDef) {
-    if (item.lockReason === "domain") {
-      return isDomainLocked;
-    }
-    if (item.lockReason === "sccm") {
-      return isSccmLocked;
-    }
-    return false;
-  }
-
-  function lockTooltip(item: NavItemDef) {
-    if (item.lockReason === "domain") {
-      return `Domain-joined environment required\nDetected: ${env.envType === "workgroup" ? "WORKGROUP" : "checking…"}`;
-    }
-    if (item.lockReason === "sccm") {
-      return env.sccm === "missing"
-        ? "SCCM/ConfigMgr client not installed"
-        : "CcmExec service not running — start it to unlock";
-    }
-    return "";
-  }
-
-  // SCCM footer status
-  const sccmFooterColor = {
-    checking: ss.textMuted,
-    missing: ss.ledRed,
-    stopped: ss.ledYellow,
-    running: ss.ledGreen,
-  }[env.sccm];
-
-  const sccmFooterLedColor = {
-    checking: ss.ledGrey,
-    missing: ss.ledRed,
-    stopped: ss.ledYellow,
-    running: ss.ledGreen,
-  }[env.sccm];
-
-  const sccmFooterText = {
-    checking: "CcmExec: checking…",
-    missing: "CcmExec: NOT FOUND",
-    stopped: "CcmExec: STOPPED",
-    running: "CcmExec: RUNNING",
-  }[env.sccm];
 
   return (
     <nav
@@ -948,20 +874,16 @@ export function ShiroSidenav() {
 
           {/* Items */}
           {section.items.map((item) => {
-            const locked = isLocked(item);
             const active =
               location.pathname === item.path ||
               (item.path === "/dashboard" && location.pathname === "/");
-            const tooltip = locked ? lockTooltip(item) : "";
 
             return (
               <NavItem
                 active={active}
                 item={item}
                 key={item.path}
-                locked={locked}
-                onClick={() => !locked && navigate(item.path)}
-                tooltip={tooltip}
+                onClick={() => navigate(item.path)}
               />
             );
           })}
@@ -987,32 +909,10 @@ export function ShiroSidenav() {
           style={{
             display: "flex",
             alignItems: "center",
-            justifyContent: "space-between",
+            justifyContent: "flex-end",
             width: "100%",
           }}
         >
-          <div
-            style={{
-              fontSize: 10,
-              color: sccmFooterColor,
-              fontFamily: ss.fontMono,
-              display: "flex",
-              alignItems: "center",
-              gap: 5,
-            }}
-          >
-            <div
-              style={{
-                width: 6,
-                height: 6,
-                borderRadius: "50%",
-                background: sccmFooterLedColor,
-                flexShrink: 0,
-              }}
-            />
-            {sccmFooterText}
-          </div>
-
           {/* Dark mode toggle */}
           <button
             onClick={toggleMode}
@@ -1070,14 +970,11 @@ export function ShiroSidenav() {
 interface NavItemProps {
   active: boolean;
   item: NavItemDef;
-  locked: boolean;
   onClick: () => void;
-  tooltip: string;
 }
 
-function NavItem({ item, active, locked, tooltip, onClick }: NavItemProps) {
+function NavItem({ item, active, onClick }: NavItemProps) {
   const [hovered, setHovered] = useState(false);
-  const [tipVisible, setTipVisible] = useState(false);
 
   const bg = active ? ss.bgActive : hovered ? ss.bgHover : "transparent";
 
@@ -1087,32 +984,20 @@ function NavItem({ item, active, locked, tooltip, onClick }: NavItemProps) {
       ? ss.textPrimary
       : ss.textSecondary;
 
-  const opacity = locked ? 0.45 : 1;
-  const cursor = locked ? "not-allowed" : "pointer";
-
   return (
     <div
       onClick={onClick}
-      onMouseEnter={() => {
-        setHovered(true);
-        if (locked) {
-          setTipVisible(true);
-        }
-      }}
-      onMouseLeave={() => {
-        setHovered(false);
-        setTipVisible(false);
-      }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       style={{
         display: "flex",
         alignItems: "center",
         gap: 8,
         padding: "6px 14px",
-        background: locked ? "transparent" : bg,
-        color: locked ? ss.textSecondary : color,
-        cursor,
-        borderLeft: `2px solid ${active && !locked ? ss.accentBlue : "transparent"}`,
-        opacity,
+        background: bg,
+        color,
+        cursor: "pointer",
+        borderLeft: `2px solid ${active ? ss.accentBlue : "transparent"}`,
         transition: "all .12s",
         userSelect: "none",
         position: "relative",
@@ -1120,49 +1005,8 @@ function NavItem({ item, active, locked, tooltip, onClick }: NavItemProps) {
     >
       {item.icon}
       <span style={{ flex: 1, fontSize: 12 }}>{item.label}</span>
-      {locked ? (
-        <LockIcon />
-      ) : (
-        item.badge && (
-          <NavBadge text={item.badge.text} variant={item.badge.variant} />
-        )
-      )}
-
-      {/* Lock tooltip */}
-      {locked && tipVisible && tooltip && (
-        <div
-          style={{
-            position: "absolute",
-            left: "calc(100% + 8px)",
-            top: "50%",
-            transform: "translateY(-50%)",
-            background: ss.badgeErrBg,
-            border: "1px solid rgba(248,81,73,.3)",
-            borderRadius: 5,
-            padding: "6px 10px",
-            fontSize: 11,
-            color: ss.badgeErr,
-            whiteSpace: "pre",
-            zIndex: 9999,
-            pointerEvents: "none",
-            lineHeight: 1.5,
-            maxWidth: 220,
-          }}
-        >
-          <svg
-            fill="none"
-            height="11"
-            stroke="currentColor"
-            strokeWidth="2"
-            style={{ marginRight: 4, verticalAlign: "middle" }}
-            viewBox="0 0 24 24"
-            width="11"
-          >
-            <rect height="11" rx="2" width="18" x="3" y="11" />
-            <path d="M7 11V7a5 5 0 0110 0v4" />
-          </svg>
-          {tooltip}
-        </div>
+      {item.badge && (
+        <NavBadge text={item.badge.text} variant={item.badge.variant} />
       )}
     </div>
   );

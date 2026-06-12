@@ -18,12 +18,13 @@
 | 2026-06-11 | **Issue #121 C-1 FIXED**: Created `cmd_catalog.rs` with named command allowlist (48 registered commands). Added 3 new Tauri commands: `execute_catalog_command`, `list_catalog_commands`, `run_ai_ps`. Added AI command allowlist validation (12 regex patterns + denylist backup). Every catalog command has attestation gating, audit logging, rate limiting, remote execution control. 20 unit tests pass. Updated FEATURES.json to `passes: true`. | #122 Q-1: Zero frontend test coverage | 24% |
 | 2026-06-11 | **Issue #122 Q-1 FIXED**: Set up Vitest with jsdom environment in vite.config.ts. Added `test`, `test:watch`, `test:coverage` scripts to package.json. Exported isRetryable, sleep, safeInvoke, clampU32 for testability. Wrote 35 Vitest tests across 4 test files covering cn(), friendlySmtpError(), isRetryable(), sleep(), clampU32(), safeInvoke() with mocking, ConfirmDialog (9 tests), ErrorBoundary (6 tests). All 35 tests pass. Frontend build verified. | #123 C-4: SMTP password stored in plaintext config.json | 13% |
 | 2026-06-11 | **Issue #123 C-4 FIXED**: SMTP password now stored securely in Windows Credential Manager (OS keyring). Removed password from config.json save path. Added keyring status indicator, auto-store on test success, and clear button to Integrations SMTP modal. 35 tests pass, frontend build verified. | #124 C-7: No authentication / RBAC | 16% |
+| 2026-06-11 | **Performance fix**: Changed `safeInvoke` default `maxRetries` from 2 to 0 — each retry multiplied slow PS commands by 3x, causing 20-30s startup. Closed #121, #122 on GitHub. Updated SHIROSCOUT-TASKS.md to mark all CRITICAL issues resolved. | Fix remaining HIGH issues (#125-136) | 12% |
 
 ---
 
 ## 🔴 CRITICAL — Fix First
 
-*All critical issues are resolved.*
+✅ *All critical issues are resolved. Closed on GitHub: #121, #122, #123, #124.*
 
 ## 🟠 HIGH — Fix Next
 

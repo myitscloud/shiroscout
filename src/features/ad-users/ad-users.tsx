@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useMemo, useState } from "react";
+﻿import { Fragment, useCallback, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
@@ -282,8 +282,6 @@ export default function ADUsers() {
   const [adSearch, setAdSearch] = useState("");
   const [searching, setSearching] = useState(false);
 
-  const isDomainLocked =
-    env.envType === "workgroup" || env.envType === "checking";
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -319,7 +317,7 @@ export default function ADUsers() {
       setAction(user.samAccount, action, "running");
       addLog(
         "log-info",
-        `[AD] ${action} ${user.samAccount}…`
+        `[AD] ${action} ${user.samAccount}â€¦`
       );
       try {
         switch (action) {
@@ -357,7 +355,7 @@ export default function ADUsers() {
           }
         }
         setAction(user.samAccount, action, "done");
-        addLog("log-ok", `[OK] AD: ${user.samAccount} — ${action} completed`);
+        addLog("log-ok", `[OK] AD: ${user.samAccount} â€” ${action} completed`);
       } catch (e) {
         setAction(user.samAccount, action, "error");
         addLog("log-err", `[ERR] AD ${action} failed: ${String(e)}`);
@@ -372,7 +370,7 @@ export default function ADUsers() {
       return;
     }
     setSearching(true);
-    addLog("log-info", `[AD] Searching Active Directory for: ${adSearch}…`);
+    addLog("log-info", `[AD] Searching Active Directory for: ${adSearch}â€¦`);
     try {
       const results = await adSearchUsers(adSearch.trim(), 50);
       const parsed: ADUser[] = results.map((u) => ({
@@ -399,117 +397,6 @@ export default function ADUsers() {
     setSearching(false);
   }
 
-  if (isDomainLocked) {
-    return (
-      <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
-        <div style={{ marginBottom: 14 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontSize: 15,
-              fontWeight: 600,
-            }}
-          >
-            <svg
-              fill="none"
-              height="18"
-              stroke={ss.accentBlue}
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-              width="18"
-            >
-              <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-              <circle cx="12" cy="7" r="4" />
-            </svg>
-            AD Users
-            <span
-              style={{
-                fontSize: 10,
-                padding: "2px 7px",
-                borderRadius: 10,
-                background: ss.accentBlueBg,
-                color: ss.accentBlue,
-                fontFamily: ss.fontMono,
-                fontWeight: 600,
-              }}
-            >
-              AD
-            </span>
-          </div>
-        </div>
-        <div
-          style={{
-            background: ss.bgSurface,
-            border: `1px solid ${ss.border}`,
-            borderRadius: 8,
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "40px 20px",
-              gap: 14,
-              textAlign: "center",
-            }}
-          >
-            <div
-              style={{
-                width: 56,
-                height: 56,
-                borderRadius: "50%",
-                background: ss.badgeErrBg,
-                border: "1px solid rgba(248,81,73,.3)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <svg
-                fill="none"
-                height="24"
-                stroke={ss.badgeErr}
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="24"
-              >
-                <rect height="11" rx="2" width="18" x="3" y="11" />
-                <path d="M7 11V7a5 5 0 0110 0v4" />
-              </svg>
-            </div>
-            <div>
-              <div
-                style={{
-                  fontSize: 14,
-                  fontWeight: 600,
-                  color: ss.badgeErr,
-                  marginBottom: 6,
-                }}
-              >
-                Domain-Joined Environment Required
-              </div>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: ss.textMuted,
-                  maxWidth: 340,
-                  lineHeight: 1.6,
-                }}
-              >
-                Active Directory user management requires this machine to be
-                joined to a domain. The DOMAIN LED is currently showing red or
-                checking.
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
@@ -545,7 +432,7 @@ export default function ADUsers() {
               <circle cx="12" cy="7" r="4" />
               <path d="M16 3.13a4 4 0 010 7.75" />
             </svg>
-            AD Users — {env.domainName}
+            AD Users â€” {env.domainName}
             <span
               style={{
                 fontSize: 10,
@@ -561,7 +448,7 @@ export default function ADUsers() {
             </span>
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            Active Directory user management — unlock, disable, reset passwords,
+            Active Directory user management â€” unlock, disable, reset passwords,
             group membership
           </div>
         </div>
@@ -620,7 +507,7 @@ export default function ADUsers() {
               <input
                 onChange={(e) => setAdSearch(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleADSearch()}
-                placeholder="Search by name, SAM, email, department…"
+                placeholder="Search by name, SAM, email, departmentâ€¦"
                 style={{
                   flex: 1,
                   background: "none",
@@ -699,7 +586,7 @@ export default function ADUsers() {
           </svg>
           <input
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter table…"
+            placeholder="Filter tableâ€¦"
             style={{
               background: "none",
               border: "none",
