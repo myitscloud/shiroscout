@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { useAiDiagnostics } from "@/features/ai-diagnostics/ai-diagnostics-context";
 
 import { ss } from "@/features/shell/theme";
 import {
@@ -961,15 +962,33 @@ const CHAT_SYSTEM_PROMPT =
 export default function AiDiagnostics() {
   const { pcName, addLog } = useEnvironment();
   const navigate = useNavigate();
-  const [findings, setFindings] = useState<AiFinding[]>([]);
 
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [inputText, setInputText] = useState("");
-  const [userComplaint, setUserComplaint] = useState("");
-  const [collecting, setCollecting] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [analyzed, setAnalyzed] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
+  // Core state persisted via AiDiagnosticsContext (survives navigation)
+  const {
+    findings,
+    messages,
+    analyzed,
+    collecting,
+    analyzing,
+    aiError,
+    inputText,
+    userComplaint,
+    setFindings,
+    setMessages,
+    setAnalyzed,
+    setCollecting,
+    setAnalyzing,
+    setUserComplaint,
+    handleCollectAndAnalyze,
+    handleSend,
+    handleApprove,
+    handleDeny,
+    handleRun,
+    handleRunAll,
+    setInputText: setContextInputText,
+    setAiError: setContextAiError,
+  } = useAiDiagnostics();
+
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
@@ -999,19 +1018,20 @@ export default function AiDiagnostics() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  // Re-expose context setters with same names as before for local callbacks
+  const setInputText = setContextInputText;
+  const setAiError = setContextAiError;
+
   const ts = () => new Date().toLocaleTimeString("en-US", { hour12: false });
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
 
-  // Auto-scan on page load — collect diagnostics and suggest next steps
-  useEffect(() => {
-    handleCollectAndAnalyze();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Enhancement 7: Watch mode timer
+  // NO auto-scan on page load — state persists via context.
+  // User must explicitly click "Analyze" to run a new scan.
+  // (Previously: useEffect(() => { handleCollectAndAnalyze(); }, []); — #fix: removed)
+  // ─── Watch mode timer ────────────────────────────────────────
   useEffect(() => {
     if (watchConfig.enabled && analyzed) {
       watchTimerRef.current = setInterval(
@@ -1027,7 +1047,7 @@ export default function AiDiagnostics() {
         watchTimerRef.current = null;
       }
     };
-  }, [watchConfig.enabled, watchConfig.intervalMinutes, analyzed]);
+  }, [watchConfig.enabled, watchConfig.intervalMinutes, analyzed, handleCollectAndAnalyze]);
 
   // Enhancement 6: Track provider usage
   const trackUsage = useCallback(

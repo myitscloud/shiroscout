@@ -49,7 +49,7 @@ export interface ChatMessage {
   ts: string;
 }
 
-interface AiDiagnosticsContextValue {
+export interface AiDiagnosticsContextValue {
   findings: AiFinding[];
   messages: ChatMessage[];
   analyzed: boolean;
@@ -58,6 +58,11 @@ interface AiDiagnosticsContextValue {
   aiError: string | null;
   inputText: string;
   userComplaint: string;
+  setFindings: (f: AiFinding[] | ((prev: AiFinding[]) => AiFinding[])) => void;
+  setMessages: (m: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => void;
+  setAnalyzed: (v: boolean) => void;
+  setCollecting: (v: boolean) => void;
+  setAnalyzing: (v: boolean) => void;
   setUserComplaint: (v: string) => void;
   handleCollectAndAnalyze: () => Promise<void>;
   handleSend: () => Promise<void>;
@@ -513,6 +518,11 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
     aiError,
     inputText,
     userComplaint,
+    setFindings,
+    setMessages,
+    setAnalyzed,
+    setCollecting,
+    setAnalyzing,
     setUserComplaint,
     handleCollectAndAnalyze,
     handleSend,
