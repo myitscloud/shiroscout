@@ -508,8 +508,7 @@ pub async fn run_triage(
     } else {
         // More relevant events = more data for RCA = higher confidence (capped at 95)
         let ratio = relevant_events.len() as f64 / total_scanned as f64;
-        let confidence = (100.0 - (ratio * 50.0)).min(95.0).max(30.0) as u8;
-        confidence
+        (100.0 - (ratio * 50.0)).clamp(30.0, 95.0) as u8
     };
 
     let triage_duration_ms = start.elapsed().as_millis() as u64;

@@ -33,6 +33,7 @@ pub enum CommandCategory {
 }
 
 impl CommandCategory {
+    #[expect(dead_code)]
     pub fn audit_severity(&self) -> &'static str {
         match self {
             CommandCategory::ReadOnly => "info",
@@ -403,6 +404,7 @@ pub fn find_command(name: &str) -> Option<CatalogCommand> {
 }
 
 /// Get all command names (for frontend enumeration).
+#[expect(dead_code)]
 pub fn get_command_names() -> Vec<&'static str> {
     get_catalog().into_iter().map(|cmd| cmd.name).collect()
 }

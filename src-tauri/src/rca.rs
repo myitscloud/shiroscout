@@ -526,7 +526,7 @@ pub async fn run_full_pipeline(
         *source_counts.entry(event.source.clone()).or_insert(0) += 1;
     }
     let mut source_vec: Vec<(String, u32)> = source_counts.into_iter().collect();
-    source_vec.sort_by(|a, b| b.1.cmp(&a.1));
+    source_vec.sort_by_key(|b| std::cmp::Reverse(b.1));
     let top_sources: Vec<String> = source_vec.into_iter().take(10).map(|(s, _)| s).collect();
 
     let triage_summary = RcaTriageSummary {

@@ -839,7 +839,7 @@ fn extract_hex_codes(haystack: &str) -> Vec<String> {
             .map(|p| hex_start + p)
             .unwrap_or(haystack.len());
         let code_len = end - hex_start;
-        if code_len >= 5 && code_len <= 8 {
+        if (5..=8).contains(&code_len) {
             codes.push(haystack[start..end].to_string());
         }
         i = end;
@@ -1288,7 +1288,7 @@ $lines | ConvertTo-Json -Compress
 fn parse_vm_detection(events: &[String]) -> (String, bool) {
     for line in events {
         if line.starts_with("VM_DETECTION:") {
-            let kv = &line["VM_DETECTION:".len()..];
+            let kv = line.strip_prefix("VM_DETECTION:").unwrap_or("");
             // Parse "type=Hyper-V gen=2 is_vm=true"
             let vm_type = kv.split_whitespace()
                 .find(|s| s.starts_with("type="))
@@ -1466,6 +1466,7 @@ async fn load_llm_config(app: tauri::AppHandle) -> Result<LlmConfigPayload, Stri
 /// transport authenticates via PLAIN/LOGIN (lettre auto-negotiates). When
 /// either is empty, the transport is unauthenticated.
 #[tauri::command]
+#[expect(clippy::too_many_arguments)]
 async fn test_smtp_connection(
     server:     String,
     port:       u16,
@@ -1525,7 +1526,7 @@ async fn test_smtp_connection(
     // Plaintext relays (Mailpit, Docker, internal) don't negotiate auth
     // and will reject credentials with "No compatible authentication mechanism."
     if encryption.as_str() != "none" {
-        let resolved_password = password.or_else(|| load_smtp_password());
+        let resolved_password = password.or_else(load_smtp_password);
         if let (Some(u), Some(p)) = (username.as_deref(), resolved_password.as_deref()) {
             if !u.is_empty() && !p.is_empty() {
                 builder = builder.credentials(Credentials::new(u.to_string(), p.to_string()));
@@ -1678,6 +1679,7 @@ async fn test_jira_connection(
 }
 
 /// Create an issue in Jira via REST API.
+#[expect(clippy::too_many_arguments)]
 /// Returns the issue key (e.g. "IT-123") on success.
 #[tauri::command]
 async fn send_to_jira(
@@ -2089,7 +2091,7 @@ fn list_cmdlets(
 /// Returns filtered events with PII redacted and noise categorized.
 #[tauri::command]
 async fn triage_quick_scan(hours_back: Option<u32>) -> Result<triage::TriageResult, String> {
-    let hours = hours_back.unwrap_or(24).min(48).max(1);
+    let hours = hours_back.unwrap_or(24).clamp(1, 48);
     triage::quick_scan(hours).await
 }
 
@@ -2097,7 +2099,7 @@ async fn triage_quick_scan(hours_back: Option<u32>) -> Result<triage::TriageResu
 /// Returns filtered events with PII redacted and noise categorized.
 #[tauri::command]
 async fn triage_deep_scan(hours_back: Option<u32>) -> Result<triage::TriageResult, String> {
-    let hours = hours_back.unwrap_or(24).min(48).max(1);
+    let hours = hours_back.unwrap_or(24).clamp(1, 48);
     triage::deep_scan(hours).await
 }
 
@@ -2112,7 +2114,7 @@ async fn rca_quick_scan(
     hours_back: Option<u32>,
     user_complaint: Option<String>,
 ) -> Result<rca::RcaResult, String> {
-    let hours = hours_back.unwrap_or(24).min(48).max(1);
+    let hours = hours_back.unwrap_or(24).clamp(1, 48);
     let complaint = user_complaint.unwrap_or_default();
     rca::run_full_pipeline(
         &["System", "Application", "Security"],
@@ -2130,7 +2132,7 @@ async fn rca_deep_scan(
     hours_back: Option<u32>,
     user_complaint: Option<String>,
 ) -> Result<rca::RcaResult, String> {
-    let hours = hours_back.unwrap_or(24).min(48).max(1);
+    let hours = hours_back.unwrap_or(24).clamp(1, 48);
     let complaint = user_complaint.unwrap_or_default();
     rca::run_full_pipeline(
         &[], // empty = deep scan discovers all available logs
@@ -2169,7 +2171,7 @@ async fn rca_analyze(
         *source_counts.entry(event.source.clone()).or_insert(0) += 1;
     }
     let mut source_vec: Vec<(String, u32)> = source_counts.into_iter().collect();
-    source_vec.sort_by(|a, b| b.1.cmp(&a.1));
+    source_vec.sort_by_key(|b| std::cmp::Reverse(b.1));
     let top_sources: Vec<String> = source_vec.into_iter().take(10).map(|(s, _)| s).collect();
 
     let triage_summary = rca::RcaTriageSummary {

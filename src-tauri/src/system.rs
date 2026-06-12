@@ -552,14 +552,13 @@ pub async fn get_group_policy_results() -> Result<Vec<GpoResult>, String> {
     for line in output.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() { continue; }
-        if trimmed.contains("Applied Group Policy Objects") || trimmed.contains("GPO") || trimmed.contains("Policy") {
-            if !trimmed.contains("---") && !trimmed.contains("===") && trimmed.len() > 3 {
+        if (trimmed.contains("Applied Group Policy Objects") || trimmed.contains("GPO") || trimmed.contains("Policy")) && !trimmed.contains("---") && !trimmed.contains("===") && trimmed.len() > 3 {
+
                 entries.push(GpoResult {
                     name: trimmed.to_string(),
                     applied: true,
                     details: String::new(),
                 });
-            }
         }
     }
     Ok(entries)
@@ -747,7 +746,7 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
     if result.success {
         Ok(result.stdout)
     } else {
-        Err(format!("{}", result.stderr))
+        Err(result.stderr.to_string())
     }
 }
 
@@ -1145,6 +1144,7 @@ fn cp_dir(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
     use super::*;
 
     #[test]
@@ -1158,10 +1158,7 @@ mod tests {
             "clear_print_queue", "renew_kerberos", "register_dlls", "reset_ie",
         ];
         for &id in &ids {
-            assert!(matches!(
-                get_fix_cmd(id),
-                Ok(_)
-            ), "Unknown fix_id: {}", id);
+            assert!(get_fix_cmd(id).is_ok(), "Unknown fix_id: {}", id);
         }
     }
 

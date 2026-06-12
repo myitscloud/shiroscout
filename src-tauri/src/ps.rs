@@ -17,25 +17,31 @@ use tokio::sync::Semaphore;
 
 /// Maximum number of bytes to read from PowerShell stdout/stderr.
 /// Prevents runaway output from consuming unbounded memory (issue #130).
+#[allow(dead_code)]
 pub const MAX_OUTPUT_SIZE: usize = 1_048_576; // 1 MB
 
 /// Maximum number of concurrent PowerShell executions.
 /// Prevents resource exhaustion from parallel command storms (issue #149).
+#[allow(dead_code)]
 pub const MAX_CONCURRENT_PS: usize = 4;
 
 /// Global semaphore limiting concurrent PowerShell processes.
+#[allow(dead_code)]
 static PS_SEMAPHORE: OnceLock<Arc<Semaphore>> = OnceLock::new();
 
 /// Counter of active PowerShell processes (for monitoring).
+#[allow(dead_code)]
 static ACTIVE_PS_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 /// Get the current number of active PowerShell processes.
+#[allow(dead_code)]
 pub fn active_ps_count() -> usize {
     ACTIVE_PS_COUNT.load(Ordering::Relaxed)
 }
 
 /// Acquire a permit from the global PS semaphore.
 /// Returns a permit guard that releases when dropped.
+#[expect(dead_code)]
 pub async fn acquire_ps_permit() -> tokio::sync::OwnedSemaphorePermit {
     let semaphore = PS_SEMAPHORE.get_or_init(|| Arc::new(Semaphore::new(MAX_CONCURRENT_PS)));
     let permit = semaphore
@@ -47,15 +53,11 @@ pub async fn acquire_ps_permit() -> tokio::sync::OwnedSemaphorePermit {
     permit
 }
 
-/// Release a PS permit (called when permit is dropped).
-fn release_ps_permit() {
-    ACTIVE_PS_COUNT.fetch_sub(1, Ordering::Relaxed);
-}
-
 // ─── Output Sanitization ──────────────────────────────────────
 
 /// Patterns that indicate sensitive data in PowerShell output.
 /// Used by `sanitize_output` to redact before returning to the frontend (issue #144).
+#[allow(dead_code)]
 const SENSITIVE_PATTERNS: &[(&str, &str)] = &[
     // Password-like values in output
     (r#"(?i)(password|passwd|pwd|secret|token|apikey|api_key)\s*[:=]\s*['"]?[^\s'"&|;]{4,}"#, "$1: ***REDACTED***"),
@@ -67,6 +69,7 @@ const SENSITIVE_PATTERNS: &[(&str, &str)] = &[
 
 /// Sanitize PowerShell output by redacting sensitive patterns.
 /// Returns the sanitized string with sensitive data replaced.
+#[expect(dead_code)]
 pub fn sanitize_output(output: &str) -> String {
     let mut result = output.to_string();
     for (pattern, replacement) in SENSITIVE_PATTERNS {
@@ -80,6 +83,7 @@ pub fn sanitize_output(output: &str) -> String {
 
 /// Truncate output to MAX_OUTPUT_SIZE bytes.
 /// Returns (truncated_string, was_truncated).
+#[expect(dead_code)]
 pub fn truncate_output(output: &str) -> (String, bool) {
     if output.len() <= MAX_OUTPUT_SIZE {
         (output.to_string(), false)
@@ -365,6 +369,7 @@ pub async fn get_local_hostname() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[allow(dead_code)]
 
     // ── PsOptions struct tests ────────────────────────────────────
 

@@ -179,6 +179,7 @@ impl RateLimiter {
     }
 
     /// Reset all rate limit buckets (e.g., on config change).
+    #[allow(dead_code)]
     pub fn reset(&self) {
         if let Ok(mut buckets) = self.buckets.lock() {
             buckets.clear();

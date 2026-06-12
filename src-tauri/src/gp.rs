@@ -241,7 +241,7 @@ pub async fn gp_run_dcdiag(dc_name: Option<String>) -> Result<String, String> {
 /// Run nltest to list domain controllers.
 #[tauri::command]
 pub async fn gp_list_domain_controllers(domain_name: Option<String>) -> Result<String, String> {
-    let domain = domain_name.unwrap_or_else(|| "".to_string());
+    let domain = domain_name.unwrap_or_default();
     let ps = if domain.is_empty() {
         "nltest /dclist:$(Get-CimInstance Win32_ComputerSystem).Domain 2>&1".to_string()
     } else {

@@ -73,6 +73,7 @@ pub struct AuditLogger {
     /// Current date string (YYYY-MM-DD) for rotation detection
     current_date: Mutex<String>,
     /// Cached file handle (reopened on date change)
+    #[expect(dead_code)]
     file: Mutex<Option<tokio::fs::File>>,
 }
 
@@ -129,6 +130,7 @@ impl AuditLogger {
     }
 
     /// Convenience method to create and log an audit event in one call.
+    #[expect(clippy::too_many_arguments)]
     pub fn record(
         &self,
         severity: AuditSeverity,
@@ -154,6 +156,7 @@ impl AuditLogger {
     }
 
     /// Clean up audit logs older than `retention_days` (default: 90).
+    #[allow(dead_code)]
     pub fn cleanup_old_logs(&self, retention_days: u64) {
         let cutoff = Local::now() - chrono::Duration::days(retention_days as i64);
         let cutoff_str = cutoff.format("%Y-%m-%d").to_string();
