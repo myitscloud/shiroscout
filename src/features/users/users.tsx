@@ -1046,6 +1046,13 @@ export default function Users() {
         </button>
       </div>
 
+      {error && (
+        <div style={{ padding: "10px 14px", background: ss.badgeErrBg, border: "1px solid rgba(248,81,73,.3)", borderRadius: 6, fontSize: 11, color: ss.badgeErr, fontFamily: ss.fontMono, marginBottom: 12 }}>
+          <strong>Error loading users:</strong> {error}
+          <button onClick={loadUsers} style={{ marginLeft: 12, padding: "2px 8px", borderRadius: 4, background: ss.bgRaised, border: `1px solid ${ss.border}`, color: ss.textSecondary, cursor: "pointer", fontSize: 10 }}>Retry</button>
+        </div>
+      )}
+
       {/* Stats */}
       <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
         {[

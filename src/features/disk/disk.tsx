@@ -547,7 +547,9 @@ function smartErrStatus(
 
 async function loadDrives(
   setDrives: (drives: DriveInfo[]) => void,
-  setLoading: (v: boolean) => void
+  setLoading: (v: boolean) => void,
+  setError: (msg: string) => void,
+  addLog: (cls: "log-ok" | "log-warn" | "log-err" | "log-info" | "log-ai", msg: string) => void
 ): Promise<void> {
   try {
     const arr = await getDrives();
@@ -832,7 +834,7 @@ export default function Disk() {
   const [search, setSearch] = useState("");
 
   useEffect(() => {
-    loadDrives(setDrives, setDrivesLoading);
+    loadDrives(setDrives, setDrivesLoading, setError, addLog);
     execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1002,7 +1004,7 @@ export default function Disk() {
       {error && (
         <div style={{ padding: "10px 14px", background: ss.badgeErrBg, border: "1px solid rgba(248,81,73,.3)", borderRadius: 6, fontSize: 11, color: ss.badgeErr, fontFamily: ss.fontMono, marginBottom: 12 }}>
           <strong>Error:</strong> {error}
-          <button onClick={loadDrives} style={{ marginLeft: 12, padding: "2px 8px", borderRadius: 4, background: ss.bgRaised, border: `1px solid ${ss.border}`, color: ss.textSecondary, cursor: "pointer", fontSize: 10 }}>Retry</button>
+          <button onClick={() => loadDrives(setDrives, setDrivesLoading, setError, addLog)} style={{ marginLeft: 12, padding: "2px 8px", borderRadius: 4, background: ss.bgRaised, border: `1px solid ${ss.border}`, color: ss.textSecondary, cursor: "pointer", fontSize: 10 }}>Retry</button>
         </div>
       )}
 
