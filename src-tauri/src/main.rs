@@ -2310,8 +2310,10 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
             attestation: Mutex::new(Some(attest_result)),
+            // audit_logger writes to %APPDATA%/ShiroScout/audit/ (not cwd)
+            // to avoid Tauri dev watcher rebuild loops on audit log changes.
             audit_logger: audit::AuditLogger::new(
-                std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
+                dirs::data_dir().unwrap_or_else(|| std::path::PathBuf::from(".")).join("ShiroScout"),
             ),
             rate_limiter: rate_limiter::RateLimiter::new(),
         })
