@@ -65,18 +65,47 @@ pub(crate) struct AppState {
 
 #[tauri::command]
 async fn run_ps(
+    state:        tauri::State<'_, AppState>,
+    app_handle:   tauri::AppHandle,
     cmd:          String,
     target:       Option<String>,
     timeout_secs: Option<u64>,
 ) -> Result<PsResult, String> {
+    // #147 P-6: Audit-log every bare run_ps call with severity based on content.
+    // Maintenance/destructive commands already go through execute_catalog_command
+    // which has its own audit logging. This covers ad-hoc PS execution.
+    let severity = if cmd.contains("-Force") || cmd.contains("Remove-") || cmd.contains("Delete-") || cmd.contains("Disable-") {
+        audit::AuditSeverity::Warning
+    } else {
+        audit::AuditSeverity::Info
+    };
+    let start = std::time::Instant::now();
+
     // run_as / elevated removed from PsOptions (dead code, issue #11)
     let opts = PsOptions {
-        target,
+        target: target.clone(),
         timeout_secs: Some(timeout_secs.unwrap_or(60)),
     };
-    ps::run_ps(&cmd, opts)
+    let result = ps::run_ps(&cmd, opts)
         .await
-        .map_err(|e| e.message)
+        .map_err(|e| e.message)?;
+
+    let duration_ms = start.elapsed().as_millis() as u64;
+    // Disposal guard: ensure AppState lives long enough for the audit call.
+    // The `state` and `app_handle` refs are used here to anchor the lifetime.
+    let _ = &state;
+    let _ = &app_handle;
+    state.audit_logger.record(
+        severity,
+        "run_ps",
+        "Executed arbitrary PowerShell command",
+        &cmd.chars().take(120).collect::<String>(),
+        if result.success { "success" } else { "failure" },
+        if result.success { None } else { Some(result.stderr.clone()) },
+        duration_ms,
+    );
+
+    Ok(result)
 }
 
 #[tauri::command]

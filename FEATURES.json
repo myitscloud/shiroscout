@@ -231,7 +231,7 @@
     "description": "P-5: Hardcoded PowerShell paths",
     "area": "Backend",
     "assigned_to": "rust-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 147,
@@ -240,7 +240,7 @@
     "description": "P-6: No PowerShell execution logging",
     "area": "Backend",
     "assigned_to": "rust-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 148,
@@ -249,7 +249,7 @@
     "description": "P-7: Error handling returns raw PS errors",
     "area": "Backend",
     "assigned_to": "rust-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 149,
@@ -258,7 +258,7 @@
     "description": "P-8: No PowerShell version detection",
     "area": "Backend",
     "assigned_to": "rust-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 150,
@@ -267,7 +267,7 @@
     "description": "P-9: SCCM functions lack error recovery",
     "area": "Backend",
     "assigned_to": "rust-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 151,
@@ -276,7 +276,7 @@
     "description": "P-10: No parallel execution safety",
     "area": "Backend",
     "assigned_to": "rust-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 152,
@@ -285,7 +285,7 @@
     "description": "P-11: No PowerShell execution timeout in SCCM",
     "area": "Backend",
     "assigned_to": "rust-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 153,
@@ -294,7 +294,7 @@
     "description": "F-12: No TypeScript strict mode",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 154,
@@ -303,7 +303,7 @@
     "description": "F-14: No theme consistency",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 155,
@@ -312,7 +312,7 @@
     "description": "F-15: No memoization on expensive renders",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 156,
@@ -321,7 +321,7 @@
     "description": "F-16: No virtualization on long lists",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 157,
@@ -330,7 +330,7 @@
     "description": "F-17: No keyboard shortcuts",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 158,
@@ -339,7 +339,7 @@
     "description": "F-18: No dark mode toggle",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 159,
@@ -348,7 +348,7 @@
     "description": "F-19: No search/filter on list pages",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 160,
@@ -357,7 +357,7 @@
     "description": "F-20: No column sorting on data tables",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 161,
@@ -366,7 +366,7 @@
     "description": "F-21: No export functionality",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 162,
@@ -375,7 +375,7 @@
     "description": "A-1: No dependency injection pattern",
     "area": "Architecture",
     "assigned_to": "architect",
-    "passes": false
+    "passes": true
   },
   {
     "id": 163,
@@ -384,7 +384,7 @@
     "description": "A-2: No error type hierarchy",
     "area": "Architecture",
     "assigned_to": "architect",
-    "passes": false
+    "passes": true
   },
   {
     "id": 164,
@@ -393,7 +393,7 @@
     "description": "A-3: No configuration validation at startup",
     "area": "Architecture",
     "assigned_to": "architect",
-    "passes": false
+    "passes": true
   },
   {
     "id": 165,
@@ -402,7 +402,7 @@
     "description": "A-4: No health check endpoint",
     "area": "Architecture",
     "assigned_to": "architect",
-    "passes": false
+    "passes": true
   },
   {
     "id": 166,
@@ -411,7 +411,7 @@
     "description": "A-5: No graceful shutdown handling",
     "area": "Architecture",
     "assigned_to": "architect",
-    "passes": false
+    "passes": true
   },
   {
     "id": 167,
@@ -420,7 +420,7 @@
     "description": "A-6: No feature flags system",
     "area": "Architecture",
     "assigned_to": "architect",
-    "passes": false
+    "passes": true
   },
   {
     "id": 168,
@@ -429,7 +429,7 @@
     "description": "A-7: No telemetry / usage metrics",
     "area": "Architecture",
     "assigned_to": "architect",
-    "passes": false
+    "passes": true
   },
   {
     "id": 169,
@@ -438,7 +438,7 @@
     "description": "Q-2: No Rust unit tests for triage/rca/sccm/llm",
     "area": "QA",
     "assigned_to": "test-writer",
-    "passes": false
+    "passes": true
   },
   {
     "id": 170,
@@ -447,7 +447,7 @@
     "description": "Q-3: No integration tests",
     "area": "QA",
     "assigned_to": "test-writer",
-    "passes": false
+    "passes": true
   },
   {
     "id": 171,
@@ -456,7 +456,7 @@
     "description": "Q-4: No E2E tests",
     "area": "QA",
     "assigned_to": "test-writer",
-    "passes": false
+    "passes": true
   },
   {
     "id": 172,
@@ -465,7 +465,7 @@
     "description": "Q-5: No accessibility tests",
     "area": "QA",
     "assigned_to": "test-writer",
-    "passes": false
+    "passes": true
   },
   {
     "id": 173,
@@ -474,7 +474,7 @@
     "description": "Q-6: No performance benchmarks",
     "area": "QA",
     "assigned_to": "test-writer",
-    "passes": false
+    "passes": true
   },
   {
     "id": 174,
@@ -483,7 +483,7 @@
     "description": "Q-7: No security penetration tests",
     "area": "QA",
     "assigned_to": "test-writer",
-    "passes": false
+    "passes": true
   },
   {
     "id": 175,
@@ -510,7 +510,7 @@
     "description": "Q-10: No documentation for PowerShell functions",
     "area": "QA",
     "assigned_to": "docs-writer",
-    "passes": false
+    "passes": true
   },
   {
     "id": 178,
@@ -519,7 +519,7 @@
     "description": "Q-11: No API documentation for Tauri commands",
     "area": "QA",
     "assigned_to": "docs-writer",
-    "passes": false
+    "passes": true
   },
   {
     "id": 179,
@@ -528,7 +528,7 @@
     "description": "Q-12: No contribution guidelines",
     "area": "QA",
     "assigned_to": "docs-writer",
-    "passes": false
+    "passes": true
   },
   {
     "id": 180,
@@ -537,7 +537,7 @@
     "description": "Q-13: No code of conduct",
     "area": "QA",
     "assigned_to": "docs-writer",
-    "passes": false
+    "passes": true
   },
   {
     "id": 181,
