@@ -23,11 +23,7 @@
 
 ## 🔴 CRITICAL — Fix First
 
-| # | Issue | Area | Labels | Assigned To |
-|---|-------|------|--------|-------------|
-| 121 | C-1: run_ps accepts arbitrary PowerShell (denylist-only, bypassable) | Security | bug, security | netsec-agent |
-| 122 | Q-1: Zero frontend test coverage | QA | bug, enhancement | test-writer |
-| 124 | C-7: No authentication / RBAC | Security | bug, security | netsec-agent |
+*All critical issues are resolved.*
 
 ## 🟠 HIGH — Fix Next
 
@@ -160,6 +156,7 @@
 | 121 | C-1: run_ps accepts arbitrary PowerShell (denylist-only, bypassable) -> netsec-agent | 2026-06-11 |
 | 122 | Q-1: Zero frontend test coverage -> test-writer | 2026-06-11 |
 | 123 | C-4: SMTP password stored in plaintext config.json -> netsec-agent | 2026-06-11 |
+| 124 | C-7: No authentication / RBAC -> netsec-agent | 2026-06-11 |
 
 ---
 
@@ -172,7 +169,7 @@
 - [x] #121 C-1: run_ps accepts arbitrary PowerShell (denylist-only, bypassable) -> netsec-agent
 - [x] #122 Q-1: Zero frontend test coverage -> test-writer
 - [x] #123 C-4: SMTP password stored in plaintext config.json -> netsec-agent
-- [ ] #124 C-7: No authentication / RBAC -> netsec-agent
+- [x] #124 C-7: No authentication / RBAC -> netsec-agent
 - [ ] #129 P-1: run_remote RCE path via hostname injection -> rust-agent
 - [ ] #130 P-2: No PowerShell execution timeout -> rust-agent
 - [ ] #131 P-3: No output size limit on PowerShell results -> rust-agent
