@@ -546,7 +546,8 @@ function smartErrStatus(
 }
 
 async function loadDrives(
-  setDrives: (drives: DriveInfo[]) => void
+  setDrives: (drives: DriveInfo[]) => void,
+  setLoading: (v: boolean) => void
 ): Promise<void> {
   try {
     const arr = await getDrives();
@@ -567,6 +568,8 @@ async function loadDrives(
     setDrives(loaded);
   } catch (err) {
     console.error("Failed to load drives:", err);
+  } finally {
+    setLoading(false);
   }
 }
 
@@ -823,10 +826,11 @@ export default function Disk() {
   const [drives, setDrives] = useState<DriveInfo[]>(NO_DRIVES);
   const [smartData, setSmartData] = useState<SmartData | null>(null);
   const [smartLoading, setSmartLoading] = useState(false);
+  const [drivesLoading, setDrivesLoading] = useState(true);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
-    loadDrives(setDrives);
+    loadDrives(setDrives, setDrivesLoading);
     execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1039,7 +1043,7 @@ export default function Disk() {
           <div style={{ gridColumn: "1 / -1" }}>
             <Card>
               <div style={{ fontSize: 11, color: ss.textMuted, textAlign: "center", padding: "20px 0" }}>
-                {search ? "No drives match your search." : "No drives found."}
+                {search ? "No drives match your search." : drivesLoading ? "Scanning for drives…" : "No drives found."}
               </div>
             </Card>
           </div>

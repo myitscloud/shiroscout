@@ -1838,8 +1838,8 @@ export default function AiDiagnostics() {
       {/* ─── Left Panel: Findings + Log Viewer + Usage ──────── */}
       <div
         style={{
-          width: 380,
-          minWidth: 380,
+          flex: 1,
+          minWidth: 420,
           borderRight: `1px solid ${ss.border}`,
           background: ss.bgSurface,
           display: "flex",
@@ -2288,10 +2288,10 @@ export default function AiDiagnostics() {
       {/* ─── Main Chat Area ──────────────────────────────────── */}
       <div
         style={{
-          flex: 1,
+          width: 480,
+          minWidth: 380,
           display: "flex",
           flexDirection: "column",
-          minWidth: 0,
         }}
       >
         {/* Header */}
