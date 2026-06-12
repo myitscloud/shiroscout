@@ -235,23 +235,23 @@ export interface DashboardStats {
   manufacturer: string; model: string; biosVer: string; biosDate: string;
 }
 export interface DashboardIssue { label: string; badge: string; variant: string; }
-export async function getDashboardStats(): Promise<DashboardStats> { return safeInvoke<DashboardStats>("get_dashboard_stats"); }
-export async function getDashboardIssues(): Promise<DashboardIssue[]> { return safeInvoke<DashboardIssue[]>("get_dashboard_issues"); }
+export async function getDashboardStats(): Promise<DashboardStats> { return safeInvoke<DashboardStats>("get_dashboard_stats", undefined, { maxRetries: 2 }); }
+export async function getDashboardIssues(): Promise<DashboardIssue[]> { return safeInvoke<DashboardIssue[]>("get_dashboard_issues", undefined, { maxRetries: 2 }); }
 
 export interface DriveInfo { letter: string; label: string; type: string; totalGB: number; usedGB: number; filesystem: string; health: string; }
-export async function getDrives(): Promise<DriveInfo[]> { return safeInvoke<DriveInfo[]>("get_drives"); }
-export async function getSmartData(): Promise<SmartDataRaw> { return safeInvoke<SmartDataRaw>("get_smart_data"); }
+export async function getDrives(): Promise<DriveInfo[]> { return safeInvoke<DriveInfo[]>("get_drives", undefined, { maxRetries: 2 }); }
+export async function getSmartData(): Promise<SmartDataRaw> { return safeInvoke<SmartDataRaw>("get_smart_data", undefined, { maxRetries: 2 }); }
 export interface DiskPartition { DriveLetter: string; IsBoot: boolean; IsHidden: boolean; IsSystem: boolean; SizeGB: number; Type: string; }
-export async function getDiskPartitions(): Promise<DiskPartition[]> { return safeInvoke<DiskPartition[]>("get_disk_partitions"); }
+export async function getDiskPartitions(): Promise<DiskPartition[]> { return safeInvoke<DiskPartition[]>("get_disk_partitions", undefined, { maxRetries: 2 }); }
 export interface BitlockerVolume { EncryptionMethod: string; EncryptionPercentage: number; MountPoint: string; ProtectionStatus: number; }
-export async function getBitlockerStatus(): Promise<BitlockerVolume[]> { return safeInvoke<BitlockerVolume[]>("get_bitlocker_status"); }
+export async function getBitlockerStatus(): Promise<BitlockerVolume[]> { return safeInvoke<BitlockerVolume[]>("get_bitlocker_status", undefined, { maxRetries: 2 }); }
 
 export interface ProcessInfo { pid: number; name: string; cpu: number; ramMB: number; status: string; user: string; path: string; }
-export async function getProcesses(): Promise<ProcessInfo[]> { return safeInvoke<ProcessInfo[]>("get_processes"); }
+export async function getProcesses(): Promise<ProcessInfo[]> { return safeInvoke<ProcessInfo[]>("get_processes", undefined, { maxRetries: 2 }); }
 export async function killProcess(pid: number): Promise<void> { return safeInvoke<void>("kill_process", { pid }); }
 
 export interface ServiceInfo { name: string; display: string; status: string; startup: string; }
-export async function getServices(target?: string): Promise<ServiceInfo[]> { return safeInvoke<ServiceInfo[]>("get_services", { target: target ?? null }); }
+export async function getServices(target?: string): Promise<ServiceInfo[]> { return safeInvoke<ServiceInfo[]>("get_services", { target: target ?? null }, { maxRetries: 2 }); }
 export async function startService(name: string, target?: string): Promise<void> { return safeInvoke<void>("start_service", { name, target: target ?? null }); }
 export async function stopService(name: string, target?: string): Promise<void> { return safeInvoke<void>("stop_service", { name, target: target ?? null }); }
 export async function restartService(name: string, target?: string): Promise<void> { return safeInvoke<void>("restart_service", { name, target: target ?? null }); }
@@ -286,12 +286,12 @@ export async function disableScheduledTask(name: string, path: string, target?: 
 }
 
 export interface AdapterInfo { name: string; status: string; ipv4: string; subnet: string; gateway: string; dns: string; mac: string; speed: string; }
-export async function getNetworkAdapters(): Promise<AdapterInfo[]> { return safeInvoke<AdapterInfo[]>("get_network_adapters"); }
+export async function getNetworkAdapters(): Promise<AdapterInfo[]> { return safeInvoke<AdapterInfo[]>("get_network_adapters", undefined, { maxRetries: 2 }); }
 
 export interface EventLogEntry { id: number; eventId: number; level: string; source: string; provider: string; message: string; time: string; }
-export async function getEvents(): Promise<EventLogEntry[]> { return safeInvoke<EventLogEntry[]>("get_events"); }
+export async function getEvents(): Promise<EventLogEntry[]> { return safeInvoke<EventLogEntry[]>("get_events", undefined, { maxRetries: 2 }); }
 
-export async function getSystemInfo(): Promise<SystemInfo> { return safeInvoke<SystemInfo>("get_system_info"); }
+export async function getSystemInfo(): Promise<SystemInfo> { return safeInvoke<SystemInfo>("get_system_info", undefined, { maxRetries: 2 }); }
 
 // ─── Workstation Features — uses runPs directly (no separate Tauri command needed) ──
 
