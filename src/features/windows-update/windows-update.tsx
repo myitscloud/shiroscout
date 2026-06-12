@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs, getUpdateHistory, getWuStatus, type WuStatus } from "@/lib/tauri-commands";
+import { runPs, getUpdateHistory, getWuStatus } from "@/lib/tauri-commands";
+import { exportToCsv } from "@/lib/export-utils";
+import { useSortable } from "@/hooks/useSortable";
 
 type UpdateStatus = "Installed" | "Pending" | "Failed" | "Downloading";
 type ToolStatus = "idle" | "running" | "done" | "error";
@@ -281,50 +283,6 @@ const INITIAL_WU_SETTINGS: WuSettings = {
   deliveryOpt: "…",
 };
 
-const WU_SETTINGS_PS = `
-$autoVal = 'Automatic (Default)'
-try {
-  $auv = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU' -EA Stop).AUOptions
-  $autoVal = switch ([int]$auv) {
-    2 { 'Notify Before Download' } 3 { 'Auto Download, Notify Install' }
-    4 { 'Auto Download and Schedule' } 5 { 'Local Admin Settings' }
-    default { "Policy Option $auv" }
-  }
-} catch {}
-$lastCheck = 'Unknown'
-try {
-  $t = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\Results\\Detect' -EA Stop).LastSuccessTime
-  $lastCheck = [datetime]::Parse($t).ToString('MM/dd/yyyy HH:mm')
-} catch {}
-$lastInstall = 'Unknown'
-try {
-  $t = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\Results\\Install' -EA Stop).LastSuccessTime
-  $lastInstall = [datetime]::Parse($t).ToString('MM/dd/yyyy')
-} catch {}
-$activeHours = 'Not configured'
-try {
-  $ux = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings' -EA Stop
-  if ($null -ne $ux.ActiveHoursStart -and $null -ne $ux.ActiveHoursEnd) {
-    $activeHours = "$($ux.ActiveHoursStart):00 — $($ux.ActiveHoursEnd):00"
-  }
-} catch {}
-$deliveryOpt = 'Enabled (Default)'
-try {
-  $dom = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization' -EA Stop).DODownloadMode
-  $deliveryOpt = switch ([int]$dom) {
-    0 { 'Disabled' } 1 { 'LAN Only' } 2 { 'LAN + Group' }
-    3 { 'LAN + Internet' } 99 { 'Bypass (BITS)' } default { "Mode $dom" }
-  }
-} catch {}
-[PSCustomObject]@{
-  autoUpdate  = $autoVal
-  lastCheck   = $lastCheck
-  lastInstall = $lastInstall
-  activeHours = $activeHours
-  deliveryOpt = $deliveryOpt
-} | ConvertTo-Json -Compress
-`.trim();
-
 export default function WindowsUpdate() {
   const { addLog } = useEnvironment();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
@@ -371,9 +329,31 @@ export default function WindowsUpdate() {
     loadSettings();
   }, []);
 
-  const pendingCount = updates.filter((u) => u.status === "Pending").length;
-  const failedCount = updates.filter((u) => u.status === "Failed").length;
-  const installedCount = updates.filter((u) => u.status === "Installed").length;
+  const [search, setSearch] = useState("");
+
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase();
+    return q
+      ? updates.filter(
+          (u) =>
+            u.kb.toLowerCase().includes(q) ||
+            u.title.toLowerCase().includes(q) ||
+            u.category.toLowerCase().includes(q) ||
+            u.severity.toLowerCase().includes(q) ||
+            u.status.toLowerCase().includes(q),
+        )
+      : updates;
+  }, [updates, search]);
+
+  const { sorted, sortBy, sortDir: _sortDir, toggleSort, indicator } = useSortable(
+    filtered,
+    "installedOn",
+    "desc",
+  );
+
+  const pendingCount = filtered.filter((u) => u.status === "Pending").length;
+  const failedCount = filtered.filter((u) => u.status === "Failed").length;
+  const installedCount = filtered.filter((u) => u.status === "Installed").length;
 
   const setStatus = useCallback((name: string, status: ToolStatus) => {
     setTools((prev) => ({ ...prev, [name]: status }));
@@ -465,6 +445,35 @@ export default function WindowsUpdate() {
             Update history, pending patches, and Windows Update repair tools
           </div>
         </div>
+        <button
+          onClick={() =>
+            exportToCsv(
+              updates.map((u) => ({
+                KB: u.kb,
+                Title: u.title,
+                Category: u.category,
+                Size: u.size,
+                Severity: u.severity,
+                Status: u.status,
+                "Installed On": u.installedOn,
+              })),
+              "windows-updates.csv",
+            )
+          }
+          style={{
+            padding: "5px 10px",
+            fontSize: 10,
+            fontFamily: ss.fontUI,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 5,
+            color: ss.textSecondary,
+            cursor: "pointer",
+          }}
+          title="Export as CSV"
+        >
+          Export CSV
+        </button>
       </div>
 
       {/* Pending alert */}
@@ -575,6 +584,39 @@ export default function WindowsUpdate() {
       >
         {/* Update list */}
         <div>
+          {/* Search */}
+          <div style={{ position: "relative", marginBottom: 10, maxWidth: 320 }}>
+            <svg
+              fill="none"
+              height="12"
+              stroke={ss.textMuted}
+              strokeWidth="2"
+              style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}
+              viewBox="0 0 24 24"
+              width="12"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" x2="16.65" y1="21" y2="16.65" />
+            </svg>
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search updates…"
+              style={{
+                width: "100%",
+                padding: "6px 10px 6px 26px",
+                fontSize: 11,
+                fontFamily: ss.fontUI,
+                background: ss.bgSurface,
+                border: `1px solid ${ss.border}`,
+                borderRadius: 5,
+                color: ss.textPrimary,
+                outline: "none",
+                boxSizing: "border-box",
+              }}
+            />
+          </div>
+
           {/* Stats */}
           <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
             {[
@@ -649,36 +691,39 @@ export default function WindowsUpdate() {
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
                 <tr style={{ background: ss.bgRaised }}>
-                  {[
-                    "KB Article",
-                    "Title",
-                    "Category",
-                    "Size",
-                    "Severity",
-                    "Status",
-                    "Date",
-                  ].map((h) => (
+                  {([
+                    ["KB Article", "kb"],
+                    ["Title", "title"],
+                    ["Category", "category"],
+                    ["Size", "size"],
+                    ["Severity", "severity"],
+                    ["Status", "status"],
+                    ["Date", "installedOn"],
+                  ] as [string, string][]).map(([label, field]) => (
                     <th
-                      key={h}
+                      key={field}
+                      onClick={() => toggleSort(field)}
                       style={{
                         padding: "7px 10px",
                         textAlign: "left",
                         fontSize: 10,
                         fontWeight: 600,
-                        color: ss.textMuted,
+                        color: sortBy === field ? ss.accentBlue : ss.textMuted,
                         textTransform: "uppercase",
                         letterSpacing: ".06em",
                         borderBottom: `1px solid ${ss.border}`,
+                        cursor: "pointer",
+                        userSelect: "none",
                         whiteSpace: "nowrap",
                       }}
                     >
-                      {h}
+                      {label}{indicator(field)}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {updates.map((u) => (
+                {sorted.map((u) => (
                   <tr key={u.kb}>
                     <td
                       style={{

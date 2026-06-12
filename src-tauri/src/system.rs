@@ -180,6 +180,7 @@ pub async fn get_processes() -> Result<Vec<ProcessInfo>, String> {
         return Ok(vec![]);
     }
     #[derive(serde::Deserialize)]
+    #[allow(non_snake_case)]
     struct RawProcess {
         Id: i32,
         Name: String,
@@ -215,6 +216,7 @@ pub async fn kill_process(pid: i32) -> Result<(), String> {
 // ═══════════════════════════════════════════════════════════════
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[allow(dead_code)]
 pub struct ServiceInfo {
     pub name: String,
     pub display: String,
@@ -222,6 +224,7 @@ pub struct ServiceInfo {
     pub startup: String,
 }
 
+#[allow(dead_code)]
 pub async fn get_services() -> Result<Vec<ServiceInfo>, String> {
     let cmd = r#"Get-Service | Select-Object Name,DisplayName,@{n='StatusStr';e={$_.Status.ToString()}},@{n='StartStr';e={$_.StartType.ToString()}} | ConvertTo-Json -Compress"#;
     let opts = PsOptions { target: None, timeout_secs: Some(20) };
@@ -230,6 +233,7 @@ pub async fn get_services() -> Result<Vec<ServiceInfo>, String> {
         return Ok(vec![]);
     }
     #[derive(serde::Deserialize)]
+    #[allow(non_snake_case)]
     struct RawService {
         Name: String,
         DisplayName: String,
@@ -246,8 +250,9 @@ pub async fn get_services() -> Result<Vec<ServiceInfo>, String> {
     }).collect())
 }
 
+#[allow(dead_code)]
 pub async fn start_service(name: &str) -> Result<(), String> {
-    let cmd = format!("Start-Service {} -Verbose", crate::shell_escape_single(name));
+    let cmd = format!("Start-Service {} -Verbose", crate::ps::shell_escape_single(name));
     let opts = PsOptions { target: None, timeout_secs: Some(15) };
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
@@ -256,8 +261,9 @@ pub async fn start_service(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[allow(dead_code)]
 pub async fn stop_service(name: &str) -> Result<(), String> {
-    let cmd = format!("Stop-Service {} -Force", crate::shell_escape_single(name));
+    let cmd = format!("Stop-Service {} -Force", crate::ps::shell_escape_single(name));
     let opts = PsOptions { target: None, timeout_secs: Some(15) };
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
@@ -266,8 +272,9 @@ pub async fn stop_service(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[allow(dead_code)]
 pub async fn restart_service(name: &str) -> Result<(), String> {
-    let cmd = format!("Restart-Service {} -Force", crate::shell_escape_single(name));
+    let cmd = format!("Restart-Service {} -Force", crate::ps::shell_escape_single(name));
     let opts = PsOptions { target: None, timeout_secs: Some(20) };
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
@@ -534,7 +541,7 @@ pub struct GpoResult {
 }
 
 pub async fn get_group_policy_results() -> Result<Vec<GpoResult>, String> {
-    let cmd = r#"gpresult /r /scope computer 2>&1"#;
+    let _cmd = r#"gpresult /r /scope computer 2>&1"#;
     // gpresult is a command-line tool, not a PS cmdlet — use cmd /c
     let ps_cmd = r#"& cmd /c 'gpresult /r /scope computer 2>&1'"#;
     let opts = PsOptions { target: None, timeout_secs: Some(30) };
@@ -545,14 +552,13 @@ pub async fn get_group_policy_results() -> Result<Vec<GpoResult>, String> {
     for line in output.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() { continue; }
-        if trimmed.contains("Applied Group Policy Objects") || trimmed.contains("GPO") || trimmed.contains("Policy") {
-            if !trimmed.contains("---") && !trimmed.contains("===") && trimmed.len() > 3 {
+        if (trimmed.contains("Applied Group Policy Objects") || trimmed.contains("GPO") || trimmed.contains("Policy")) && !trimmed.contains("---") && !trimmed.contains("===") && trimmed.len() > 3 {
+
                 entries.push(GpoResult {
                     name: trimmed.to_string(),
                     applied: true,
                     details: String::new(),
                 });
-            }
         }
     }
     Ok(entries)
@@ -685,6 +691,7 @@ $sec
 //  AI DIAGNOSTICS — Event Collection Script (for AI analysis)
 // ═══════════════════════════════════════════════════════════════
 
+#[allow(dead_code)]
 pub async fn collect_diagnostic_events() -> Result<Vec<String>, String> {
     let cmd = r#"
 $evts = @()
@@ -739,16 +746,405 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
     if result.success {
         Ok(result.stdout)
     } else {
-        Err(format!("{}", result.stderr))
+        Err(result.stderr.to_string())
     }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  REMOTE REGISTRY BROWSER (Item 3)
+// ═══════════════════════════════════════════════════════════════
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct RegistryKeyInfo {
+    pub name: String,
+    #[serde(rename = "subkeyCount")]
+    pub subkey_count: i32,
+    #[serde(rename = "valueCount")]
+    pub value_count: i32,
+    #[serde(rename = "lastModified")]
+    pub last_modified: String,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct RegistryValueInfo {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub value_type: String,
+    pub data: String,
+}
+
+/// List subkeys under a given registry path.
+/// Path format: "HKLM:\SOFTWARE\Microsoft" or "HKCU:\Control Panel"
+pub async fn get_registry_keys(path: &str) -> Result<Vec<RegistryKeyInfo>, String> {
+    let escaped_path = crate::ps::shell_escape_single(path);
+    let cmd = format!(
+        r#"
+$path = {escaped_path}
+try {{
+    Get-ChildItem -Path $path -ErrorAction Stop | ForEach-Object {{
+        $sub = Get-ItemProperty -Path $_.PSPath -EA 0
+        $vc = if ($sub) {{ ($sub.PSObject.Properties | Where-Object {{ $_.Name -notin @('PSPath','PSParentPath','PSChildName','PSDrive','PSProvider') }} | Measure-Object).Count }} else {{ 0 }}
+        [PSCustomObject]@{{
+            name         = $_.PSChildName
+            subkeyCount  = [int]($_.GetSubKeyCount().Count)
+            valueCount   = $vc
+            lastModified = if ($_.LastWriteTime) {{ $_.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss') }} else {{ '' }}
+        }}
+    }} | ConvertTo-Json -Compress
+}} catch {{
+    '[]'
+}}
+"#
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
+        return Ok(vec![]);
+    }
+    let trimmed = result.stdout.trim();
+    let json_str = if trimmed.starts_with('[') {
+        trimmed.to_string()
+    } else {
+        format!("[{}]", trimmed)
+    };
+    serde_json::from_str(&json_str)
+        .map_err(|e| format!("Failed to parse registry keys: {e}"))
+}
+
+/// List values under a given registry path.
+pub async fn get_registry_values(path: &str) -> Result<Vec<RegistryValueInfo>, String> {
+    let escaped_path = crate::ps::shell_escape_single(path);
+    let cmd = format!(
+        r#"
+$path = {escaped_path}
+try {{
+    $props = Get-ItemProperty -Path $path -ErrorAction Stop
+    $props.PSObject.Properties | Where-Object {{
+        $_.Name -notin @('PSPath','PSParentPath','PSChildName','PSDrive','PSProvider')
+    }} | ForEach-Object {{
+        $data = $_.Value
+        $typeStr = 'String'
+        if ($data -is [int]) {{ $typeStr = 'DWord' }}
+        elseif ($data -is [byte[]]) {{ $typeStr = 'Binary'; $data = ($data | ForEach-Object {{ $_.ToString('X2') }}) -join ' ' }}
+        elseif ($data -is [string[]]) {{ $typeStr = 'MultiString'; $data = ($data -join ', ') }}
+        elseif ($data -is [long]) {{ $typeStr = 'QWord' }}
+        [PSCustomObject]@{{
+            name = $_.Name
+            type = $typeStr
+            data = if ($null -eq $data) {{ '' }} else {{ "$data" }}
+        }}
+    }} | ConvertTo-Json -Compress
+}} catch {{
+    '[]'
+}}
+"#
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
+        return Ok(vec![]);
+    }
+    let trimmed = result.stdout.trim();
+    let json_str = if trimmed.starts_with('[') {
+        trimmed.to_string()
+    } else {
+        format!("[{}]", trimmed)
+    };
+    serde_json::from_str(&json_str)
+        .map_err(|e| format!("Failed to parse registry values: {e}"))
+}
+
+/// Set a registry value. Supports String, DWord, QWord, Binary, MultiString.
+pub async fn set_registry_value(path: &str, name: &str, value: &str, value_type: &str) -> Result<(), String> {
+    let escaped_path = crate::ps::shell_escape_single(path);
+    let escaped_name = crate::ps::shell_escape_single(name);
+    let cmd = match value_type {
+        "DWord" | "DWORD" => {
+            let num: i32 = value.parse().map_err(|_| format!("Invalid DWord value: {value}"))?;
+            format!(
+                "Set-ItemProperty -Path {escaped_path} -Name {escaped_name} -Value {num} -Type DWord -ErrorAction Stop"
+            )
+        }
+        "QWord" | "QWORD" => {
+            let num: i64 = value.parse().map_err(|_| format!("Invalid QWord value: {value}"))?;
+            format!(
+                "Set-ItemProperty -Path {escaped_path} -Name {escaped_name} -Value {num} -Type QWord -ErrorAction Stop"
+            )
+        }
+        "Binary" => {
+            let bytes = value.split_whitespace()
+                .map(|h| u8::from_str_radix(h, 16).map_err(|_| format!("Invalid hex byte: {h}")))
+                .collect::<Result<Vec<u8>, String>>()?;
+            let byte_array = bytes.iter().map(|b| format!("0x{:02X}", b)).collect::<Vec<_>>().join(",");
+            format!(
+                "Set-ItemProperty -Path {escaped_path} -Name {escaped_name} -Value ([byte[]]@({byte_array})) -Type Binary -ErrorAction Stop"
+            )
+        }
+        "MultiString" => {
+            let parts: Vec<&str> = value.split(',').collect();
+            let quoted: Vec<String> = parts.iter().map(|p| crate::ps::shell_escape_single(p.trim())).collect();
+            let arr = quoted.join(",");
+            format!(
+                "Set-ItemProperty -Path {escaped_path} -Name {escaped_name} -Value @({arr}) -Type MultiString -ErrorAction Stop"
+            )
+        }
+        _ => {
+            // Default: String (REG_SZ)
+            let escaped_value = crate::ps::shell_escape_single(value);
+            format!(
+                "Set-ItemProperty -Path {escaped_path} -Name {escaped_name} -Value {escaped_value} -Type String -ErrorAction Stop"
+            )
+        }
+    };
+    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!("Failed to set registry value: {}", result.stderr));
+    }
+    Ok(())
+}
+
+/// Delete a registry value.
+pub async fn delete_registry_value(path: &str, name: &str) -> Result<(), String> {
+    let escaped_path = crate::ps::shell_escape_single(path);
+    let escaped_name = crate::ps::shell_escape_single(name);
+    let cmd = format!(
+        "Remove-ItemProperty -Path {escaped_path} -Name {escaped_name} -ErrorAction Stop"
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!("Failed to delete registry value: {}", result.stderr));
+    }
+    Ok(())
+}
+
+/// Delete a registry key (and all subkeys/values).
+pub async fn delete_registry_key(path: &str) -> Result<(), String> {
+    let escaped_path = crate::ps::shell_escape_single(path);
+    let cmd = format!(
+        "Remove-Item -Path {escaped_path} -Recurse -Force -ErrorAction Stop"
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!("Failed to delete registry key: {}", result.stderr));
+    }
+    Ok(())
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  FILE EXPLORER INTEGRATION (Item 8)
+// ═══════════════════════════════════════════════════════════════
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct FileEntry {
+    pub name: String,
+    #[serde(rename = "isDir")]
+    pub is_dir: bool,
+    #[serde(rename = "sizeBytes")]
+    pub size_bytes: i64,
+    #[serde(rename = "lastModified")]
+    pub last_modified: String,
+    pub attributes: String,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct FileInfoDetail {
+    pub name: String,
+    #[serde(rename = "fullPath")]
+    pub full_path: String,
+    #[serde(rename = "isDir")]
+    pub is_dir: bool,
+    #[serde(rename = "sizeBytes")]
+    pub size_bytes: i64,
+    #[serde(rename = "sizeDisplay")]
+    pub size_display: String,
+    #[serde(rename = "lastModified")]
+    pub last_modified: String,
+    #[serde(rename = "lastAccessed")]
+    pub last_accessed: String,
+    #[serde(rename = "created")]
+    pub created: String,
+    pub attributes: String,
+    pub owner: String,
+    #[serde(rename = "extension")]
+    pub extension: String,
+}
+
+/// List directory contents.
+pub async fn get_directory_contents(dir_path: &str) -> Result<Vec<FileEntry>, String> {
+    let escaped_path = crate::ps::shell_escape_single(dir_path);
+    let cmd = format!(
+        r#"
+$path = {escaped_path}
+try {{
+    Get-ChildItem -Path $path -ErrorAction Stop | ForEach-Object {{
+        [PSCustomObject]@{{
+            name         = $_.Name
+            isDir        = $_.PSIsContainer
+            sizeBytes    = if ($_.PSIsContainer) {{ 0 }} else {{ $_.Length }}
+            lastModified = if ($_.LastWriteTime) {{ $_.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss') }} else {{ '' }}
+            attributes   = "$($_.Attributes)"
+        }}
+    }} | Sort-Object -Property @{{Expression='isDir';Descending=$true}},Name | ConvertTo-Json -Compress
+}} catch {{
+    '[]'
+}}
+"#
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
+        return Ok(vec![]);
+    }
+    let trimmed = result.stdout.trim();
+    let json_str = if trimmed.starts_with('[') {
+        trimmed.to_string()
+    } else {
+        format!("[{}]", trimmed)
+    };
+    serde_json::from_str(&json_str)
+        .map_err(|e| format!("Failed to parse directory contents: {e}"))
+}
+
+/// Get detailed file/folder info.
+pub async fn get_file_info(file_path: &str) -> Result<FileInfoDetail, String> {
+    let escaped_path = crate::ps::shell_escape_single(file_path);
+    let cmd = format!(
+        r#"
+$path = {escaped_path}
+try {{
+    $item = Get-Item -Path $path -ErrorAction Stop
+    $owner = try {{ (Get-Acl -Path $path -ErrorAction Stop).Owner }} catch {{ '' }}
+    $size = if ($item.PSIsContainer) {{
+        try {{ (Get-ChildItem -Path $path -Recurse -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum }} catch {{ 0 }}
+    }} else {{
+        $item.Length
+    }}
+    $sizeDisp = if ($size -ge 1GB) {{ '{{0:N2}} GB' -f ($size / 1GB) }}
+               elseif ($size -ge 1MB) {{ '{{0:N2}} MB' -f ($size / 1MB) }}
+               elseif ($size -ge 1KB) {{ '{{0:N2}} KB' -f ($size / 1KB) }}
+               else {{ "$size B" }}
+    [PSCustomObject]@{{
+        name         = $item.Name
+        fullPath     = $item.FullName
+        isDir        = [bool]$item.PSIsContainer
+        sizeBytes    = [long]$size
+        sizeDisplay  = $sizeDisp
+        lastModified = if ($item.LastWriteTime) {{ $item.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss') }} else {{ '' }}
+        lastAccessed = if ($item.LastAccessTime) {{ $item.LastAccessTime.ToString('yyyy-MM-dd HH:mm:ss') }} else {{ '' }}
+        created      = if ($item.CreationTime) {{ $item.CreationTime.ToString('yyyy-MM-dd HH:mm:ss') }} else {{ '' }}
+        attributes   = "$($item.Attributes)"
+        owner        = $owner
+        extension    = if ($item.PSIsContainer) {{ '' }} else {{ $item.Extension }}
+    }} | ConvertTo-Json -Compress
+}} catch {{
+    throw $_.Exception.Message
+}}
+"#
+    );
+    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
+    serde_json::from_str(result.stdout.trim())
+        .map_err(|e| format!("Failed to parse file info: {e}"))
+}
+
+/// Open a file location in Windows Explorer.
+pub async fn open_file_location(file_path: &str) -> Result<String, String> {
+    let path = std::path::Path::new(file_path);
+    if !path.exists() {
+        return Err(format!("Path does not exist: {file_path}"));
+    }
+    let parent = path.parent().unwrap_or(path);
+    let display_path = parent.to_string_lossy().to_string();
+    std::process::Command::new("explorer.exe")
+        .arg(&display_path)
+        .spawn()
+        .map_err(|e| format!("Failed to open Explorer: {e}"))?;
+    Ok(format!("Opened Explorer at {display_path}"))
+}
+
+/// Delete a file or empty directory.
+pub async fn delete_file(file_path: &str) -> Result<(), String> {
+    let path = std::path::Path::new(file_path);
+    if !path.exists() {
+        return Err(format!("Path does not exist: {file_path}"));
+    }
+    if path.is_dir() {
+        std::fs::remove_dir(path)
+            .map_err(|e| format!("Failed to delete directory: {e}"))?;
+    } else {
+        std::fs::remove_file(path)
+            .map_err(|e| format!("Failed to delete file: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Copy a file or directory.
+pub async fn copy_file(source: &str, destination: &str) -> Result<(), String> {
+    let src = std::path::Path::new(source);
+    let dst = std::path::Path::new(destination);
+    if !src.exists() {
+        return Err(format!("Source does not exist: {source}"));
+    }
+    if src.is_dir() {
+        cp_dir(src, dst)?;
+    } else {
+        if let Some(parent) = dst.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create destination directory: {e}"))?;
+        }
+        std::fs::copy(src, dst)
+            .map_err(|e| format!("Failed to copy file: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Move a file or directory.
+pub async fn move_file(source: &str, destination: &str) -> Result<(), String> {
+    let src = std::path::Path::new(source);
+    let dst = std::path::Path::new(destination);
+    if !src.exists() {
+        return Err(format!("Source does not exist: {source}"));
+    }
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create destination directory: {e}"))?;
+    }
+    std::fs::rename(src, dst)
+        .map_err(|e| format!("Failed to move: {e}"))
+}
+
+/// Recursive directory copy helper.
+fn cp_dir(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
+    if !dst.exists() {
+        std::fs::create_dir_all(dst)
+            .map_err(|e| format!("Failed to create directory: {e}"))?;
+    }
+    for entry in std::fs::read_dir(src).map_err(|e| format!("Failed to read source directory: {e}"))? {
+        let entry = entry.map_err(|e| format!("Failed to read entry: {e}"))?;
+        let file_type = entry.file_type().map_err(|e| format!("Failed to get file type: {e}"))?;
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+        if file_type.is_dir() {
+            cp_dir(&src_path, &dst_path)?;
+        } else {
+            std::fs::copy(&src_path, &dst_path)
+                .map_err(|e| format!("Failed to copy {}: {e}", entry.file_name().to_string_lossy()))?;
+        }
+    }
+    Ok(())
 }
 
 // ═══════════════════════════════════════════════════════════════
 //  TESTS
 // ═══════════════════════════════════════════════════════════════
 
+
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)]
     use super::*;
 
     #[test]
@@ -762,10 +1158,7 @@ mod tests {
             "clear_print_queue", "renew_kerberos", "register_dlls", "reset_ie",
         ];
         for &id in &ids {
-            assert!(matches!(
-                super::get_fix_cmd(id),
-                Ok(_)
-            ), "Unknown fix_id: {}", id);
+            assert!(get_fix_cmd(id).is_ok(), "Unknown fix_id: {}", id);
         }
     }
 

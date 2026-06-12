@@ -1,8 +1,6 @@
 // src-tauri/src/llm.rs
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use tokio::sync::RwLock;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct LlmMessage {
@@ -311,28 +309,6 @@ pub async fn list_models_for_provider(entry: &crate::config::LlmProviderEntry) -
     provider.list_models().await
 }
 
-pub struct ProviderRegistry {
-    pub configs:   Vec<ProviderConfig>,
-    pub active_id: String,
-}
-impl ProviderRegistry {
-    pub fn new() -> Self { Self { configs: Vec::new(), active_id: String::new() } }
-    pub fn get_active_provider(&self) -> Option<Box<dyn LlmProvider>> {
-        self.configs.iter()
-            .find(|c| c.id == self.active_id && c.enabled && !c.api_key.is_empty())
-            .map(|c| build_provider(c.clone()))
-    }
-    pub fn update(&mut self, configs: Vec<ProviderConfig>, active_id: String) {
-        self.configs   = configs;
-        self.active_id = active_id;
-    }
-}
-
-pub type SharedRegistry = Arc<RwLock<ProviderRegistry>>;
-pub fn new_registry() -> SharedRegistry {
-    Arc::new(RwLock::new(ProviderRegistry::new()))
-}
-
 // ─── Local Provider Detection ─────────────────────────────────
 
 #[derive(Debug, serde::Serialize)]
@@ -459,44 +435,6 @@ pub async fn test_provider_connection(entry: &crate::config::LlmProviderEntry) -
                 models: vec![],
             }
         }
-    }
-}
-
-// ─── Keyring-backed single-provider client (OpenRouter) ───────
-pub struct LlmClient {
-    api_key: String,
-    client:  reqwest::Client,
-}
-
-impl LlmClient {
-    pub fn from_keyring() -> Result<Self, String> {
-        let entry = keyring::Entry::new("openrouter", "api_key")
-            .map_err(|e| format!("Keyring error: {e}"))?;
-        let api_key = entry.get_password().unwrap_or_default();
-        if api_key.is_empty() {
-            return Err("No OpenRouter API key configured. Set it in Settings.".to_string());
-        }
-        Ok(Self { api_key, client: reqwest::Client::new() })
-    }
-
-    pub async fn chat(&self, system: &str, user: &str) -> Result<String, String> {
-        let body = serde_json::json!({
-            "model": "deepseek/deepseek-chat",
-            "messages": [
-                { "role": "system",  "content": system },
-                { "role": "user",    "content": user   }
-            ]
-        });
-        let resp = self.client
-            .post("https://openrouter.ai/api/v1/chat/completions")
-            .header("Authorization", format!("Bearer {}", self.api_key))
-            .header("Content-Type", "application/json")
-            .json(&body).send().await.map_err(|e| e.to_string())?;
-        if !resp.status().is_success() {
-            return Err(format!("OpenRouter error: {}", resp.text().await.unwrap_or_default()));
-        }
-        let data: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
-        Ok(data["choices"][0]["message"]["content"].as_str().unwrap_or("").to_string())
     }
 }
 

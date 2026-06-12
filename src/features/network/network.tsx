@@ -429,6 +429,7 @@ function InfoDot({ info }: { info: string }) {
 // ─── Main Network page ────────────────────────────────────────
 export default function Network() {
   const { pcName, addLog } = useEnvironment();
+  const [error, setNetError] = useState<string | null>(null);
   const [tools, setTools] = useState<Record<string, ToolResult>>({});
   const [adapters, setAdapters] = useState<AdapterInfo[]>(ADAPTERS);
   const [pingTarget, setPingTarget] = useState("8.8.8.8");
@@ -463,8 +464,9 @@ export default function Network() {
             dhcp: false,
           }))
         );
-      } catch {
-        /* keep mock */
+      } catch (err) {
+        setNetError(err instanceof Error ? err.message : String(err));
+        addLog("log-err", `[NET] Failed to load adapters: ${err}`);
       }
     }
     load();
@@ -555,6 +557,12 @@ export default function Network() {
           </div>
         </div>
       </div>
+
+      {error && (
+        <div style={{ padding: "10px 14px", background: ss.badgeErrBg, border: "1px solid rgba(248,81,73,.3)", borderRadius: 6, fontSize: 11, color: ss.badgeErr, fontFamily: ss.fontMono, marginBottom: 12 }}>
+          <strong>Error loading adapters:</strong> {error}
+        </div>
+      )}
 
       {/* Risk legend */}
       <div

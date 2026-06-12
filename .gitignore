@@ -5,3 +5,12 @@ src-tauri/target/
 .env.local
 *.key
 *.pem
+
+# Python venv (dev tools)
+.venv/
+
+# Graphify output (developer knowledge graph, not app)
+graphify-out/
+
+# Headroom data/cache
+.headroom/

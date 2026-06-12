@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="shield-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#4FC3F7;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#0288D1;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  <!-- Shield shape -->
+  <path d="M50 5 L90 20 L90 50 C90 75 70 90 50 95 C30 90 10 75 10 50 L10 20 Z"
+        fill="url(#shield-grad)" stroke="#01579B" stroke-width="2"/>
+  <!-- Magnifying glass (scout) -->
+  <circle cx="45" cy="45" r="18" fill="none" stroke="white" stroke-width="4"/>
+  <line x1="58" y1="58" x2="72" y2="72" stroke="white" stroke-width="5" stroke-linecap="round"/>
+  <!-- Checkmark inside -->
+  <polyline points="35,45 42,52 55,38" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { runPs } from "@/lib/tauri-commands";
+import { exportToCsv } from "@/lib/export-utils";
 
 type StartupStatus = "Enabled" | "Disabled";
 type Impact = "High" | "Medium" | "Low" | "Not Measured";
@@ -222,9 +223,25 @@ export default function Startup() {
     load();
   }, []);
 
-  const enabledCount = entries.filter((e) => e.status === "Enabled").length;
-  const disabledCount = entries.filter((e) => e.status === "Disabled").length;
-  const highCount = entries.filter(
+  const [search, setSearch] = useState("");
+
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase();
+    return q
+      ? entries.filter(
+          (e) =>
+            e.name.toLowerCase().includes(q) ||
+            e.publisher.toLowerCase().includes(q) ||
+            e.command.toLowerCase().includes(q) ||
+            e.user.toLowerCase().includes(q) ||
+            e.location.toLowerCase().includes(q),
+        )
+      : entries;
+  }, [entries, search]);
+
+  const enabledCount = filtered.filter((e) => e.status === "Enabled").length;
+  const disabledCount = filtered.filter((e) => e.status === "Disabled").length;
+  const highCount = filtered.filter(
     (e) => e.impact === "High" && e.status === "Enabled"
   ).length;
 
@@ -353,6 +370,78 @@ export default function Startup() {
         </div>
       )}
 
+      {/* Search + Export */}
+      <div
+        style={{
+          display: "flex",
+          gap: 8,
+          marginBottom: 12,
+          alignItems: "center",
+        }}
+      >
+        <div style={{ position: "relative", flex: 1, maxWidth: 320 }}>
+          <svg
+            fill="none"
+            height="12"
+            stroke={ss.textMuted}
+            strokeWidth="2"
+            style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}
+            viewBox="0 0 24 24"
+            width="12"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" x2="16.65" y1="21" y2="16.65" />
+          </svg>
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search programs…"
+            style={{
+              width: "100%",
+              padding: "6px 10px 6px 26px",
+              fontSize: 11,
+              fontFamily: ss.fontUI,
+              background: ss.bgSurface,
+              border: `1px solid ${ss.border}`,
+              borderRadius: 5,
+              color: ss.textPrimary,
+              outline: "none",
+              boxSizing: "border-box",
+            }}
+          />
+        </div>
+        <button
+          onClick={() =>
+            exportToCsv(
+              filtered.map((e) => ({
+                Name: e.name,
+                Publisher: e.publisher,
+                Command: e.command,
+                Status: e.status,
+                Impact: e.impact,
+                Location: e.location,
+                User: e.user,
+              })),
+              "startup-programs.csv",
+            )
+          }
+          style={{
+            padding: "5px 10px",
+            fontSize: 10,
+            fontFamily: ss.fontUI,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 5,
+            color: ss.textSecondary,
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+          }}
+          title="Export as CSV"
+        >
+          Export CSV
+        </button>
+      </div>
+
       {/* Stats */}
       <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
         {[
@@ -376,7 +465,7 @@ export default function Startup() {
           },
           {
             label: "Total",
-            count: entries.length,
+            count: filtered.length,
             color: ss.badgeInfo,
             bg: ss.badgeInfoBg,
           },
@@ -463,7 +552,7 @@ export default function Startup() {
             </tr>
           </thead>
           <tbody>
-            {entries.map((entry) => (
+            {filtered.map((entry) => (
               <Fragment key={entry.name}>
                 <tr
                   onClick={() =>

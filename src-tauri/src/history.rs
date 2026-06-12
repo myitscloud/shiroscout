@@ -160,7 +160,7 @@ pub fn format_as_context(records: &[FixRecord]) -> String {
 
 pub fn clear_history() -> SqlResult<usize> {
     let conn = init_db()?;
-    Ok(conn.execute("DELETE FROM fix_history", [])?)
+    conn.execute("DELETE FROM fix_history", [])
 }
 
 fn row_to_record(row: &rusqlite::Row) -> SqlResult<FixRecord> {

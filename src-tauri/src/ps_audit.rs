@@ -8,7 +8,10 @@
 // Also provides a runtime self-test that actually spawns PowerShell to
 // verify read-only diagnostics work in the current environment.
 
+#![allow(dead_code)]
+
 use serde::{Deserialize, Serialize};
+
 
 /// A single audit finding.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -104,8 +107,7 @@ fn audit_single(cmd: &str, source: &str, timeout: u64) -> Vec<AuditFinding> {
     let mut results = Vec::new();
 
     // ── Check 1: interactive binaries ──────────────────────
-    if lower.contains("chkdsk") {
-        if lower.contains("/f") || lower.contains("-f") {
+    if lower.contains("chkdsk") && (lower.contains("/f") || lower.contains("-f")) {
             results.push(AuditFinding {
                 severity: "fail".into(),
                 command: truncate(cmd),
@@ -114,7 +116,6 @@ fn audit_single(cmd: &str, source: &str, timeout: u64) -> Vec<AuditFinding> {
                 fix: "Replace with: Repair-Volume C -Scan (read-only) or pipe 'echo y | chkdsk C: /f /r'".into(),
             });
         }
-    }
 
     if lower.contains("cleanmgr") && lower.contains("sageset") {
         results.push(AuditFinding {

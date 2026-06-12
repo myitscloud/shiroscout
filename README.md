@@ -1,15 +1,18 @@
-# Tauri: An Ultimate Project Template
+# ShiroScout
 
-[![NPM Version](https://img.shields.io/npm/v/create-tauri-react)](https://www.npmjs.com/package/create-tauri-react)
-[![NPM Downloads](https://img.shields.io/npm/dm/create-tauri-react)](https://www.npmjs.com/package/create-tauri-react)
+> **Shiro** (白) = Clean | Clear | Precise. **Scout** = Investigate | Discover | Report.
+> A modern Windows desktop app for L1-L2 IT support technicians.
 
-This template should help get you started developing with [Tauri](https://tauri.app), [React](https://reactjs.org), [Typescript](https://typescriptlang.org) and [Tailwind CSS](https://tailwindcss.com) (w/ [shadcn/ui](https://ui.shadcn.com/)) in [Vite](https://vitejs.dev).
+[![CI/CD](https://github.com/myitscloud/shiroscout/actions/workflows/ci.yml/badge.svg)](https://github.com/myitscloud/shiroscout/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-1.0.0-blue)](https://github.com/myitscloud/shiroscout/releases)
+[![Rust](https://img.shields.io/badge/rust-2021-edition?logo=rust)](https://www.rust-lang.org/)
+[![TypeScript](https://img.shields.io/badge/typescript-5.x-blue?logo=typescript)](https://www.typescriptlang.org/)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
-The architecture is based on practices suggested by [@alan2207](https://github.com/alan2207) in his [bulletproof-react](https://github.com/alan2207/bulletproof-react/blob/master/docs/project-structure.md).
+ShiroScout replaces legacy tools (LazyWinAdmin, BatchPatch) with a fast, AI-assisted diagnostic dashboard. Technicians connect to a local or remote Windows PC, diagnose issues, and run PowerShell remediation — all from a single React UI.
 
-In addition, this template configures [Biome](https://biomejs.dev/) (via [ultracite](https://github.com/haydenbleasel/ultracite)) for linting and formatting, and [Husky](https://typicode.github.io/husky/) and [Lint-staged](https://github.com/lint-staged/lint-staged) for pre-commits.
-
-![Demo Screenshot](./assets/demo.png)
+![Demo Screenshot](./screenshots/demo.png)
 
 ## Getting Started
 

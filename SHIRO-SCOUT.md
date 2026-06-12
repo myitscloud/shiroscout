@@ -33,8 +33,8 @@ AI-assisted diagnostic dashboard.
 ## Target Environments
 | Phase | Environment              | Status      |
 |-------|--------------------------|-------------|
-| 1     | Standalone/Workgroup PCs | 🔄 Current  |
-| 2     | Domain-joined PCs        | 📋 Planned  |
+| 1     | Standalone/Workgroup PCs | ✅ Complete |
+| 2     | Domain-joined PCs        | 🔄 Current  |
 | 3     | Remote control sessions  | 📋 Planned  |
 | 4     | AD/Azure/Intune/SCCM     | 🔮 Future   |
 
@@ -288,49 +288,73 @@ src-tauri/
 
 ## Build Phases
 
-### Phase 1 — Workgroup/Standalone ← CURRENT
-- [ ] App rename → Shiro Scout
-- [ ] Dashboard home page UI
-- [ ] Sidenav with categories
-- [ ] Navbar with PC field
-- [ ] Light/Dark mode
-- [ ] Environment detection
-- [ ] System Info module
-- [ ] Network status widget
-- [ ] Quick Actions panel
-- [ ] Activity log bar
-- [ ] Service Manager
-- [ ] Process Manager
-- [ ] Disk Tools
-- [ ] Local User Management
-- [ ] Software Inventory
-- [ ] Startup Manager
-- [ ] Event Log Viewer
-- [ ] Basic PowerShell runner
-- [ ] Session log + export
+### Phase 1 — Workgroup/Standalone ← COMPLETE
+- [x] App rename → Shiro Scout
+- [x] Dashboard home page UI
+- [x] Sidenav with categories
+- [x] Navbar with PC field
+- [x] Light/Dark mode
+- [x] Environment detection
+- [x] System Info module
+- [x] Network status widget
+- [x] Quick Actions panel
+- [x] Activity log bar
+- [x] Service Manager
+- [x] Process Manager
+- [x] Disk Tools
+- [x] Local User Management
+- [x] Software Inventory
+- [x] Startup Manager
+- [x] Event Log Viewer
+- [x] Basic PowerShell runner
+- [x] Session log + export
 
-### Phase 2 — Domain Joined
-- [ ] Domain user management
-- [ ] Group Policy viewer
-- [ ] Remote service manager
-- [ ] Remote registry
-- [ ] Full PS console embedded
-- [ ] Ticket system integration
+### Phase 2 — Log Triage + RCA Agent Pipeline ← CURRENT
+- [x] Log Triage Agent (triage.rs) — Rust-side noise filtering, PII redaction, event scoring
+- [x] RCA Agent (rca.rs) — LLM-powered root cause analysis with structured fix manifest
+- [x] Two-agent pipeline: Triage (Rust, no LLM cost) → RCA (LLM-powered)
+- [x] Multi-provider LLM integration (Anthropic, OpenAI, DeepSeek, OpenRouter, Ollama, LM Studio)
+- [x] Fix History DB (SQLite via history.rs) — query similar past fixes for RCA context
+- [x] Known fix mapping: Event IDs → fix IDs (flush_dns, reset_winsock, restart_spooler, chkdsk, etc.)
+- [x] L1-L4 severity levels with auto-fix (L1), review (L2), high impact (L3), critical (L4)
+- [x] Batch execution with 10-second pause between commands
+- [x] Long-running command detection (DISM, SFC, chkdsk, Windows Update skipped in batch mode)
+- [x] AI Diagnostics UI with chat-bot interface, RAG, file upload, conversation history
+- [x] Tauri commands: rca_quick_scan, rca_deep_scan, rca_analyze
+- [x] Domain user management (ad-users.tsx — search, unlock, enable/disable, reset password, properties)
+- [x] Group Policy viewer (group-policy.tsx — GPUpdate, GPResult, RSOP, Domain Trust, GPO Analysis, Logon Scripts)
+- [x] Full PS console embedded (terminal-console.tsx — interactive PowerShell terminal)
+- [x] Device Manager (device-manager.tsx — device listing, enable/disable, driver details)
+- [x] File Explorer (file-explorer.tsx — browse files, view properties, delete)
+- [x] Installed Software (installed-software.tsx — list, search, uninstall)
+- [x] Network Config (network-config.tsx — adapters, DNS, routes, DHCP, WiFi profiles)
+- [x] Performance Monitor (perf-monitor.tsx — CPU, RAM, disk, network graphs)
+- [x] Registry Browser (registry-browser.tsx — browse, search, edit registry keys)
+- [x] Remote Desktop Manager (rdm.tsx — RDP connection manager)
+- [x] Scheduled Tasks (scheduled-tasks.tsx — list, run, disable, enable tasks)
+- [x] Security Logs (security-logs.tsx — security event viewer with filtering)
+- [x] Windows Update (windows-update.tsx — check, install, view update history)
+- [ ] Remote service manager (remote-tools.tsx — partial, needs dedicated remote service control)
+- [ ] Remote registry (not yet implemented)
+- [ ] Ticket system integration (tickets.tsx — UI exists, backend integration pending)
 
-### Phase 3 — AI Assist
-- [ ] LLM/RAG integration
-- [ ] Auto-diagnose engine
-- [ ] Severity classification
-- [ ] Auto-fix L1 issues
-- [ ] Ticket creation
+### Phase 3 — AI Assist (Enhanced)
+- [x] LLM/RAG integration — multi-provider LLM (llm.rs) + cmdlet reference + fix history RAG
+- [x] Auto-diagnose engine — two-agent pipeline (Triage → RCA) with structured fix manifests
+- [x] Severity classification — L1-L4 levels with auto-fix (L1), review (L2), high impact (L3), critical (L4)
+- [x] Auto-fix L1 issues — batch execution with approval workflow for L2+
+- [x] Chat-bot interface — polished UI with message bubbles, typing indicator, markdown rendering
+- [x] File upload — .evtx, .log, .txt log analysis with AI
+- [x] Conversation history — save/load conversations, suggested prompts
+- [ ] Ticket creation — backend integration for auto-ticketing
+- [ ] ServiceNow/Jira webhook integration
 
 ### Phase 4 — Enterprise
-- [ ] Active Directory module
+- [ ] Active Directory module (ad.rs foundation exists, UI pending)
 - [ ] Azure AD module
 - [ ] Intune module
 - [ ] SCCM module
 - [ ] Multi-tech support
-- [ ] Central deployment
 
 ---
 

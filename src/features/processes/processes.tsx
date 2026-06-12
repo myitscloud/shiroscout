@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { getProcesses, killProcess as killProcessBackend, type ProcessInfo } from "@/lib/tauri-commands";
+import { getProcesses, killProcess as killProcessBackend } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 interface ProcessEntry {
@@ -833,3 +833,4 @@ export default function Processes() {
     </div>
   );
 }
+

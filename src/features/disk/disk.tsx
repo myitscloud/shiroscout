@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs, getDrives, getSmartData, executeFix } from "@/lib/tauri-commands";
+import { runPs, getDrives, getSmartData } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type ToolStatus = "idle" | "running" | "done" | "error";
@@ -27,27 +27,8 @@ interface SmartData {
   writeLatencyMax: number | null;
 }
 
-// ─── Mock drive data (replaced on mount) ──────────────────────
-const DRIVES: DriveInfo[] = [
-  {
-    letter: "C:",
-    label: "Windows",
-    type: "SSD",
-    totalGB: 500,
-    usedGB: 407,
-    filesystem: "NTFS",
-    health: "Warning",
-  },
-  {
-    letter: "D:",
-    label: "Data",
-    type: "HDD",
-    totalGB: 1000,
-    usedGB: 220,
-    filesystem: "NTFS",
-    health: "Healthy",
-  },
-];
+// ─── Initial empty state — drives load on mount ─────────────────
+const NO_DRIVES: DriveInfo[] = [];
 
 // ─── Shared components ────────────────────────────────────────
 function Card({
@@ -565,7 +546,10 @@ function smartErrStatus(
 }
 
 async function loadDrives(
-  setDrives: (drives: DriveInfo[]) => void
+  setDrives: (drives: DriveInfo[]) => void,
+  setLoading: (v: boolean) => void,
+  setError: (msg: string) => void,
+  addLog: (cls: "log-ok" | "log-warn" | "log-err" | "log-info" | "log-ai", msg: string) => void
 ): Promise<void> {
   try {
     const arr = await getDrives();
@@ -584,8 +568,11 @@ async function loadDrives(
       };
     });
     setDrives(loaded);
-  } catch {
-    /* keep mock */
+  } catch (err) {
+    setError(err instanceof Error ? err.message : String(err));
+    addLog("log-err", `[DISK] Failed to load drives: ${err}`);
+  } finally {
+    setLoading(false);
   }
 }
 
@@ -633,7 +620,7 @@ async function execSmartCheck(
   setStatus("SMART Status Check", "running");
   addLog("log-info", "[DISK] SMART Status Check running…");
   try {
-    const raw = await getSmartData() as Record<string, unknown>;
+    const raw = await getSmartData();
     setSmartData({
       temperature: (raw.Temperature as number) ?? null,
       wear: (raw.Wear as number) ?? null,
@@ -838,13 +825,16 @@ function SmartPanel({
 // ─── Main Disk page ───────────────────────────────────────────
 export default function Disk() {
   const { addLog } = useEnvironment();
+  const [error, setError] = useState<string | null>(null);
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
-  const [drives, setDrives] = useState<DriveInfo[]>(DRIVES);
+  const [drives, setDrives] = useState<DriveInfo[]>(NO_DRIVES);
   const [smartData, setSmartData] = useState<SmartData | null>(null);
   const [smartLoading, setSmartLoading] = useState(false);
+  const [drivesLoading, setDrivesLoading] = useState(true);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
-    loadDrives(setDrives);
+    loadDrives(setDrives, setDrivesLoading, setError, addLog);
     execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -870,6 +860,22 @@ export default function Disk() {
     },
     [addLog, setStatus]
   );
+
+  // ── Search filtering ──────────────────────────────────────
+
+  const filteredDrives = useMemo(() => {
+    const q = search.toLowerCase();
+    return q
+      ? drives.filter(
+          (d) =>
+            d.letter.toLowerCase().includes(q) ||
+            d.label.toLowerCase().includes(q) ||
+            d.type.toLowerCase().includes(q) ||
+            d.filesystem.toLowerCase().includes(q) ||
+            d.health.toLowerCase().includes(q),
+        )
+      : drives;
+  }, [drives, search]);
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
@@ -995,6 +1001,46 @@ export default function Disk() {
         <InfoDot info="Green ✓ checkmarks show which tools you have already run this session. They reset automatically when you switch target PCs. Click Reset Session to manually clear all markers." />
       </div>
 
+      {error && (
+        <div style={{ padding: "10px 14px", background: ss.badgeErrBg, border: "1px solid rgba(248,81,73,.3)", borderRadius: 6, fontSize: 11, color: ss.badgeErr, fontFamily: ss.fontMono, marginBottom: 12 }}>
+          <strong>Error:</strong> {error}
+          <button onClick={() => loadDrives(setDrives, setDrivesLoading, setError, addLog)} style={{ marginLeft: 12, padding: "2px 8px", borderRadius: 4, background: ss.bgRaised, border: `1px solid ${ss.border}`, color: ss.textSecondary, cursor: "pointer", fontSize: 10 }}>Retry</button>
+        </div>
+      )}
+
+      {/* Search */}
+      <div style={{ position: "relative", marginBottom: 12, maxWidth: 320 }}>
+        <svg
+          fill="none"
+          height="12"
+          stroke={ss.textMuted}
+          strokeWidth="2"
+          style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}
+          viewBox="0 0 24 24"
+          width="12"
+        >
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" x2="16.65" y1="21" y2="16.65" />
+        </svg>
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search drives…"
+          style={{
+            width: "100%",
+            padding: "6px 10px 6px 26px",
+            fontSize: 11,
+            fontFamily: ss.fontUI,
+            background: ss.bgSurface,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 5,
+            color: ss.textPrimary,
+            outline: "none",
+            boxSizing: "border-box",
+          }}
+        />
+      </div>
+
       {/* Drive cards */}
       <div
         style={{
@@ -1004,9 +1050,19 @@ export default function Disk() {
           marginBottom: 14,
         }}
       >
-        {drives.map((d) => (
-          <DriveCard drive={d} key={d.letter} />
-        ))}
+        {filteredDrives.length === 0 ? (
+          <div style={{ gridColumn: "1 / -1" }}>
+            <Card>
+              <div style={{ fontSize: 11, color: ss.textMuted, textAlign: "center", padding: "20px 0" }}>
+                {search ? "No drives match your search." : drivesLoading ? "Scanning for drives…" : "No drives found."}
+              </div>
+            </Card>
+          </div>
+        ) : (
+          filteredDrives.map((d) => (
+            <DriveCard drive={d} key={d.letter} />
+          ))
+        )}
       </div>
 
       {/* Tools + SMART */}

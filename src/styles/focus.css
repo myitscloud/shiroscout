@@ -1,0 +1,41 @@
+/* ─── ShiroScout Focus / Keyboard Navigation Styles ────────────────────────
+ * Visible focus indicators for keyboard navigation (WCAG 2.1 AA).
+ */
+
+/* Default focus ring for all interactive elements */
+:focus-visible {
+  outline: 2px solid #58a6ff !important;
+  outline-offset: 2px !important;
+  border-radius: 4px;
+}
+
+/* MUI specific overrides */
+.MuiButtonBase-root:focus-visible,
+.MuiButton-root:focus-visible,
+.MuiIconButton-root:focus-visible,
+.MuiListItemButton-root:focus-visible,
+.MuiMenuItem-root:focus-visible,
+.MuiTab-root:focus-visible {
+  outline: 2px solid #58a6ff !important;
+  outline-offset: 2px !important;
+}
+
+/* Input fields */
+.MuiInputBase-root:focus-visible,
+.MuiOutlinedInput-root:focus-visible,
+.MuiTextField-root:focus-visible {
+  outline: 2px solid #58a6ff !important;
+  outline-offset: -2px !important;
+}
+
+/* Links */
+a:focus-visible {
+  outline: 2px solid #58a6ff !important;
+  outline-offset: 2px !important;
+  text-decoration: underline;
+}
+
+/* Remove default browser focus outlines when not using keyboard */
+:focus:not(:focus-visible) {
+  outline: none;
+}

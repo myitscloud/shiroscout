@@ -4,8 +4,58 @@ import {
   RouterProvider,
   useRouteError,
 } from "react-router";
+import React from "react";
 import ShiroShell from "@/features/shell/layout";
 import { AiDiagnosticsProvider } from "@/features/ai-diagnostics/ai-diagnostics-context";
+import { ConfirmProvider } from "@/components/common/ConfirmDialog";
+import { ErrorBoundary } from "@/components/common/ErrorBoundary";
+import { usePageTitle } from "@/hooks/usePageTitle";
+
+// ─── Eager route imports ─────────────────────────────────────────────────
+// Eager loading avoids Vite HMR issues with React.lazy() in desktop apps.
+// Bundle size is well within acceptable range for Tauri (~534 kB main chunk).
+// Each route file exports a named Component — import them eagerly here.
+import { Component as HomeRoute } from "@/app/routes/home";
+import { Component as QuickFixesRoute } from "@/app/routes/quick-fixes";
+import { Component as ServicesRoute } from "@/app/routes/services";
+import { Component as NetworkRoute } from "@/app/routes/network";
+import { Component as DiskRoute } from "@/app/routes/disk";
+import { Component as UsersRoute } from "@/app/routes/users";
+import { Component as AdvancedRoute } from "@/app/routes/advanced";
+import { Component as EventLogsRoute } from "@/app/routes/event-logs";
+import { Component as WindowsUpdateRoute } from "@/app/routes/windows-update";
+import { Component as ApplicationLogsRoute } from "@/app/routes/application-logs";
+import { Component as NetworkLogsRoute } from "@/app/routes/network-logs";
+import { Component as SecurityRoute } from "@/app/routes/security";
+import { Component as SystemFilesRoute } from "@/app/routes/system-files";
+import { Component as ExportLogsRoute } from "@/app/routes/export-logs";
+import { Component as ProcessesRoute } from "@/app/routes/processes";
+import { Component as SoftwareRoute } from "@/app/routes/software";
+import { Component as StartupRoute } from "@/app/routes/startup";
+import { Component as PlaceholderRoute } from "@/app/routes/placeholder";
+import { Component as RemoteRoute } from "@/app/routes/remote";
+import { Component as RemoteServiceManagerRoute } from "@/app/routes/remote-service-manager";
+import { Component as RemoteRegistryRoute } from "@/app/routes/remote-registry";
+import { Component as RdmRoute } from "@/app/routes/rdm";
+import { Component as ScheduledTasksRoute } from "@/app/routes/scheduled-tasks";
+import { Component as DeviceManagerRoute } from "@/app/routes/device-manager";
+import { Component as InstalledSoftwareRoute } from "@/app/routes/installed-software";
+import { Component as NetworkConfigRoute } from "@/app/routes/network-config";
+import { Component as PerfMonitorRoute } from "@/app/routes/perf-monitor";
+import { Component as RegistryBrowserRoute } from "@/app/routes/registry-browser";
+import { Component as FileExplorerRoute } from "@/app/routes/file-explorer";
+import { Component as GpToolsRoute } from "@/app/routes/gp-tools";
+import { Component as TerminalConsoleRoute } from "@/app/routes/terminal-console";
+import { Component as AdUsersRoute } from "@/app/routes/ad-users";
+import { Component as SccmUpdatesRoute } from "@/app/routes/sccm-updates";
+import { Component as SccmActionsRoute } from "@/app/routes/sccm-actions";
+import { Component as SccmSoftwareCenterRoute } from "@/app/routes/sccm-software-center";
+import { Component as AiDiagnosticsRoute } from "@/app/routes/ai-diagnostics";
+import { Component as FixHistoryRoute } from "@/app/routes/fix-history";
+import { Component as IntegrationsRoute } from "@/app/routes/integrations";
+import { Component as TicketsRoute } from "@/app/routes/tickets";
+import { Component as CustomWebhooksRoute } from "@/app/routes/custom-webhooks";
+import { Component as SettingsRoute } from "@/app/routes/settings";
 
 function ShiroLoadingScreen() {
   return (
@@ -63,9 +113,11 @@ function ShiroLoadingScreen() {
 function RootLayout() {
   return (
     <ShiroShell>
-      <AiDiagnosticsProvider>
-        <Outlet />
-      </AiDiagnosticsProvider>
+      <ConfirmProvider>
+        <AiDiagnosticsProvider>
+          <Outlet />
+        </AiDiagnosticsProvider>
+      </ConfirmProvider>
     </ShiroShell>
   );
 }
@@ -188,6 +240,80 @@ function RouteError() {
   );
 }
 
+// ─── Route title map ─────────────────────────────────────────────────────
+const routeTitles: Record<string, string> = {
+  "/": "Dashboard",
+  "/dashboard": "Dashboard",
+  "/fix/quick-fixes": "Quick Fixes",
+  "/fix/services": "Services",
+  "/fix/network": "Network",
+  "/fix/disk": "Disk",
+  "/fix/users": "Users",
+  "/fix/advanced": "Advanced",
+  "/logs/event-logs": "Event Logs",
+  "/logs/windows-update": "Windows Update",
+  "/logs/application": "Application Logs",
+  "/logs/network": "Network Logs",
+  "/logs/security": "Security Logs",
+  "/logs/system-files": "System Files",
+  "/logs/export": "Export Logs",
+  "/tools/system-info": "System Info",
+  "/tools/processes": "Processes",
+  "/tools/software": "Software",
+  "/tools/startup": "Startup",
+  "/tools/shares": "Shares",
+  "/tools/remote": "Remote",
+  "/tools/remote-services": "Remote Services",
+  "/tools/remote-registry": "Remote Registry",
+  "/tools/rdm": "Remote Desktop",
+  "/tools/scheduled-tasks": "Scheduled Tasks",
+  "/tools/device-manager": "Device Manager",
+  "/tools/installed-software": "Installed Software",
+  "/tools/network-config": "Network Config",
+  "/tools/perf-monitor": "Performance Monitor",
+  "/tools/registry-browser": "Registry Browser",
+  "/tools/file-explorer": "File Explorer",
+  "/tools/gp": "Group Policy",
+  "/tools/terminal-console": "Terminal",
+  "/tools/ad-users": "AD Users",
+  "/sccm/updates": "SCCM Updates",
+  "/sccm/actions": "SCCM Actions",
+  "/sccm/software-center": "Software Center",
+  "/ai/diagnostics": "AI Diagnostics",
+  "/ai/fix-history": "Fix History",
+  "/integrations": "Integrations",
+  "/integrations/tickets": "Tickets",
+  "/integrations/custom-webhooks": "Custom Webhooks",
+  "/settings": "Settings",
+};
+
+// ─── Wrapper that sets page title ─────────────────────────────────────────
+function PageTitleWrapper({
+  path,
+  children,
+}: {
+  path: string;
+  children: React.ReactNode;
+}) {
+  const title = routeTitles[path] || "ShiroScout";
+  usePageTitle(title);
+  return <>{children}</>;
+}
+
+// ─── Helper to create a route with error boundary + page title ───
+function route(path: string, PageComponent: React.ComponentType) {
+  return {
+    path,
+    element: (
+      <ErrorBoundary>
+        <PageTitleWrapper path={path}>
+          <PageComponent />
+        </PageTitleWrapper>
+      </ErrorBoundary>
+    ),
+  };
+}
+
 const createAppRouter = () =>
   createBrowserRouter([
     {
@@ -196,113 +322,76 @@ const createAppRouter = () =>
       HydrateFallback: ShiroLoadingScreen,
       children: [
         // ── Overview ──────────────────────────────────────
-        { path: "/", lazy: () => import("@/app/routes/home") },
-        { path: "/dashboard", lazy: () => import("@/app/routes/home") },
+        route("/", HomeRoute),
+        route("/dashboard", HomeRoute),
 
         // ── Fix It ────────────────────────────────────────
-        {
-          path: "/fix/quick-fixes",
-          lazy: () => import("@/app/routes/quick-fixes"),
-        }, // ✅
-        { path: "/fix/services", lazy: () => import("@/app/routes/services") }, // ✅
-        { path: "/fix/network", lazy: () => import("@/app/routes/network") }, // ✅
-        { path: "/fix/disk", lazy: () => import("@/app/routes/disk") }, // ✅
-        { path: "/fix/users", lazy: () => import("@/app/routes/users") }, // ✅
-        { path: "/fix/advanced", lazy: () => import("@/app/routes/advanced") }, // ✅
+        route("/fix/quick-fixes", QuickFixesRoute),
+        route("/fix/services", ServicesRoute),
+        route("/fix/network", NetworkRoute),
+        route("/fix/disk", DiskRoute),
+        route("/fix/users", UsersRoute),
+        route("/fix/advanced", AdvancedRoute),
 
         // ── Logs ──────────────────────────────────────────
-        {
-          path: "/logs/event-logs",
-          lazy: () => import("@/app/routes/event-logs"),
-        }, // ✅
-        {
-          path: "/logs/windows-update",
-          lazy: () => import("@/app/routes/windows-update"),
-        }, // ✅
-        {
-          path: "/logs/application",
-          lazy: () => import("@/app/routes/application-logs"),
-        }, // ✅
-        {
-          path: "/logs/network",
-          lazy: () => import("@/app/routes/network-logs"),
-        }, // ✅
-        { path: "/logs/security", lazy: () => import("@/app/routes/security") }, // ✅
-        {
-          path: "/logs/system-files",
-          lazy: () => import("@/app/routes/system-files"),
-        }, // ✅
-        {
-          path: "/logs/export",
-          lazy: () => import("@/app/routes/export-logs"),
-        }, // ✅
+        route("/logs/event-logs", EventLogsRoute),
+        route("/logs/windows-update", WindowsUpdateRoute),
+        route("/logs/application", ApplicationLogsRoute),
+        route("/logs/network", NetworkLogsRoute),
+        route("/logs/security", SecurityRoute),
+        route("/logs/system-files", SystemFilesRoute),
+        route("/logs/export", ExportLogsRoute),
 
         // ── Tools ─────────────────────────────────────────
-        {
-          path: "/tools/system-info",
-          lazy: () => import("@/app/routes/home"),
-        }, // ✅ (HW details merged into Dashboard)
-        {
-          path: "/tools/processes",
-          lazy: () => import("@/app/routes/processes"),
-        }, // ✅
-        {
-          path: "/tools/software",
-          lazy: () => import("@/app/routes/software"),
-        }, // ✅
-        { path: "/tools/startup", lazy: () => import("@/app/routes/startup") }, // ✅
-        {
-          path: "/tools/shares",
-          lazy: () => import("@/app/routes/placeholder"),
-        },
-        { path: "/tools/remote", lazy: () => import("@/app/routes/remote") }, // ✅
-        { path: "/tools/gp", lazy: () => import("@/app/routes/gp-tools") }, // ✅
-        {
-          path: "/tools/ad-users",
-          lazy: () => import("@/app/routes/ad-users"),
-        }, // ✅
+        route("/tools/system-info", HomeRoute),
+        route("/tools/processes", ProcessesRoute),
+        route("/tools/software", SoftwareRoute),
+        route("/tools/startup", StartupRoute),
+        route("/tools/shares", PlaceholderRoute),
+        route("/tools/remote", RemoteRoute),
+        route("/tools/remote-services", RemoteServiceManagerRoute),
+        route("/tools/remote-registry", RemoteRegistryRoute),
+        route("/tools/rdm", RdmRoute),
+        route("/tools/scheduled-tasks", ScheduledTasksRoute),
+        route("/tools/device-manager", DeviceManagerRoute),
+        route("/tools/installed-software", InstalledSoftwareRoute),
+        route("/tools/network-config", NetworkConfigRoute),
+        route("/tools/perf-monitor", PerfMonitorRoute),
+        route("/tools/registry-browser", RegistryBrowserRoute),
+        route("/tools/file-explorer", FileExplorerRoute),
+        route("/tools/gp", GpToolsRoute),
+        route("/tools/terminal-console", TerminalConsoleRoute),
+        route("/tools/ad-users", AdUsersRoute),
 
         // ── SCCM ──────────────────────────────────────────
-        {
-          path: "/sccm/updates",
-          lazy: () => import("@/app/routes/sccm-updates"),
-        }, // ✅
-        {
-          path: "/sccm/actions",
-          lazy: () => import("@/app/routes/sccm-actions"),
-        }, // ✅
-        {
-          path: "/sccm/software-center",
-          lazy: () => import("@/app/routes/sccm-software-center"),
-        }, // ✅
+        route("/sccm/updates", SccmUpdatesRoute),
+        route("/sccm/actions", SccmActionsRoute),
+        route("/sccm/software-center", SccmSoftwareCenterRoute),
 
         // ── AI ────────────────────────────────────────────
-        {
-          path: "/ai/diagnostics",
-          lazy: () => import("@/app/routes/ai-diagnostics"),
-        }, // ✅
-        {
-          path: "/ai/fix-history",
-          lazy: () => import("@/app/routes/fix-history"),
-        }, // ✅
+        route("/ai/diagnostics", AiDiagnosticsRoute),
+        route("/ai/fix-history", FixHistoryRoute),
 
         // ── Integrations & Tickets ─────────────────────────
-        {
-          path: "/integrations",
-          lazy: () => import("@/app/routes/integrations"),
-        }, // ✅
-        {
-          path: "/integrations/tickets",
-          lazy: () => import("@/app/routes/tickets"),
-        }, // ✅
+        route("/integrations", IntegrationsRoute),
+        route("/integrations/tickets", TicketsRoute),
+        route("/integrations/custom-webhooks", CustomWebhooksRoute),
 
         // ── Settings ──────────────────────────────────────
-        { path: "/settings", lazy: () => import("@/app/routes/settings") }, // ✅
+        route("/settings", SettingsRoute),
       ],
     },
     { path: "*", lazy: () => import("@/app/routes/not-found") },
   ]);
 
+// ═══════════════════════════════════════════════════════════════════════════
+// FIX: Router must be created once (memoized) to prevent re-initialization
+// on every render. Previously, createAppRouter() was called in the render
+// body, which created a new BrowserRouter every time React re-rendered —
+// causing navigate() calls to silently fail due to stale router instances.
+// ═══════════════════════════════════════════════════════════════════════════
+const appRouter = createAppRouter();
+
 export default function AppRouter() {
-  return <RouterProvider router={createAppRouter()} />;
+  return <RouterProvider router={appRouter} />;
 }

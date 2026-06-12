@@ -18,15 +18,26 @@
   },
   "productName": "ShiroScout",
   "version": "0.1.0",
-  "identifier": "com.shiroscout.app",
+  "identifier": "com.shiroscout.desktop",
   "plugins": {
     "process": {
       "active": true
+    },
+    "updater": {
+      "active": true,
+      "dialog": true,
+      "pubkey": "YOUR_UPDATER_PUBLIC_KEY_HERE",
+      "endpoints": [
+        "https://releases.shiroscout.com/update/{{target}}-{{arch}}/{{current_version}}"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   },
   "app": {
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:1420; img-src 'self' data:"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:1420; img-src 'self' data:; form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'"
     },
     "windows": [
       {

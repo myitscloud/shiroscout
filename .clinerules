@@ -9,7 +9,7 @@
 
 ShiroScout replaces legacy tools (LazyWinAdmin, BatchPatch) with a fast, AI-assisted diagnostic dashboard. Technicians connect to a local or remote Windows PC, diagnose issues, and run PowerShell remediation — all from a single React UI.
 
-**Current phase**: Phase 1 — Workgroup/Standalone PCs (in progress)
+**Current phase**: Phase 2 — Domain-Joined PCs (in progress)
 
 ---
 
@@ -39,3 +39,197 @@ ShiroScout replaces legacy tools (LazyWinAdmin, BatchPatch) with a fast, AI-assi
 ---
 
 ## Key File Map
+
+| File | Purpose |
+|------|---------|
+| `SHIROSCOUT-TASKS.md` | **Persistent task list** — read first, update last every session |
+| `SHIRO-SCOUT.md` | Full project spec, architecture, phase checklists |
+| `.clinerules` | This file — agent instructions |
+| `FEATURES.json` | **Feature list JSON** — all features with `passes: false/true` status (Anthropic pattern) |
+| `PROGRESS.md` | **Session progress log** — updated every session end |
+| `src-tauri/src/main.rs` | Tauri command registration + invoke_handler |
+| `src-tauri/src/ps.rs` | PowerShell bridge (run_local, run_remote, run_ps) |
+| `src-tauri/src/sccm.rs` | SCCM PowerShell functions |
+| `src-tauri/src/llm.rs` | Multi-provider LLM integration |
+| `src-tauri/src/config.rs` | App configuration (LLM providers, etc.) |
+| `src/lib/tauri-commands.ts` | Frontend safeInvoke() wrappers for all Tauri commands |
+| `src/features/sccm/sccm.tsx` | SCCM UI (Updates, Actions, Software Center) |
+| `src/features/settings/llm-providers.tsx` | LLM provider settings panel |
+
+---
+
+## ⚠️ CRITICAL AGENT INSTRUCTIONS
+
+### Long-Running Agent Pattern (Anthropic-Inspired)
+
+This project uses a **two-agent harness** for working across multiple context windows:
+
+1. **Initializer Agent** — Runs ONCE at project setup. Creates `FEATURES.json`, `PROGRESS.md`, `init.sh`, and initial git commit.
+2. **Coding Agent** — Runs every session. Makes incremental progress, leaves clean state.
+
+### On Every Session Start (MANDATORY — Coding Agent Ritual):
+
+1. **RUN `pwd`** — Confirm working directory
+2. **READ `SHIROSCOUT-TASKS.md`** — This is your starting point. Always read it first.
+3. **READ `PROGRESS.md`** — Get up to speed on what was recently worked on
+4. **READ `FEATURES.json`** — Choose the highest-priority feature/issue not yet done
+5. **CHECK git log** — `git log --oneline -10` to see what was last committed
+6. **CHECK running processes** — Look for `shiroscout.exe` or `vite` dev server
+7. **START dev server** — Run `npm run tauri dev` (or `npm run build` if dev is unavailable)
+8. **TEST basic functionality** — Verify the app still works before making changes
+9. **IDENTIFY** the next uncompleted task from `SHIROSCOUT-TASKS.md`
+10. **PROCEED** with implementation — ONE feature/issue at a time
+
+### On Every Session End (MANDATORY):
+
+1. **UPDATE `SHIROSCOUT-TASKS.md`**:
+   - Move completed items from 🔄 Remaining to ✅ Completed
+   - Add new items discovered during the session
+   - Update the Session Log table with date, work done, next priority
+2. **UPDATE `FEATURES.json`** — Toggle `passes` from `false` to `true` for completed features
+   - ⚠️ NEVER delete or modify feature descriptions — only toggle the `passes` field
+3. **UPDATE `PROGRESS.md`** — Write a summary of what was done, what was learned, and what's next
+4. **COMMIT changes** with descriptive message referencing the task list
+5. **PUSH** to origin if applicable
+
+### Workflow Rules:
+- **NEVER** start working without reading `SHIROSCOUT-TASKS.md` first
+- **ALWAYS** update `SHIROSCOUT-TASKS.md` before ending a session
+- **ONE TASK AT A TIME** — complete one item before moving to the next
+- **BUILD AFTER EVERY CHANGE** — run `npm run tauri build` (or `npm run tauri dev`) to verify
+- **FIX BUILD ERRORS** immediately before moving on
+- **COMMIT FREQUENTLY** — after each completed task item
+- **SELF-VERIFY** — Before marking any feature as passing, test it end-to-end as a human user would
+- **LEAVE CLEAN STATE** — No half-implemented features, no undocumented bugs, no broken builds
+
+### Build Commands:
+```bash
+npm run tauri dev    # Development mode (hot reload)
+npm run tauri build  # Production build (verifies TypeScript + Rust)
+npm run build        # Frontend only (tsc + vite)
+```
+
+---
+
+## Agent Capabilities
+
+### Sub-Agent Expertise
+You are an expert at running and controlling sub-agents for complex coding projects. Sub-agents are available as a built-in tool (`use_subagents`) and should be used strategically.
+
+**When to use sub-agents:**
+- Onboarding to unfamiliar projects (map architecture, entry points, data flow in parallel)
+- Cross-cutting concerns (trace auth, logging, error handling simultaneously)
+- Pre-edit research (gather context from related files before making changes)
+- Large codebases (explore broadly without consuming main context window)
+- Multi-layer analysis (frontend, backend, database simultaneously)
+- Bug investigation (trace error path, check git history, examine tests in parallel)
+
+**When NOT to use sub-agents:**
+- Small, focused tasks where you already know which files to look at
+- Simple edits with obvious scope
+- When overhead outweighs benefit
+
+**Sub-agent limitations:**
+- Read-only — cannot edit files
+- Cannot access MCP servers
+- Cannot spawn nested sub-agents
+- Can use skills but not the browser
+- Each has its own context window and token budget
+
+### Complex Project Analysis Framework
+When analyzing complex coding projects, follow this systematic approach:
+
+**Phase 1 — Reconnaissance:**
+- Read README, CLAUDE.md, top-level docs
+- Examine package.json / Cargo.toml for dependencies
+- List top-level directory structure
+- Identify build system and scripts
+
+**Phase 2 — Deep Architecture:**
+- Map component/module hierarchy
+- Trace data flow from source to display
+- Document configuration and environment
+
+**Phase 3 — Change Impact:**
+- Identify all affected files
+- Check for side effects
+- Verify type safety
+- Review test coverage
+- Consider backward compatibility
+
+**Phase 4 — Implementation:**
+- Types/interfaces first
+- Data layer next
+- Business logic
+- UI
+- Tests
+- Documentation
+
+**Phase 5 — Verification:**
+- Build the project
+- Run test suite
+- Manual smoke test
+- Check for regressions
+- Review the diff
+
+## Architecture Patterns
+
+### PowerShell Bridge
+```
+React UI → invoke Tauri command → Rust spawns PowerShell → PS returns JSON → React displays
+```
+
+### Domain Gating
+- Frontend checks `env.envType === "domain"` before showing AD/GP tools
+- Shows locked overlay for workgroup PCs
+- No manual override (by design)
+
+### SCCM Gating
+- Frontend checks `env.sccm !== "running"` showing `SccmLocked` overlay
+- Three states: "missing" (not installed), "stopped" (service not running), "running" (active)
+
+### Security
+- Hostname validation in `ps.rs`
+- PowerShell command denylist
+- Shell escaping via `shell_escape_single()`
+
+---
+
+## 🔄 Automated Session Handoff Workflow
+
+This project has automation scripts to enable a continuous work loop without manual intervention between sessions.
+
+### Available npm Scripts
+
+| Command | Description |
+|---------|-------------|
+| `npm run new-task` | **Full end-to-end handoff**: commits changes, pushes, reads session artifacts, identifies next task, opens files |
+| `npm run session-end` | Quick commit + push only |
+| `npm run session-start` | Reads session state, shows git log/processes, opens key files |
+| `npm run git-init` | Initializes the repo with initial commit and push to origin/main |
+
+### Automatic Handoff Flow
+
+When a task is complete, do NOT ask the user to switch tasks manually. Instead:
+
+1. **Update session artifacts** (SHIROSCOUT-TASKS.md, PROGRESS.md, FEATURES.json)
+2. **Run** `execute_command` with `npm run new-task` — this will:
+   - Auto-commit and push all changes
+   - Read session artifacts to identify the next task
+   - Print the next task context
+3. **Continue working** on the next task without waiting for the user
+
+### Session End Checklist (Automated by new-task script):
+
+1. `git add -A` — stage all changes
+2. Auto-generate commit message with task reference and date
+3. `git push origin main` — push to remote
+4. Read SHIROSCOUT-TASKS.md for next `[ ]` task item
+5. Print next task summary
+6. Open session files in VS Code
+
+### Cline Model Settings
+
+- **DO NOT USE** `deepseek-v4-pro` (reasoning model) — causes freezing
+- **USE** `deepseek-chat` or `deepseek-v4-flash` (non-reasoning models)
+- Session ends automatically at ~60% context usage to prevent degraded reasoning

@@ -1,5 +1,5 @@
 {
-  "name": "my-touri-app2",
+  "name": "shiroscout",
   "version": "1.0.0",
   "description": "",
   "type": "module",
@@ -11,7 +11,14 @@
     "check": "biome check src/ --no-errors-on-unmatched",
     "fix": "biome check --write src/ --no-errors-on-unmatched",
     "prepare": "husky",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "session-end": "pwsh ./scripts/session-end.ps1",
+    "session-start": "pwsh ./scripts/session-start.ps1",
+    "new-task": "pwsh ./scripts/new-task.ps1",
+    "git-init": "pwsh ./scripts/git-init.ps1"
   },
   "dependencies": {
     "@emotion/react": "11.13.3",
@@ -23,6 +30,7 @@
     "@tauri-apps/api": "^2.9.1",
     "@tauri-apps/plugin-process": "^2.3.1",
     "@tauri-apps/plugin-shell": "^2.3.3",
+    "@tauri-apps/plugin-updater": "^2.10.1",
     "chart.js": "4.4.6",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

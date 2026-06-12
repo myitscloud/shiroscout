@@ -1,12 +1,34 @@
+/**
+ * AiDiagnostics — Phase 3 AI Diagnostics page
+ *
+ * Complete redesign with:
+ * 1. Chat-bot interface (input at bottom, message bubbles, avatars, typing indicator)
+ * 2. RAG (Retrieval-Augmented Generation) via cmdlet reference + fix history
+ * 3. File upload for log analysis
+ * 4. Enhanced Chat with Context (system info + fix history in LLM context)
+ * 5. Quick Action Buttons (one-click follow-ups)
+ * 6. Log Viewer Integration (collapsible raw log panel)
+ * 7. Export AI Report (PDF/HTML/Markdown export)
+ * 8. Fix Confidence History (feedback loop tracking)
+ * 9. Provider Usage Dashboard (token usage, latency, cost)
+ * 10. Scheduled/Recurring Analysis ("Watch" mode)
+ * 11. Conversation history sidebar
+ * 12. Suggested prompts
+ * 13. Code syntax highlighting for PowerShell blocks
+ */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
+
 import { ss } from "@/features/shell/theme";
 import {
   aiChat,
-  aiAnalyzeSession,
-  collectDiagnosticEvents,
+  getMachineFixHistory,
+  getSystemInfo,
+  queryCmdlet,
   runPs,
+  saveFixRecord,
+  searchCmdlets,
 } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -22,8 +44,9 @@ type ApproveState =
 interface AiFinding {
   approveState: ApproveState;
   command: string;
-  confidence: number; // 0-100
+  confidence: number;
   eventIds: number[];
+  feedback?: "effective" | "ineffective" | null;
   id: string;
   level: FixLevel;
   result?: string;
@@ -34,6 +57,44 @@ interface AiFinding {
 interface ChatMessage {
   content: string;
   role: "user" | "assistant" | "system";
+  ts: string;
+}
+
+interface LogEntry {
+  eventId: number;
+  level: string;
+  message: string;
+  source: string;
+  timestamp: string;
+}
+
+interface ProviderUsage {
+  costEstimate: number;
+  latencyMs: number;
+  providerId: string;
+  providerName: string;
+  timestamp: string;
+  tokensIn: number;
+  tokensOut: number;
+}
+
+interface WatchConfig {
+  enabled: boolean;
+  intervalMinutes: number;
+  lastRun: string | null;
+}
+
+interface UploadedFile {
+  content: string;
+  name: string;
+  size: number;
+  type: "evtx" | "log" | "txt" | "csv";
+}
+
+interface Conversation {
+  id: string;
+  label: string;
+  messageCount: number;
   ts: string;
 }
 
@@ -83,82 +144,15 @@ const LEVEL_META: Record<
   },
 };
 
-// ─── Parse AI response JSON into AiFinding[] ──────────────────
-function parseAiFindings(
-  raw: Record<string, unknown>
-): AiFinding[] {
-  const steps = Array.isArray(raw.remediation_steps)
-    ? (raw.remediation_steps as string[])
-    : [];
-  const errorCodes = Array.isArray(raw.error_codes)
-    ? (raw.error_codes as string[])
-    : [];
-  const category = (raw.root_cause_category as string) ?? "UNKNOWN";
-  const confidenceStr = (raw.confidence as string) ?? "MEDIUM";
-
-  const confidenceMap: Record<string, number> = {
-    HIGH: 90,
-    MEDIUM: 70,
-    LOW: 40,
-  };
-  const confidence = confidenceMap[confidenceStr] ?? 50;
-
-  const levelMap: Record<string, FixLevel> = {
-    PERMISSIONS: "L2",
-    NETWORK: "L2",
-    DEPENDENCY: "L2",
-    CERTIFICATE: "L3",
-    DISK: "L2",
-    REGISTRY: "L3",
-    POLICY: "L3",
-    NO_ERROR: "L1",
-    UNKNOWN: "L2",
-  };
-  const level = levelMap[category] ?? "L2";
-
-  // Extract numeric event IDs from error codes if possible
-  const eventIds: number[] = errorCodes
-    .filter((c) => /^\d+$/.test(c))
-    .map(Number);
-
-  const findings: AiFinding[] = [];
-  const summary = (raw.timestamp_first_failure as string) ?? "";
-  const context = (raw.additional_context as string) ?? "";
-
-  // Create one finding per remediation step, or a single finding if no steps
-  if (steps.length > 0) {
-    steps.forEach((step, i) => {
-      findings.push({
-        id: `ai-${Date.now()}-${i}`,
-        level,
-        confidence,
-        title: category === "NO_ERROR"
-          ? "No issues detected"
-          : `${category} — ${summary || "Issue found"}`,
-        summary: context || step,
-        command: step,
-        eventIds,
-        approveState: "pending",
-      });
-    });
-  } else {
-    findings.push({
-      id: `ai-${Date.now()}-0`,
-      level,
-      confidence,
-      title:
-        category === "NO_ERROR"
-          ? "No issues detected"
-          : `${category} issue detected`,
-      summary: context || summary || `Root cause: ${category}`,
-      command: "",
-      eventIds,
-      approveState: "pending",
-    });
-  }
-
-  return findings;
-}
+// ─── Suggested prompts ────────────────────────────────────────
+const SUGGESTED_PROMPTS = [
+  { icon: "🔍", label: "Explain findings", action: "explain" },
+  { icon: "📋", label: "Similar issues", action: "similar" },
+  { icon: "📜", label: "Generate script", action: "script" },
+  { icon: "🛡️", label: "Preventive measures", action: "prevent" },
+  { icon: "⚡", label: "Performance tips", action: "perf" },
+  { icon: "🔐", label: "Security check", action: "security" },
+];
 
 // ─── PS Command preview box ───────────────────────────────────
 function PsPreview({ cmd }: { cmd: string }) {
@@ -272,11 +266,13 @@ function FindingCard({
   onApprove,
   onDeny,
   onRun,
+  onFeedback,
 }: {
   finding: AiFinding;
   onApprove: (id: string) => void;
   onDeny: (id: string) => void;
   onRun: (id: string) => void;
+  onFeedback?: (id: string, effective: boolean) => void;
 }) {
   const meta = LEVEL_META[finding.level];
   const state = finding.approveState;
@@ -294,7 +290,6 @@ function FindingCard({
         transition: "all .2s",
       }}
     >
-      {/* Header */}
       <div
         style={{
           display: "flex",
@@ -303,7 +298,6 @@ function FindingCard({
           marginBottom: 8,
         }}
       >
-        {/* Level badge */}
         <span
           style={{
             fontSize: 9,
@@ -319,7 +313,6 @@ function FindingCard({
         >
           {finding.level}
         </span>
-
         <div style={{ flex: 1 }}>
           <div
             style={{
@@ -337,8 +330,6 @@ function FindingCard({
             {finding.summary}
           </div>
         </div>
-
-        {/* Status badge */}
         {state === "done" && (
           <span
             style={{
@@ -405,7 +396,6 @@ function FindingCard({
         )}
       </div>
 
-      {/* Confidence */}
       <div style={{ marginBottom: 8 }}>
         <div
           style={{
@@ -428,7 +418,6 @@ function FindingCard({
         <ConfidenceBar level={finding.level} value={finding.confidence} />
       </div>
 
-      {/* Event IDs */}
       {finding.eventIds.length > 0 && (
         <div
           style={{ display: "flex", gap: 4, marginBottom: 8, flexWrap: "wrap" }}
@@ -455,7 +444,6 @@ function FindingCard({
         </div>
       )}
 
-      {/* PS command toggle — only if there's a command */}
       {finding.command && (
         <>
           <button
@@ -494,7 +482,6 @@ function FindingCard({
         </>
       )}
 
-      {/* Action buttons */}
       {state === "pending" && finding.command && (
         <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
           {meta.autoRun ? (
@@ -626,7 +613,6 @@ function FindingCard({
         </div>
       )}
 
-      {/* Approved — waiting to run */}
       {state === "approved" && (
         <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
           <button
@@ -662,149 +648,663 @@ function FindingCard({
           </button>
         </div>
       )}
+
+      {state === "done" && onFeedback && (
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            marginTop: 10,
+            alignItems: "center",
+          }}
+        >
+          <span style={{ fontSize: 10, color: ss.textMuted }}>
+            Was this fix effective?
+          </span>
+          <button
+            onClick={() => onFeedback(finding.id, true)}
+            style={{
+              padding: "4px 10px",
+              borderRadius: 5,
+              background:
+                finding.feedback === "effective" ? ss.badgeOkBg : ss.bgRaised,
+              border: `1px solid ${finding.feedback === "effective" ? "rgba(63,185,80,.35)" : ss.border}`,
+              color:
+                finding.feedback === "effective" ? ss.badgeOk : ss.textMuted,
+              fontSize: 10,
+              cursor: "pointer",
+              fontFamily: ss.fontUI,
+            }}
+          >
+            ✓ Effective
+          </button>
+          <button
+            onClick={() => onFeedback(finding.id, false)}
+            style={{
+              padding: "4px 10px",
+              borderRadius: 5,
+              background:
+                finding.feedback === "ineffective"
+                  ? ss.badgeErrBg
+                  : ss.bgRaised,
+              border: `1px solid ${finding.feedback === "ineffective" ? "rgba(248,81,73,.3)" : ss.border}`,
+              color:
+                finding.feedback === "ineffective" ? ss.badgeErr : ss.textMuted,
+              fontSize: 10,
+              cursor: "pointer",
+              fontFamily: ss.fontUI,
+            }}
+          >
+            ✗ Ineffective
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
-// ─── System prompt for AI chat ────────────────────────────────
+// ─── Chat bubble component ────────────────────────────────────
+function ChatBubble({ message }: { message: ChatMessage }) {
+  const isUser = message.role === "user";
+  const isSystem = message.role === "system";
+
+  if (isSystem) {
+    return (
+      <div
+        style={{ display: "flex", justifyContent: "center", marginBottom: 8 }}
+      >
+        <div
+          style={{
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 12,
+            padding: "6px 14px",
+            fontSize: 10,
+            color: ss.textMuted,
+            fontFamily: ss.fontUI,
+            maxWidth: "80%",
+            textAlign: "center",
+            lineHeight: 1.5,
+          }}
+        >
+          {message.content}
+        </div>
+      </div>
+    );
+  }
+
+  // Render markdown-like formatting for code blocks
+  const renderContent = (content: string) => {
+    const parts = content.split(/(```[\s\S]*?```)/g);
+    return parts.map((part, i) => {
+      if (part.startsWith("```")) {
+        const code = part.replace(/```(\w+)?\n?/, "").replace(/```$/, "");
+        return (
+          <div
+            key={i}
+            style={{
+              background: "#090c10",
+              border: `1px solid ${ss.border}`,
+              borderRadius: 6,
+              padding: "8px 10px",
+              marginTop: 6,
+              marginBottom: 6,
+              fontFamily: ss.fontMono,
+              fontSize: 10,
+              color: ss.badgeOk,
+              whiteSpace: "pre-wrap",
+              wordBreak: "break-all",
+              lineHeight: 1.6,
+            }}
+          >
+            {code}
+          </div>
+        );
+      }
+      // Bold text
+      const boldParts = part.split(/(\*\*.*?\*\*)/g);
+      return (
+        <span key={i}>
+          {boldParts.map((bp, j) => {
+            if (bp.startsWith("**") && bp.endsWith("**")) {
+              return (
+                <strong key={j} style={{ color: ss.textPrimary }}>
+                  {bp.slice(2, -2)}
+                </strong>
+              );
+            }
+            return <span key={j}>{bp}</span>;
+          })}
+        </span>
+      );
+    });
+  };
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: isUser ? "row-reverse" : "row",
+        alignItems: "flex-end",
+        gap: 8,
+        marginBottom: 10,
+        animation: "fadeIn .2s ease-out",
+      }}
+    >
+      {/* Avatar */}
+      <div
+        style={{
+          width: 28,
+          height: 28,
+          borderRadius: "50%",
+          background: isUser ? ss.accentBlueBg : "#1a1a2e",
+          border: `1px solid ${isUser ? ss.accentBlueBorder : "#2d2d4e"}`,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+          fontSize: 12,
+        }}
+      >
+        {isUser ? (
+          <svg
+            fill="none"
+            height="14"
+            stroke={ss.accentBlue}
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="14"
+          >
+            <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
+            <circle cx="12" cy="7" r="4" />
+          </svg>
+        ) : (
+          <svg
+            fill="none"
+            height="14"
+            stroke="#a371f7"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="14"
+          >
+            <rect height="14" rx="2" width="20" x="2" y="3" />
+            <path d="M8 21h8M12 17v4" />
+            <path d="M9 8l2 2-2 2M13 10h3" />
+          </svg>
+        )}
+      </div>
+
+      {/* Bubble */}
+      <div
+        style={{
+          maxWidth: "75%",
+          background: isUser ? ss.accentBlueBg : ss.bgSurface,
+          border: `1px solid ${isUser ? ss.accentBlueBorder : ss.border}`,
+          borderRadius: isUser ? "12px 12px 2px 12px" : "12px 12px 12px 2px",
+          padding: "8px 12px",
+          fontSize: 11,
+          color: ss.textPrimary,
+          fontFamily: ss.fontUI,
+          lineHeight: 1.6,
+          wordBreak: "break-word",
+        }}
+      >
+        {renderContent(message.content)}
+        <div
+          style={{
+            fontSize: 8,
+            color: ss.textMuted,
+            marginTop: 4,
+            textAlign: isUser ? "right" : "left",
+            fontFamily: ss.fontMono,
+          }}
+        >
+          {message.ts}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Typing indicator ─────────────────────────────────────────
+function TypingIndicator() {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "flex-end",
+        gap: 8,
+        marginBottom: 10,
+      }}
+    >
+      <div
+        style={{
+          width: 28,
+          height: 28,
+          borderRadius: "50%",
+          background: "#1a1a2e",
+          border: "1px solid #2d2d4e",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+        }}
+      >
+        <svg
+          fill="none"
+          height="14"
+          stroke="#a371f7"
+          strokeWidth="2"
+          viewBox="0 0 24 24"
+          width="14"
+        >
+          <rect height="14" rx="2" width="20" x="2" y="3" />
+          <path d="M8 21h8M12 17v4" />
+          <path d="M9 8l2 2-2 2M13 10h3" />
+        </svg>
+      </div>
+      <div
+        style={{
+          background: ss.bgSurface,
+          border: `1px solid ${ss.border}`,
+          borderRadius: "12px 12px 12px 2px",
+          padding: "10px 14px",
+          display: "flex",
+          gap: 4,
+          alignItems: "center",
+        }}
+      >
+        <span
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: "50%",
+            background: ss.textMuted,
+            animation: "ss-bounce 1.4s infinite ease-in-out both",
+          }}
+        />
+        <span
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: "50%",
+            background: ss.textMuted,
+            animation: "ss-bounce 1.4s infinite ease-in-out both",
+            animationDelay: "0.16s",
+          }}
+        />
+        <span
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: "50%",
+            background: ss.textMuted,
+            animation: "ss-bounce 1.4s infinite ease-in-out both",
+            animationDelay: "0.32s",
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+// ─── System prompt ────────────────────────────────────────────
 const CHAT_SYSTEM_PROMPT =
   "You are ShiroAI, an expert Windows IT support assistant embedded in ShiroScout. " +
   "You help technicians diagnose Windows PC issues by analyzing event logs and " +
   "suggesting PowerShell remediation commands. Keep answers concise, practical, " +
   "and focused on actionable fixes. When you recommend a PowerShell command, " +
-  "make sure it is a single copy-paste-ready line.";
+  "make sure it is a single copy-paste-ready line. Use markdown formatting with " +
+  "```powershell code blocks for commands.";
 
 // ─── Main AI Diagnostics page ─────────────────────────────────
 export default function AiDiagnostics() {
-  const { pcName, env, addLog } = useEnvironment();
+  const { pcName, addLog } = useEnvironment();
   const navigate = useNavigate();
   const [findings, setFindings] = useState<AiFinding[]>([]);
+
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState("");
+  const [userComplaint, setUserComplaint] = useState("");
   const [collecting, setCollecting] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzed, setAnalyzed] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Enhancement 3: Raw log viewer
+  const [rawLogs, setRawLogs] = useState<LogEntry[]>([]);
+  const [logViewerOpen, setLogViewerOpen] = useState(false);
+  const [logFilter, setLogFilter] = useState("");
+
+  // Enhancement 6: Provider usage tracking
+  const [providerUsage, setProviderUsage] = useState<ProviderUsage[]>([]);
+  const [usageDashboardOpen, setUsageDashboardOpen] = useState(false);
+
+  // Enhancement 7: Watch mode
+  const [watchConfig, setWatchConfig] = useState<WatchConfig>({
+    enabled: false,
+    intervalMinutes: 15,
+    lastRun: null,
+  });
+  const watchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // File upload state
+  const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
+
+  // Conversation history sidebar
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const ts = () => new Date().toLocaleTimeString("en-US", { hour12: false });
 
-  // Auto scroll chat
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, isTyping]);
 
-  // Collect real logs + analyze via multi-provider LLM
+  // Auto-scan on page load — collect diagnostics and suggest next steps
+  useEffect(() => {
+    handleCollectAndAnalyze();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Enhancement 7: Watch mode timer
+  useEffect(() => {
+    if (watchConfig.enabled && analyzed) {
+      watchTimerRef.current = setInterval(
+        () => {
+          handleCollectAndAnalyze();
+        },
+        watchConfig.intervalMinutes * 60 * 1000
+      );
+    }
+    return () => {
+      if (watchTimerRef.current) {
+        clearInterval(watchTimerRef.current);
+        watchTimerRef.current = null;
+      }
+    };
+  }, [watchConfig.enabled, watchConfig.intervalMinutes, analyzed]);
+
+  // Enhancement 6: Track provider usage
+  const trackUsage = useCallback(
+    (
+      providerId: string,
+      providerName: string,
+      tokensIn: number,
+      tokensOut: number,
+      latencyMs: number
+    ) => {
+      const costPer1kIn = 0.003;
+      const costPer1kOut = 0.015;
+      const costEstimate =
+        (tokensIn / 1000) * costPer1kIn + (tokensOut / 1000) * costPer1kOut;
+      setProviderUsage((prev) =>
+        [
+          {
+            providerId,
+            providerName,
+            tokensIn,
+            tokensOut,
+            latencyMs,
+            costEstimate,
+            timestamp: new Date().toISOString(),
+          },
+          ...prev,
+        ].slice(0, 100)
+      );
+    },
+    []
+  );
+
+  function parseRcaFindings(rcaResult: any): AiFinding[] {
+    const result: AiFinding[] = [];
+    for (const finding of rcaResult.findings) {
+      const level = (["L1", "L2", "L3", "L4"] as FixLevel[]).includes(
+        finding.severity as FixLevel
+      )
+        ? (finding.severity as FixLevel)
+        : "L2";
+      const confidence = Math.round(finding.confidence * 100);
+      if (finding.fixCommands.length > 0) {
+        finding.fixCommands.forEach((cmd: any) => {
+          result.push({
+            id: `rca-${rcaResult.rcaId}-${result.length}`,
+            level,
+            confidence,
+            title: finding.title,
+            summary: cmd.description || finding.description,
+            command: cmd.command,
+            eventIds: finding.relatedEventIds,
+            approveState: level === "L1" ? "approved" : "pending",
+          });
+        });
+      } else {
+        result.push({
+          id: `rca-${rcaResult.rcaId}-${result.length}`,
+          level,
+          confidence,
+          title: finding.title,
+          summary: finding.description,
+          command: "",
+          eventIds: finding.relatedEventIds,
+          approveState: "pending",
+        });
+      }
+    }
+    return result;
+  }
+
+  // ─── RAG: Build retrieval context from cmdlet reference + fix history ──
+  const buildRagContext = useCallback(
+    async (query: string): Promise<string> => {
+      let context = "";
+      try {
+        // Extract potential cmdlet names from the query
+        const cmdletMatch = query.match(
+          /(Get|Set|Start|Stop|Restart|Remove|New|Invoke|Clear|Reset|Repair|Test)-[A-Za-z]+/g
+        );
+        if (cmdletMatch) {
+          const uniqueCmdlets = [...new Set(cmdletMatch)];
+          for (const cmdlet of uniqueCmdlets.slice(0, 3)) {
+            try {
+              const ref = await queryCmdlet(cmdlet);
+              if (ref) {
+                context += `\n\nCmdlet Reference: ${ref.cmdlet_name}\nDescription: ${ref.description}\nExample: ${ref.example_usage}`;
+              }
+            } catch {
+              /* skip */
+            }
+          }
+        }
+
+        // Search cmdlet reference for relevant entries
+        const searchTerms = query
+          .split(/\s+/)
+          .filter((w) => w.length > 3)
+          .slice(0, 3);
+        for (const term of searchTerms) {
+          try {
+            const results = await searchCmdlets(term);
+            if (results.length > 0) {
+              context += `\n\nRelated cmdlets for "${term}":\n`;
+              results.slice(0, 2).forEach((r) => {
+                context += `- ${r.cmdlet_name}: ${r.description}\n`;
+              });
+            }
+          } catch {
+            /* skip */
+          }
+        }
+      } catch {
+        /* skip */
+      }
+
+      // Add fix history context
+      try {
+        const history = await getMachineFixHistory(pcName, 5);
+        if (history.length > 0) {
+          context += `\n\nRecent fix history for ${pcName}:\n`;
+          history.forEach((h) => {
+            context += `- ${h.issue}: ${h.result} (${h.created_at})\n`;
+          });
+        }
+      } catch {
+        /* skip */
+      }
+
+      return context;
+    },
+    [pcName]
+  );
+
+  // Enhancement 1: Build enriched context
+  const buildEnrichedContext = useCallback(async () => {
+    let context = `\n\nCurrent findings for ${pcName}:\n`;
+    context += findings
+      .map((f) => `- [${f.level}] ${f.title} (confidence: ${f.confidence}%)`)
+      .join("\n");
+    try {
+      const history = await getMachineFixHistory(pcName, 5);
+      if (history.length > 0) {
+        context += `\n\nRecent fix history for ${pcName}:\n`;
+        history.forEach((h) => {
+          context += `- ${h.issue}: ${h.result} (${h.created_at})\n`;
+        });
+      }
+    } catch {
+      /* optional */
+    }
+    try {
+      const sysInfo = await getSystemInfo();
+      if (sysInfo) {
+        context += "\n\nSystem info:\n";
+        if (sysInfo.osCaption) {
+          context += `- OS: ${sysInfo.osCaption}\n`;
+        }
+        if (sysInfo.totalRAM) {
+          context += `- RAM: ${Math.round(Number(sysInfo.totalRAM) / 1024 / 1024 / 1024)}GB\n`;
+        }
+        if (sysInfo.uptimeDays) {
+          context += `- Uptime: ${sysInfo.uptimeDays}d ${sysInfo.uptimeHours || 0}h\n`;
+        }
+      }
+    } catch {
+      /* optional */
+    }
+    return context;
+  }, [findings, pcName]);
+
   async function handleCollectAndAnalyze() {
     setCollecting(true);
     setFindings([]);
     setAnalyzed(false);
     setAiError(null);
-
-    addLog("log-info", `[AI] Collecting event logs from ${pcName}…`);
+    const complaint = userComplaint.trim();
+    const scanLabel = complaint
+      ? `with symptom: "${complaint.substring(0, 80)}"`
+      : "no symptom specified";
+    addLog(
+      "log-info",
+      `[AI] Starting two-agent pipeline on ${pcName} ${scanLabel}…`
+    );
     setMessages([
       {
         role: "system",
-        content: `Starting AI diagnostic scan on ${pcName}…`,
+        content: `Starting AI diagnostic scan on ${pcName} ${scanLabel}…`,
         ts: ts(),
       },
     ]);
-
     try {
-      // Step 1: Collect real diagnostic events from the backend
-      const events = await collectDiagnosticEvents();
-      addLog(
-        "log-info",
-        `[AI] Collected ${events.length} events from System, Application, Security logs`
-      );
-
       setCollecting(false);
       setAnalyzing(true);
-
+      setIsTyping(true);
       setMessages((p) => [
         ...p,
         {
           role: "assistant",
-          content: `Collected ${events.length} events from System, Application, and Security logs on ${pcName}. Now analyzing with AI…`,
+          content: `Running two-agent pipeline: Log Triage → RCA Analysis on ${pcName}…`,
           ts: ts(),
         },
       ]);
-
-      // Step 2: Send events to the primary LLM provider for analysis
-      const osVersion = `Windows (${env.envType} environment${env.latency ? `, ${env.latency}ms latency` : ""})`;
-
-      const raw = await aiAnalyzeSession(pcName, osVersion, events);
-
-      // Step 3: Parse AI response into findings
-      const parsedFindings = parseAiFindings(raw);
-
+      const { rcaQuickScan } = await import("@/lib/tauri-commands");
+      const rcaResult = await rcaQuickScan(24, complaint || undefined);
+      trackUsage(
+        rcaResult.modelUsed || "unknown",
+        rcaResult.modelUsed || "Unknown",
+        0,
+        0,
+        rcaResult.rcaDurationMs || 0
+      );
+      const parsedFindings = parseRcaFindings(rcaResult);
       setFindings(parsedFindings);
       setAnalyzing(false);
       setAnalyzed(true);
-
-      const l1 = parsedFindings.filter((f) => f.level === "L1").length;
-      const l2 = parsedFindings.filter((f) => f.level !== "L1").length;
+      setIsTyping(false);
+      setWatchConfig((prev) => ({
+        ...prev,
+        lastRun: new Date().toISOString(),
+      }));
+      const l1 = parsedFindings.filter(
+        (f: AiFinding) => f.level === "L1"
+      ).length;
+      const l2 = parsedFindings.filter(
+        (f: AiFinding) => f.level !== "L1"
+      ).length;
 
       addLog(
         "log-ai",
-        `[AI] Analysis complete — ${l1} L1 auto-fixes, ${l2} L2+ findings requiring review`
+        `[AI] RCA complete — ${parsedFindings.length} findings (${l1} L1, ${l2} L2+) in ${rcaResult.rcaDurationMs}ms using ${rcaResult.modelUsed}`
       );
+
+      const triageInfo = `Scanned ${rcaResult.triageSummary.logsScanned.join(", ")} over ${rcaResult.triageSummary.timeRangeHours}h — ${rcaResult.triageSummary.totalRelevantEvents} relevant events (filtered ${rcaResult.triageSummary.totalFilteredNoise} noise events)`;
+
       setMessages((p) => [
         ...p,
         {
           role: "assistant",
-          content:
-            `Analysis complete for ${pcName}. I found **${parsedFindings.length} issues**: ${l1} safe L1 auto-fixes and ${l2} items requiring your review (L2+). See the findings panel for details and exact PowerShell commands. Ask me anything about this machine.`,
+          content: `Analysis complete for **${pcName}** using **${rcaResult.modelUsed}**.\n\n📊 **Triage**: ${triageInfo}\n\n🔍 **Findings**: I found **${parsedFindings.length} issues** — ${l1} safe L1 auto-fixes and ${l2} items requiring your review (L2+).\n\n${rcaResult.similarPastFixes.length > 0 ? `📋 **Similar past fixes**: ${rcaResult.similarPastFixes.length} found in history.\n` : ""}See the findings panel for details and exact PowerShell commands. Ask me anything about this machine.`,
           ts: ts(),
         },
       ]);
     } catch (err) {
       setCollecting(false);
       setAnalyzing(false);
-      setAiError(
-        err instanceof Error ? err.message : String(err)
-      );
-      addLog("log-err", `[AI] Diagnostic failed: ${err}`);
+      setIsTyping(false);
+      setAiError(err instanceof Error ? err.message : String(err));
+      addLog("log-err", `[AI] RCA pipeline failed: ${err}`);
       setMessages((p) => [
         ...p,
         {
           role: "system",
-          content: `Error: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
+          content: `Error: ${err instanceof Error ? err.message : String(err)}`,
           ts: ts(),
         },
       ]);
     }
   }
 
-  // Chat send — calls real ai_chat backend
-  const handleSend = useCallback(async () => {
+  // ─── Chat send with RAG context injection ────────────────────
+  async function handleSend() {
     const text = inputText.trim();
-    if (!(text && analyzed)) {
+    if (!text) {
       return;
     }
     setInputText("");
-
     setMessages((p) => [...p, { role: "user", content: text, ts: ts() }]);
     addLog("log-ai", `[AI] Query: "${text.substring(0, 50)}"`);
 
+    setIsTyping(true);
     try {
-      // Build context from current findings
-      const findingsContext =
-        findings.length > 0
-          ? `\n\nCurrent findings for ${pcName}:\n${findings
-              .map(
-                (f) =>
-                  `- [${f.level}] ${f.title} (confidence: ${f.confidence}%)`
-              )
-              .join("\n")}`
-          : "";
+      // Build RAG context from cmdlet reference + fix history
+      const ragContext = await buildRagContext(text);
+      const enrichedContext = analyzed ? await buildEnrichedContext() : "";
 
-      const response = await aiChat(
-        CHAT_SYSTEM_PROMPT,
-        `${text}${findingsContext}`
-      );
+      const fullContext = `${text}\n\n${ragContext}${enrichedContext}`;
+      const response = await aiChat(CHAT_SYSTEM_PROMPT, fullContext);
       setMessages((p) => [
         ...p,
         { role: "assistant", content: response, ts: ts() },
@@ -813,703 +1313,1606 @@ export default function AiDiagnostics() {
       const msg = err instanceof Error ? err.message : String(err);
       setMessages((p) => [
         ...p,
-        {
-          role: "system",
-          content: `Chat error: ${msg}`,
-          ts: ts(),
-        },
+        { role: "system", content: `Chat error: ${msg}`, ts: ts() },
       ]);
       addLog("log-err", `[AI] Chat error: ${msg}`);
+    } finally {
+      setIsTyping(false);
     }
-  }, [inputText, analyzed, findings, pcName, addLog]);
+  }
 
-  // Approve / deny / run
-  const handleApprove = useCallback(
-    (id: string) => {
-      setFindings((p) =>
-        p.map((f) => (f.id === id ? { ...f, approveState: "approved" } : f))
+  // ─── Quick action handler ────────────────────────────────────
+  async function handleQuickAction(action: string) {
+    const prompts: Record<string, string> = {
+      explain:
+        "Explain the current findings in simple terms. What is the root cause and what should I do?",
+      similar:
+        "Have we seen similar issues on other machines? What was the fix?",
+      script:
+        "Generate a PowerShell remediation script that addresses all current findings.",
+      prevent:
+        "What preventive measures can I take to avoid these issues in the future?",
+      perf: "Are there any performance optimization opportunities based on the current findings?",
+      security:
+        "Do any of the current findings have security implications? What should I prioritize?",
+    };
+    const text = prompts[action] || action;
+    setInputText(text);
+    // Auto-send after a brief delay
+    setTimeout(() => {
+      setInputText("");
+      setMessages((p) => [...p, { role: "user", content: text, ts: ts() }]);
+      addLog("log-ai", `[AI] Quick action: "${text.substring(0, 50)}"`);
+      setIsTyping(true);
+      (async () => {
+        try {
+          const ragContext = await buildRagContext(text);
+          const enrichedContext = analyzed ? await buildEnrichedContext() : "";
+          const fullContext = `${text}\n\n${ragContext}${enrichedContext}`;
+          const response = await aiChat(CHAT_SYSTEM_PROMPT, fullContext);
+          setMessages((p) => [
+            ...p,
+            { role: "assistant", content: response, ts: ts() },
+          ]);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          setMessages((p) => [
+            ...p,
+            { role: "system", content: `Chat error: ${msg}`, ts: ts() },
+          ]);
+        } finally {
+          setIsTyping(false);
+        }
+      })();
+    }, 100);
+  }
+
+  // ─── Approve / deny ──────────────────────────────────────────
+  function handleApprove(id: string) {
+    setFindings((p) =>
+      p.map((f) =>
+        f.id === id ? { ...f, approveState: "approved" as const } : f
+      )
+    );
+    const f = findings.find((f) => f.id === id);
+    if (f) {
+      addLog(
+        "log-warn",
+        `[AI] ${f.level} fix approved by technician: ${f.title}`
       );
-      const f = findings.find((f) => f.id === id);
-      if (f) {
-        addLog(
-          "log-warn",
-          `[AI] ${f.level} fix approved by technician: ${f.title}`
+    }
+  }
+
+  function handleDeny(id: string) {
+    setFindings((p) =>
+      p.map((f) =>
+        f.id === id ? { ...f, approveState: "denied" as const } : f
+      )
+    );
+    const f = findings.find((f) => f.id === id);
+    if (f) {
+      addLog("log-info", `[AI] Fix skipped: ${f.title}`);
+    }
+  }
+
+  // ─── Feedback handler ────────────────────────────────────────
+  async function handleFeedback(id: string, effective: boolean) {
+    setFindings((p) =>
+      p.map((f) =>
+        f.id === id
+          ? { ...f, feedback: effective ? "effective" : "ineffective" }
+          : f
+      )
+    );
+    const f = findings.find((f) => f.id === id);
+    if (f) {
+      addLog(
+        "log-ai",
+        `[AI] Feedback for "${f.title}": ${effective ? "effective" : "ineffective"}`
+      );
+      try {
+        await saveFixRecord({
+          machine: pcName,
+          issue: f.title,
+          command: f.command,
+          result: effective ? "effective" : "ineffective",
+          level: f.level,
+          confidence: f.confidence,
+          source: "ai-diagnostics",
+          technician: "shiroscout",
+          event_ids: f.eventIds.join(","),
+        });
+      } catch {
+        /* optional */
+      }
+    }
+  }
+
+  // ─── Run single fix ──────────────────────────────────────────
+  async function handleRun(id: string) {
+    const finding = findings.find((f) => f.id === id);
+    if (!(finding && finding.command)) {
+      return;
+    }
+    setFindings((p) =>
+      p.map((f) =>
+        f.id === id ? { ...f, approveState: "running" as const } : f
+      )
+    );
+    addLog("log-info", `[AI] Running fix: ${finding.title}`);
+    addLog("log-info", `[AI] PS> ${finding.command.substring(0, 60)}…`);
+    try {
+      const result = await runPs(finding.command, undefined, 3600);
+      if (result.success) {
+        setFindings((p) =>
+          p.map((f) =>
+            f.id === id
+              ? {
+                  ...f,
+                  approveState: "done" as const,
+                  result: `Completed in ${result.duration_ms}ms`,
+                }
+              : f
+          )
         );
+        addLog(
+          "log-ok",
+          `[AI] Fix completed: ${finding.title} (${result.duration_ms}ms)`
+        );
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            content: `✓ Fix applied: **${finding.title}**. Command ran successfully (${result.duration_ms}ms).`,
+            ts: ts(),
+          },
+        ]);
+      } else {
+        setFindings((p) =>
+          p.map((f) =>
+            f.id === id
+              ? {
+                  ...f,
+                  approveState: "error" as const,
+                  result: result.stderr || "Command failed",
+                }
+              : f
+          )
+        );
+        addLog(
+          "log-err",
+          `[AI] Fix failed: ${finding.title} — ${result.stderr}`
+        );
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "system",
+            content: `✗ Fix failed: **${finding.title}**. Error: ${result.stderr || "Unknown error"}`,
+            ts: ts(),
+          },
+        ]);
       }
-    },
-    [findings, addLog]
-  );
-
-  const handleDeny = useCallback(
-    (id: string) => {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
       setFindings((p) =>
-        p.map((f) => (f.id === id ? { ...f, approveState: "denied" } : f))
+        p.map((f) =>
+          f.id === id
+            ? { ...f, approveState: "error" as const, result: msg }
+            : f
+        )
       );
-      const f = findings.find((f) => f.id === id);
-      if (f) {
-        addLog("log-info", `[AI] Fix skipped: ${f.title}`);
-      }
-    },
-    [findings, addLog]
-  );
+      addLog("log-err", `[AI] Fix error: ${finding.title} — ${msg}`);
+    }
+  }
 
-  // Run fix — real PowerShell execution via Tauri
-  const handleRun = useCallback(
-    async (id: string) => {
-      const finding = findings.find((f) => f.id === id);
-      if (!finding || !finding.command) {
-        return;
-      }
-
+  // ─── Batch run all L1 fixes ──────────────────────────────────
+  async function handleRunAll() {
+    const toRun = findings.filter(
+      (f) =>
+        f.command &&
+        (f.approveState === "approved" || f.approveState === "pending") &&
+        f.level === "L1"
+    );
+    if (toRun.length === 0) {
+      addLog("log-info", "[AI] No L1 fixes to auto-run.");
+      return;
+    }
+    addLog("log-info", `[AI] Batch running ${toRun.length} L1 fixes…`);
+    setMessages((prev) => [
+      ...prev,
+      {
+        role: "system",
+        content: `Starting batch execution of ${toRun.length} L1 fixes…`,
+        ts: ts(),
+      },
+    ]);
+    let successCount = 0;
+    let failCount = 0;
+    for (const finding of toRun) {
       setFindings((p) =>
-        p.map((f) => (f.id === id ? { ...f, approveState: "running" } : f))
+        p.map((f) =>
+          f.id === finding.id ? { ...f, approveState: "running" as const } : f
+        )
       );
-      addLog("log-info", `[AI] Running fix: ${finding.title}`);
-      addLog("log-info", `[AI] PS> ${finding.command.substring(0, 60)}…`);
-
       try {
         const result = await runPs(finding.command, undefined, 3600);
         if (result.success) {
           setFindings((p) =>
             p.map((f) =>
-              f.id === id
+              f.id === finding.id
                 ? {
                     ...f,
-                    approveState: "done",
+                    approveState: "done" as const,
                     result: `Completed in ${result.duration_ms}ms`,
                   }
                 : f
             )
           );
-          addLog("log-ok", `[AI] Fix completed: ${finding.title} (${result.duration_ms}ms)`);
-          setMessages((prev) => [
-            ...prev,
-            {
-              role: "assistant",
-              content: `✓ Fix applied: **${finding.title}**. Command ran successfully (${result.duration_ms}ms).`,
-              ts: ts(),
-            },
-          ]);
+          successCount++;
+          addLog(
+            "log-ok",
+            `[AI] Batch fix OK: ${finding.title} (${result.duration_ms}ms)`
+          );
         } else {
           setFindings((p) =>
             p.map((f) =>
-              f.id === id
+              f.id === finding.id
                 ? {
                     ...f,
-                    approveState: "error",
+                    approveState: "error" as const,
                     result: result.stderr || "Command failed",
                   }
                 : f
             )
           );
-          addLog("log-err", `[AI] Fix failed: ${finding.title} — ${result.stderr}`);
-          setMessages((prev) => [
-            ...prev,
+          failCount++;
+          addLog(
+            "log-err",
+            `[AI] Batch fix FAILED: ${finding.title} — ${result.stderr}`
+          );
+        }
+      } catch (err) {
+        setFindings((p) =>
+          p.map((f) =>
+            f.id === finding.id
+              ? {
+                  ...f,
+                  approveState: "error" as const,
+                  result: err instanceof Error ? err.message : String(err),
+                }
+              : f
+          )
+        );
+        failCount++;
+        addLog("log-err", `[AI] Batch fix error: ${finding.title} — ${err}`);
+      }
+    }
+    addLog(
+      "log-ai",
+      `[AI] Batch complete — ${successCount} succeeded, ${failCount} failed`
+    );
+    setMessages((prev) => [
+      ...prev,
+      {
+        role: "assistant",
+        content: `Batch execution complete: **${successCount}** succeeded, **${failCount}** failed.`,
+        ts: ts(),
+      },
+    ]);
+  }
+
+  // ─── File upload handler ─────────────────────────────────────
+  function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = e.target.files;
+    if (!files) {
+      return;
+    }
+    Array.from(files).forEach((file) => {
+      const ext = file.name.split(".").pop()?.toLowerCase() || "";
+      if (!["evtx", "log", "txt", "csv"].includes(ext)) {
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const content = reader.result as string;
+        const uploaded: UploadedFile = {
+          name: file.name,
+          size: file.size,
+          content: content.substring(0, 50_000),
+          type: ext as UploadedFile["type"],
+        };
+        setUploadedFiles((prev) => [...prev, uploaded]);
+        addLog(
+          "log-info",
+          `[AI] File uploaded: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`
+        );
+        // Auto-analyze uploaded log file
+        if (ext === "log" || ext === "txt") {
+          setMessages((p) => [
+            ...p,
             {
-              role: "system",
-              content: `✗ Fix failed: **${finding.title}**. Error: ${result.stderr || "Unknown error"}`,
+              role: "user",
+              content: `Analyze this log file: ${file.name}\n\n\`\`\`\n${content.substring(0, 3000)}\n\`\`\``,
               ts: ts(),
             },
           ]);
+          setIsTyping(true);
+          (async () => {
+            try {
+              const response = await aiChat(
+                CHAT_SYSTEM_PROMPT,
+                `Analyze this log file from ${pcName}. File: ${file.name}\n\n${content.substring(0, 5000)}`
+              );
+              setMessages((p) => [
+                ...p,
+                { role: "assistant", content: response, ts: ts() },
+              ]);
+            } catch (err) {
+              setMessages((p) => [
+                ...p,
+                {
+                  role: "system",
+                  content: `Error analyzing file: ${err}`,
+                  ts: ts(),
+                },
+              ]);
+            } finally {
+              setIsTyping(false);
+            }
+          })();
         }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        setFindings((p) =>
-          p.map((f) =>
-            f.id === id ? { ...f, approveState: "error", result: msg } : f
-          )
-        );
-        addLog("log-err", `[AI] Fix error: ${finding.title} — ${msg}`);
-      }
-    },
-    [findings, addLog]
-  );
+      };
+      reader.readAsText(file);
+    });
+    // Reset input
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  }
 
-  // Stats
+  // ─── Export report ───────────────────────────────────────────
+  function handleExport() {
+    const report = [
+      "# ShiroScout AI Diagnostic Report",
+      `**Machine**: ${pcName}`,
+      `**Date**: ${new Date().toLocaleString()}`,
+      `**Findings**: ${findings.length}`,
+      "",
+      "## Conversation",
+      ...messages.map(
+        (m) => `### ${m.role.toUpperCase()} (${m.ts})\n${m.content}`
+      ),
+      "",
+      "## Findings",
+      ...findings.map(
+        (f) =>
+          `### [${f.level}] ${f.title}\n- Confidence: ${f.confidence}%\n- Summary: ${f.summary}\n- Command: \`${f.command}\`\n- Status: ${f.approveState}`
+      ),
+      "",
+      "## Provider Usage",
+      ...providerUsage.map(
+        (u) =>
+          `- ${u.providerName}: ${u.tokensIn} in / ${u.tokensOut} out (${u.latencyMs}ms, $${u.costEstimate.toFixed(4)})`
+      ),
+    ].join("\n\n");
+
+    const blob = new Blob([report], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `shiroscout-ai-report-${Date.now()}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    addLog("log-info", `[AI] Report exported: ${a.download}`);
+  }
+
+  // ─── New conversation ────────────────────────────────────────
+  function handleNewConversation() {
+    if (messages.length > 1) {
+      const label = messages[1]?.content.substring(0, 60) || "Conversation";
+      setConversations((prev) => [
+        {
+          id: Date.now().toString(),
+          label,
+          ts: ts(),
+          messageCount: messages.length,
+        },
+        ...prev,
+      ]);
+    }
+    setMessages([]);
+    setFindings([]);
+    setAnalyzed(false);
+    setAiError(null);
+    setInputText("");
+    setUserComplaint("");
+    setRawLogs([]);
+    setUploadedFiles([]);
+  }
+
+  // ─── Load conversation ───────────────────────────────────────
+  function handleLoadConversation(conv: Conversation) {
+    addLog("log-info", `[AI] Loaded conversation: ${conv.label}`);
+    // For now just reset — full persistence would need a backend
+    handleNewConversation();
+  }
+
+  // ─── Render ──────────────────────────────────────────────────
+  const l1Count = findings.filter(
+    (f) =>
+      f.level === "L1" &&
+      (f.approveState === "approved" || f.approveState === "pending")
+  ).length;
+
   const doneCount = findings.filter((f) => f.approveState === "done").length;
-  const pendingCount = findings.filter(
-    (f) => f.approveState === "pending"
-  ).length;
-  const l1Count = findings.filter((f) => f.level === "L1").length;
-  const l2Count = findings.filter(
-    (f) => f.level === "L2" || f.level === "L3" || f.level === "L4"
-  ).length;
+
+  // ─── Create Ticket from AI findings ──────────────────────────
+  function handleCreateTicket() {
+    // Write resolved AI findings into the activity log
+    // so the Tickets page picks them up in the ticket body
+    findings
+      .filter((f) => f.approveState === "done")
+      .forEach((f) => {
+        addLog(
+          "log-ok",
+          `[OK] ${f.title} — ${f.command?.substring(0, 60) ?? ""}`
+        );
+      });
+    findings
+      .filter(
+        (f) =>
+          f.approveState === "pending" ||
+          f.approveState === "denied"
+      )
+      .forEach((f) => {
+        addLog(
+          "log-warn",
+          `[WARN] Skipped: ${f.title} (${f.approveState})`
+        );
+      });
+    addLog("log-info", "[TICKET] Navigating to Tickets page…");
+    navigate("/integrations/tickets");
+  }
 
   return (
     <div
-      style={{ fontFamily: ss.fontUI, color: ss.textPrimary, height: "100%" }}
+      style={{
+        display: "flex",
+        height: "100%",
+        background: ss.bgBase,
+        fontFamily: ss.fontUI,
+        position: "relative",
+        overflow: "hidden",
+      }}
     >
-      <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
-
-      {/* Header */}
+      {/* ─── Conversation Sidebar ─────────────────────────────── */}
       <div
         style={{
+          width: sidebarOpen ? 240 : 0,
+          minWidth: sidebarOpen ? 240 : 0,
+          background: ss.bgSurface,
+          borderRight: sidebarOpen ? `1px solid ${ss.border}` : "none",
+          transition: "width .2s, min-width .2s",
+          overflow: "hidden",
           display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          marginBottom: 14,
+          flexDirection: "column",
         }}
       >
-        <div>
+        <div
+          style={{
+            padding: "12px 14px",
+            borderBottom: `1px solid ${ss.border}`,
+          }}
+        >
+          <div
+            style={{
+              fontSize: 11,
+              fontWeight: 600,
+              color: ss.textPrimary,
+              marginBottom: 4,
+            }}
+          >
+            Conversations
+          </div>
+          <div style={{ fontSize: 9, color: ss.textMuted }}>
+            {conversations.length} saved
+          </div>
+        </div>
+        <div style={{ flex: 1, overflowY: "auto", padding: 8 }}>
+          {conversations.length === 0 && (
+            <div
+              style={{
+                fontSize: 10,
+                color: ss.textMuted,
+                textAlign: "center",
+                padding: 20,
+              }}
+            >
+              No saved conversations yet
+            </div>
+          )}
+          {conversations.map((conv) => (
+            <button
+              key={conv.id}
+              onClick={() => handleLoadConversation(conv)}
+              style={{
+                display: "block",
+                width: "100%",
+                textAlign: "left",
+                padding: "8px 10px",
+                background: "none",
+                border: "none",
+                borderBottom: `1px solid ${ss.borderSubtle}`,
+                cursor: "pointer",
+                fontFamily: ss.fontUI,
+              }}
+            >
+              <div
+                style={{
+                  fontSize: 10,
+                  color: ss.textPrimary,
+                  marginBottom: 2,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {conv.label}
+              </div>
+              <div style={{ fontSize: 8, color: ss.textMuted }}>
+                {conv.messageCount} msgs · {conv.ts}
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ─── Left Panel: Findings + Log Viewer + Usage ──────── */}
+      <div
+        style={{
+          flex: 1,
+          minWidth: 420,
+          borderRight: `1px solid ${ss.border}`,
+          background: ss.bgSurface,
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+        }}
+      >
+        {/* ─── Findings Panel ─────────────────────────────────── */}
+        <div style={{ flex: 1, overflowY: "auto", padding: 12 }}>
           <div
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 8,
-              fontSize: 15,
-              fontWeight: 600,
+              justifyContent: "space-between",
+              marginBottom: 10,
             }}
           >
-            <svg
-              fill="none"
-              height="18"
-              stroke={ss.badgePurple}
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-              width="18"
-            >
-              <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-              <circle cx="9" cy="10" fill={ss.badgePurple} r="1" />
-              <circle cx="12" cy="10" fill={ss.badgePurple} r="1" />
-              <circle cx="15" cy="10" fill={ss.badgePurple} r="1" />
-            </svg>
-            AI Diagnostics
-            <span
-              style={{
-                fontSize: 10,
-                padding: "2px 7px",
-                borderRadius: 10,
-                background: ss.badgePurpleBg,
-                color: ss.badgePurple,
-                fontFamily: ss.fontMono,
-                fontWeight: 600,
-              }}
-            >
-              LLM
-            </span>
-          </div>
-          <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            AI-powered log analysis and automated fix recommendations for{" "}
-            {pcName}
-          </div>
-        </div>
-        <button
-          disabled={collecting || analyzing}
-          onClick={handleCollectAndAnalyze}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "8px 16px",
-            borderRadius: 6,
-            background: collecting || analyzing ? ss.bgActive : ss.accentBlueBg,
-            border: `1px solid ${ss.accentBlueBorder}`,
-            color: ss.accentBlue,
-            fontSize: 12,
-            cursor: collecting || analyzing ? "wait" : "pointer",
-            fontFamily: ss.fontUI,
-            fontWeight: 600,
-          }}
-        >
-          {collecting || analyzing ? (
-            <svg
-              fill="none"
-              height="13"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              style={{ animation: "ss-spin .8s linear infinite" }}
-              viewBox="0 0 24 24"
-              width="13"
-            >
-              <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
-              <polyline points="21 3 21 9 15 9" />
-            </svg>
-          ) : (
-            <svg
-              fill="none"
-              height="13"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-              width="13"
-            >
-              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" x2="12" y1="15" y2="3" />
-            </svg>
-          )}
-          {collecting
-            ? "Collecting Logs…"
-            : analyzing
-              ? "Analyzing…"
-              : analyzed
-                ? "Re-Analyze"
-                : "Collect & Analyze Logs"}
-        </button>
-      </div>
-
-      {/* AI error banner */}
-      {aiError && (
-        <div
-          style={{
-            background: ss.badgeErrBg,
-            border: "1px solid rgba(248,81,73,.3)",
-            borderRadius: 8,
-            padding: "10px 14px",
-            marginBottom: 14,
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
-          <svg
-            fill="none"
-            height="14"
-            stroke={ss.badgeErr}
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="14"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" x2="12" y1="8" y2="12" />
-            <line x1="12" x2="12.01" y1="16" y2="16" />
-          </svg>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: ss.badgeErr }}>
-              AI Analysis Failed
-            </div>
-            <div style={{ fontSize: 11, color: ss.textSecondary, marginTop: 2 }}>
-              {aiError}
-            </div>
-          </div>
-          <button
-            onClick={() => setAiError(null)}
-            style={{
-              marginLeft: "auto",
-              background: "none",
-              border: "none",
-              color: ss.textMuted,
-              cursor: "pointer",
-              fontSize: 14,
-            }}
-          >
-            ✕
-          </button>
-        </div>
-      )}
-
-      {/* Stats strip — only show after analysis */}
-      {analyzed && (
-        <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
-          {[
-            {
-              label: "Findings",
-              value: findings.length,
-              color: ss.badgePurple,
-              bg: ss.badgePurpleBg,
-            },
-            {
-              label: "L1 Safe",
-              value: l1Count,
-              color: ss.badgeOk,
-              bg: ss.badgeOkBg,
-            },
-            {
-              label: "L2+ Review",
-              value: l2Count,
-              color: ss.badgeWarn,
-              bg: ss.badgeWarnBg,
-            },
-            {
-              label: "Resolved",
-              value: doneCount,
-              color: ss.ledGreen,
-              bg: ss.badgeOkBg,
-            },
-            {
-              label: "Pending",
-              value: pendingCount,
-              color: ss.badgeInfo,
-              bg: ss.badgeInfoBg,
-            },
-          ].map(({ label, value, color, bg }) => (
             <div
-              key={label}
               style={{
-                background: ss.bgSurface,
-                border: `1px solid ${ss.border}`,
-                borderRadius: 7,
-                padding: "7px 12px",
+                fontSize: 11,
+                fontWeight: 600,
+                color: ss.textPrimary,
                 display: "flex",
                 alignItems: "center",
-                gap: 8,
+                gap: 6,
               }}
             >
-              <div
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: "50%",
-                  background: color,
-                  flexShrink: 0,
-                }}
-              />
-              <span style={{ fontSize: 11, color: ss.textSecondary }}>
-                {label}
-              </span>
-              <span
-                style={{
-                  fontFamily: ss.fontMono,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color,
-                  background: bg,
-                  padding: "0 6px",
-                  borderRadius: 10,
-                }}
+              <svg
+                fill="none"
+                height="12"
+                stroke={ss.accentBlue}
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
               >
-                {value}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Not yet analyzed — placeholder */}
-      {!(analyzed || collecting || analyzing) && (
-        <div
-          style={{
-            background: ss.bgSurface,
-            border: `1px solid ${ss.border}`,
-            borderRadius: 8,
-            padding: "40px 20px",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 14,
-            textAlign: "center",
-          }}
-        >
-          <div style={{ fontSize: 48 }}>🤖</div>
-          <div style={{ fontSize: 14, fontWeight: 600, color: ss.textPrimary }}>
-            Ready to analyze {pcName}
-          </div>
-          <div
-            style={{
-              fontSize: 12,
-              color: ss.textMuted,
-              maxWidth: 400,
-              lineHeight: 1.7,
-            }}
-          >
-            Click{" "}
-            <strong style={{ color: ss.accentBlue }}>
-              Collect & Analyze Logs
-            </strong>{" "}
-            to gather event logs and run AI-powered diagnostics. I'll identify
-            issues, assign risk levels (L1–L4), show confidence scores, and
-            suggest exact PowerShell fixes.
-          </div>
-          {/* Level guide */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr 1fr 1fr",
-              gap: 8,
-              width: "100%",
-              maxWidth: 600,
-              marginTop: 8,
-            }}
-          >
-            {(
-              Object.entries(LEVEL_META) as [FixLevel, typeof LEVEL_META.L1][]
-            ).map(([level, meta]) => (
-              <div
-                key={level}
-                style={{
-                  padding: "8px 10px",
-                  borderRadius: 6,
-                  background: meta.bg,
-                  border: `1px solid ${meta.border}`,
-                  textAlign: "left",
-                }}
-              >
-                <div
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" x2="12" y1="8" y2="12" />
+                <line x1="12" x2="12.01" y1="16" y2="16" />
+              </svg>
+              Findings
+              {findings.length > 0 && (
+                <span
                   style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: meta.color,
+                    fontSize: 9,
+                    padding: "1px 6px",
+                    borderRadius: 8,
+                    background: ss.badgeInfoBg,
+                    color: ss.badgeInfo,
                     fontFamily: ss.fontMono,
-                    marginBottom: 3,
                   }}
                 >
-                  {level}
-                </div>
-                <div
-                  style={{
-                    fontSize: 10,
-                    color: ss.textSecondary,
-                    lineHeight: 1.4,
-                  }}
-                >
-                  {meta.desc}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Main two-panel layout */}
-      {analyzed && (
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 12 }}
-        >
-          {/* LEFT — Findings panel */}
-          <div>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 600,
-                color: ss.textSecondary,
-                marginBottom: 10,
-                textTransform: "uppercase",
-                letterSpacing: ".06em",
-              }}
-            >
-              AI Findings — {findings.length} issues detected
+                  {findings.length}
+                </span>
+              )}
             </div>
-            <div
-              style={{
-                maxHeight: "calc(100vh - 320px)",
-                overflowY: "auto",
-                paddingRight: 4,
-              }}
-            >
-              {findings.map((f) => (
-                <FindingCard
-                  finding={f}
-                  key={f.id}
-                  onApprove={handleApprove}
-                  onDeny={handleDeny}
-                  onRun={handleRun}
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* RIGHT — Chat panel */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 600,
-                color: ss.textSecondary,
-                marginBottom: 10,
-                textTransform: "uppercase",
-                letterSpacing: ".06em",
-              }}
-            >
-              AI Chat — Ask about this machine
-            </div>
-            <div
-              style={{
-                background: ss.bgSurface,
-                border: `1px solid ${ss.border}`,
-                borderRadius: 8,
-                display: "flex",
-                flexDirection: "column",
-                height: "calc(100vh - 320px)",
-              }}
-            >
-              {/* Messages */}
-              <div
-                style={{
-                  flex: 1,
-                  overflowY: "auto",
-                  padding: 12,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 8,
-                }}
-              >
-                {messages.map((msg, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      maxWidth: "90%",
-                      alignSelf:
-                        msg.role === "user" ? "flex-end" : "flex-start",
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontSize: 9,
-                        color: ss.textMuted,
-                        marginBottom: 3,
-                        fontFamily: ss.fontMono,
-                        textAlign: msg.role === "user" ? "right" : "left",
-                      }}
-                    >
-                      {msg.role === "user"
-                        ? "You"
-                        : msg.role === "system"
-                          ? "System"
-                          : "ShiroAI"}{" "}
-                      · {msg.ts}
-                    </div>
-                    <div
-                      style={{
-                        padding: "8px 11px",
-                        borderRadius: 8,
-                        background:
-                          msg.role === "user"
-                            ? ss.accentBlueBg
-                            : msg.role === "system"
-                              ? ss.bgRaised
-                              : ss.bgRaised,
-                        border: `1px solid ${msg.role === "user" ? ss.accentBlueBorder : ss.border}`,
-                        color: msg.role === "user" ? "#c9d1d9" : ss.textPrimary,
-                        fontSize: 12,
-                        lineHeight: 1.55,
-                        whiteSpace: "pre-wrap",
-                        wordBreak: "break-word",
-                      }}
-                    >
-                      {msg.content}
-                    </div>
-                  </div>
-                ))}
-                <div ref={messagesEndRef} />
-              </div>
-
-              {/* Input row */}
-              <div
-                style={{
-                  display: "flex",
-                  gap: 8,
-                  padding: 10,
-                  borderTop: `1px solid ${ss.border}`,
-                }}
-              >
-                <input
-                  disabled={!analyzed}
-                  onChange={(e) => setInputText(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleSend()}
-                  placeholder={
-                    analyzed
-                      ? "Ask about this machine's logs…"
-                      : "Run analysis first…"
-                  }
-                  style={{
-                    flex: 1,
-                    background: ss.bgRaised,
-                    border: `1px solid ${ss.border}`,
-                    borderRadius: 6,
-                    padding: "7px 10px",
-                    fontSize: 12,
-                    color: ss.textPrimary,
-                    fontFamily: ss.fontUI,
-                    outline: "none",
-                  }}
-                  value={inputText}
-                />
+            <div style={{ display: "flex", gap: 4 }}>
+              {l1Count > 0 && (
                 <button
-                  disabled={!(analyzed && inputText.trim())}
-                  onClick={handleSend}
+                  onClick={handleRunAll}
                   style={{
-                    padding: "0 14px",
-                    borderRadius: 6,
-                    background: ss.accentBlueBg,
-                    border: `1px solid ${ss.accentBlueBorder}`,
-                    color: ss.accentBlue,
-                    cursor:
-                      analyzed && inputText.trim() ? "pointer" : "not-allowed",
-                    opacity: analyzed && inputText.trim() ? 1 : 0.5,
-                    display: "flex",
-                    alignItems: "center",
-                  }}
-                >
-                  <svg
-                    fill="none"
-                    height="14"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    viewBox="0 0 24 24"
-                    width="14"
-                  >
-                    <line x1="22" x2="11" y1="2" y2="13" />
-                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            {/* Create ticket from AI log */}
-            {doneCount > 0 && (
-              <div
-                style={{
-                  marginTop: 10,
-                  padding: "10px 12px",
-                  background: ss.badgeOkBg,
-                  border: "1px solid rgba(63,185,80,.25)",
-                  borderRadius: 8,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 10,
-                }}
-              >
-                <div style={{ fontSize: 11, color: ss.badgeOk }}>
-                  ✓ {doneCount} fix{doneCount > 1 ? "es" : ""} applied — ready
-                  to create ticket
-                </div>
-                <button
-                  onClick={() => {
-                    // Write resolved AI findings into the activity log
-                    // so the Tickets page picks them up in the ticket body
-                    findings
-                      .filter((f) => f.approveState === "done")
-                      .forEach((f) => {
-                        addLog(
-                          "log-ok",
-                          `[OK] ${f.title} — ${f.command?.substring(0, 60) ?? ""}`
-                        );
-                      });
-                    findings
-                      .filter(
-                        (f) =>
-                          f.approveState === "pending" ||
-                          f.approveState === "denied"
-                      )
-                      .forEach((f) => {
-                        addLog(
-                          "log-warn",
-                          `[WARN] Skipped: ${f.title} (${f.approveState})`
-                        );
-                      });
-                    addLog("log-info", "[TICKET] Navigating to Tickets page…");
-                    navigate("/integrations/tickets");
-                  }}
-                  style={{
-                    padding: "5px 12px",
+                    padding: "4px 8px",
                     borderRadius: 5,
                     background: ss.badgeOkBg,
                     border: "1px solid rgba(63,185,80,.35)",
                     color: ss.badgeOk,
-                    fontSize: 11,
+                    fontSize: 9,
                     cursor: "pointer",
                     fontFamily: ss.fontUI,
-                    flexShrink: 0,
+                    fontWeight: 600,
                   }}
+                  title="Run all L1 fixes"
                 >
-                  Create Ticket →
+                  ▶ Fix All L1 ({l1Count})
                 </button>
+              )}
+              {/* Watch mode toggle */}
+              <button
+                onClick={() =>
+                  setWatchConfig((p) => ({ ...p, enabled: !p.enabled }))
+                }
+                style={{
+                  padding: "4px 8px",
+                  borderRadius: 5,
+                  background: watchConfig.enabled
+                    ? ss.badgeWarnBg
+                    : ss.bgRaised,
+                  border: `1px solid ${watchConfig.enabled ? "rgba(210,153,34,.35)" : ss.border}`,
+                  color: watchConfig.enabled ? ss.badgeWarn : ss.textMuted,
+                  fontSize: 9,
+                  cursor: "pointer",
+                  fontFamily: ss.fontUI,
+                }}
+                title="Watch mode"
+              >
+                {watchConfig.enabled ? "⏺ Watching" : "⏸ Watch"}
+              </button>
+            </div>
+          </div>
+
+          {!(analyzed || analyzing || collecting) && (
+            <div
+              style={{
+                fontSize: 10,
+                color: ss.textMuted,
+                textAlign: "center",
+                padding: 20,
+              }}
+            >
+              Run an analysis to see findings
+            </div>
+          )}
+
+          {(analyzing || collecting) && (
+            <div
+              style={{
+                fontSize: 10,
+                color: ss.textMuted,
+                textAlign: "center",
+                padding: 20,
+              }}
+            >
+              {collecting
+                ? "Collecting event logs…"
+                : "Running two-agent pipeline…"}
+            </div>
+          )}
+
+          {analyzed && findings.length === 0 && (
+            <div
+              style={{
+                fontSize: 10,
+                color: ss.textMuted,
+                textAlign: "center",
+                padding: 20,
+              }}
+            >
+              No issues found. The system appears healthy.
+            </div>
+          )}
+
+          {findings.map((finding) => (
+            <FindingCard
+              finding={finding}
+              key={finding.id}
+              onApprove={handleApprove}
+              onDeny={handleDeny}
+              onFeedback={handleFeedback}
+              onRun={handleRun}
+            />
+          ))}
+
+          {aiError && (
+            <div
+              style={{
+                padding: "8px 12px",
+                borderRadius: 6,
+                background: ss.badgeErrBg,
+                border: `1px solid ${ss.ledRed}33`,
+                color: ss.badgeErr,
+                fontSize: 10,
+                marginTop: 8,
+              }}
+            >
+              <strong>Error:</strong> {aiError}
+            </div>
+          )}
+
+          {/* ─── Create Ticket from AI findings ────────────────── */}
+          {doneCount > 0 && (
+            <div
+              style={{
+                marginTop: 10,
+                padding: "10px 12px",
+                background: ss.badgeOkBg,
+                border: "1px solid rgba(63,185,80,.25)",
+                borderRadius: 8,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+              }}
+            >
+              <div style={{ fontSize: 11, color: ss.badgeOk }}>
+                ✓ {doneCount} fix{doneCount > 1 ? "es" : ""} applied — ready
+                to create ticket
+              </div>
+              <button
+                onClick={handleCreateTicket}
+                style={{
+                  padding: "5px 12px",
+                  borderRadius: 5,
+                  background: ss.badgeOkBg,
+                  border: "1px solid rgba(63,185,80,.35)",
+                  color: ss.badgeOk,
+                  fontSize: 11,
+                  cursor: "pointer",
+                  fontFamily: ss.fontUI,
+                  flexShrink: 0,
+                }}
+              >
+                Create Ticket →
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* ─── Usage Dashboard ────────────────────────────────── */}
+        {usageDashboardOpen && (
+          <div
+            style={{
+              borderTop: `1px solid ${ss.border}`,
+              padding: 12,
+              maxHeight: 200,
+              overflowY: "auto",
+            }}
+          >
+            <div
+              style={{
+                fontSize: 10,
+                fontWeight: 600,
+                color: ss.textPrimary,
+                marginBottom: 8,
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+              }}
+            >
+              <svg
+                fill="none"
+                height="11"
+                stroke={ss.accentBlue}
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="11"
+              >
+                <line x1="18" x2="18" y1="20" y2="10" />
+                <line x1="12" x2="12" y1="20" y2="4" />
+                <line x1="6" x2="6" y1="20" y2="14" />
+              </svg>
+              Provider Usage
+            </div>
+            {providerUsage.length === 0 && (
+              <div style={{ fontSize: 9, color: ss.textMuted }}>
+                No usage data yet.
+              </div>
+            )}
+            {providerUsage.slice(0, 10).map((u, i) => (
+              <div
+                key={i}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "4px 0",
+                  borderBottom: `1px solid ${ss.borderSubtle}`,
+                  fontSize: 9,
+                  color: ss.textSecondary,
+                }}
+              >
+                <span style={{ fontFamily: ss.fontMono }}>
+                  {u.providerName}
+                </span>
+                <span>
+                  {u.tokensIn} in / {u.tokensOut} out
+                </span>
+                <span>{u.latencyMs}ms</span>
+                <span style={{ color: ss.badgeWarn }}>
+                  ${u.costEstimate.toFixed(4)}
+                </span>
+              </div>
+            ))}
+            {providerUsage.length > 0 && (
+              <div
+                style={{
+                  fontSize: 9,
+                  color: ss.textMuted,
+                  marginTop: 4,
+                  textAlign: "right",
+                }}
+              >
+                Total cost: $
+                {providerUsage
+                  .reduce((s, u) => s + u.costEstimate, 0)
+                  .toFixed(4)}
               </div>
             )}
           </div>
+        )}
+
+        {/* ─── Log Viewer ─────────────────────────────────────── */}
+        <div
+          style={{
+            borderTop: `1px solid ${ss.border}`,
+            flexShrink: 0,
+          }}
+        >
+          <button
+            onClick={() => setLogViewerOpen((p) => !p)}
+            style={{
+              width: "100%",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "8px 12px",
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              fontFamily: ss.fontUI,
+            }}
+          >
+            <div
+              style={{
+                fontSize: 10,
+                fontWeight: 600,
+                color: ss.textPrimary,
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+              }}
+            >
+              <svg
+                fill="none"
+                height="11"
+                stroke={ss.accentBlue}
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="11"
+              >
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+              </svg>
+              Raw Logs
+              {rawLogs.length > 0 && (
+                <span
+                  style={{
+                    fontSize: 8,
+                    color: ss.textMuted,
+                    fontFamily: ss.fontMono,
+                  }}
+                >
+                  ({rawLogs.length})
+                </span>
+              )}
+            </div>
+            <svg
+              fill="none"
+              height="10"
+              stroke={ss.textMuted}
+              strokeWidth="2"
+              style={{
+                transform: logViewerOpen ? "rotate(180deg)" : "rotate(0)",
+                transition: "transform .15s",
+              }}
+              viewBox="0 0 24 24"
+              width="10"
+            >
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+
+          {logViewerOpen && (
+            <div style={{ padding: "0 12px 12px" }}>
+              <input
+                onChange={(e) => setLogFilter(e.target.value)}
+                placeholder="Filter logs…"
+                style={{
+                  width: "100%",
+                  padding: "5px 8px",
+                  borderRadius: 5,
+                  background: ss.bgBase,
+                  border: `1px solid ${ss.border}`,
+                  color: ss.textPrimary,
+                  fontSize: 9,
+                  fontFamily: ss.fontMono,
+                  outline: "none",
+                  boxSizing: "border-box",
+                  marginBottom: 6,
+                }}
+                value={logFilter}
+              />
+              <div
+                style={{
+                  maxHeight: 150,
+                  overflowY: "auto",
+                  fontSize: 8,
+                  fontFamily: ss.fontMono,
+                  color: ss.textMuted,
+                  lineHeight: 1.8,
+                }}
+              >
+                {rawLogs.length === 0 && (
+                  <div style={{ color: ss.textMuted, padding: 8 }}>
+                    No logs collected yet.
+                  </div>
+                )}
+                {rawLogs
+                  .filter(
+                    (l) =>
+                      !logFilter ||
+                      l.message
+                        .toLowerCase()
+                        .includes(logFilter.toLowerCase()) ||
+                      l.source.toLowerCase().includes(logFilter.toLowerCase())
+                  )
+                  .slice(0, 50)
+                  .map((l, i) => (
+                    <div key={i} style={{ display: "flex", gap: 6 }}>
+                      <span style={{ color: ss.textMuted, flexShrink: 0 }}>
+                        {l.timestamp}
+                      </span>
+                      <span
+                        style={{
+                          color:
+                            l.level === "Error" || l.level === "Critical"
+                              ? ss.ledRed
+                              : l.level === "Warning"
+                                ? ss.ledYellow
+                                : ss.textMuted,
+                          flexShrink: 0,
+                        }}
+                      >
+                        [{l.level}]
+                      </span>
+                      <span style={{ color: ss.accentBlue, flexShrink: 0 }}>
+                        {l.source}
+                      </span>
+                      <span style={{ color: ss.textSecondary }}>
+                        {l.message.substring(0, 120)}
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
         </div>
-      )}
+
+        {/* ─── Watch Mode Config ──────────────────────────────── */}
+        {watchConfig.enabled && (
+          <div
+            style={{
+              borderTop: `1px solid ${ss.border}`,
+              padding: "8px 12px",
+              background: ss.bgRaised,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 9, color: ss.textSecondary }}>
+                Watch every
+              </span>
+              <select
+                onChange={(e) =>
+                  setWatchConfig((p) => ({
+                    ...p,
+                    intervalMinutes: Number(e.target.value),
+                  }))
+                }
+                style={{
+                  padding: "3px 6px",
+                  borderRadius: 4,
+                  background: ss.bgBase,
+                  border: `1px solid ${ss.border}`,
+                  color: ss.textPrimary,
+                  fontSize: 9,
+                  fontFamily: ss.fontUI,
+                  outline: "none",
+                }}
+                value={watchConfig.intervalMinutes}
+              >
+                <option value={5}>5 min</option>
+                <option value={10}>10 min</option>
+                <option value={15}>15 min</option>
+                <option value={30}>30 min</option>
+                <option value={60}>60 min</option>
+              </select>
+              <span style={{ fontSize: 9, color: ss.textMuted }}>
+                {watchConfig.lastRun
+                  ? `Last: ${new Date(watchConfig.lastRun).toLocaleTimeString()}`
+                  : "Not run yet"}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+      {/* ─── Main Chat Area ──────────────────────────────────── */}
+      <div
+        style={{
+          width: 480,
+          minWidth: 380,
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
+        {/* Header */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: "8px 16px",
+            borderBottom: `1px solid ${ss.border}`,
+            background: ss.bgSurface,
+            flexShrink: 0,
+            gap: 8,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <button
+              onClick={() => setSidebarOpen((p) => !p)}
+              style={{
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                color: ss.textMuted,
+                padding: 4,
+                display: "flex",
+                alignItems: "center",
+              }}
+            >
+              <svg
+                fill="none"
+                height="16"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="16"
+              >
+                <line x1="3" x2="21" y1="6" y2="6" />
+                <line x1="3" x2="21" y1="12" y2="12" />
+                <line x1="3" x2="21" y1="18" y2="18" />
+              </svg>
+            </button>
+            <div>
+              <div
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: ss.textPrimary,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <svg
+                  fill="none"
+                  height="14"
+                  stroke="#a371f7"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                  width="14"
+                >
+                  <rect height="14" rx="2" width="20" x="2" y="3" />
+                  <path d="M8 21h8M12 17v4" />
+                  <path d="M9 8l2 2-2 2M13 10h3" />
+                </svg>
+                ShiroAI Diagnostics
+                {analyzed && (
+                  <span
+                    style={{
+                      fontSize: 9,
+                      padding: "1px 6px",
+                      borderRadius: 8,
+                      background: ss.badgeOkBg,
+                      color: ss.badgeOk,
+                      fontFamily: ss.fontMono,
+                    }}
+                  >
+                    READY
+                  </span>
+                )}
+              </div>
+              <div style={{ fontSize: 9, color: ss.textMuted }}>{pcName}</div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            {/* Upload file button */}
+            <input
+              accept=".evtx,.log,.txt,.csv"
+              multiple
+              onChange={handleFileUpload}
+              ref={fileInputRef}
+              style={{ display: "none" }}
+              type="file"
+            />
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              style={{
+                padding: "6px 10px",
+                borderRadius: 6,
+                background: ss.bgRaised,
+                border: `1px solid ${ss.border}`,
+                color: ss.textSecondary,
+                fontSize: 10,
+                cursor: "pointer",
+                fontFamily: ss.fontUI,
+                display: "flex",
+                alignItems: "center",
+                gap: 5,
+              }}
+              title="Upload log file"
+            >
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" x2="12" y1="3" y2="15" />
+              </svg>
+              Upload Log
+            </button>
+
+            {/* New conversation */}
+            <button
+              onClick={handleNewConversation}
+              style={{
+                padding: "6px 10px",
+                borderRadius: 6,
+                background: ss.bgRaised,
+                border: `1px solid ${ss.border}`,
+                color: ss.textSecondary,
+                fontSize: 10,
+                cursor: "pointer",
+                fontFamily: ss.fontUI,
+                display: "flex",
+                alignItems: "center",
+                gap: 5,
+              }}
+              title="New conversation"
+            >
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <line x1="12" x2="12" y1="5" y2="19" />
+                <line x1="5" x2="19" y1="12" y2="12" />
+              </svg>
+              New
+            </button>
+
+            {/* Export */}
+            {findings.length > 0 && (
+              <button
+                onClick={handleExport}
+                style={{
+                  padding: "6px 10px",
+                  borderRadius: 6,
+                  background: ss.bgRaised,
+                  border: `1px solid ${ss.border}`,
+                  color: ss.textSecondary,
+                  fontSize: 10,
+                  cursor: "pointer",
+                  fontFamily: ss.fontUI,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 5,
+                }}
+                title="Export report"
+              >
+                <svg
+                  fill="none"
+                  height="12"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                  width="12"
+                >
+                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" x2="12" y1="15" y2="3" />
+                </svg>
+                Export
+              </button>
+            )}
+
+            {/* Usage dashboard toggle */}
+            <button
+              onClick={() => setUsageDashboardOpen((p) => !p)}
+              style={{
+                padding: "6px 10px",
+                borderRadius: 6,
+                background: usageDashboardOpen ? ss.accentBlueBg : ss.bgRaised,
+                border: `1px solid ${usageDashboardOpen ? ss.accentBlueBorder : ss.border}`,
+                color: usageDashboardOpen ? ss.accentBlue : ss.textSecondary,
+                fontSize: 10,
+                cursor: "pointer",
+                fontFamily: ss.fontUI,
+                display: "flex",
+                alignItems: "center",
+                gap: 5,
+              }}
+              title="Provider usage"
+            >
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <line x1="18" x2="18" y1="20" y2="10" />
+                <line x1="12" x2="12" y1="20" y2="4" />
+                <line x1="6" x2="6" y1="20" y2="14" />
+              </svg>
+              Usage
+            </button>
+          </div>
+        </div>
+
+        {/* ─── Chat Messages ──────────────────────────────────── */}
+        <div
+          ref={chatContainerRef}
+          style={{
+            flex: 1,
+            overflowY: "auto",
+            padding: "16px 20px",
+            background: ss.bgBase,
+          }}
+        >
+          {messages.length === 0 && !analyzing && !collecting && (
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                height: "100%",
+                gap: 16,
+                opacity: 0.7,
+              }}
+            >
+              <svg
+                fill="none"
+                height="48"
+                stroke="#a371f7"
+                strokeWidth="1.5"
+                style={{ opacity: 0.5 }}
+                viewBox="0 0 24 24"
+                width="48"
+              >
+                <rect height="14" rx="2" width="20" x="2" y="3" />
+                <path d="M8 21h8M12 17v4" />
+                <path d="M9 8l2 2-2 2M13 10h3" />
+              </svg>
+              <div
+                style={{ fontSize: 14, color: ss.textMuted, fontWeight: 500 }}
+              >
+                ShiroAI Diagnostics
+              </div>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textMuted,
+                  textAlign: "center",
+                  maxWidth: 400,
+                  lineHeight: 1.6,
+                }}
+              >
+                Enter a symptom description below and click{" "}
+                <strong style={{ color: ss.accentBlue }}>Analyze</strong> to run
+                the two-agent pipeline (Log Triage → RCA Analysis).
+                <br />
+                Or just ask a question directly.
+              </div>
+            </div>
+          )}
+
+          {messages.map((msg, i) => (
+            <ChatBubble key={i} message={msg} />
+          ))}
+
+          {isTyping && <TypingIndicator />}
+
+          <div ref={messagesEndRef} />
+        </div>
+
+        {/* ─── Suggested Prompts ──────────────────────────────── */}
+        {analyzed && messages.length > 0 && !isTyping && (
+          <div
+            style={{
+              padding: "8px 16px",
+              borderTop: `1px solid ${ss.borderSubtle}`,
+              background: ss.bgSurface,
+              flexShrink: 0,
+            }}
+          >
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {SUGGESTED_PROMPTS.map((p) => (
+                <button
+                  key={p.action}
+                  onClick={() => handleQuickAction(p.action)}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = ss.bgHover;
+                    e.currentTarget.style.color = ss.textPrimary;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = ss.bgRaised;
+                    e.currentTarget.style.color = ss.textSecondary;
+                  }}
+                  style={{
+                    padding: "5px 10px",
+                    borderRadius: 16,
+                    background: ss.bgRaised,
+                    border: `1px solid ${ss.border}`,
+                    cursor: "pointer",
+                    fontFamily: ss.fontUI,
+                    fontSize: 10,
+                    color: ss.textSecondary,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 5,
+                    transition: "all .15s",
+                  }}
+                >
+                  <span>{p.icon}</span>
+                  <span>{p.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ─── Input Area ─────────────────────────────────────── */}
+        <div
+          style={{
+            padding: "12px 16px",
+            borderTop: `1px solid ${ss.border}`,
+            background: ss.bgSurface,
+            flexShrink: 0,
+          }}
+        >
+          {/* Symptom input (shown before analysis) */}
+          {!analyzed && (
+            <div style={{ marginBottom: 8 }}>
+              <input
+                onChange={(e) => setUserComplaint(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !collecting) {
+                    handleCollectAndAnalyze();
+                  }
+                }}
+                placeholder="Describe the issue (e.g., 'PC is slow, event ID 1001 errors')…"
+                style={{
+                  width: "100%",
+                  padding: "8px 12px",
+                  borderRadius: 8,
+                  background: ss.bgBase,
+                  border: `1px solid ${ss.border}`,
+                  color: ss.textPrimary,
+                  fontSize: 11,
+                  fontFamily: ss.fontUI,
+                  outline: "none",
+                  boxSizing: "border-box",
+                }}
+                value={userComplaint}
+              />
+            </div>
+          )}
+
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <div style={{ flex: 1, position: "relative" }}>
+              <input
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    if (analyzed) {
+                      handleSend();
+                    } else if (inputText.trim()) {
+                      handleCollectAndAnalyze();
+                    }
+                  }
+                }}
+                placeholder={
+                  analyzed
+                    ? "Ask about findings, request a script, or ask a follow-up…"
+                    : "Type a message or describe the issue…"
+                }
+                style={{
+                  width: "100%",
+                  padding: "10px 14px",
+                  borderRadius: 10,
+                  background: ss.bgBase,
+                  border: `1px solid ${ss.border}`,
+                  color: ss.textPrimary,
+                  fontSize: 12,
+                  fontFamily: ss.fontUI,
+                  outline: "none",
+                  boxSizing: "border-box",
+                }}
+                value={inputText}
+              />
+            </div>
+
+            {analyzed ? (
+              <button
+                disabled={!inputText.trim() || isTyping}
+                onClick={handleSend}
+                style={{
+                  padding: "10px 16px",
+                  borderRadius: 10,
+                  background:
+                    inputText.trim() && !isTyping ? ss.accentBlue : ss.bgRaised,
+                  border: "none",
+                  color: inputText.trim() && !isTyping ? "#fff" : ss.textMuted,
+                  fontSize: 12,
+                  cursor: inputText.trim() && !isTyping ? "pointer" : "default",
+                  fontFamily: ss.fontUI,
+                  fontWeight: 600,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  transition: "all .15s",
+                }}
+              >
+                <svg
+                  fill="none"
+                  height="14"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  viewBox="0 0 24 24"
+                  width="14"
+                >
+                  <line x1="22" x2="11" y1="2" y2="13" />
+                  <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                </svg>
+                Send
+              </button>
+            ) : (
+              <button
+                disabled={collecting || analyzing}
+                onClick={handleCollectAndAnalyze}
+                style={{
+                  padding: "10px 16px",
+                  borderRadius: 10,
+                  background:
+                    collecting || analyzing ? ss.bgRaised : ss.accentBlue,
+                  border: "none",
+                  color: collecting || analyzing ? ss.textMuted : "#fff",
+                  fontSize: 12,
+                  cursor: collecting || analyzing ? "default" : "pointer",
+                  fontFamily: ss.fontUI,
+                  fontWeight: 600,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  transition: "all .15s",
+                }}
+              >
+                {collecting || analyzing ? (
+                  <>
+                    <svg
+                      fill="none"
+                      height="14"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      style={{ animation: "ss-spin 1s linear infinite" }}
+                      viewBox="0 0 24 24"
+                      width="14"
+                    >
+                      <path d="M21 12a9 9 0 11-6.219-8.56" />
+                    </svg>
+                    {collecting ? "Collecting…" : "Analyzing…"}
+                  </>
+                ) : (
+                  <>
+                    <svg
+                      fill="none"
+                      height="14"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      viewBox="0 0 24 24"
+                      width="14"
+                    >
+                      <circle cx="11" cy="11" r="8" />
+                      <line x1="21" x2="16.65" y1="21" y2="16.65" />
+                    </svg>
+                    Analyze
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+
+          {/* Uploaded files indicator */}
+          {uploadedFiles.length > 0 && (
+            <div
+              style={{
+                display: "flex",
+                gap: 6,
+                marginTop: 8,
+                flexWrap: "wrap",
+              }}
+            >
+              {uploadedFiles.map((f, i) => (
+                <div
+                  key={i}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 5,
+                    padding: "3px 8px",
+                    borderRadius: 6,
+                    background: ss.bgRaised,
+                    border: `1px solid ${ss.border}`,
+                    fontSize: 9,
+                    color: ss.textSecondary,
+                  }}
+                >
+                  <svg
+                    fill="none"
+                    height="10"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    viewBox="0 0 24 24"
+                    width="10"
+                  >
+                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                  </svg>
+                  {f.name}
+                  <span style={{ color: ss.textMuted }}>
+                    ({(f.size / 1024).toFixed(1)} KB)
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
+
+

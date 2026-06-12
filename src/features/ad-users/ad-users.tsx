@@ -1,7 +1,16 @@
-import { Fragment, useCallback, useMemo, useState } from "react";
+﻿import { Fragment, useCallback, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import {
+  adSearchUsers,
+  adUnlockUser,
+  adEnableUser,
+  adDisableUser,
+  adResetPassword,
+  adGetUserProperties,
+} from "@/lib/tauri-commands";
+import { exportToCsv } from "@/lib/export-utils";
+import { useSortable } from "@/hooks/useSortable";
 
 type ActionState = "idle" | "running" | "done" | "error";
 
@@ -273,8 +282,6 @@ export default function ADUsers() {
   const [adSearch, setAdSearch] = useState("");
   const [searching, setSearching] = useState(false);
 
-  const isDomainLocked =
-    env.envType === "workgroup" || env.envType === "checking";
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -289,6 +296,12 @@ export default function ADUsers() {
       : users;
   }, [users, search]);
 
+  const { sorted, sortBy, sortDir: _sortDir, toggleSort, indicator } = useSortable(
+    filtered,
+    "samAccount",
+    "asc",
+  );
+
   const setAction = useCallback(
     (sam: string, action: string, state: ActionState) => {
       setActionMap((p) => ({
@@ -300,44 +313,52 @@ export default function ADUsers() {
   );
 
   const runAction = useCallback(
-    async (user: ADUser, action: string, cmd: string) => {
+    async (user: ADUser, action: string) => {
       setAction(user.samAccount, action, "running");
       addLog(
         "log-info",
-        `[AD] ${action} ${user.samAccount}: ${cmd.substring(0, 60)}…`
+        `[AD] ${action} ${user.samAccount}â€¦`
       );
       try {
-        const result = await runPs(cmd, undefined, 30);
-        if (result.success) {
-          setUsers((p) =>
-            p.map((u) => {
-              if (u.samAccount !== user.samAccount) {
-                return u;
-              }
-              if (action === "unlock") {
-                return { ...u, locked: false };
-              }
-              if (action === "disable") {
-                return { ...u, enabled: false };
-              }
-              if (action === "enable") {
-                return { ...u, enabled: true };
-              }
-              return u;
-            })
-          );
-          setAction(user.samAccount, action, "done");
-          addLog("log-ok", `[OK] AD: ${user.samAccount} — ${action} completed`);
-        } else {
-          setAction(user.samAccount, action, "error");
-          addLog(
-            "log-err",
-            `[ERR] AD ${action} failed: ${result.stderr || "Unknown error"}`
-          );
+        switch (action) {
+          case "unlock":
+            await adUnlockUser(user.samAccount);
+            setUsers((p) =>
+              p.map((u) =>
+                u.samAccount === user.samAccount ? { ...u, locked: false } : u
+              )
+            );
+            break;
+          case "enable":
+            await adEnableUser(user.samAccount);
+            setUsers((p) =>
+              p.map((u) =>
+                u.samAccount === user.samAccount ? { ...u, enabled: true } : u
+              )
+            );
+            break;
+          case "disable":
+            await adDisableUser(user.samAccount);
+            setUsers((p) =>
+              p.map((u) =>
+                u.samAccount === user.samAccount ? { ...u, enabled: false } : u
+              )
+            );
+            break;
+          case "resetpwd":
+            await adResetPassword(user.samAccount, "TempPass123!");
+            break;
+          case "props": {
+            const props = await adGetUserProperties(user.samAccount);
+            addLog("log-info", `[AD] Properties for ${user.samAccount}:\n${props}`);
+            break;
+          }
         }
+        setAction(user.samAccount, action, "done");
+        addLog("log-ok", `[OK] AD: ${user.samAccount} â€” ${action} completed`);
       } catch (e) {
         setAction(user.samAccount, action, "error");
-        addLog("log-err", `[ERR] AD ${action} exception: ${String(e)}`);
+        addLog("log-err", `[ERR] AD ${action} failed: ${String(e)}`);
       }
       setTimeout(() => setAction(user.samAccount, action, "idle"), 4000);
     },
@@ -349,181 +370,33 @@ export default function ADUsers() {
       return;
     }
     setSearching(true);
-    addLog("log-info", `[AD] Searching Active Directory for: ${adSearch}…`);
-    const q = adSearch.trim().replace(/'/g, "");
-    const cmd = `
-$ErrorActionPreference = 'Stop'
-try {
-  $users = Get-ADUser -Filter "SamAccountName -like '*${q}*' -or Name -like '*${q}*' -or EmailAddress -like '*${q}*'" \`
-    -Properties DisplayName,Department,Title,Enabled,LockedOut,PasswordExpired,LastLogonDate,EmailAddress,MemberOf |
-    Select-Object -First 50
-  $result = $users | ForEach-Object {
-    $groups = @()
-    try { $groups = $_.MemberOf | ForEach-Object { (Get-ADGroup $_).Name } } catch {}
-    $ou = $_.DistinguishedName -replace '^CN=[^,]+,',''
-    [PSCustomObject]@{
-      samAccount      = $_.SamAccountName
-      displayName     = if($_.DisplayName){$_.DisplayName}else{$_.SamAccountName}
-      email           = if($_.EmailAddress){$_.EmailAddress}else{""}
-      department      = if($_.Department){$_.Department}else{""}
-      title           = if($_.Title){$_.Title}else{""}
-      enabled         = [bool]$_.Enabled
-      locked          = [bool]$_.LockedOut
-      passwordExpired = [bool]$_.PasswordExpired
-      lastLogon       = if($_.LastLogonDate){$_.LastLogonDate.ToString('MM/dd HH:mm')}else{'Never'}
-      groups          = $groups
-      ou              = $ou
-    }
-  }
-  $result | ConvertTo-Json -Depth 3
-} catch { Write-Error $_.Exception.Message }`;
+    addLog("log-info", `[AD] Searching Active Directory for: ${adSearch}â€¦`);
     try {
-      const result = await runPs(cmd, undefined, 30);
-      if (result.success && result.stdout.trim()) {
-        const raw = JSON.parse(result.stdout);
-        const parsed: ADUser[] = (Array.isArray(raw) ? raw : [raw]).map(
-          (u) => ({
-            samAccount: u.samAccount ?? "",
-            displayName: u.displayName ?? u.samAccount ?? "",
-            email: u.email ?? "",
-            department: u.department ?? "",
-            title: u.title ?? "",
-            enabled: Boolean(u.enabled),
-            locked: Boolean(u.locked),
-            passwordExpired: Boolean(u.passwordExpired),
-            lastLogon: u.lastLogon ?? "Unknown",
-            groups: Array.isArray(u.groups) ? u.groups : [],
-            ou: u.ou ?? "",
-          })
-        );
-        setUsers(parsed);
-        addLog(
-          "log-ok",
-          `[OK] AD search: ${parsed.length} user(s) found for "${adSearch}"`
-        );
-      } else {
-        addLog(
-          "log-warn",
-          `[WARN] AD search returned no results${result.stderr ? `: ${result.stderr}` : ""}`
-        );
-      }
+      const results = await adSearchUsers(adSearch.trim(), 50);
+      const parsed: ADUser[] = results.map((u) => ({
+        samAccount: u.sam_account,
+        displayName: u.display_name,
+        email: u.email,
+        department: u.department,
+        title: u.title,
+        enabled: u.enabled,
+        locked: u.locked,
+        passwordExpired: u.password_expired,
+        lastLogon: u.last_logon,
+        groups: u.groups,
+        ou: u.ou,
+      }));
+      setUsers(parsed);
+      addLog(
+        "log-ok",
+        `[OK] AD search: ${parsed.length} user(s) found for "${adSearch}"`
+      );
     } catch (e) {
       addLog("log-err", `[ERR] AD search failed: ${String(e)}`);
     }
     setSearching(false);
   }
 
-  if (isDomainLocked) {
-    return (
-      <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
-        <div style={{ marginBottom: 14 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontSize: 15,
-              fontWeight: 600,
-            }}
-          >
-            <svg
-              fill="none"
-              height="18"
-              stroke={ss.accentBlue}
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-              width="18"
-            >
-              <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-              <circle cx="12" cy="7" r="4" />
-            </svg>
-            AD Users
-            <span
-              style={{
-                fontSize: 10,
-                padding: "2px 7px",
-                borderRadius: 10,
-                background: ss.accentBlueBg,
-                color: ss.accentBlue,
-                fontFamily: ss.fontMono,
-                fontWeight: 600,
-              }}
-            >
-              AD
-            </span>
-          </div>
-        </div>
-        <div
-          style={{
-            background: ss.bgSurface,
-            border: `1px solid ${ss.border}`,
-            borderRadius: 8,
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "40px 20px",
-              gap: 14,
-              textAlign: "center",
-            }}
-          >
-            <div
-              style={{
-                width: 56,
-                height: 56,
-                borderRadius: "50%",
-                background: ss.badgeErrBg,
-                border: "1px solid rgba(248,81,73,.3)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <svg
-                fill="none"
-                height="24"
-                stroke={ss.badgeErr}
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="24"
-              >
-                <rect height="11" rx="2" width="18" x="3" y="11" />
-                <path d="M7 11V7a5 5 0 0110 0v4" />
-              </svg>
-            </div>
-            <div>
-              <div
-                style={{
-                  fontSize: 14,
-                  fontWeight: 600,
-                  color: ss.badgeErr,
-                  marginBottom: 6,
-                }}
-              >
-                Domain-Joined Environment Required
-              </div>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: ss.textMuted,
-                  maxWidth: 340,
-                  lineHeight: 1.6,
-                }}
-              >
-                Active Directory user management requires this machine to be
-                joined to a domain. The DOMAIN LED is currently showing red or
-                checking.
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
@@ -559,7 +432,7 @@ try {
               <circle cx="12" cy="7" r="4" />
               <path d="M16 3.13a4 4 0 010 7.75" />
             </svg>
-            AD Users — {env.domainName}
+            AD Users â€” {env.domainName}
             <span
               style={{
                 fontSize: 10,
@@ -575,7 +448,7 @@ try {
             </span>
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            Active Directory user management — unlock, disable, reset passwords,
+            Active Directory user management â€” unlock, disable, reset passwords,
             group membership
           </div>
         </div>
@@ -634,7 +507,7 @@ try {
               <input
                 onChange={(e) => setAdSearch(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleADSearch()}
-                placeholder="Search by name, SAM, email, department…"
+                placeholder="Search by name, SAM, email, departmentâ€¦"
                 style={{
                   flex: 1,
                   background: "none",
@@ -686,7 +559,7 @@ try {
 
       {/* Filter/search */}
       <div
-        style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}
+        style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8, gap: 8 }}
       >
         <div
           style={{
@@ -713,7 +586,7 @@ try {
           </svg>
           <input
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter table…"
+            placeholder="Filter tableâ€¦"
             style={{
               background: "none",
               border: "none",
@@ -726,6 +599,39 @@ try {
             value={search}
           />
         </div>
+        <button
+          onClick={() =>
+            exportToCsv(
+              filtered.map((u) => ({
+                "SAM Account": u.samAccount,
+                "Display Name": u.displayName,
+                Email: u.email,
+                Department: u.department,
+                Title: u.title,
+                Enabled: u.enabled ? "Yes" : "No",
+                Locked: u.locked ? "Yes" : "No",
+                "Password Expired": u.passwordExpired ? "Yes" : "No",
+                "Last Logon": u.lastLogon,
+                Groups: u.groups.join("; "),
+                OU: u.ou,
+              })),
+              "ad-users.csv",
+            )
+          }
+          style={{
+            padding: "5px 10px",
+            fontSize: 10,
+            fontFamily: ss.fontUI,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 5,
+            color: ss.textSecondary,
+            cursor: "pointer",
+          }}
+          title="Export as CSV"
+        >
+          Export CSV
+        </button>
       </div>
 
       {/* Users table */}
@@ -741,34 +647,37 @@ try {
           <thead>
             <tr style={{ background: ss.bgRaised }}>
               <th style={{ width: 28 }} />
-              {[
-                "Account",
-                "Display Name",
-                "Department",
-                "Status",
-                "Last Logon",
-                "Actions",
-              ].map((h) => (
+              {([
+                ["Account", "samAccount"],
+                ["Display Name", "displayName"],
+                ["Department", "department"],
+                ["Status", "enabled"],
+                ["Last Logon", "lastLogon"],
+                ["Actions", ""],
+              ] as [string, string][]).map(([label, field]) => (
                 <th
-                  key={h}
+                  key={field || label}
+                  onClick={field ? () => toggleSort(field) : undefined}
                   style={{
                     padding: "7px 10px",
                     textAlign: "left",
                     fontSize: 10,
                     fontWeight: 600,
-                    color: ss.textMuted,
+                    color: field && sortBy === field ? ss.accentBlue : ss.textMuted,
                     textTransform: "uppercase",
                     letterSpacing: ".06em",
                     borderBottom: `1px solid ${ss.border}`,
+                    cursor: field ? "pointer" : "default",
+                    userSelect: field ? "none" : undefined,
                   }}
                 >
-                  {h}
+                  {label}{field ? indicator(field) : ""}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {filtered.map((user) => {
+            {sorted.map((user) => {
               const acts = actionMap[user.samAccount] ?? {};
               return (
                 <Fragment key={user.samAccount}>
@@ -909,13 +818,7 @@ try {
                         {user.locked && (
                           <ActionBtn
                             label="Unlock"
-                            onClick={() =>
-                              runAction(
-                                user,
-                                "unlock",
-                                `Unlock-ADAccount -Identity "${user.samAccount}"`
-                              )
-                            }
+                            onClick={() => runAction(user, "unlock")}
                             status={acts["unlock"] ?? "idle"}
                             variant="success"
                           />
@@ -923,13 +826,7 @@ try {
                         {!user.enabled && (
                           <ActionBtn
                             label="Enable"
-                            onClick={() =>
-                              runAction(
-                                user,
-                                "enable",
-                                `Enable-ADAccount -Identity "${user.samAccount}"`
-                              )
-                            }
+                            onClick={() => runAction(user, "enable")}
                             status={acts["enable"] ?? "idle"}
                             variant="success"
                           />
@@ -937,38 +834,20 @@ try {
                         {user.enabled && (
                           <ActionBtn
                             label="Disable"
-                            onClick={() =>
-                              runAction(
-                                user,
-                                "disable",
-                                `Disable-ADAccount -Identity "${user.samAccount}"`
-                              )
-                            }
+                            onClick={() => runAction(user, "disable")}
                             status={acts["disable"] ?? "idle"}
                             variant="danger"
                           />
                         )}
                         <ActionBtn
                           label="Reset PWD"
-                          onClick={() =>
-                            runAction(
-                              user,
-                              "resetpwd",
-                              `Set-ADAccountPassword -Identity "${user.samAccount}" -Reset -NewPassword (ConvertTo-SecureString "TempPass123!" -AsPlainText -Force)`
-                            )
-                          }
+                          onClick={() => runAction(user, "resetpwd")}
                           status={acts["resetpwd"] ?? "idle"}
                           variant="warning"
                         />
                         <ActionBtn
                           label="Properties"
-                          onClick={() =>
-                            runAction(
-                              user,
-                              "props",
-                              `Get-ADUser -Identity "${user.samAccount}" -Properties * | Format-List`
-                            )
-                          }
+                          onClick={() => runAction(user, "props")}
                           status={acts["props"] ?? "idle"}
                           variant="default"
                         />
@@ -1071,3 +950,5 @@ try {
     </div>
   );
 }
+
+

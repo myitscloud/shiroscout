@@ -137,7 +137,7 @@
     -webkit-user-select: none;
     user-select: none;
   }
-  /* Explicit selectable class kept for code/log areas */
+  /* -- Keyboard navigation focus indicators -------------------- */
   .ss-selectable,
   .ss-selectable * {
     cursor: text;

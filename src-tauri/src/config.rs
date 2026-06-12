@@ -172,7 +172,6 @@ pub struct AppConfig {
     pub text_muted: Option<String>,
     pub smtp_server: Option<String>,
     pub smtp_from: Option<String>,
-    pub snow_instance: Option<String>,
     /// SMTP port — 465 for implicit TLS, 587 for STARTTLS. Default: 587.
     pub smtp_port: Option<u16>,
     /// SMTP login username (usually the full email address for Gmail/Outlook).
@@ -188,7 +187,26 @@ pub struct AppConfig {
     pub smtp_provider: Option<String>,
     /// Default test-email recipient address.
     pub smtp_to_addr: Option<String>,
+    // ── ServiceNow config ──────────────────────────────────────
+    /// ServiceNow instance URL (e.g. "corp.service-now.com")
+    pub snow_instance: Option<String>,
+    /// ServiceNow API username
+    pub snow_username: Option<String>,
+    /// ServiceNow API password
+    pub snow_password: Option<String>,
+    /// Default ServiceNow category
+    pub snow_category: Option<String>,
+    // ── Jira config ────────────────────────────────────────────
+    /// Jira instance URL (e.g. "https://corp.atlassian.net")
+    pub jira_url: Option<String>,
+    /// Jira user email for basic auth
+    pub jira_email: Option<String>,
+    /// Jira API token
+    pub jira_token: Option<String>,
+    /// Jira project key (e.g. "IT")
+    pub jira_project: Option<String>,
     // ── Multi-provider LLM config ─────────────────────────────
+
     /// Full list of configured LLM providers (replaces single ai_provider/ai_model).
     pub llm_providers: Option<Vec<LlmProviderEntry>>,
     /// ID of the primary (★) provider. Only one provider can be primary at a time.
@@ -224,6 +242,13 @@ impl AppConfig {
             smtp_use_tls: incoming.smtp_use_tls.or(self.smtp_use_tls),
             smtp_provider: incoming.smtp_provider.or(self.smtp_provider),
             smtp_to_addr: incoming.smtp_to_addr.or(self.smtp_to_addr),
+            snow_username: incoming.snow_username.or(self.snow_username),
+            snow_password: incoming.snow_password.or(self.snow_password),
+            snow_category: incoming.snow_category.or(self.snow_category),
+            jira_url: incoming.jira_url.or(self.jira_url),
+            jira_email: incoming.jira_email.or(self.jira_email),
+            jira_token: incoming.jira_token.or(self.jira_token),
+            jira_project: incoming.jira_project.or(self.jira_project),
             llm_providers: incoming.llm_providers.or(self.llm_providers),
             llm_primary_id: incoming.llm_primary_id.or(self.llm_primary_id),
             llm_fallback_enabled: incoming.llm_fallback_enabled.or(self.llm_fallback_enabled),
@@ -283,12 +308,19 @@ mod tests {
             smtp_server: Some("smtp.test".to_string()),
             smtp_from: Some("a@b.com".to_string()),
             snow_instance: Some("myinstance".to_string()),
+            snow_username: Some("admin".to_string()),
+            snow_password: Some("pw".to_string()),
+            snow_category: Some("IT".to_string()),
             smtp_port: Some(587),
             smtp_username: Some("u@b.com".to_string()),
             smtp_password: Some("pw".to_string()),
             smtp_use_tls: Some(false),
             smtp_provider: Some("gmail".to_string()),
             smtp_to_addr: Some("to@b.com".to_string()),
+            jira_url: Some("https://corp.atlassian.net".to_string()),
+            jira_email: Some("admin@corp.com".to_string()),
+            jira_token: Some("token123".to_string()),
+            jira_project: Some("IT".to_string()),
             llm_providers: Some(default_provider_catalog()),
             llm_primary_id: Some("anthropic".to_string()),
             llm_fallback_enabled: Some(true),
@@ -309,12 +341,19 @@ mod tests {
         assert_eq!(merged.smtp_server, existing.smtp_server);
         assert_eq!(merged.smtp_from, existing.smtp_from);
         assert_eq!(merged.snow_instance, existing.snow_instance);
+        assert_eq!(merged.snow_username, existing.snow_username);
+        assert_eq!(merged.snow_password, existing.snow_password);
+        assert_eq!(merged.snow_category, existing.snow_category);
         assert_eq!(merged.smtp_port, existing.smtp_port);
         assert_eq!(merged.smtp_username, existing.smtp_username);
         assert_eq!(merged.smtp_password, existing.smtp_password);
         assert_eq!(merged.smtp_use_tls, existing.smtp_use_tls);
         assert_eq!(merged.smtp_provider, existing.smtp_provider);
         assert_eq!(merged.smtp_to_addr, existing.smtp_to_addr);
+        assert_eq!(merged.jira_url, existing.jira_url);
+        assert_eq!(merged.jira_email, existing.jira_email);
+        assert_eq!(merged.jira_token, existing.jira_token);
+        assert_eq!(merged.jira_project, existing.jira_project);
         assert_eq!(merged.llm_providers, existing.llm_providers);
         assert_eq!(merged.llm_primary_id, existing.llm_primary_id);
         assert_eq!(merged.llm_fallback_enabled, existing.llm_fallback_enabled);

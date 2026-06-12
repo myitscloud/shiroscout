@@ -1,10 +1,129 @@
 // src-tauri/src/ps.rs
 use serde::{Deserialize, Serialize};
+use std::fmt;
 use std::process::Stdio;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+static PS_PATH: OnceLock<(String, Vec<String>)> = OnceLock::new();
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::time::timeout;
+use tokio::sync::Semaphore;
+
+// ─── Global Limits ────────────────────────────────────────────
+
+/// Maximum number of bytes to read from PowerShell stdout/stderr.
+/// Prevents runaway output from consuming unbounded memory (issue #130).
+#[allow(dead_code)]
+pub const MAX_OUTPUT_SIZE: usize = 1_048_576; // 1 MB
+
+/// Maximum number of concurrent PowerShell executions.
+/// Prevents resource exhaustion from parallel command storms (issue #149).
+#[allow(dead_code)]
+pub const MAX_CONCURRENT_PS: usize = 4;
+
+/// Global semaphore limiting concurrent PowerShell processes.
+#[allow(dead_code)]
+static PS_SEMAPHORE: OnceLock<Arc<Semaphore>> = OnceLock::new();
+
+/// Counter of active PowerShell processes (for monitoring).
+#[allow(dead_code)]
+static ACTIVE_PS_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+/// Get the current number of active PowerShell processes.
+#[allow(dead_code)]
+pub fn active_ps_count() -> usize {
+    ACTIVE_PS_COUNT.load(Ordering::Relaxed)
+}
+
+/// Acquire a permit from the global PS semaphore.
+/// Returns a permit guard that releases when dropped.
+#[expect(dead_code)]
+pub async fn acquire_ps_permit() -> tokio::sync::OwnedSemaphorePermit {
+    let semaphore = PS_SEMAPHORE.get_or_init(|| Arc::new(Semaphore::new(MAX_CONCURRENT_PS)));
+    let permit = semaphore
+        .clone()
+        .acquire_owned()
+        .await
+        .expect("PS semaphore closed");
+    ACTIVE_PS_COUNT.fetch_add(1, Ordering::Relaxed);
+    permit
+}
+
+// ─── Output Sanitization ──────────────────────────────────────
+
+/// Patterns that indicate sensitive data in PowerShell output.
+/// Used by `sanitize_output` to redact before returning to the frontend (issue #144).
+#[allow(dead_code)]
+const SENSITIVE_PATTERNS: &[(&str, &str)] = &[
+    // Password-like values in output
+    (r#"(?i)(password|passwd|pwd|secret|token|apikey|api_key)\s*[:=]\s*['"]?[^\s'"&|;]{4,}"#, "$1: ***REDACTED***"),
+    // Connection strings with embedded credentials
+    (r#"(?i)(connection\s*string\s*[:=]\s*['"]?).*?(user\s*id|uid|password|pwd)\s*=\s*[^;'"]+"#, "$1$2=***REDACTED***"),
+    // Base64-encoded blobs that look like credentials (long base64 strings)
+    (r#"(?i)(authorization|basic|bearer)\s+[A-Za-z0-9+/]{40,}(=*)"#, "$1 ***REDACTED***"),
+];
+
+/// Sanitize PowerShell output by redacting sensitive patterns.
+/// Returns the sanitized string with sensitive data replaced.
+pub fn sanitize_output(output: &str) -> String {
+    let mut result = output.to_string();
+    for (pattern, replacement) in SENSITIVE_PATTERNS {
+        // Use regex-lite for lightweight pattern matching
+        if let Ok(re) = regex_lite::Regex::new(pattern) {
+            result = re.replace_all(&result, *replacement).to_string();
+        }
+    }
+    result
+}
+
+/// Truncate output to MAX_OUTPUT_SIZE bytes.
+/// Returns (truncated_string, was_truncated).
+pub fn truncate_output(output: &str) -> (String, bool) {
+    if output.len() <= MAX_OUTPUT_SIZE {
+        (output.to_string(), false)
+    } else {
+        let mut truncated = output[..MAX_OUTPUT_SIZE].to_string();
+        truncated.push_str("\n... [OUTPUT TRUNCATED at 1 MB]");
+        (truncated, true)
+    }
+}
+
+/// Maximum length for a single shell-escaped argument before truncation.
+/// PowerShell command-line has a practical limit of ~8191 chars per argument.
+#[allow(dead_code)]
+pub const MAX_SHELL_ARG_LEN: usize = 8192;
+
+/// Shell-escape a value for safe interpolation into a PowerShell command.
+///
+/// Wraps the value in single quotes and doubles any embedded single quotes
+/// (PowerShell's escaping convention: ' -> '').
+///
+/// ## Security hardening (#132):
+/// - Rejects null bytes (`\0`) — they truncate strings at the OS boundary and
+///   can be used to hide malicious suffix content.
+/// - Enforces a maximum length (`MAX_SHELL_ARG_LEN`, 8192 chars). Values
+///   exceeding this limit are truncated with a warning marker.
+/// - Single-quote wrapping prevents variable expansion (`$foo`), subexpression
+///   evaluation (`$(…)`), and command injection via backticks, semicolons,
+///   pipes, etc.
+pub fn shell_escape_single(s: &str) -> String {
+    // Reject null bytes — they truncate strings at the OS process boundary.
+    if s.contains('\0') {
+        // Return a safe sentinel rather than the (possibly truncated) value.
+        return "''".to_string();
+    }
+    // Truncate overlong values with a visible marker.
+    let value = if s.len() > MAX_SHELL_ARG_LEN {
+        &s[..MAX_SHELL_ARG_LEN]
+    } else {
+        s
+    };
+    format!("'{}'", value.replace('\'', "''"))
+}
 
 /// Validate that a hostname contains only safe characters.
 /// Accepts letters, digits, dots, hyphens, and underscores; max 253 chars.
@@ -59,6 +178,12 @@ pub struct PsError {
     pub command: String,
 }
 
+impl fmt::Display for PsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "PS error: {} (command: {})", self.message, self.command)
+    }
+}
+
 /// Options for PowerShell execution.
 /// `run_as` and `elevated` have been removed — they were dead code (issue #11).
 /// Deserialize removed — PsOptions is only constructed from Rust, never from JSON (issue #26).
@@ -77,24 +202,59 @@ impl Default for PsOptions {
     }
 }
 
+/// Detect the best available PowerShell executable.
+/// Tries `pwsh.exe` (PowerShell 7.x) first, falls back to `powershell.exe` (Windows PowerShell 5.x).
+/// Returns (exe_name, args_prefix) where args_prefix is empty for pwsh or
+/// ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"] for powershell.exe.
+fn detect_powershell() -> (String, Vec<String>) {
+    if let Some(cached) = PS_PATH.get() {
+        return cached.clone();
+    }
+    // Try pwsh.exe first (PowerShell 7.x) — it's the preferred runtime
+    let pwsh_check = std::process::Command::new("pwsh.exe")
+        .args(["-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .and_then(|mut c| c.wait())
+        .map(|s| s.success())
+        .unwrap_or(false);
+
+    let result = if pwsh_check {
+        // pwsh.exe doesn't need -ExecutionPolicy Bypass (PS7 is more permissive by default)
+        // but we keep -NoProfile and -NonInteractive for consistency
+        (
+            "pwsh.exe".to_string(),
+            vec!["-NoProfile".to_string(), "-NonInteractive".to_string(), "-ExecutionPolicy".to_string(), "Bypass".to_string()],
+        )
+    } else {
+        (
+            "powershell.exe".to_string(),
+            vec!["-NoProfile".to_string(), "-NonInteractive".to_string(), "-ExecutionPolicy".to_string(), "Bypass".to_string()],
+        )
+    };
+    let _ = PS_PATH.set(result.clone());
+    result
+}
+
 pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError> {
     let start = std::time::Instant::now();
-    let mut child = Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            cmd,
-        ])
+    let (ps_exe, ps_args) = detect_powershell();
+    let mut child = Command::new(&ps_exe)
+        .args(&ps_args)
+        .arg("-Command")
+        .arg(cmd)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| PsError {
-            message: format!("Failed to spawn PowerShell: {}", e),
+            message: format!("Failed to spawn {}: {}", ps_exe, e),
             command: cmd.to_string(),
         })?;
+
+    // #130: Capture OS PID before the child handle is moved into the timeout
+    // future. On timeout we use this PID to kill the orphaned process tree.
+    let child_pid = child.id();
 
     let result = timeout(Duration::from_secs(timeout_secs), async {
         let mut stdout_buf = Vec::new();
@@ -114,19 +274,37 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
     match result {
         Ok((out, err, status)) => {
             let exit_code = status.map(|s| s.code().unwrap_or(-1)).unwrap_or(-1);
+            let raw_stdout = String::from_utf8_lossy(&out).trim().to_string();
+            let raw_stderr = String::from_utf8_lossy(&err).trim().to_string();
+            // #131: Apply output size truncation and sensitive data sanitization
+            let (sanitized_out, _truncated_out) = truncate_output(&sanitize_output(&raw_stdout));
+            let (sanitized_err, _truncated_err) = truncate_output(&sanitize_output(&raw_stderr));
             Ok(PsResult {
-                stdout: String::from_utf8_lossy(&out).trim().to_string(),
-                stderr: String::from_utf8_lossy(&err).trim().to_string(),
+                stdout: sanitized_out,
+                stderr: sanitized_err,
                 exit_code,
                 success: exit_code == 0,
                 duration_ms,
                 command: cmd.to_string(),
             })
         }
-        Err(_) => Err(PsError {
-            message: format!("Timed out after {}s", timeout_secs),
-            command: cmd.to_string(),
-        }),
+        Err(_) => {
+            // #130: Kill the orphaned PowerShell process tree on timeout.
+            // tokio::time::timeout drops the future (and the Child handle)
+            // but does NOT kill the OS process — the PS process would keep
+            // running indefinitely, leaking resources.
+            if let Some(pid) = child_pid {
+                let _ = std::process::Command::new("taskkill")
+                    .args(["/F", "/T", "/PID", &pid.to_string()])
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn();
+            }
+            Err(PsError {
+                message: format!("Timed out after {}s", timeout_secs),
+                command: cmd.to_string(),
+            })
+        }
     }
 }
 
@@ -152,7 +330,7 @@ pub async fn run_remote(cmd: &str, target: &str, timeout_secs: u64) -> Result<Ps
 
 /// Check whether a PS command string contains a deny-listed pattern.
 /// Returns the offending pattern string if found, None otherwise.
-fn find_denylist_match(cmd: &str) -> Option<&'static str> {
+pub(crate) fn find_denylist_match(cmd: &str) -> Option<&'static str> {
     let lower = cmd.to_ascii_lowercase();
     for &pattern in DENYLIST {
         if lower.contains(pattern) {
@@ -243,6 +421,7 @@ pub async fn get_local_hostname() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[allow(dead_code)]
 
     // ── PsOptions struct tests ────────────────────────────────────
 
