@@ -979,12 +979,6 @@ export default function AiDiagnostics() {
     setCollecting,
     setAnalyzing,
     setUserComplaint,
-    handleCollectAndAnalyze,
-    handleSend,
-    handleApprove,
-    handleDeny,
-    handleRun,
-    handleRunAll,
     setInputText: setContextInputText,
     setAiError: setContextAiError,
   } = useAiDiagnostics();
