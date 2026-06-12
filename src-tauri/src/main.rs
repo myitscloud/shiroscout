@@ -231,13 +231,6 @@ fn validate_username(username: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Wrap a string in PowerShell single-quote literals, escaping any embedded
-/// single quotes by doubling them (`'` → `''`). Standard PS quoting; prevents
-/// injection when values are interpolated into PS commands.
-fn shell_escape_single(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
-}
-
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct LocalUserRecord {
     username: String,
@@ -299,7 +292,7 @@ async fn disable_local_user(state: tauri::State<'_, AppState>, username: String)
     validate_username(&username)?;
     let cmd = format!(
         "Disable-LocalUser -Name {} -ErrorAction Stop",
-        shell_escape_single(&username)
+        ps::shell_escape_single(&username)
     );
     let opts = PsOptions { target: None, timeout_secs: Some(15) };
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
@@ -319,7 +312,7 @@ async fn enable_local_user(state: tauri::State<'_, AppState>, username: String) 
     validate_username(&username)?;
     let cmd = format!(
         "Enable-LocalUser -Name {} -ErrorAction Stop",
-        shell_escape_single(&username)
+        ps::shell_escape_single(&username)
     );
     let opts = PsOptions { target: None, timeout_secs: Some(15) };
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
@@ -335,7 +328,7 @@ async fn enable_local_user(state: tauri::State<'_, AppState>, username: String) 
 /// Reset a local user's password. Optionally force a change on next logon.
 ///
 /// The password is never interpolated raw — it is passed through
-/// `shell_escape_single` which wraps in single quotes and doubles any embedded
+/// `ps::shell_escape_single` which wraps in single quotes and doubles any embedded
 /// single quotes, preventing injection into the PowerShell command string.
 #[tauri::command]
 async fn reset_local_user_password(
@@ -350,8 +343,8 @@ async fn reset_local_user_password(
         return Err("Password must not be empty".to_string());
     }
 
-    let escaped_user = shell_escape_single(&username);
-    let escaped_pw = shell_escape_single(&new_password);
+    let escaped_user = ps::shell_escape_single(&username);
+    let escaped_pw = ps::shell_escape_single(&new_password);
 
     // must_change is a Rust bool — safe to interpolate directly (no user input).
     let must_change_cmd = if must_change {
@@ -446,7 +439,7 @@ Get-CimInstance -ClassName Win32_Service | ForEach-Object {
 #[tauri::command]
 async fn start_service(state: tauri::State<'_, AppState>, name: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped = shell_escape_single(&name);
+    let escaped = ps::shell_escape_single(&name);
     let cmd = format!(
         "Start-Service -Name {} -ErrorAction Stop",
         escaped
@@ -463,7 +456,7 @@ async fn start_service(state: tauri::State<'_, AppState>, name: String, target: 
 #[tauri::command]
 async fn stop_service(state: tauri::State<'_, AppState>, name: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped = shell_escape_single(&name);
+    let escaped = ps::shell_escape_single(&name);
     let cmd = format!(
         "Stop-Service -Name {} -Force -ErrorAction Stop",
         escaped
@@ -480,7 +473,7 @@ async fn stop_service(state: tauri::State<'_, AppState>, name: String, target: O
 #[tauri::command]
 async fn restart_service(state: tauri::State<'_, AppState>, name: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped = shell_escape_single(&name);
+    let escaped = ps::shell_escape_single(&name);
     let cmd = format!(
         "Restart-Service -Name {} -Force -ErrorAction Stop",
         escaped
@@ -552,8 +545,8 @@ Get-ScheduledTask | ForEach-Object {
 #[tauri::command]
 async fn start_scheduled_task(state: tauri::State<'_, AppState>, name: String, path: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped_name = shell_escape_single(&name);
-    let escaped_path = shell_escape_single(&path);
+    let escaped_name = ps::shell_escape_single(&name);
+    let escaped_path = ps::shell_escape_single(&path);
     let cmd = format!(
         "Start-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
         escaped_name, escaped_path
@@ -570,8 +563,8 @@ async fn start_scheduled_task(state: tauri::State<'_, AppState>, name: String, p
 #[tauri::command]
 async fn stop_scheduled_task(state: tauri::State<'_, AppState>, name: String, path: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped_name = shell_escape_single(&name);
-    let escaped_path = shell_escape_single(&path);
+    let escaped_name = ps::shell_escape_single(&name);
+    let escaped_path = ps::shell_escape_single(&path);
     let cmd = format!(
         "Stop-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
         escaped_name, escaped_path
@@ -588,8 +581,8 @@ async fn stop_scheduled_task(state: tauri::State<'_, AppState>, name: String, pa
 #[tauri::command]
 async fn enable_scheduled_task(state: tauri::State<'_, AppState>, name: String, path: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped_name = shell_escape_single(&name);
-    let escaped_path = shell_escape_single(&path);
+    let escaped_name = ps::shell_escape_single(&name);
+    let escaped_path = ps::shell_escape_single(&path);
     let cmd = format!(
         "Enable-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
         escaped_name, escaped_path
@@ -606,8 +599,8 @@ async fn enable_scheduled_task(state: tauri::State<'_, AppState>, name: String, 
 #[tauri::command]
 async fn disable_scheduled_task(state: tauri::State<'_, AppState>, name: String, path: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped_name = shell_escape_single(&name);
-    let escaped_path = shell_escape_single(&path);
+    let escaped_name = ps::shell_escape_single(&name);
+    let escaped_path = ps::shell_escape_single(&path);
     let cmd = format!(
         "Disable-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
         escaped_name, escaped_path
@@ -751,7 +744,7 @@ async fn test_port_connectivity(
     for port in ports {
         let cmd = format!(
             "Test-NetConnection -ComputerName {} -Port {} -WarningAction SilentlyContinue | Select-Object -ExpandProperty TcpTestSucceeded",
-            shell_escape_single(&safe_host),
+            ps::shell_escape_single(&safe_host),
             port
         );
         let opts = PsOptions { target: None, timeout_secs: Some(10) };

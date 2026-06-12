@@ -31,6 +31,8 @@ pub struct ADUserRecord {
 
 // ─── Helpers ──────────────────────────────────────────────────
 
+use crate::ps::shell_escape_single;
+
 /// Validate a SAM account name: only `[a-zA-Z0-9._-]`, max 20 chars, non-empty.
 fn validate_sam(sam: &str) -> Result<(), String> {
     if sam.is_empty() {
@@ -52,12 +54,6 @@ fn validate_sam(sam: &str) -> Result<(), String> {
         ));
     }
     Ok(())
-}
-
-/// Wrap a string in PowerShell single-quote literals, escaping any embedded
-/// single quotes by doubling them (`'` → `''`).
-fn shell_escape_single(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
 }
 
 // ─── Tauri Commands ───────────────────────────────────────────

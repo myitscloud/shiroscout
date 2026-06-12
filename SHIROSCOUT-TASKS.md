@@ -20,6 +20,7 @@
 | 2026-06-11 | **Issue #123 C-4 FIXED**: SMTP password now stored securely in Windows Credential Manager (OS keyring). Removed password from config.json save path. Added keyring status indicator, auto-store on test success, and clear button to Integrations SMTP modal. 35 tests pass, frontend build verified. | #124 C-7: No authentication / RBAC | 16% |
 | 2026-06-11 | **Performance fix**: Changed `safeInvoke` default `maxRetries` from 2 to 0 — each retry multiplied slow PS commands by 3x, causing 20-30s startup. Closed #121, #122 on GitHub. Updated SHIROSCOUT-TASKS.md to mark all CRITICAL issues resolved. | Fix remaining HIGH issues (#125-136) | 12% |
 | 2026-06-12 | **CI/CD pipeline fix**: Fixed all 34 pre-existing Rust clippy errors across 11 files. Regenerated package-lock.json. Added Vitest, clippy, cargo test steps to CI. Fixed GitHub Ruleset (was requiring 5 non-existent commit statuses, now requires actual check-run names `CI/CD / Lint & Typecheck` and `CI/CD / Build`). Pinned tauri-cli to 2.9.5 to avoid `time` crate compile conflict in 2.11.2. Lint & Typecheck passes. Build pending (tauri-cli 2.9.5 install + MSI compilation). | Verify Build passes, then begin HIGH issues (#125-136) | 80% |
+| 2026-06-12 | **#130 P-2 FIXED**: `run_local()` now captures OS PID before moving Child handle into timeout future. On timeout, orphaned PS process tree is killed via `taskkill /F /T /PID`. Previously `tokio::time::timeout` dropped the future but left PS running, leaking resources. **#132 P-4 FIXED**: Consolidated `shell_escape_single()` from 3 duplicate definitions into single hardened version in `ps.rs`. Adds null-byte rejection + `MAX_SHELL_ARG_LEN` (8192) enforcement. Updated 33 call sites across 5 files. 154 Rust tests pass, cargo check clean. | Remaining: verify all HIGH issues resolved, then MEDIUM (#137-145) | 9% |
 
 
 ---
@@ -173,10 +174,10 @@
 - [x] #122 Q-1: Zero frontend test coverage -> test-writer
 - [x] #123 C-4: SMTP password stored in plaintext config.json -> netsec-agent
 - [x] #124 C-7: No authentication / RBAC -> netsec-agent
-- [ ] #129 P-1: run_remote RCE path via hostname injection -> rust-agent
-- [ ] #130 P-2: No PowerShell execution timeout -> rust-agent
-- [ ] #131 P-3: No output size limit on PowerShell results -> rust-agent
-- [ ] #132 P-4: shell_escape_single() insufficient for paths -> rust-agent
+- [x] #129 P-1: run_remote RCE path via hostname injection -> rust-agent
+- [x] #130 P-2: No PowerShell execution timeout -> rust-agent
+- [x] #131 P-3: No output size limit on PowerShell results -> rust-agent
+- [x] #132 P-4: shell_escape_single() insufficient for paths -> rust-agent
 - [ ] #125 F-1: Record<string, unknown> blind casts throughout codebase -> frontend-agent
 - [ ] #126 F-4: No error boundaries on any feature component -> frontend-agent
 - [ ] #127 F-7: 883-line sidebar monolith (Sidebar.tsx) -> frontend-agent

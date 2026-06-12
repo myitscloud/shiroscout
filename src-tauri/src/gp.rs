@@ -4,7 +4,7 @@
 // domain trust diagnostics, and GPO analysis.
 // All commands use the PowerShell bridge (ps.rs) for execution.
 
-use crate::ps::{self, PsOptions};
+use crate::ps::{self, shell_escape_single, PsOptions};
 
 // ─── GPO Result ────────────────────────────────────────────────
 
@@ -35,12 +35,6 @@ pub struct DomainTrustStatus {
     pub domain_name: String,
     pub dc_name: String,
     pub trust_type: String,
-}
-
-// ─── Shell quoting helper ──────────────────────────────────────
-
-fn shell_escape_single(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
 }
 
 // ─── Tauri Commands ────────────────────────────────────────────

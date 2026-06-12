@@ -252,7 +252,7 @@ pub async fn get_services() -> Result<Vec<ServiceInfo>, String> {
 
 #[allow(dead_code)]
 pub async fn start_service(name: &str) -> Result<(), String> {
-    let cmd = format!("Start-Service {} -Verbose", crate::shell_escape_single(name));
+    let cmd = format!("Start-Service {} -Verbose", crate::ps::shell_escape_single(name));
     let opts = PsOptions { target: None, timeout_secs: Some(15) };
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
@@ -263,7 +263,7 @@ pub async fn start_service(name: &str) -> Result<(), String> {
 
 #[allow(dead_code)]
 pub async fn stop_service(name: &str) -> Result<(), String> {
-    let cmd = format!("Stop-Service {} -Force", crate::shell_escape_single(name));
+    let cmd = format!("Stop-Service {} -Force", crate::ps::shell_escape_single(name));
     let opts = PsOptions { target: None, timeout_secs: Some(15) };
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
@@ -274,7 +274,7 @@ pub async fn stop_service(name: &str) -> Result<(), String> {
 
 #[allow(dead_code)]
 pub async fn restart_service(name: &str) -> Result<(), String> {
-    let cmd = format!("Restart-Service {} -Force", crate::shell_escape_single(name));
+    let cmd = format!("Restart-Service {} -Force", crate::ps::shell_escape_single(name));
     let opts = PsOptions { target: None, timeout_secs: Some(20) };
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
@@ -776,7 +776,7 @@ pub struct RegistryValueInfo {
 /// List subkeys under a given registry path.
 /// Path format: "HKLM:\SOFTWARE\Microsoft" or "HKCU:\Control Panel"
 pub async fn get_registry_keys(path: &str) -> Result<Vec<RegistryKeyInfo>, String> {
-    let escaped_path = crate::shell_escape_single(path);
+    let escaped_path = crate::ps::shell_escape_single(path);
     let cmd = format!(
         r#"
 $path = {escaped_path}
@@ -813,7 +813,7 @@ try {{
 
 /// List values under a given registry path.
 pub async fn get_registry_values(path: &str) -> Result<Vec<RegistryValueInfo>, String> {
-    let escaped_path = crate::shell_escape_single(path);
+    let escaped_path = crate::ps::shell_escape_single(path);
     let cmd = format!(
         r#"
 $path = {escaped_path}
@@ -856,8 +856,8 @@ try {{
 
 /// Set a registry value. Supports String, DWord, QWord, Binary, MultiString.
 pub async fn set_registry_value(path: &str, name: &str, value: &str, value_type: &str) -> Result<(), String> {
-    let escaped_path = crate::shell_escape_single(path);
-    let escaped_name = crate::shell_escape_single(name);
+    let escaped_path = crate::ps::shell_escape_single(path);
+    let escaped_name = crate::ps::shell_escape_single(name);
     let cmd = match value_type {
         "DWord" | "DWORD" => {
             let num: i32 = value.parse().map_err(|_| format!("Invalid DWord value: {value}"))?;
@@ -882,7 +882,7 @@ pub async fn set_registry_value(path: &str, name: &str, value: &str, value_type:
         }
         "MultiString" => {
             let parts: Vec<&str> = value.split(',').collect();
-            let quoted: Vec<String> = parts.iter().map(|p| crate::shell_escape_single(p.trim())).collect();
+            let quoted: Vec<String> = parts.iter().map(|p| crate::ps::shell_escape_single(p.trim())).collect();
             let arr = quoted.join(",");
             format!(
                 "Set-ItemProperty -Path {escaped_path} -Name {escaped_name} -Value @({arr}) -Type MultiString -ErrorAction Stop"
@@ -890,7 +890,7 @@ pub async fn set_registry_value(path: &str, name: &str, value: &str, value_type:
         }
         _ => {
             // Default: String (REG_SZ)
-            let escaped_value = crate::shell_escape_single(value);
+            let escaped_value = crate::ps::shell_escape_single(value);
             format!(
                 "Set-ItemProperty -Path {escaped_path} -Name {escaped_name} -Value {escaped_value} -Type String -ErrorAction Stop"
             )
@@ -906,8 +906,8 @@ pub async fn set_registry_value(path: &str, name: &str, value: &str, value_type:
 
 /// Delete a registry value.
 pub async fn delete_registry_value(path: &str, name: &str) -> Result<(), String> {
-    let escaped_path = crate::shell_escape_single(path);
-    let escaped_name = crate::shell_escape_single(name);
+    let escaped_path = crate::ps::shell_escape_single(path);
+    let escaped_name = crate::ps::shell_escape_single(name);
     let cmd = format!(
         "Remove-ItemProperty -Path {escaped_path} -Name {escaped_name} -ErrorAction Stop"
     );
@@ -921,7 +921,7 @@ pub async fn delete_registry_value(path: &str, name: &str) -> Result<(), String>
 
 /// Delete a registry key (and all subkeys/values).
 pub async fn delete_registry_key(path: &str) -> Result<(), String> {
-    let escaped_path = crate::shell_escape_single(path);
+    let escaped_path = crate::ps::shell_escape_single(path);
     let cmd = format!(
         "Remove-Item -Path {escaped_path} -Recurse -Force -ErrorAction Stop"
     );
@@ -974,7 +974,7 @@ pub struct FileInfoDetail {
 
 /// List directory contents.
 pub async fn get_directory_contents(dir_path: &str) -> Result<Vec<FileEntry>, String> {
-    let escaped_path = crate::shell_escape_single(dir_path);
+    let escaped_path = crate::ps::shell_escape_single(dir_path);
     let cmd = format!(
         r#"
 $path = {escaped_path}
@@ -1010,7 +1010,7 @@ try {{
 
 /// Get detailed file/folder info.
 pub async fn get_file_info(file_path: &str) -> Result<FileInfoDetail, String> {
-    let escaped_path = crate::shell_escape_single(file_path);
+    let escaped_path = crate::ps::shell_escape_single(file_path);
     let cmd = format!(
         r#"
 $path = {escaped_path}

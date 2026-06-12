@@ -87,7 +87,7 @@
     "description": "P-2: No PowerShell execution timeout",
     "area": "Backend",
     "assigned_to": "rust-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 131,
@@ -105,7 +105,7 @@
     "description": "P-4: shell_escape_single() insufficient for paths",
     "area": "Backend",
     "assigned_to": "rust-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 133,

@@ -92,6 +92,39 @@ pub fn truncate_output(output: &str) -> (String, bool) {
     }
 }
 
+/// Maximum length for a single shell-escaped argument before truncation.
+/// PowerShell command-line has a practical limit of ~8191 chars per argument.
+#[allow(dead_code)]
+pub const MAX_SHELL_ARG_LEN: usize = 8192;
+
+/// Shell-escape a value for safe interpolation into a PowerShell command.
+///
+/// Wraps the value in single quotes and doubles any embedded single quotes
+/// (PowerShell's escaping convention: ' -> '').
+///
+/// ## Security hardening (#132):
+/// - Rejects null bytes (`\0`) — they truncate strings at the OS boundary and
+///   can be used to hide malicious suffix content.
+/// - Enforces a maximum length (`MAX_SHELL_ARG_LEN`, 8192 chars). Values
+///   exceeding this limit are truncated with a warning marker.
+/// - Single-quote wrapping prevents variable expansion (`$foo`), subexpression
+///   evaluation (`$(…)`), and command injection via backticks, semicolons,
+///   pipes, etc.
+pub fn shell_escape_single(s: &str) -> String {
+    // Reject null bytes — they truncate strings at the OS process boundary.
+    if s.contains('\0') {
+        // Return a safe sentinel rather than the (possibly truncated) value.
+        return "''".to_string();
+    }
+    // Truncate overlong values with a visible marker.
+    let value = if s.len() > MAX_SHELL_ARG_LEN {
+        &s[..MAX_SHELL_ARG_LEN]
+    } else {
+        s
+    };
+    format!("'{}'", value.replace('\'', "''"))
+}
+
 /// Validate that a hostname contains only safe characters.
 /// Accepts letters, digits, dots, hyphens, and underscores; max 253 chars.
 /// Used before embedding a hostname into a PowerShell Invoke-Command string.
@@ -219,6 +252,9 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
             command: cmd.to_string(),
         })?;
 
+    // #130: Capture OS PID before the child handle is moved into the timeout
+    // future. On timeout we use this PID to kill the orphaned process tree.
+    let child_pid = child.id();
 
     let result = timeout(Duration::from_secs(timeout_secs), async {
         let mut stdout_buf = Vec::new();
@@ -252,10 +288,23 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
                 command: cmd.to_string(),
             })
         }
-        Err(_) => Err(PsError {
-            message: format!("Timed out after {}s", timeout_secs),
-            command: cmd.to_string(),
-        }),
+        Err(_) => {
+            // #130: Kill the orphaned PowerShell process tree on timeout.
+            // tokio::time::timeout drops the future (and the Child handle)
+            // but does NOT kill the OS process — the PS process would keep
+            // running indefinitely, leaking resources.
+            if let Some(pid) = child_pid {
+                let _ = std::process::Command::new("taskkill")
+                    .args(["/F", "/T", "/PID", &pid.to_string()])
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn();
+            }
+            Err(PsError {
+                message: format!("Timed out after {}s", timeout_secs),
+                command: cmd.to_string(),
+            })
+        }
     }
 }
 

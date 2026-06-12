@@ -168,7 +168,7 @@ $apps | ConvertTo-Json -Compress
 
 /// Install an SCCM application by name via the CCM_Application WMI class.
 pub async fn install_application(app_name: &str) -> Result<String, String> {
-    let escaped_name = crate::shell_escape_single(app_name);
+    let escaped_name = crate::ps::shell_escape_single(app_name);
     let cmd = format!(
         r#"try {{
     $app = Get-WmiObject -Namespace root\ccm\ClientSDK -Class CCM_Application -Filter "Name={escaped_name}" -ErrorAction Stop
