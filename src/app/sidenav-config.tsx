@@ -1,9 +1,19 @@
 // src/app/sidenav-config.tsx
 //
-// Nav section definitions for ShiroSidenav.
-// Extracted from sidenav.tsx to keep the main component focused on rendering.
+// Declarative navigation config for ShiroSidenav.
+// Icons are imported from sidenav-icons.tsx — no inline SVG boilerplate here.
 
 import React from "react";
+import {
+  DashboardIcon, DiskIcon, NetworkIcon, QuickFixesIcon, AdvancedIcon,
+  UsersIcon, ServicesIcon, AiDiagnosticsIcon, FixHistoryIcon,
+  SystemInfoIcon, RemoteToolsIcon, RdmIcon, ScheduledTasksIcon,
+  InstalledSoftwareIcon, NetworkConfigIcon, PerformanceIcon,
+  RegistryBrowserIcon, FileExplorerIcon, PsConsoleIcon, StartupIcon,
+  GroupPolicyIcon, AdUsersIcon, SccmUpdatesIcon, SccmActionsIcon,
+  SoftwareCenterIcon, EventViewerIcon, SecurityLogsIcon,
+  IntegrationsIcon, WebhooksIcon, TicketsIcon, SettingsIcon,
+} from "./sidenav-icons";
 
 // ─── Types ────────────────────────────────────────────────────
 export interface NavItemDef {
@@ -21,771 +31,88 @@ export interface NavSectionDef {
   title: string;
 }
 
-// ─── Nav item config ──────────────────────────────────────────
+// ─── Helper — build a nav item with an icon component ─────────
+function item(label: string, path: string, Icon: React.FC, badge?: NavItemDef["badge"]): NavItemDef {
+  return { label, path, icon: <Icon />, ...(badge ? { badge } : {}) };
+}
+
+// ─── Nav config ───────────────────────────────────────────────
 export const NAV_SECTIONS: NavSectionDef[] = [
   {
     title: "Overview",
-    items: [
-      {
-        label: "Dashboard",
-        path: "/dashboard",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <rect height="7" width="7" x="3" y="3" />
-            <rect height="7" width="7" x="14" y="3" />
-            <rect height="7" width="7" x="14" y="14" />
-            <rect height="7" width="7" x="3" y="14" />
-          </svg>
-        ),
-      },
-    ],
+    items: [item("Dashboard", "/dashboard", DashboardIcon)],
   },
   {
     title: "Fix It",
     items: [
-      {
-        label: "Disk",
-        path: "/fix/disk",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <ellipse cx="12" cy="5" rx="9" ry="3" />
-            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
-            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
-          </svg>
-        ),
-      },
-      {
-        label: "Network",
-        path: "/fix/network",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <circle cx="12" cy="5" r="3" />
-            <circle cx="5" cy="19" r="3" />
-            <circle cx="19" cy="19" r="3" />
-            <line x1="12" x2="12" y1="8" y2="14" />
-            <line x1="12" x2="5" y1="14" y2="16" />
-            <line x1="12" x2="19" y1="14" y2="16" />
-          </svg>
-        ),
-      },
-      {
-        label: "Quick Fixes",
-        path: "/fix/quick-fixes",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-          </svg>
-        ),
-        badge: { text: "3", variant: "err" },
-      },
-      {
-        label: "Advanced",
-        path: "/fix/advanced",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <line x1="4" x2="4" y1="21" y2="14" />
-            <line x1="4" x2="4" y1="10" y2="3" />
-            <line x1="12" x2="12" y1="21" y2="12" />
-            <line x1="12" x2="12" y1="8" y2="3" />
-            <line x1="20" x2="20" y1="21" y2="16" />
-            <line x1="20" x2="20" y1="12" y2="3" />
-            <line x1="1" x2="7" y1="14" y2="14" />
-            <line x1="9" x2="15" y1="8" y2="8" />
-            <line x1="17" x2="23" y1="16" y2="16" />
-          </svg>
-        ),
-      },
-      {
-        label: "Users",
-        path: "/fix/users",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-            <circle cx="12" cy="7" r="4" />
-            <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
-          </svg>
-        ),
-      },
-      {
-        label: "Services",
-        path: "/fix/services",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <rect height="8" rx="2" width="20" x="2" y="2" />
-            <rect height="8" rx="2" width="20" x="2" y="14" />
-            <line x1="6" x2="6.01" y1="6" y2="6" />
-            <line x1="6" x2="6.01" y1="18" y2="18" />
-          </svg>
-        ),
-        badge: { text: "1", variant: "err" },
-      },
+      item("Disk", "/fix/disk", DiskIcon),
+      item("Network", "/fix/network", NetworkIcon),
+      item("Quick Fixes", "/fix/quick-fixes", QuickFixesIcon, { text: "3", variant: "err" }),
+      item("Advanced", "/fix/advanced", AdvancedIcon),
+      item("Users", "/fix/users", UsersIcon),
+      item("Services", "/fix/services", ServicesIcon, { text: "1", variant: "err" }),
     ],
   },
   {
     title: "AI Assistant",
     items: [
-      {
-        label: "AI Diagnostics",
-        path: "/ai/diagnostics",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-          </svg>
-        ),
-        badge: { text: "LLM", variant: "ai" },
-      },
-      {
-        label: "Fix History",
-        path: "/ai/fix-history",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-            <polyline points="9 22 9 12 15 12 15 22" />
-          </svg>
-        ),
-      },
+      item("AI Diagnostics", "/ai/diagnostics", AiDiagnosticsIcon, { text: "LLM", variant: "ai" }),
+      item("Fix History", "/ai/fix-history", FixHistoryIcon),
     ],
   },
   {
     title: "Tools",
     items: [
-      {
-        label: "System Info",
-        path: "/tools/system-info",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <rect height="16" rx="2" width="16" x="4" y="4" />
-            <rect height="6" width="6" x="9" y="9" />
-            <line x1="9" x2="9" y1="1" y2="4" />
-            <line x1="15" x2="15" y1="1" y2="4" />
-            <line x1="9" x2="9" y1="20" y2="23" />
-            <line x1="15" x2="15" y1="20" y2="23" />
-            <line x1="20" x2="23" y1="9" y2="9" />
-            <line x1="20" x2="23" y1="14" y2="14" />
-            <line x1="1" x2="4" y1="9" y2="9" />
-            <line x1="1" x2="4" y1="14" y2="14" />
-          </svg>
-        ),
-      },
-      {
-        label: "Remote Tools",
-        path: "/tools/remote",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M5 12.55a11 11 0 0114.08 0" />
-            <path d="M1.42 9a16 16 0 0121.16 0" />
-            <path d="M8.53 16.11a6 6 0 016.95 0" />
-            <line x1="12" x2="12.01" y1="20" y2="20" />
-          </svg>
-        ),
-      },
-      {
-        label: "Remote Services",
-        path: "/tools/remote-services",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <rect height="8" rx="2" width="20" x="2" y="2" />
-            <rect height="8" rx="2" width="20" x="2" y="14" />
-            <line x1="6" x2="6.01" y1="6" y2="6" />
-            <line x1="6" x2="6.01" y1="18" y2="18" />
-          </svg>
-        ),
-        badge: { text: "New", variant: "new" },
-      },
-      {
-        label: "Remote Registry",
-        path: "/tools/remote-registry",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-            <circle cx="12" cy="12" r="2" />
-          </svg>
-        ),
-        badge: { text: "New", variant: "new" },
-      },
-      {
-        label: "RDM",
-        path: "/tools/rdm",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <rect height="14" rx="2" width="20" x="2" y="5" />
-            <line x1="2" x2="22" y1="10" y2="10" />
-            <line x1="8" x2="16" y1="2" y2="2" />
-            <line x1="12" x2="12" y1="2" y2="5" />
-          </svg>
-        ),
-        badge: { text: "New", variant: "new" },
-      },
-      {
-        label: "Scheduled Tasks",
-        path: "/tools/scheduled-tasks",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
-        ),
-        badge: { text: "New", variant: "new" },
-      },
-      {
-        label: "Device Manager",
-        path: "/tools/device-manager",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <rect height="14" rx="2" width="20" x="2" y="5" />
-            <line x1="2" x2="22" y1="10" y2="10" />
-            <line x1="8" x2="16" y1="2" y2="2" />
-            <line x1="12" x2="12" y1="2" y2="5" />
-          </svg>
-        ),
-        badge: { text: "New", variant: "new" },
-      },
-      {
-        label: "Installed Software",
-        path: "/tools/installed-software",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <rect height="7" rx="1" width="7" x="3" y="3" />
-            <rect height="7" rx="1" width="7" x="14" y="3" />
-            <rect height="7" rx="1" width="7" x="3" y="14" />
-            <path d="M17.5 14.5l3 3-3 3M14 17.5h3" />
-          </svg>
-        ),
-        badge: { text: "New", variant: "new" },
-      },
-      {
-        label: "Network Config",
-        path: "/tools/network-config",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <line x1="1" x2="23" y1="1" y2="23" />
-            <line x1="23" x2="1" y1="1" y2="23" />
-            <circle cx="12" cy="12" r="4" />
-            <circle cx="12" cy="12" r="10" />
-          </svg>
-        ),
-        badge: { text: "New", variant: "new" },
-      },
-      {
-        label: "Performance",
-        path: "/tools/perf-monitor",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-          </svg>
-        ),
-        badge: { text: "New", variant: "new" },
-      },
-      {
-        label: "Registry Browser",
-        path: "/tools/registry-browser",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-            <circle cx="12" cy="12" r="2" />
-          </svg>
-        ),
-        badge: { text: "New", variant: "new" },
-      },
-      {
-        label: "File Explorer",
-        path: "/tools/file-explorer",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
-            <line x1="12" x2="12" y1="11" y2="17" />
-            <line x1="9" x2="15" y1="14" y2="14" />
-          </svg>
-        ),
-        badge: { text: "New", variant: "new" },
-      },
-      {
-        label: "PS Console",
-        path: "/tools/terminal-console",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <polyline points="4 17 10 11 4 5" />
-            <line x1="12" x2="20" y1="19" y2="19" />
-          </svg>
-        ),
-        badge: { text: "New", variant: "new" },
-      },
-      {
-        label: "Software",
-        path: "/tools/software",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <rect height="7" rx="1" width="7" x="3" y="3" />
-            <rect height="7" rx="1" width="7" x="14" y="3" />
-            <rect height="7" rx="1" width="7" x="3" y="14" />
-            <path d="M17.5 14.5l3 3-3 3M14 17.5h3" />
-          </svg>
-        ),
-      },
-      {
-        label: "Startup",
-        path: "/tools/startup",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <polygon points="5 3 19 12 5 21 5 3" />
-          </svg>
-        ),
-      },
-      {
-        label: "Processes",
-        path: "/tools/processes",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-          </svg>
-        ),
-      },
+      item("System Info", "/tools/system-info", SystemInfoIcon),
+      item("Remote Tools", "/tools/remote", RemoteToolsIcon),
+      item("Remote Services", "/tools/remote-services", ServicesIcon, { text: "New", variant: "new" }),
+      item("Remote Registry", "/tools/remote-registry", RegistryBrowserIcon, { text: "New", variant: "new" }),
+      item("RDM", "/tools/rdm", RdmIcon, { text: "New", variant: "new" }),
+      item("Scheduled Tasks", "/tools/scheduled-tasks", ScheduledTasksIcon, { text: "New", variant: "new" }),
+      item("Device Manager", "/tools/device-manager", RdmIcon, { text: "New", variant: "new" }),
+      item("Installed Software", "/tools/installed-software", InstalledSoftwareIcon, { text: "New", variant: "new" }),
+      item("Network Config", "/tools/network-config", NetworkConfigIcon, { text: "New", variant: "new" }),
+      item("Performance", "/tools/perf-monitor", PerformanceIcon, { text: "New", variant: "new" }),
+      item("Registry Browser", "/tools/registry-browser", RegistryBrowserIcon, { text: "New", variant: "new" }),
+      item("File Explorer", "/tools/file-explorer", FileExplorerIcon, { text: "New", variant: "new" }),
+      item("PS Console", "/tools/terminal-console", PsConsoleIcon, { text: "New", variant: "new" }),
+      item("Software", "/tools/software", InstalledSoftwareIcon),
+      item("Startup", "/tools/startup", StartupIcon),
+      item("Processes", "/tools/processes", PerformanceIcon),
     ],
   },
-
   {
     title: "DOMAIN TOOLS",
     items: [
-      {
-        label: "Group Policy",
-        path: "/tools/gp",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <line x1="2" x2="22" y1="12" y2="12" />
-            <path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />
-          </svg>
-        ),
-        badge: { text: "AD", variant: "ad" },
-      },
-      {
-        label: "AD Users",
-        path: "/tools/ad-users",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-            <circle cx="12" cy="7" r="4" />
-          </svg>
-        ),
-        badge: { text: "AD", variant: "ad" },
-      },
-      {
-        label: "SCCM Updates",
-        path: "/sccm/updates",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <polyline points="23 4 23 10 17 10" />
-            <polyline points="1 20 1 14 7 14" />
-            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
-          </svg>
-        ),
-        badge: { text: "!", variant: "warn" },
-      },
-      {
-        label: "Action Items",
-        path: "/sccm/actions",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-          </svg>
-        ),
-      },
-      {
-        label: "Software Center",
-        path: "/sccm/software-center",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <rect height="18" rx="2" width="18" x="3" y="3" />
-            <path d="M9 9h6M9 12h6M9 15h4" />
-          </svg>
-        ),
-      },
+      item("Group Policy", "/tools/gp", GroupPolicyIcon, { text: "AD", variant: "ad" }),
+      item("AD Users", "/tools/ad-users", AdUsersIcon, { text: "AD", variant: "ad" }),
+      item("SCCM Updates", "/sccm/updates", SccmUpdatesIcon, { text: "!", variant: "warn" }),
+      item("Action Items", "/sccm/actions", SccmActionsIcon),
+      item("Software Center", "/sccm/software-center", SoftwareCenterIcon),
     ],
   },
   {
     title: "Logs",
     items: [
-      {
-        label: "Event Viewer",
-        path: "/logs/event-logs",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
-            <line x1="16" x2="8" y1="13" y2="13" />
-            <line x1="16" x2="8" y1="17" y2="17" />
-          </svg>
-        ),
-      },
-      {
-        label: "Security",
-        path: "/logs/security",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          </svg>
-        ),
-        badge: { text: "2", variant: "err" },
-      },
-      {
-        label: "Windows Update",
-        path: "/logs/windows-update",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
-        ),
-      },
-      {
-        label: "Application",
-        path: "/logs/application-logs",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <rect height="7" rx="1" width="7" x="3" y="3" />
-            <rect height="7" rx="1" width="7" x="14" y="3" />
-            <rect height="7" rx="1" width="7" x="3" y="14" />
-            <path d="M17.5 14.5l3 3-3 3M14 17.5h3" />
-          </svg>
-        ),
-      },
-      {
-        label: "Network Logs",
-        path: "/logs/network-logs",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <circle cx="12" cy="5" r="3" />
-            <circle cx="5" cy="19" r="3" />
-            <circle cx="19" cy="19" r="3" />
-            <line x1="12" x2="12" y1="8" y2="14" />
-            <line x1="12" x2="5" y1="14" y2="16" />
-            <line x1="12" x2="19" y1="14" y2="16" />
-          </svg>
-        ),
-      },
+      item("Event Viewer", "/logs/event-logs", EventViewerIcon),
+      item("Security", "/logs/security", SecurityLogsIcon, { text: "2", variant: "err" }),
+      item("Windows Update", "/logs/windows-update", ScheduledTasksIcon),
+      item("Application", "/logs/application-logs", InstalledSoftwareIcon),
+      item("Network Logs", "/logs/network-logs", NetworkIcon),
     ],
   },
   {
     title: "Integrations",
     items: [
-      {
-        label: "Integrations",
-        path: "/integrations",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-          </svg>
-        ),
-      },
-      {
-        label: "Custom Webhooks",
-        path: "/integrations/custom-webhooks",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" />
-            <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" />
-          </svg>
-        ),
-      },
-      {
-        label: "Tickets",
-        path: "/tickets",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M20 12V8H6a2 2 0 01-2-2c0-1.1.9-2 2-2h12v4" />
-            <path d="M4 6v12c0 1.1.9 2 2 2h14v-4" />
-            <path d="M18 12a2 2 0 000 4h4v-4z" />
-          </svg>
-        ),
-      },
+      item("Integrations", "/integrations", IntegrationsIcon),
+      item("Custom Webhooks", "/integrations/custom-webhooks", WebhooksIcon),
+      item("Tickets", "/tickets", TicketsIcon),
     ],
   },
   {
     title: "Settings",
     items: [
-      {
-        label: "Settings",
-        path: "/settings",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
-          </svg>
-        ),
-      },
+      item("Settings", "/settings", SettingsIcon),
     ],
   },
 ];
