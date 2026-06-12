@@ -128,7 +128,7 @@ pub fn default_provider_catalog() -> Vec<LlmProviderEntry> {
             id: "ollama".into(),
             display_name: "Ollama".into(),
             provider_type: "ollama".into(),
-            model: Some("qwen3:4b".into()),
+            model: Some("qwen2.5-coder:3b".into()),
             base_url: Some("http://127.0.0.1:11434".into()),
             enabled: false,
             api_key_set: false,
