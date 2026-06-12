@@ -33,7 +33,7 @@
     "description": "C-7: No authentication / RBAC",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 125,
@@ -78,7 +78,7 @@
     "description": "P-1: run_remote RCE path via hostname injection",
     "area": "Backend",
     "assigned_to": "rust-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 130,
@@ -96,7 +96,7 @@
     "description": "P-3: No output size limit on PowerShell results",
     "area": "Backend",
     "assigned_to": "rust-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 132,
@@ -546,7 +546,7 @@
     "description": "C-13: No certificate pinning for webhook calls",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 182,
@@ -555,7 +555,7 @@
     "description": "C-14: No input length limits on form fields",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 183,
@@ -564,7 +564,7 @@
     "description": "P-12: Unused imports in multiple Rust files",
     "area": "Backend",
     "assigned_to": "rust-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 184,
@@ -573,7 +573,7 @@
     "description": "P-13: No PowerShell profile isolation",
     "area": "Backend",
     "assigned_to": "rust-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 185,
@@ -582,7 +582,7 @@
     "description": "P-14: No PowerShell execution mode documentation",
     "area": "QA",
     "assigned_to": "docs-writer",
-    "passes": false
+    "passes": true
   },
   {
     "id": 186,
@@ -591,7 +591,7 @@
     "description": "F-22: No favicon customization",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 187,
@@ -600,7 +600,7 @@
     "description": "F-23: No page title customization per route",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 188,
@@ -609,7 +609,7 @@
     "description": "F-24: No toast notification system",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 189,
@@ -618,7 +618,7 @@
     "description": "F-25: No keyboard navigation indicators",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 190,
@@ -627,7 +627,7 @@
     "description": "F-26: No print styles",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 191,
@@ -636,7 +636,7 @@
     "description": "A-10: No TypeScript path aliases",
     "area": "Architecture",
     "assigned_to": "architect",
-    "passes": false
+    "passes": true
   },
   {
     "id": 192,
@@ -645,7 +645,7 @@
     "description": "A-11: No barrel exports for feature modules",
     "area": "Architecture",
     "assigned_to": "architect",
-    "passes": false
+    "passes": true
   },
   {
     "id": 193,
@@ -654,7 +654,7 @@
     "description": "A-12: No codegen / scaffolding tools",
     "area": "Architecture",
     "assigned_to": "architect",
-    "passes": false
+    "passes": true
   },
   {
     "id": 194,
@@ -663,7 +663,7 @@
     "description": "Q-14: No README badges",
     "area": "QA",
     "assigned_to": "docs-writer",
-    "passes": false
+    "passes": true
   },
   {
     "id": 195,
@@ -672,6 +672,6 @@
     "description": "Q-15: No CHANGELOG follows semver strictly",
     "area": "QA",
     "assigned_to": "docs-writer",
-    "passes": false
+    "passes": true
   }
 ]

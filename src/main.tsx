@@ -4,6 +4,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "@/app";
 import { ThemeModeProvider, useThemeMode } from "@/features/shell/theme-mode";
+import "@/styles/index.css";
 import "@/styles/print.css";
 import "@/styles/focus.css";
 

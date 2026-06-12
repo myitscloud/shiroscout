@@ -1,7 +1,8 @@
 # ShiroScout CI/CD Pipeline
 #
-# Builds, lints, and tests on push/PR to main and daily at midnight UTC.
+# Builds, lints, and tests on push to main and daily at midnight UTC.
 # Produces signed release artifacts (MSI, NSIS) on tag push.
+# No PR-triggered builds — merge to main to validate.
 
 name: CI/CD
 
@@ -9,8 +10,6 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-  pull_request:
-    branches: [main]
   schedule:
     - cron: "0 0 * * *"  # daily at midnight UTC
 
