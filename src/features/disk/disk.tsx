@@ -567,7 +567,8 @@ async function loadDrives(
     });
     setDrives(loaded);
   } catch (err) {
-    console.error("Failed to load drives:", err);
+    setError(err instanceof Error ? err.message : String(err));
+    addLog("log-err", `[DISK] Failed to load drives: ${err}`);
   } finally {
     setLoading(false);
   }
@@ -822,6 +823,7 @@ function SmartPanel({
 // ─── Main Disk page ───────────────────────────────────────────
 export default function Disk() {
   const { addLog } = useEnvironment();
+  const [error, setError] = useState<string | null>(null);
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
   const [drives, setDrives] = useState<DriveInfo[]>(NO_DRIVES);
   const [smartData, setSmartData] = useState<SmartData | null>(null);
@@ -996,6 +998,13 @@ export default function Disk() {
         </button>
         <InfoDot info="Green ✓ checkmarks show which tools you have already run this session. They reset automatically when you switch target PCs. Click Reset Session to manually clear all markers." />
       </div>
+
+      {error && (
+        <div style={{ padding: "10px 14px", background: ss.badgeErrBg, border: "1px solid rgba(248,81,73,.3)", borderRadius: 6, fontSize: 11, color: ss.badgeErr, fontFamily: ss.fontMono, marginBottom: 12 }}>
+          <strong>Error:</strong> {error}
+          <button onClick={loadDrives} style={{ marginLeft: 12, padding: "2px 8px", borderRadius: 4, background: ss.bgRaised, border: `1px solid ${ss.border}`, color: ss.textSecondary, cursor: "pointer", fontSize: 10 }}>Retry</button>
+        </div>
+      )}
 
       {/* Search */}
       <div style={{ position: "relative", marginBottom: 12, maxWidth: 320 }}>

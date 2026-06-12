@@ -732,6 +732,7 @@ async function dispatchUserAction(
 export default function Users() {
   const { addLog } = useEnvironment();
   const [users, setUsers] = useState<LocalUser[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionMap, setActionMap] = useState<ActionMap>({});
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -857,10 +858,9 @@ export default function Users() {
       setUsers(mapped);
       addLog("log-ok", `[USR] Loaded ${mapped.length} local user(s)`);
     } catch (err) {
-      addLog(
-        "log-err",
-        `[USR] Failed to load local users: ${err instanceof Error ? err.message : String(err)}`
-      );
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      addLog("log-err", `[USR] Failed to load local users: ${msg}`);
     } finally {
       setLoading(false);
     }
