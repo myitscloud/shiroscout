@@ -16,6 +16,8 @@
 | 2026-06-11 | Diagnosed Cline/DeepSeek freezing issue. Root cause: `deepseek-v4-pro` reasoning model with 6000-token thinking budget causes loops. Created fix guide `docs/cline-deepseek-freezing-fix.md`. Updated PROGRESS.md. | Switch model to `deepseek-v4-flash`, then begin fixing Critical issues | 13% |
 | 2026-06-11 | Session 2 continuation — user confirmed switched to `deepseek-chat`. Freezing fix task complete. Updated session artifacts. | Begin fixing Critical issues (#121, #122, #123, #124) | 17% |
 | 2026-06-11 | **Issue #121 C-1 FIXED**: Created `cmd_catalog.rs` with named command allowlist (48 registered commands). Added 3 new Tauri commands: `execute_catalog_command`, `list_catalog_commands`, `run_ai_ps`. Added AI command allowlist validation (12 regex patterns + denylist backup). Every catalog command has attestation gating, audit logging, rate limiting, remote execution control. 20 unit tests pass. Updated FEATURES.json to `passes: true`. | #122 Q-1: Zero frontend test coverage | 24% |
+| 2026-06-11 | **Issue #122 Q-1 FIXED**: Set up Vitest with jsdom environment in vite.config.ts. Added `test`, `test:watch`, `test:coverage` scripts to package.json. Exported isRetryable, sleep, safeInvoke, clampU32 for testability. Wrote 35 Vitest tests across 4 test files covering cn(), friendlySmtpError(), isRetryable(), sleep(), clampU32(), safeInvoke() with mocking, ConfirmDialog (9 tests), ErrorBoundary (6 tests). All 35 tests pass. Frontend build verified. | #123 C-4: SMTP password stored in plaintext config.json | 13% |
+
 ---
 
 ## 🔴 CRITICAL — Fix First
@@ -155,7 +157,8 @@
 
 | # | Issue | Completed Date |
 |---|-------|----------------|
-| - | - | - |
+| 121 | C-1: run_ps accepts arbitrary PowerShell (denylist-only, bypassable) -> netsec-agent | 2026-06-11 |
+| 122 | Q-1: Zero frontend test coverage -> test-writer | 2026-06-11 |
 
 ---
 
@@ -166,7 +169,7 @@
 ### Current Session Tasks:
 
 - [x] #121 C-1: run_ps accepts arbitrary PowerShell (denylist-only, bypassable) -> netsec-agent
-- [ ] #122 Q-1: Zero frontend test coverage -> test-writer
+- [x] #122 Q-1: Zero frontend test coverage -> test-writer
 - [ ] #123 C-4: SMTP password stored in plaintext config.json -> netsec-agent
 - [ ] #124 C-7: No authentication / RBAC -> netsec-agent
 - [ ] #129 P-1: run_remote RCE path via hostname injection -> rust-agent

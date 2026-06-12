@@ -24,19 +24,19 @@ const NON_RETRYABLE_PATTERNS = [
   "bad request",
 ];
 
-function isRetryable(error: unknown): boolean {
+export function isRetryable(error: unknown): boolean {
   const msg = String(error).toLowerCase();
   return !NON_RETRYABLE_PATTERNS.some((p) => msg.includes(p));
 }
 
-function sleep(ms: number): Promise<void> {
+export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 // Safe invoke wrapper — throws a clear error when running outside Tauri
 // (e.g. in browser dev mode via `npm run dev`).
 // Supports configurable retry with exponential backoff for transient errors.
-async function safeInvoke<T>(
+export async function safeInvoke<T>(
   cmd: string,
   args?: Record<string, unknown>,
   retryOpts?: RetryOptions,
@@ -544,7 +544,7 @@ export interface AppConfig {
 }
 export async function loadConfig(): Promise<AppConfig> { return safeInvoke<AppConfig>("load_config"); }
 
-function clampU32(v: number | undefined): number | undefined {
+export function clampU32(v: number | undefined): number | undefined {
   if (v === undefined || !Number.isFinite(v)) return undefined;
   return Math.max(0, Math.min(Math.floor(v), 4294967295));
 }

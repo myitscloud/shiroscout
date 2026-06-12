@@ -15,7 +15,7 @@
     "description": "Q-1: Zero frontend test coverage",
     "area": "QA",
     "assigned_to": "test-writer",
-    "passes": false
+    "passes": true
   },
   {
     "id": 123,
