@@ -14,6 +14,7 @@
 | 2026-06-11 | Session 2 continuation — user confirmed switched to `deepseek-chat`. Freezing fix task complete. Updated session artifacts. | Begin fixing Critical issues (#121, #122, #123, #124) | 17% |
 | 2026-06-11 | **Issue #121 C-1 FIXED**: Created `cmd_catalog.rs` with named command allowlist (48 registered commands). Added 3 new Tauri commands. 20 unit tests pass. | #122 Q-1: Zero frontend test coverage | 24% |
 | 2026-06-11 | **Issue #122 Q-1 FIXED**: Set up Vitest with jsdom environment in vite.config.ts. Added `test`, `test:watch`, `test:coverage` scripts to package.json. Exported internal utils for testability. Wrote 35 Vitest tests across 4 test files covering cn(), friendlySmtpError(), isRetryable(), sleep(), clampU32(), safeInvoke() (with mocking), ConfirmDialog (9 tests), ErrorBoundary (6 tests). All 35 tests pass. Frontend build verified. | #123 C-4: SMTP password stored in plaintext config.json | 15% |
+| 2026-06-11 | **Issue #123 C-4 FIXED**: SMTP password moved to Windows Credential Manager. Removed password from config.json save path. Added keyring status indicator, auto-store on test success, and clear button to Integrations SMTP modal. 35 tests pass, frontend build verified. | #124 C-7: No authentication / RBAC | 16% |
 
 ---
 
@@ -29,7 +30,7 @@
 - **Frontend tests**: 35 Vitest tests across 4 suites — utils, tauri-commands, ConfirmDialog, ErrorBoundary
 
 ### What's Broken / Missing
-- **Security**: SMTP password in plaintext, no auth/RBAC, API keys in plaintext
+- **Security**: no auth/RBAC, API keys in plaintext
 - **Frontend**: No error boundaries on feature components, 883-line sidebar monolith, no loading states, no retry logic
 - **Backend**: run_remote RCE via hostname injection, no PS execution timeout, no output size limits, insufficient shell escaping
 - **QA**: No Rust unit tests, no integration/E2E/accessibility/performance/security tests
@@ -38,7 +39,8 @@
 ### Active Issues Being Worked
 - #121 C-1 ✅ Completed
 - #122 Q-1 ✅ Completed
-- #123 C-4 Next up
+- #123 C-4 ✅ Completed
+- #124 C-7 Next up
 
 ---
 

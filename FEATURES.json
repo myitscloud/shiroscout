@@ -24,7 +24,7 @@
     "description": "C-4: SMTP password stored in plaintext config.json",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 124,

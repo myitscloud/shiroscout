@@ -2,8 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
+  deleteSmtpPassword,
   loadConfig,
   saveConfig,
+  saveSmtpPassword,
+  smtpPasswordExists,
   testSmtpConnection,
   testServicenowConnection,
   testJiraConnection,
@@ -198,10 +201,8 @@ function valuesToSmtpConfig(values: Record<string, string>): AppConfig {
   if (values.to) cfg.smtpToAddr = values.to;
   // Only save non-empty values — prevents empty strings from persisting
   if (values.user) cfg.smtpUsername = values.user;
-  // Password is now stored in OS keyring (#99). configToValues no longer
-  // restores it, and saveConfig skips it (skip_serializing_if None).
-  // The `password` field here is kept for legacy migration only.
-  if (values.password) cfg.smtpPassword = values.password;
+  // Password is NEVER written to config.json — stored in OS keyring (#99, #123).
+  // The `password` field in the form is passed to keyring on test/save instead.
   if (values.tls) {
     // Persist old boolean for backward compat, but "None" → smtpUseTls = false
     cfg.smtpUseTls = values.tls === "SSL/TLS";
@@ -282,8 +283,23 @@ function ConfigModal({
   const [testErr, setTestErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  // SMTP keyring state
+  const [keyringHasPassword, setKeyringHasPassword] = useState(false);
+  const [keyringLoading, setKeyringLoading] = useState(false);
 
   const isLlmRedirect = integration.id === "llm";
+
+  // On mount: check if an SMTP password is already stored in the OS keyring
+  useEffect(() => {
+    if (integration.id !== "smtp") return;
+    let cancelled = false;
+    setKeyringLoading(true);
+    smtpPasswordExists()
+      .then((exists) => { if (!cancelled) setKeyringHasPassword(exists); })
+      .catch(() => { /* keyring not available, ignore */ })
+      .finally(() => { if (!cancelled) setKeyringLoading(false); });
+    return () => { cancelled = true; };
+  }, [integration.id]);
 
   async function handleTest() {
     setTesting(true);
@@ -292,11 +308,33 @@ function ConfigModal({
     try {
       const ok = await onTest(integration.id);
       setTestOk(ok);
+      // On successful SMTP test, auto-store the password to the OS keyring
+      if (ok && integration.id === "smtp") {
+        const pw = values.password?.trim();
+        if (pw) {
+          try {
+            await saveSmtpPassword(pw);
+            setKeyringHasPassword(true);
+          } catch {
+            // Non-fatal — password will still work for this session via test
+          }
+        }
+      }
     } catch (e) {
       setTestOk(false);
       setTestErr(friendlySmtpError(String(e)));
     } finally {
       setTesting(false);
+    }
+  }
+
+  /** Clear the stored SMTP password from the OS keyring. */
+  async function handleClearKeyring() {
+    try {
+      await deleteSmtpPassword();
+      setKeyringHasPassword(false);
+    } catch {
+      // Ignore — keyring may not be available
     }
   }
 
@@ -446,6 +484,58 @@ function ConfigModal({
                   </div>
                 ))}
               </div>
+
+              {/* SMTP keyring status — only shown for SMTP integration */}
+              {integration.id === "smtp" && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    padding: "8px 12px",
+                    borderRadius: 6,
+                    fontSize: 11,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    background: keyringHasPassword ? ss.badgeOkBg : ss.bgRaised,
+                    border: `1px solid ${keyringHasPassword ? "rgba(63,185,80,.25)" : ss.border}`,
+                    color: keyringHasPassword ? ss.badgeOk : ss.textMuted,
+                  }}
+                >
+                  <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                    {keyringLoading ? (
+                      <span style={{ fontSize: 9, color: ss.textMuted }}>Checking keyring…</span>
+                    ) : keyringHasPassword ? (
+                      <>
+                        <svg fill="none" height="10" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="10"><polyline points="20 6 9 17 4 12" /></svg>
+                        Password saved to Windows Credential Manager
+                      </>
+                    ) : (
+                      <>
+                        <svg fill="none" height="10" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="10"><rect height="14" rx="2" width="14" x="5" y="7" /><path d="M12 12v3" /><path d="M9 7V5a3 3 0 016 0v2" /></svg>
+                        No password stored — enter password and test to save securely
+                      </>
+                    )}
+                  </span>
+                  {keyringHasPassword && !keyringLoading && (
+                    <button
+                      onClick={handleClearKeyring}
+                      style={{
+                        background: "none",
+                        border: `1px solid ${ss.border}`,
+                        borderRadius: 4,
+                        padding: "2px 6px",
+                        fontSize: 10,
+                        color: ss.textMuted,
+                        cursor: "pointer",
+                        fontFamily: ss.fontMono,
+                      }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Test result */}
               {testOk !== null && (
