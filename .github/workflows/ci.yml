@@ -90,7 +90,7 @@ jobs:
           targets: x86_64-pc-windows-msvc
 
       - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "^2.0"
+        run: cargo install tauri-cli --version "=2.9.5"
 
       - name: Build Tauri app
         run: cargo tauri build --bundles msi --ci
