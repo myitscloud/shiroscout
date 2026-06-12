@@ -148,6 +148,19 @@ pub fn default_provider_catalog() -> Vec<LlmProviderEntry> {
             is_fallback: false,
             sort_order: 8,
         },
+        // ── Custom provider (user-defined OpenAI-compatible endpoint) ──
+        LlmProviderEntry {
+            id: "custom".into(),
+            display_name: "Custom (OpenAI-Compatible)".into(),
+            provider_type: "openai-compat".into(),
+            model: None,
+            base_url: None,
+            enabled: false,
+            api_key_set: false,
+            category: "cloud".into(),
+            is_fallback: false,
+            sort_order: 9,
+        },
     ]
 }
 

@@ -84,12 +84,29 @@ impl LlmProvider for AnthropicProvider {
         })
     }
     async fn list_models(&self) -> Result<Vec<String>, String> {
+        // Try Anthropic's models API first; fall back to static catalog.
+        let resp = self.client
+            .get("https://api.anthropic.com/v1/models")
+            .header("x-api-key",         &self.config.api_key)
+            .header("anthropic-version", "2023-06-01")
+            .send().await;
+        match resp {
+            Ok(r) if r.status().is_success() => {
+                let data: serde_json::Value = r.json().await.map_err(|e| e.to_string())?;
+                let models = data["data"].as_array().unwrap_or(&vec![])
+                    .iter().filter_map(|m| m["id"].as_str().map(|s| s.to_string())).collect::<Vec<_>>();
+                if !models.is_empty() { return Ok(models); }
+            }
+            _ => { /* fall through to static fallback */ }
+        }
+        // Static fallback — current as of mid-2026
         Ok(vec![
             "claude-opus-4-5".to_string(),
-            "claude-sonnet-4-5-20251022".to_string(),
+            "claude-sonnet-4-5".to_string(),
             "claude-haiku-4-5".to_string(),
-            "claude-3-5-sonnet-20241022".to_string(),
-            "claude-3-haiku-20240307".to_string(),
+            "claude-3-5-sonnet-20251022".to_string(),
+            "claude-3-5-haiku-20251022".to_string(),
+            "claude-3-5-opus-20250219".to_string(),
         ])
     }
     fn provider_id(&self) -> &str { "anthropic" }
