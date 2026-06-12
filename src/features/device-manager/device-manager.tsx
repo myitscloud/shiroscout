@@ -15,6 +15,7 @@ import {
   type DiskPartition,
   type BitlockerVolume,
 } from "@/lib/tauri-commands";
+import type { SmartData } from "@/types/tauri-types";
 import { TableSkeleton } from "@/components/common";
 import { exportToCsv } from "@/lib/export-utils";
 
@@ -174,8 +175,7 @@ export default function DeviceManagerPage() {
   const [tab, setTab] = useState<TabType>("drives");
   const [drives, setDrives] = useState<DriveInfo[]>([]);
   const [partitions, setPartitions] = useState<DiskPartition[]>([]);
-  const [smartData, setSmartData] = useState<Record<string, unknown>>({});
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- iterated as key-value pairs for display only
+  const [smartData, setSmartData] = useState<SmartData | null>(null);
   const [bitlocker, setBitlocker] = useState<BitlockerVolume[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -193,7 +193,7 @@ export default function DeviceManagerPage() {
       ]);
       setDrives(d);
       setPartitions(p);
-      setSmartData(s as unknown as Record<string, unknown>);
+      setSmartData(s as unknown as SmartData);
       setBitlocker(b);
       addLog("log-info", `Device Manager loaded: ${d.length} drives, ${p.length} partitions, ${b.length} BitLocker volumes`);
     } catch (err) {
@@ -299,7 +299,7 @@ export default function DeviceManagerPage() {
         break;
       case "smart":
         exportToCsv(
-          Object.entries(smartData).map(([key, val]) => ({
+          Object.entries(smartData ?? {}).map(([key, val]) => ({
             Attribute: key,
             Value: String(val),
           })),
@@ -641,7 +641,7 @@ export default function DeviceManagerPage() {
       {/* ── SMART Tab ────────────────────────────────────────── */}
       {!loading && tab === "smart" && (
         <div>
-          {Object.keys(smartData).length === 0 ? (
+          {Object.keys(smartData ?? {}).length === 0 ? (
             <Card>
               <div style={{ fontSize: 11, color: ss.textMuted, textAlign: "center", padding: "20px 0" }}>
                 No SMART data available. This may require administrative privileges or a compatible drive.
@@ -657,7 +657,7 @@ export default function DeviceManagerPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {Object.entries(smartData).map(([key, val], i) => (
+                  {Object.entries(smartData ?? {}).map(([key, val], i) => (
                     <tr
                       key={key}
                       style={{

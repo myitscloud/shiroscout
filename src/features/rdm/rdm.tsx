@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { launchRdp } from "@/lib/tauri-commands";
+import { useConfirm } from "@/components/common/ConfirmDialog";
 
 // ─── Types ────────────────────────────────────────────────────
 
@@ -419,9 +420,21 @@ export default function RdmPage() {
     setEditingProfile(null);
   }, [editorDraft, editingProfile]);
 
-  const deleteProfile = useCallback((id: string) => {
-    setProfiles((prev) => prev.filter((p) => p.id !== id));
-  }, []);
+  const confirm = useConfirm();
+
+  const deleteProfile = useCallback(async (id: string) => {
+    const profile = profiles.find((p) => p.id === id);
+    const ok = await confirm({
+      title: "Delete RDP Profile",
+      message: `Delete connection profile "${profile?.name || id}"? This cannot be undone.`,
+      confirmLabel: "Delete",
+      severity: "error",
+    });
+    if (ok) {
+      setProfiles((prev) => prev.filter((p) => p.id !== id));
+      addLog("log-warn", `[RDM] Deleted RDP profile: ${profile?.name || id}`);
+    }
+  }, [profiles, confirm, addLog]);
 
   const clearHistory = useCallback(() => {
     setHistory([]);
