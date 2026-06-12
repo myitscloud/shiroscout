@@ -39,7 +39,7 @@ const DEFAULT_PROVIDERS: LlmProviderEntry[] = [
   { id: "mistral",   displayName: "Mistral AI",        providerType: "openai-compat", model: "mistral-large-latest",      baseUrl: "https://api.mistral.ai",                                enabled: false, apiKeySet: false, category: "cloud", isFallback: false, sortOrder: 4 },
   { id: "groq",      displayName: "Groq",              providerType: "openai-compat", model: "llama-3.3-70b-versatile",   baseUrl: "https://api.groq.com/openai",                           enabled: false, apiKeySet: false, category: "cloud", isFallback: false, sortOrder: 5 },
   { id: "openrouter",displayName: "OpenRouter",        providerType: "openai-compat", model: "anthropic/claude-sonnet-4-5",baseUrl: "https://openrouter.ai/api",                            enabled: false, apiKeySet: false, category: "cloud", isFallback: false, sortOrder: 6 },
-  { id: "ollama",    displayName: "Ollama",            providerType: "ollama",        model: "qwen3:4b",                 baseUrl: "http://127.0.0.1:11434",                               enabled: false, apiKeySet: false, category: "local", isFallback: false, sortOrder: 7 },
+  { id: "ollama",    displayName: "Ollama",            providerType: "ollama",        model: "qwen2.5-coder:3b",         baseUrl: "http://127.0.0.1:11434",                               enabled: false, apiKeySet: false, category: "local", isFallback: false, sortOrder: 7 },
   { id: "lmstudio",  displayName: "LM Studio",         providerType: "openai-compat", model: "local-model",              baseUrl: "http://127.0.0.1:1234",                                enabled: false, apiKeySet: false, category: "local", isFallback: false, sortOrder: 8 },
 ];
 
@@ -65,6 +65,7 @@ function ProviderRow({
   onToggleEnabled,
   onTestConnection,
   onSaveApiKey,
+  onModelChange,
   apiKeyDraft,
   onApiKeyDraftChange,
   status,
@@ -77,6 +78,7 @@ function ProviderRow({
   onToggleEnabled: () => void;
   onTestConnection: () => void;
   onSaveApiKey: () => void;
+  onModelChange: (v: string) => void;
   apiKeyDraft: string;
   onApiKeyDraftChange: (v: string) => void;
   status: ConnStatus;
@@ -125,8 +127,25 @@ function ProviderRow({
         </div>
       </div>
 
-      <div style={{ fontSize: 10, color: ss.textMuted, marginBottom: 6, fontFamily: ss.fontMono }}>
-        Model: {entry.model || "—"} {isLocal ? `· ${entry.baseUrl || ""}` : ""}
+      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+        <span style={{ fontSize: 10, color: ss.textMuted, flexShrink: 0 }}>Model:</span>
+        <input
+          value={entry.model || ""}
+          onChange={(e) => onModelChange(e.target.value)}
+          placeholder={isLocal ? "e.g. qwen2.5-coder:3b" : "e.g. gpt-4o"}
+          style={{
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 4,
+            padding: "3px 8px",
+            color: ss.textPrimary,
+            fontSize: 10,
+            fontFamily: ss.fontMono,
+            outline: "none",
+            flex: 1,
+          }}
+        />
+        {isLocal && <span style={{ fontSize: 9, color: ss.textMuted, flexShrink: 0 }}>{entry.baseUrl || ""}</span>}
       </div>
 
       {!isLocal && (
@@ -246,6 +265,7 @@ export default function LlmProvidersPanel() {
   const handleSetPrimary = useCallback((id: string) => { setPrimaryId(id); setProviders((p) => p.map((pr) => (pr.id === id ? { ...pr, enabled: true } : pr))); markDirty(); }, [markDirty]);
   const handleToggleFallback = useCallback((id: string) => { setProviders((p) => p.map((pr) => ({ ...pr, isFallback: pr.id === id ? !pr.isFallback : pr.isFallback }))); markDirty(); }, [markDirty]);
   const handleToggleEnabled = useCallback((id: string) => { setProviders((p) => p.map((pr) => pr.id === id ? { ...pr, enabled: !pr.enabled } : pr)); markDirty(); }, [markDirty]);
+  const handleModelChange = useCallback((id: string, model: string) => { setProviders((p) => p.map((pr) => pr.id === id ? { ...pr, model: model } : pr)); markDirty(); }, [markDirty]);
   const handleSaveApiKey = useCallback(async (id: string) => {
     const key = keyDrafts[id]; if (!key) return;
     try { await saveApiKey(id, key); setProviders((p) => p.map((pr) => (pr.id === id ? { ...pr, apiKeySet: true } : pr))); setKeyDrafts((d) => ({ ...d, [id]: "" })); addLog("log-ok", `[SETTINGS] API key saved for ${id}`); }
@@ -276,6 +296,7 @@ export default function LlmProvidersPanel() {
             onApiKeyDraftChange={(v) => setKeyDrafts((d) => ({ ...d, [entry.id]: v }))} onSaveApiKey={() => handleSaveApiKey(entry.id)}
             onSetPrimary={() => handleSetPrimary(entry.id)} onTestConnection={() => handleTestConnection(entry.id)}
             onToggleEnabled={() => handleToggleEnabled(entry.id)} onToggleFallback={() => handleToggleFallback(entry.id)}
+            onModelChange={(v) => handleModelChange(entry.id, v)}
             status={connStatus[entry.id]?.status || "untested"} />
         ))}
       </div>
@@ -292,6 +313,7 @@ export default function LlmProvidersPanel() {
             onApiKeyDraftChange={() => {}} onSaveApiKey={() => {}}
             onSetPrimary={() => handleSetPrimary(entry.id)} onTestConnection={() => handleTestConnection(entry.id)}
             onToggleEnabled={() => handleToggleEnabled(entry.id)} onToggleFallback={() => handleToggleFallback(entry.id)}
+            onModelChange={(v) => handleModelChange(entry.id, v)}
             status={connStatus[entry.id]?.status || "untested"} />
         ))}
       </div>
