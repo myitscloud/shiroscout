@@ -492,7 +492,7 @@
     "description": "Q-8: No CI pipeline for automated testing",
     "area": "QA",
     "assigned_to": "devops-build",
-    "passes": false
+    "passes": true
   },
   {
     "id": 176,
@@ -501,7 +501,7 @@
     "description": "Q-9: No linting in CI pipeline",
     "area": "QA",
     "assigned_to": "devops-build",
-    "passes": false
+    "passes": true
   },
   {
     "id": 177,

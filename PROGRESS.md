@@ -17,6 +17,8 @@
 | 2026-06-11 | **Issue #123 C-4 FIXED**: SMTP password moved to Windows Credential Manager. Removed password from config.json save path. Added keyring status indicator, auto-store on test success, and clear button to Integrations SMTP modal. 35 tests pass, frontend build verified. | #124 C-7: No authentication / RBAC | 16% |
 | 2026-06-11 | **Performance fix**: Changed `safeInvoke` default `maxRetries` from 2 to 0 (root cause of 20-30s startup). Closed GitHub issues #121, #122. Fixed pre-existing route loading error (`React.lazy` named-vs-default export mismatch in router.tsx). All CRITICAL issues #121-124 resolved and closed. 35 tests pass, build clean. | Fix remaining HIGH issues (#125-136) | 11% |
 | 2026-06-11 | **Navigation bug fix**: Root cause: `RouteComponent` called `React.lazy()` inside render function → new component type every render → infinite unmount/remount loop → clicks did nothing. Fixed by switching from `React.lazy()` to eager named imports (`import { Component as X } from ...`). Also eliminates Vite HMR instability. Fixed 2 pre-existing build errors in services.tsx. Navigation confirmed working in Tauri desktop app. | Begin fixing HIGH issues (#125-136) | 18% |
+| 2026-06-12 | **CI/CD pipeline fix**: Fixed all 34 pre-existing Rust clippy errors across 11 files. Regenerated package-lock.json. Added Vitest, clippy, cargo test steps to CI. Fixed GitHub Ruleset (was requiring 5 non-existent commit statuses, now requires actual check-run names). Pinned tauri-cli to 2.9.5. Lint & Typecheck passes. Build pending. | Verify Build passes, then begin HIGH issues (#125-136) | 80% |
+
 
 ---
 
