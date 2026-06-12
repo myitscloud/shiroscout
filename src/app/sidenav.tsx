@@ -129,8 +129,8 @@ const NAV_SECTIONS: NavSectionDef[] = [
         ),
       },
       {
-        label: "Windows Update",
-        path: "/logs/windows-update",
+        label: "Users",
+        path: "/fix/users",
         icon: (
           <svg
             fill="none"
@@ -140,61 +140,9 @@ const NAV_SECTIONS: NavSectionDef[] = [
             viewBox="0 0 24 24"
             width="15"
           >
-            <polyline points="23 4 23 10 17 10" />
-            <polyline points="1 20 1 14 7 14" />
-            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
-          </svg>
-        ),
-        badge: { text: "1", variant: "warn" },
-      },
-      {
-        label: "Software",
-        path: "/tools/software",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <rect height="7" rx="1" width="7" x="3" y="3" />
-            <rect height="7" rx="1" width="7" x="14" y="3" />
-            <rect height="7" rx="1" width="7" x="3" y="14" />
-            <path d="M17.5 14.5l3 3-3 3M14 17.5h3" />
-          </svg>
-        ),
-      },
-      {
-        label: "Startup",
-        path: "/tools/startup",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <polygon points="5 3 19 12 5 21 5 3" />
-          </svg>
-        ),
-      },
-      {
-        label: "Processes",
-        path: "/tools/processes",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+            <circle cx="12" cy="7" r="4" />
+            <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
           </svg>
         ),
       },
@@ -343,24 +291,6 @@ const NAV_SECTIONS: NavSectionDef[] = [
           </svg>
         ),
         badge: { text: "New", variant: "new" },
-      },
-      {
-        label: "Users",
-        path: "/fix/users",
-        icon: (
-          <svg
-            fill="none"
-            height="15"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="15"
-          >
-            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-            <circle cx="12" cy="7" r="4" />
-            <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
-          </svg>
-        ),
       },
       {
         label: "RDM",
@@ -531,6 +461,57 @@ const NAV_SECTIONS: NavSectionDef[] = [
           </svg>
         ),
         badge: { text: "New", variant: "new" },
+      },
+      {
+        label: "Software",
+        path: "/tools/software",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <rect height="7" rx="1" width="7" x="3" y="3" />
+            <rect height="7" rx="1" width="7" x="14" y="3" />
+            <rect height="7" rx="1" width="7" x="3" y="14" />
+            <path d="M17.5 14.5l3 3-3 3M14 17.5h3" />
+          </svg>
+        ),
+      },
+      {
+        label: "Startup",
+        path: "/tools/startup",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <polygon points="5 3 19 12 5 21 5 3" />
+          </svg>
+        ),
+      },
+      {
+        label: "Processes",
+        path: "/tools/processes",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+          </svg>
+        ),
       },
     ],
   },
@@ -703,6 +684,25 @@ const NAV_SECTIONS: NavSectionDef[] = [
             <line x1="12" x2="12" y1="8" y2="14" />
           </svg>
         ),
+      },
+      {
+        label: "Windows Update",
+        path: "/logs/windows-update",
+        icon: (
+          <svg
+            fill="none"
+            height="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+          </svg>
+        ),
+        badge: { text: "1", variant: "warn" },
       },
       {
         label: "Export Logs",

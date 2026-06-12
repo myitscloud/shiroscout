@@ -27,27 +27,8 @@ interface SmartData {
   writeLatencyMax: number | null;
 }
 
-// ─── Mock drive data (replaced on mount) ──────────────────────
-const DRIVES: DriveInfo[] = [
-  {
-    letter: "C:",
-    label: "Windows",
-    type: "SSD",
-    totalGB: 500,
-    usedGB: 407,
-    filesystem: "NTFS",
-    health: "Warning",
-  },
-  {
-    letter: "D:",
-    label: "Data",
-    type: "HDD",
-    totalGB: 1000,
-    usedGB: 220,
-    filesystem: "NTFS",
-    health: "Healthy",
-  },
-];
+// ─── Initial empty state — drives load on mount ─────────────────
+const NO_DRIVES: DriveInfo[] = [];
 
 // ─── Shared components ────────────────────────────────────────
 function Card({
@@ -584,8 +565,8 @@ async function loadDrives(
       };
     });
     setDrives(loaded);
-  } catch {
-    /* keep mock */
+  } catch (err) {
+    console.error("Failed to load drives:", err);
   }
 }
 
@@ -839,7 +820,7 @@ function SmartPanel({
 export default function Disk() {
   const { addLog } = useEnvironment();
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
-  const [drives, setDrives] = useState<DriveInfo[]>(DRIVES);
+  const [drives, setDrives] = useState<DriveInfo[]>(NO_DRIVES);
   const [smartData, setSmartData] = useState<SmartData | null>(null);
   const [smartLoading, setSmartLoading] = useState(false);
   const [search, setSearch] = useState("");

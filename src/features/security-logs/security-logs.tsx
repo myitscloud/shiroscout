@@ -35,12 +35,14 @@ const CATEGORY_LABELS: Record<EventCategory, string> = {
 };
 
 function OutcomeBadge({ outcome }: { outcome: SecurityEvent["outcome"] }) {
-  const map = {
+  const map: Record<string, { bg: string; color: string }> = {
     Success: { bg: ss.badgeOkBg, color: ss.badgeOk },
     Failure: { bg: ss.badgeErrBg, color: ss.badgeErr },
     Audit: { bg: ss.badgeInfoBg, color: ss.badgeInfo },
   };
-  const { bg, color } = map[outcome];
+  const entry = map[outcome] ?? { bg: ss.bgRaised, color: ss.textMuted };
+  const { bg, color } = entry;
+  const label = outcome ?? "Unknown";
   return (
     <span
       style={{
@@ -53,9 +55,7 @@ function OutcomeBadge({ outcome }: { outcome: SecurityEvent["outcome"] }) {
         color,
       }}
     >
-      {outcome === "Success" && "✓ SUCCESS"}
-      {outcome === "Failure" && "✖ FAILURE"}
-      {outcome === "Audit" && "ℹ AUDIT"}
+      {outcome === "Success" ? "✓ SUCCESS" : outcome === "Failure" ? "✖ FAILURE" : outcome === "Audit" ? "ℹ AUDIT" : label}
     </span>
   );
 }

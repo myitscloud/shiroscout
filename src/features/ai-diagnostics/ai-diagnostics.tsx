@@ -1003,6 +1003,12 @@ export default function AiDiagnostics() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
 
+  // Auto-scan on page load — collect diagnostics and suggest next steps
+  useEffect(() => {
+    handleCollectAndAnalyze();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Enhancement 7: Watch mode timer
   useEffect(() => {
     if (watchConfig.enabled && analyzed) {

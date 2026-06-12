@@ -512,9 +512,20 @@ export function ApplicationLogs() {
     setLoading(true);
     setParseError(null);
     try {
-      await runAppDiagPs();
-      setEntries([]); // diag runs server-side; event data loads separately
+      const evts = await getEvents();
+      setEntries(evts.map((e) => ({
+        eventId: e.eventId,
+        time: e.time,
+        level: (e.level as "Error" | "Warning" | "Information") || "Information",
+        source: e.source,
+        message: e.message,
+      })));
+      addLog("log-ok", `[OK] ${evts.length} application events loaded`);
     } catch (err) {
+      const msg = String(err).toLowerCase();
+      if (msg.includes("json") || msg.includes("parse") || msg.includes("syntax")) {
+        setParseError(`Failed to parse PowerShell output: ${String(err).slice(0, 200)}`);
+      }
       addLog("log-err", `[ERR] Application logs: ${String(err)}`);
     } finally {
       setLoading(false);
