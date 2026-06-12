@@ -17,6 +17,7 @@
  * 13. Code syntax highlighting for PowerShell blocks
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
 
 import { ss } from "@/features/shell/theme";
@@ -959,6 +960,7 @@ const CHAT_SYSTEM_PROMPT =
 // ─── Main AI Diagnostics page ─────────────────────────────────
 export default function AiDiagnostics() {
   const { pcName, addLog } = useEnvironment();
+  const navigate = useNavigate();
   const [findings, setFindings] = useState<AiFinding[]>([]);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -1742,6 +1744,36 @@ export default function AiDiagnostics() {
       (f.approveState === "approved" || f.approveState === "pending")
   ).length;
 
+  const doneCount = findings.filter((f) => f.approveState === "done").length;
+
+  // ─── Create Ticket from AI findings ──────────────────────────
+  function handleCreateTicket() {
+    // Write resolved AI findings into the activity log
+    // so the Tickets page picks them up in the ticket body
+    findings
+      .filter((f) => f.approveState === "done")
+      .forEach((f) => {
+        addLog(
+          "log-ok",
+          `[OK] ${f.title} — ${f.command?.substring(0, 60) ?? ""}`
+        );
+      });
+    findings
+      .filter(
+        (f) =>
+          f.approveState === "pending" ||
+          f.approveState === "denied"
+      )
+      .forEach((f) => {
+        addLog(
+          "log-warn",
+          `[WARN] Skipped: ${f.title} (${f.approveState})`
+        );
+      });
+    addLog("log-info", "[TICKET] Navigating to Tickets page…");
+    navigate("/integrations/tickets");
+  }
+
   return (
     <div
       style={{
@@ -2004,6 +2036,44 @@ export default function AiDiagnostics() {
               }}
             >
               <strong>Error:</strong> {aiError}
+            </div>
+          )}
+
+          {/* ─── Create Ticket from AI findings ────────────────── */}
+          {doneCount > 0 && (
+            <div
+              style={{
+                marginTop: 10,
+                padding: "10px 12px",
+                background: ss.badgeOkBg,
+                border: "1px solid rgba(63,185,80,.25)",
+                borderRadius: 8,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+              }}
+            >
+              <div style={{ fontSize: 11, color: ss.badgeOk }}>
+                ✓ {doneCount} fix{doneCount > 1 ? "es" : ""} applied — ready
+                to create ticket
+              </div>
+              <button
+                onClick={handleCreateTicket}
+                style={{
+                  padding: "5px 12px",
+                  borderRadius: 5,
+                  background: ss.badgeOkBg,
+                  border: "1px solid rgba(63,185,80,.35)",
+                  color: ss.badgeOk,
+                  fontSize: 11,
+                  cursor: "pointer",
+                  fontFamily: ss.fontUI,
+                  flexShrink: 0,
+                }}
+              >
+                Create Ticket →
+              </button>
             </div>
           )}
         </div>

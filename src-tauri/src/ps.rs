@@ -69,7 +69,6 @@ const SENSITIVE_PATTERNS: &[(&str, &str)] = &[
 
 /// Sanitize PowerShell output by redacting sensitive patterns.
 /// Returns the sanitized string with sensitive data replaced.
-#[expect(dead_code)]
 pub fn sanitize_output(output: &str) -> String {
     let mut result = output.to_string();
     for (pattern, replacement) in SENSITIVE_PATTERNS {
@@ -83,7 +82,6 @@ pub fn sanitize_output(output: &str) -> String {
 
 /// Truncate output to MAX_OUTPUT_SIZE bytes.
 /// Returns (truncated_string, was_truncated).
-#[expect(dead_code)]
 pub fn truncate_output(output: &str) -> (String, bool) {
     if output.len() <= MAX_OUTPUT_SIZE {
         (output.to_string(), false)
@@ -240,9 +238,14 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
     match result {
         Ok((out, err, status)) => {
             let exit_code = status.map(|s| s.code().unwrap_or(-1)).unwrap_or(-1);
+            let raw_stdout = String::from_utf8_lossy(&out).trim().to_string();
+            let raw_stderr = String::from_utf8_lossy(&err).trim().to_string();
+            // #131: Apply output size truncation and sensitive data sanitization
+            let (sanitized_out, _truncated_out) = truncate_output(&sanitize_output(&raw_stdout));
+            let (sanitized_err, _truncated_err) = truncate_output(&sanitize_output(&raw_stderr));
             Ok(PsResult {
-                stdout: String::from_utf8_lossy(&out).trim().to_string(),
-                stderr: String::from_utf8_lossy(&err).trim().to_string(),
+                stdout: sanitized_out,
+                stderr: sanitized_err,
                 exit_code,
                 success: exit_code == 0,
                 duration_ms,
