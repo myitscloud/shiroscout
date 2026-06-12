@@ -408,7 +408,15 @@ pub async fn test_provider_connection(entry: &crate::config::LlmProviderEntry) -
     let client = reqwest::Client::new();
     let start = std::time::Instant::now();
 
-    let result = if matches!(entry.provider_type.as_str(), "gemini") {
+    let result = if entry.provider_type == "anthropic" {
+        let api_key = keyring::Entry::new("shiroscout", &entry.id).ok()
+            .and_then(|e| e.get_password().ok()).unwrap_or_default();
+        client.get("https://api.anthropic.com/v1/models")
+            .header("x-api-key", &api_key)
+            .header("anthropic-version", "2023-06-01")
+            .timeout(std::time::Duration::from_secs(5))
+            .send().await
+    } else if matches!(entry.provider_type.as_str(), "gemini") {
         let api_key = keyring::Entry::new("shiroscout", &entry.id).ok()
             .and_then(|e| e.get_password().ok()).unwrap_or_default();
         let model = entry.model.as_deref().unwrap_or("gemini-2.0-flash");
