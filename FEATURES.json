@@ -150,7 +150,7 @@
     "description": "C-2: API keys stored in plaintext config.json",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 138,
@@ -159,7 +159,7 @@
     "description": "C-3: No HTTPS enforcement for webhook URLs",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 139,
@@ -168,7 +168,7 @@
     "description": "C-5: No CSP headers in Tauri config",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 140,
@@ -177,7 +177,7 @@
     "description": "C-6: No audit logging of destructive operations",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 141,
@@ -186,7 +186,7 @@
     "description": "C-8: No rate limiting on Tauri commands",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 142,
@@ -195,7 +195,7 @@
     "description": "C-9: No input sanitization on webhook URLs",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 143,
@@ -204,7 +204,7 @@
     "description": "C-10: No session timeout / idle lock",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 144,
@@ -213,7 +213,7 @@
     "description": "C-11: No clipboard sanitization",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 145,
@@ -222,7 +222,7 @@
     "description": "C-12: PowerShell output may contain sensitive data",
     "area": "Security",
     "assigned_to": "netsec-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 146,
