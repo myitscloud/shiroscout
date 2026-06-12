@@ -1,137 +1,262 @@
-import React, { useState } from "react";
-import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogContentText,
-  DialogActions,
-  Button,
-  TextField,
-  Typography,
-  Alert,
-} from "@mui/material";
-import WarningAmberIcon from "@mui/icons-material/WarningAmber";
-import ErrorIcon from "@mui/icons-material/Error";
-import InfoIcon from "@mui/icons-material/Info";
+// src/components/common/ConfirmDialog.tsx
+//
+// Reusable confirmation dialog for destructive actions (delete, overwrite, etc.).
+// Used via the useConfirm() hook which manages state through a promise-based API.
 
-type Severity = "info" | "warning" | "danger";
+import React, { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { ss } from "@/features/shell/theme";
 
-interface ConfirmDialogProps {
-  open: boolean;
+// ─── Types ────────────────────────────────────────────────────
+export interface ConfirmOptions {
+  /** Dialog title */
   title: string;
+  /** Body message */
   message: string;
+  /** Confirm button text (default: "Confirm") */
   confirmLabel?: string;
+  /** Cancel button text (default: "Cancel") */
   cancelLabel?: string;
-  severity?: Severity;
+  /** Severity level affects styling (default: "warning") */
+  severity?: "warning" | "error" | "info";
+  /** Optional destructive label rendered in red alongside the confirm text */
+  destructiveLabel?: string;
+}
+
+interface PendingConfirm extends ConfirmOptions {
+  resolve: (value: boolean) => void;
+}
+
+interface ConfirmContextValue {
+  confirm: (options: ConfirmOptions) => Promise<boolean>;
+}
+
+const ConfirmContext = createContext<ConfirmContextValue | null>(null);
+
+// ─── Provider ─────────────────────────────────────────────────
+interface ConfirmProviderProps {
+  children: ReactNode;
+}
+
+export function ConfirmProvider({ children }: ConfirmProviderProps): React.ReactElement {
+  const [pending, setPending] = useState<PendingConfirm | null>(null);
+
+  const confirm = useCallback(
+    (options: ConfirmOptions): Promise<boolean> =>
+      new Promise<boolean>((resolve) => {
+        setPending({ ...options, resolve });
+      }),
+    [],
+  );
+
+  const handleConfirm = useCallback(() => {
+    pending?.resolve(true);
+    setPending(null);
+  }, [pending]);
+
+  const handleCancel = useCallback(() => {
+    pending?.resolve(false);
+    setPending(null);
+  }, [pending]);
+
+  return (
+    <ConfirmContext.Provider value={{ confirm }}>
+      {children}
+      {pending && (
+        <ConfirmDialog
+          {...pending}
+          onConfirm={handleConfirm}
+          onCancel={handleCancel}
+        />
+      )}
+    </ConfirmContext.Provider>
+  );
+}
+
+// ─── Hook ─────────────────────────────────────────────────────
+export function useConfirm(): (options: ConfirmOptions) => Promise<boolean> {
+  const ctx = useContext(ConfirmContext);
+  if (!ctx) {
+    throw new Error("useConfirm must be used within a <ConfirmProvider>");
+  }
+  return ctx.confirm;
+}
+
+// ─── Dialog Component ─────────────────────────────────────────
+interface ConfirmDialogProps extends ConfirmOptions {
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-const severityConfig: Record<
-  Severity,
-  { color: "primary" | "warning" | "error"; icon: React.ReactNode }
-> = {
-  info: { color: "primary", icon: <InfoIcon color="info" /> },
-  warning: { color: "warning", icon: <WarningAmberIcon color="warning" /> },
-  danger: { color: "error", icon: <ErrorIcon color="error" /> },
-};
-
-export function ConfirmDialog({
-  open,
+function ConfirmDialog({
   title,
   message,
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
   severity = "warning",
+  destructiveLabel,
   onConfirm,
   onCancel,
-}: ConfirmDialogProps): React.ReactElement {
-  const [confirmText, setConfirmText] = useState("");
-  const config = severityConfig[severity];
-  const requiresTyping = severity === "danger";
-  const canConfirm = !requiresTyping || confirmText === "CONFIRM";
-
-  const handleConfirm = (): void => {
-    if (canConfirm) {
-      setConfirmText("");
-      onConfirm();
-    }
+}: ConfirmDialogProps) {
+  // Map severity to colors
+  const severityStyles: Record<string, { border: string; bg: string; btnBg: string; btnHover: string }> = {
+    error: {
+      border: ss.badgeErr,
+      bg: ss.badgeErrBg,
+      btnBg: ss.badgeErr,
+      btnHover: "#c0392b",
+    },
+    warning: {
+      border: ss.badgeWarn,
+      bg: ss.badgeWarnBg,
+      btnBg: ss.badgeWarn,
+      btnHover: "#d68910",
+    },
+    info: {
+      border: ss.accentBlue,
+      bg: ss.accentBlueBg,
+      btnBg: ss.accentBlue,
+      btnHover: "#1a6fd4",
+    },
   };
 
-  const handleCancel = (): void => {
-    setConfirmText("");
-    onCancel();
-  };
-
-  const handleClose = (_: unknown, reason: string): void => {
-    if (reason !== "backdropClick") {
-      handleCancel();
-    }
-  };
+  const { border, bg, btnBg, btnHover } = severityStyles[severity];
 
   return (
-    <Dialog
-      open={open}
-      onClose={handleClose}
-      maxWidth="sm"
-      fullWidth
-      aria-labelledby="confirm-dialog-title"
-      aria-describedby="confirm-dialog-description"
-    >
-      <DialogTitle id="confirm-dialog-title">
-        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {config.icon}
-          {title}
-        </span>
-      </DialogTitle>
-      <DialogContent>
-        <DialogContentText id="confirm-dialog-description" component="div">
-          <Typography variant="body1" sx={{ mb: 2 }}>
-            {message}
-          </Typography>
-          {severity === "danger" && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              This action is destructive and cannot be undone. Please proceed
-              with caution.
-            </Alert>
-          )}
-          {requiresTyping && (
-            <TextField
-              fullWidth
-              size="small"
-              label='Type "CONFIRM" to proceed'
-              value={confirmText}
-              onChange={(e) => setConfirmText(e.target.value)}
-              autoFocus
-              error={confirmText.length > 0 && confirmText !== "CONFIRM"}
-              helperText={
-                confirmText.length > 0 && confirmText !== "CONFIRM"
-                  ? "Type CONFIRM exactly to enable the confirm button"
-                  : ""
-              }
-              inputProps={{
-                "aria-label": 'Type CONFIRM to proceed',
-              }}
-            />
-          )}
-        </DialogContentText>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={handleCancel} color="inherit">
-          {cancelLabel}
-        </Button>
-        <Button
-          onClick={handleConfirm}
-          color={config.color}
-          variant="contained"
-          disabled={!canConfirm}
-          aria-label={confirmLabel}
+    <>
+      {/* Backdrop */}
+      <div
+        onClick={onCancel}
+        style={{
+          position: "fixed",
+          inset: 0,
+          background: "rgba(0,0,0,0.45)",
+          zIndex: 10000,
+          backdropFilter: "blur(2px)",
+        }}
+      />
+
+      {/* Dialog */}
+      <div
+        style={{
+          position: "fixed",
+          top: "50%",
+          left: "50%",
+          transform: "translate(-50%, -50%)",
+          zIndex: 10001,
+          width: 400,
+          maxWidth: "calc(100vw - 40px)",
+          background: ss.bgSurface,
+          border: `1px solid ${ss.border}`,
+          borderLeft: `4px solid ${border}`,
+          borderRadius: 8,
+          boxShadow: "0 8px 32px rgba(0,0,0,0.4)",
+          fontFamily: ss.fontUI,
+          overflow: "hidden",
+        }}
+      >
+        {/* Header */}
+        <div
+          style={{
+            padding: "16px 20px 0",
+            fontSize: 13,
+            fontWeight: 600,
+            color: ss.textPrimary,
+          }}
         >
-          {confirmLabel}
-        </Button>
-      </DialogActions>
-    </Dialog>
+          {title}
+        </div>
+
+        {/* Body */}
+        <div
+          style={{
+            padding: "8px 20px 16px",
+            fontSize: 12,
+            color: ss.textSecondary,
+            lineHeight: 1.5,
+          }}
+        >
+          {message}
+        </div>
+
+        {/* Destructive warning label */}
+        {destructiveLabel && (
+          <div
+            style={{
+              margin: "0 20px 8px",
+              padding: "6px 10px",
+              background: bg,
+              borderRadius: 4,
+              fontSize: 10,
+              fontWeight: 500,
+              color: border,
+              fontFamily: ss.fontMono,
+            }}
+          >
+            ⚠ {destructiveLabel}
+          </div>
+        )}
+
+        {/* Actions */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "flex-end",
+            gap: 8,
+            padding: "12px 20px",
+            borderTop: `1px solid ${ss.border}`,
+            background: ss.bgRaised,
+          }}
+        >
+          <button
+            autoFocus
+            onClick={onCancel}
+            style={{
+              padding: "6px 16px",
+              fontSize: 11,
+              fontFamily: ss.fontUI,
+              fontWeight: 500,
+              background: "transparent",
+              border: `1px solid ${ss.border}`,
+              borderRadius: 5,
+              color: ss.textSecondary,
+              cursor: "pointer",
+              transition: "all .12s",
+            }}
+            onMouseEnter={(e) => {
+              (e.currentTarget as HTMLElement).style.background = ss.bgHover;
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLElement).style.background = "transparent";
+            }}
+          >
+            {cancelLabel}
+          </button>
+
+          <button
+            onClick={onConfirm}
+            style={{
+              padding: "6px 16px",
+              fontSize: 11,
+              fontFamily: ss.fontUI,
+              fontWeight: 600,
+              background: btnBg,
+              border: "none",
+              borderRadius: 5,
+              color: "#fff",
+              cursor: "pointer",
+              transition: "all .12s",
+            }}
+            onMouseEnter={(e) => {
+              (e.currentTarget as HTMLElement).style.background = btnHover;
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLElement).style.background = btnBg;
+            }}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </>
   );
 }
-
-export default ConfirmDialog;

@@ -42,7 +42,7 @@
     "description": "F-1: Record<string, unknown> blind casts throughout codebase",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 126,
@@ -51,7 +51,7 @@
     "description": "F-4: No error boundaries on any feature component",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 127,
@@ -60,7 +60,7 @@
     "description": "F-7: 883-line sidebar monolith (Sidebar.tsx)",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 128,
@@ -69,7 +69,7 @@
     "description": "F-8: Destructive actions lack confirmation dialogs",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 129,
@@ -114,7 +114,7 @@
     "description": "F-2: No loading skeletons on any feature",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 134,
@@ -123,7 +123,7 @@
     "description": "F-3: No retry logic on failed Tauri invocations",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 135,
@@ -132,7 +132,7 @@
     "description": "F-9: No loading states on data-fetching pages",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 136,
@@ -141,7 +141,7 @@
     "description": "F-11: No error feedback to user on failed operations",
     "area": "Frontend",
     "assigned_to": "frontend-agent",
-    "passes": false
+    "passes": true
   },
   {
     "id": 137,

@@ -7,6 +7,7 @@ import {
 import React from "react";
 import ShiroShell from "@/features/shell/layout";
 import { AiDiagnosticsProvider } from "@/features/ai-diagnostics/ai-diagnostics-context";
+import { ConfirmProvider } from "@/components/common/ConfirmDialog";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 import { usePageTitle } from "@/hooks/usePageTitle";
 
@@ -112,9 +113,11 @@ function ShiroLoadingScreen() {
 function RootLayout() {
   return (
     <ShiroShell>
-      <AiDiagnosticsProvider>
-        <Outlet />
-      </AiDiagnosticsProvider>
+      <ConfirmProvider>
+        <AiDiagnosticsProvider>
+          <Outlet />
+        </AiDiagnosticsProvider>
+      </ConfirmProvider>
     </ShiroShell>
   );
 }

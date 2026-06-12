@@ -617,7 +617,7 @@ async function execSmartCheck(
   setStatus("SMART Status Check", "running");
   addLog("log-info", "[DISK] SMART Status Check running…");
   try {
-    const raw = await getSmartData() as Record<string, unknown>;
+    const raw = await getSmartData();
     setSmartData({
       temperature: (raw.Temperature as number) ?? null,
       wear: (raw.Wear as number) ?? null,

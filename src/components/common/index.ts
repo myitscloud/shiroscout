@@ -1,6 +1,6 @@
 export { ErrorBoundary } from "./ErrorBoundary";
 export { withErrorBoundary } from "./withErrorBoundary";
-export { ConfirmDialog } from "./ConfirmDialog";
+export { ConfirmProvider, useConfirm } from "./ConfirmDialog";
 export {
   TableSkeleton,
   CardSkeleton,

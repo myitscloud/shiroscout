@@ -175,6 +175,7 @@ export default function DeviceManagerPage() {
   const [drives, setDrives] = useState<DriveInfo[]>([]);
   const [partitions, setPartitions] = useState<DiskPartition[]>([]);
   const [smartData, setSmartData] = useState<Record<string, unknown>>({});
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- iterated as key-value pairs for display only
   const [bitlocker, setBitlocker] = useState<BitlockerVolume[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -192,7 +193,7 @@ export default function DeviceManagerPage() {
       ]);
       setDrives(d);
       setPartitions(p);
-      setSmartData(s);
+      setSmartData(s as unknown as Record<string, unknown>);
       setBitlocker(b);
       addLog("log-info", `Device Manager loaded: ${d.length} drives, ${p.length} partitions, ${b.length} BitLocker volumes`);
     } catch (err) {

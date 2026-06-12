@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import type { LogEntry as ExportLogEntry } from "@/lib/tauri-commands";
-import { exportLogs, runPs, collectDiagnosticEvents, getEvents, runAppDiagPs } from "@/lib/tauri-commands";
+import { exportLogs, runPs, collectDiagnosticEvents, getEvents } from "@/lib/tauri-commands";
 
 // ─── Local log entry type ──────────────────────────────────────
 interface LogEntry {

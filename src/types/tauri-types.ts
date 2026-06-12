@@ -32,17 +32,28 @@ export interface DiskInfo {
   status: string;
 }
 
+// PascalCase raw response from PowerShell Get-StorageReliabilityCounter
+export interface SmartDataRaw {
+  Temperature: number | null;
+  Wear: number | null;
+  ReadErrorsTotal: number | null;
+  WriteErrorsTotal: number | null;
+  StartStopCycleCount: number | null;
+  PowerOnHours: number | null;
+  ReadLatencyMax: number | null;
+  WriteLatencyMax: number | null;
+}
+
+// Frontend-friendly camelCase version (mapped from SmartDataRaw)
 export interface SmartData {
-  result: string;
-  status: string;
-  temperature: string | null;
-  health: string;
-  model: string;
-  serial: string;
-  reallocatedSectors: number | null;
-  pendingSectors: number | null;
+  temperature: number | null;
+  wear: number | null;
+  readErrorsTotal: number | null;
+  writeErrorsTotal: number | null;
+  startStopCycleCount: number | null;
   powerOnHours: number | null;
-  [key: string]: unknown;
+  readLatencyMax: number | null;
+  writeLatencyMax: number | null;
 }
 
 export interface ProcessInfo {

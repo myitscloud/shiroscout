@@ -4,7 +4,7 @@
 // Import these instead of calling invoke() directly.
 
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
-import type { AiAnalysisResult, SmartData, SystemInfo } from "@/types/tauri-types";
+import type { AiAnalysisResult, DiagnosticResult, SmartDataRaw, SystemInfo } from "@/types/tauri-types";
 
 // ─── Retry options ──────────────────────────────────────────────
 export interface RetryOptions {
@@ -240,7 +240,7 @@ export async function getDashboardIssues(): Promise<DashboardIssue[]> { return s
 
 export interface DriveInfo { letter: string; label: string; type: string; totalGB: number; usedGB: number; filesystem: string; health: string; }
 export async function getDrives(): Promise<DriveInfo[]> { return safeInvoke<DriveInfo[]>("get_drives"); }
-export async function getSmartData(): Promise<SmartData> { return safeInvoke<SmartData>("get_smart_data"); }
+export async function getSmartData(): Promise<SmartDataRaw> { return safeInvoke<SmartDataRaw>("get_smart_data"); }
 export interface DiskPartition { DriveLetter: string; IsBoot: boolean; IsHidden: boolean; IsSystem: boolean; SizeGB: number; Type: string; }
 export async function getDiskPartitions(): Promise<DiskPartition[]> { return safeInvoke<DiskPartition[]>("get_disk_partitions"); }
 export interface BitlockerVolume { EncryptionMethod: string; EncryptionPercentage: number; MountPoint: string; ProtectionStatus: number; }
@@ -320,7 +320,9 @@ export async function checkWorkstationFeatures(): Promise<WorkstationFeatures> {
   return JSON.parse(result.stdout.trim());
 }
 
-export async function getSecurityLogs(): Promise<Record<string, unknown>> { return safeInvoke<Record<string, unknown>>("get_security_logs"); }
+export async function getSecurityLogs(): Promise<EventLogEntry[]> { return safeInvoke<EventLogEntry[]>("get_security_logs"); }
+
+export interface SecurityLogSummary { totalEvents: number; criticalCount: number; errorCount: number; warningCount: number; infoCount: number; recentEvents: EventLogEntry[]; }
 
 export interface InstalledSoftware { name: string; publisher: string; version: string; install_date: string; size_mb: number; }
 export async function getInstalledSoftware(): Promise<InstalledSoftware[]> { return safeInvoke<InstalledSoftware[]>("get_installed_software"); }
@@ -422,7 +424,7 @@ export async function gpCheckDomainShares(): Promise<string> {
 export interface WindowsUpdateInfo { title: string; kb: string; installed: boolean; date: string; category: string; }
 export async function getUpdateHistory(): Promise<WindowsUpdateInfo[]> { return safeInvoke<WindowsUpdateInfo[]>("get_update_history"); }
 
-export async function runAppDiagPs(): Promise<Record<string, unknown>> { return safeInvoke<Record<string, unknown>>("run_app_diag_ps"); }
+export async function runAppDiagPs(): Promise<DiagnosticResult> { return safeInvoke<DiagnosticResult>("run_app_diag_ps"); }
 export async function collectDiagnosticEvents(): Promise<string[]> { return safeInvoke<string[]>("collect_diagnostic_events"); }
 export async function executeFix(fixId: string): Promise<string> { return safeInvoke<string>("execute_fix", { fixId }); }
 
