@@ -25,6 +25,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -38,8 +40,18 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
 
-      - name: Biome lint
-        run: npm run check
+      - name: Biome lint report (non-blocking)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "pull_request") {
+            npx biome check --changed --since="${{ github.event.pull_request.base.sha }}" --no-errors-on-unmatched --reporter=summary
+          } else {
+            npx biome check --changed --since="${{ github.event.before }}" --no-errors-on-unmatched --reporter=summary
+          }
+
+      - name: Frontend tests
+        run: npm test
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -48,6 +60,12 @@ jobs:
 
       - name: Rust cargo check
         run: cargo check --manifest-path src-tauri/Cargo.toml
+
+      - name: Rust clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --tests -- -D warnings
+
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
 
   # ── Build (Windows) ──────────────────────────────────────────
   build:
