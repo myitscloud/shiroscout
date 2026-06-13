@@ -930,24 +930,62 @@ async fn ai_chat(
         max_tokens:  Some(1024),
         temperature: Some(0.7),
         system:      Some(system_prompt),
+        json_schema: None,
     };
 
     let resp = provider.complete(&req).await?;
     Ok(resp.content)
 }
 
+/// JSON schema for ai_analyze_session output, used by Ollama's native
+/// structured-output engine (the `format` parameter) to enforce valid JSON
+/// at the token-sampler level.  This prevents markdown fences, conversational
+/// filler, and mis-formatted JSON on local models.
+fn ai_analyze_schema() -> serde_json::Value {
+    serde_json::json!({
+        "type": "object",
+        "properties": {
+            "timestamp_first_failure": {
+                "type": "string",
+                "description": "Exact timestamp of first failure from log, or null if no error"
+            },
+            "error_codes": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Hex or decimal error codes found in the log"
+            },
+            "error_message_excerpt": {
+                "type": "string",
+                "description": "Verbatim error text from log, max 200 chars, or null"
+            },
+            "root_cause_category": {
+                "type": "string",
+                "enum": ["PERMISSIONS", "NETWORK", "DEPENDENCY", "CERTIFICATE", "DISK", "REGISTRY", "POLICY", "UNKNOWN", "NO_ERROR"],
+                "description": "Root cause classification"
+            },
+            "confidence": {
+                "type": "string",
+                "enum": ["HIGH", "MEDIUM", "LOW"]
+            },
+            "remediation_steps": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Executable PowerShell remediation commands"
+            },
+            "remediation_requires_reboot": {
+                "type": "boolean"
+            },
+            "additional_context": {
+                "type": "string",
+                "description": "Brief explanation of why this error occurred, or null"
+            }
+        },
+        "required": ["timestamp_first_failure", "error_codes", "error_message_excerpt", "root_cause_category", "confidence", "remediation_steps", "remediation_requires_reboot"]
+    })
+}
+
 /// Build context from the supplied machine info and recent event log lines,
 /// send to the primary LLM provider, and return a structured analysis JSON.
-///
-/// Return shape:
-/// ```json
-/// {
-///   "summary":        "One-sentence summary",
-///   "severity":       "low|medium|high|critical",
-///   "suggested_fixes": ["..."],
-///   "escalate":       false
-/// }
-/// ```
 #[tauri::command]
 async fn ai_analyze_session(
     app: tauri::AppHandle,
@@ -1177,6 +1215,7 @@ cmdlets over legacy commands.
         max_tokens:  Some(4096),
         temperature: Some(0.0),
         system:      Some(system_prompt.to_string()),
+        json_schema: Some(ai_analyze_schema()),
     };
 
     let raw = provider.complete(&req).await.map(|r| r.content)?;

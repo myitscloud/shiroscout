@@ -336,6 +336,7 @@ pub async fn run_rca(
         max_tokens: Some(4096),
         temperature: Some(0.0),
         system: None, // system prompt already in messages
+        json_schema: Some(rca_output_schema()),
     };
 
     let raw_response = provider.complete(&req).await.map_err(|e| {
@@ -451,6 +452,58 @@ pub async fn run_rca(
 }
 
 // ─── LLM Output Schema (internal) ────────────────────────────────
+
+/// JSON schema for RCA output, used by Ollama's native structured-output engine
+/// (the `format` parameter) to enforce valid JSON at the token-sampler level.
+fn rca_output_schema() -> serde_json::Value {
+    serde_json::json!({
+        "type": "object",
+        "properties": {
+            "findings": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "title": { "type": "string" },
+                        "description": { "type": "string" },
+                        "rootCauseCategory": {
+                            "type": "string",
+                            "enum": ["SERVICE", "DISK", "NETWORK", "PERMISSIONS", "UPDATE", "SECURITY", "HARDWARE", "OTHER"]
+                        },
+                        "severity": {
+                            "type": "string",
+                            "enum": ["L1", "L2", "L3", "L4"]
+                        },
+                        "confidence": { "type": "number" },
+                        "relatedEventIds": {
+                            "type": "array",
+                            "items": { "type": "integer" }
+                        },
+                        "fixCommands": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "command": { "type": "string" },
+                                    "description": { "type": "string" },
+                                    "isKnownFix": { "type": "boolean" },
+                                    "fixId": { "type": "string" }
+                                },
+                                "required": ["command", "description"]
+                            }
+                        },
+                        "requiresReboot": { "type": "boolean" },
+                        "matchedFixId": { "type": "string" }
+                    },
+                    "required": ["title", "description", "rootCauseCategory", "severity", "confidence"]
+                }
+            },
+            "overallConfidence": { "type": "number" },
+            "summary": { "type": "string" }
+        },
+        "required": ["findings", "overallConfidence", "summary"]
+    })
+}
 
 /// The expected JSON structure from the LLM.
 #[derive(Debug, Deserialize)]

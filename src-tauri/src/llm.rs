@@ -14,6 +14,8 @@ pub struct LlmRequest {
     pub max_tokens:  Option<u32>,
     pub temperature: Option<f32>,
     pub system:      Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub json_schema: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -219,12 +221,17 @@ impl OllamaProvider {
 #[async_trait]
 impl LlmProvider for OllamaProvider {
     async fn complete(&self, req: &LlmRequest) -> Result<LlmResponse, String> {
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "model":    self.config.model,
             "messages": req.messages.iter().map(|m| serde_json::json!({ "role": m.role, "content": m.content })).collect::<Vec<_>>(),
             "stream":   false,
             "options":  { "num_predict": req.max_tokens.unwrap_or(1024), "temperature": req.temperature.unwrap_or(0.7) }
         });
+        // Ollama's native structured output: enforces JSON at the token-sampler level.
+        // This eliminates markdown fences, conversational filler, and mis-formatted JSON.
+        if let Some(schema) = &req.json_schema {
+            body["format"] = schema.clone();
+        }
         let resp = self.client.post(format!("{}/api/chat", self.base_url))
             .json(&body).send().await
             .map_err(|e| format!("Ollama not reachable (is Ollama running?): {}", e))?;
