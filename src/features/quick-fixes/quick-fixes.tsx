@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { useTrackPs } from "@/hooks/use-track-ps";
@@ -331,13 +331,11 @@ function FixBtn({
 
 // ─── Fix group card ───────────────────────────────────────────
 function FixGroupCard({
-  group, runMap, onRun, onRunBatch, columns = 1,
+  group, runMap, onRun, columns = 1,
 }: {
-  group: FixGroup; runMap: RunMap; onRun: (label: string, cmd: string) => void; onRunBatch: (group: FixGroup) => void; columns?: number;
+  group: FixGroup; runMap: RunMap; onRun: (label: string, cmd: string) => void; columns?: number;
 }) {
   const isHighRisk = group.title === "High Risk / Dangerous Actions";
-
-  const batchable = group.buttons.filter((b) => b.variant !== "danger" && !b.noBatch);
 
   const btnList = group.buttons.map((btn) => (
     <FixBtn cmd={btn.cmd} duration={btn.duration} info={btn.info} key={btn.label} label={btn.label} onRun={onRun} rebootReq={btn.rebootReq} status={runMap[btn.label] ?? "idle"} variant={btn.variant} />
@@ -347,11 +345,6 @@ function FixGroupCard({
     <div style={{ background: ss.bgSurface, border: `1px solid ${isHighRisk ? "rgba(248,81,73,.3)" : ss.border}`, borderRadius: 8, padding: 12 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
         <GroupTitle color={group.titleColor} icon={group.icon} title={group.title} />
-        {!isHighRisk && batchable.length > 0 && (
-          <button onClick={() => onRunBatch(group)} style={{ fontSize: 10, padding: "3px 9px", borderRadius: 4, background: ss.bgActive, border: `1px solid ${ss.border}`, color: ss.textMuted, cursor: "pointer", fontFamily: ss.fontUI, whiteSpace: "nowrap" }} title={`Run all ${batchable.length} items as a single script`}>
-            ▶▶ Run All ({batchable.length})
-          </button>
-        )}
       </div>
 
       {columns > 1 ? (
@@ -418,15 +411,7 @@ export default function QuickFixes() {
     }
   }, [addLog, appendPs, setStatus]);
 
-  const runBatch = useCallback(async (group: FixGroup) => {
-    const btns = group.buttons.filter((b) => b.variant !== "danger" && !b.noBatch);
-    if (btns.length === 0) return;
-    const batchLabel = `${group.title} — Run All (${btns.length})`;
-    const script = [`Write-Output "=== ${group.title} Batch Started ==="`, ...btns.map((b) => `Write-Output "--- ${b.label} ---"\ntry { ${b.cmd} } catch { Write-Output "FAILED: $_" }`), `Write-Output "=== Batch Complete ==="`].join("\n");
-    await runFix(batchLabel, script);
-  }, [runFix]);
-
-  const sharedProps = { runMap, onRun: runFix, onRunBatch: runBatch };
+  const sharedProps = { runMap, onRun: runFix };
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>

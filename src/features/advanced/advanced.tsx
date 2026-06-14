@@ -330,43 +330,6 @@ export default function Advanced() {
     [addLog]
   );
 
-  const runBatch = useCallback(
-    async (label: string, commands: { label: string; cmd: string }[]) => {
-      const batchLabel = `${label} — Run All (${commands.length})`;
-      const script = [
-        `Write-Output "=== ${label} Batch Started ==="`,
-        ...commands.map(
-          (c) =>
-            `Write-Output "--- ${c.label} ---"\ntry { ${c.cmd} } catch { Write-Output "FAILED: $_" }`
-        ),
-        `Write-Output "=== Batch Complete ==="`,
-      ].join("\n");
-      addLog("log-info", `[ADV] ${batchLabel}`);
-      setTools((p) => ({ ...p, [batchLabel]: "running" }));
-      try {
-        const result = await trackPs(script);
-        if (result.success) {
-          setTools((p) => ({ ...p, [batchLabel]: "done" }));
-          addLog("log-ok", `[OK] ${batchLabel} completed`);
-        } else {
-          setTools((p) => ({ ...p, [batchLabel]: "error" }));
-          addLog(
-            "log-err",
-            `[ERR] ${batchLabel}: ${result.stderr?.split("\n")[0] || "Command failed"}`
-          );
-        }
-      } catch (err) {
-        setTools((p) => ({ ...p, [batchLabel]: "error" }));
-        addLog(
-          "log-err",
-          `[ERR] ${batchLabel}: ${err instanceof Error ? err.message : String(err)}`
-        );
-      }
-      setTimeout(() => setTools((p) => ({ ...p, [batchLabel]: "idle" })), 4000);
-    },
-    [addLog]
-  );
-
   const t = (name: string): ToolStatus => tools[name] ?? "idle";
 
   return (
@@ -492,30 +455,6 @@ export default function Advanced() {
             >
               Registry
             </GroupTitle>
-            <button
-              onClick={() => runBatch("Registry", [
-                { label: "Backup Registry", cmd: "reg export HKLM C:\\RegBackup_HKLM.reg /y" },
-                { label: "Fix Desktop Icons", cmd: "reg delete 'HKCU\\Software\\Microsoft\\Windows\\Shell' /va /f; Stop-Process explorer; Start-Process explorer" },
-                { label: "Fix Right-Click Menu", cmd: "reg delete 'HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}' /f" },
-                { label: "Rebuild Icon Cache", cmd: "Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Remove-Item -Path '$env:LOCALAPPDATA\\IconCache.db' -Force -ErrorAction SilentlyContinue; Start-Process explorer" },
-                { label: "Enable UAC", cmd: "reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' /v EnableLUA /t REG_DWORD /d 1 /f" },
-                { label: "Clear Run History", cmd: "reg delete 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU' /va /f" },
-              ])}
-              style={{
-                fontSize: 10,
-                padding: "3px 9px",
-                borderRadius: 4,
-                background: ss.bgActive,
-                border: `1px solid ${ss.border}`,
-                color: ss.textMuted,
-                cursor: "pointer",
-                fontFamily: ss.fontUI,
-                whiteSpace: "nowrap",
-              }}
-              title="Run all 6 items as a single script"
-            >
-              ▶▶ Run All (6)
-            </button>
           </div>
           <FixBtn
             cmd="reg export HKLM C:\\RegBackup_HKLM.reg /y"
@@ -589,30 +528,6 @@ export default function Advanced() {
             >
               Windows Activation
             </GroupTitle>
-            <button
-              onClick={() => runBatch("Windows Activation", [
-                { label: "Check Activation", cmd: "slmgr /xpr" },
-                { label: "View License Info", cmd: "slmgr /dlv" },
-                { label: "Trigger Activation", cmd: "slmgr /ato" },
-                { label: "View Product Key", cmd: "(Get-WmiObject -query 'select * from SoftwareLicensingService').OA3xOriginalProductKey" },
-                { label: "Activation Troubleshooter", cmd: "Start-Process msdt.exe -ArgumentList '-id WindowsActivationDiagnostic'" },
-                { label: "Remove Product Key", cmd: "slmgr /cpky" },
-              ])}
-              style={{
-                fontSize: 10,
-                padding: "3px 9px",
-                borderRadius: 4,
-                background: ss.bgActive,
-                border: `1px solid ${ss.border}`,
-                color: ss.textMuted,
-                cursor: "pointer",
-                fontFamily: ss.fontUI,
-                whiteSpace: "nowrap",
-              }}
-              title="Run all 6 items as a single script"
-            >
-              ▶▶ Run All (6)
-            </button>
           </div>
           <FixBtn
             cmd="slmgr /xpr"
@@ -685,30 +600,6 @@ export default function Advanced() {
             >
               Performance
             </GroupTitle>
-            <button
-              onClick={() => runBatch("Performance", [
-                { label: "Set High Performance", cmd: "powercfg -setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c" },
-                { label: "Power Diagnostics", cmd: "powercfg /energy /output C:\\PowerReport.html; Start-Process C:\\PowerReport.html" },
-                { label: "Disable Visual Effects", cmd: "reg add 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' /v VisualFXSetting /t REG_DWORD /d 2 /f" },
-                { label: "Adjust for Performance", cmd: "Start-Process SystemPropertiesPerformance.exe" },
-                { label: "Clear Standby Memory", cmd: "Start-Process RamMap.exe -ArgumentList '-Ew'" },
-                { label: "Resource Monitor", cmd: "Start-Process resmon" },
-              ])}
-              style={{
-                fontSize: 10,
-                padding: "3px 9px",
-                borderRadius: 4,
-                background: ss.bgActive,
-                border: `1px solid ${ss.border}`,
-                color: ss.textMuted,
-                cursor: "pointer",
-                fontFamily: ss.fontUI,
-                whiteSpace: "nowrap",
-              }}
-              title="Run all 6 items as a single script"
-            >
-              ▶▶ Run All (6)
-            </button>
           </div>
           <FixBtn
             cmd="powercfg -setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
@@ -782,28 +673,6 @@ export default function Advanced() {
             >
               Environment Variables
             </GroupTitle>
-            <button
-              onClick={() => runBatch("Environment Variables", [
-                { label: "List All Env Vars", cmd: "Get-ChildItem Env: | Sort-Object Name | Format-Table Name,Value -AutoSize" },
-                { label: "View PATH Variable", cmd: "$env:PATH -split ';' | Format-List" },
-                { label: "Refresh Env Vars", cmd: "$env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')" },
-                { label: "Open Env Vars Editor", cmd: "Start-Process rundll32.exe -ArgumentList 'sysdm.cpl,EditEnvironmentVariables'" },
-              ])}
-              style={{
-                fontSize: 10,
-                padding: "3px 9px",
-                borderRadius: 4,
-                background: ss.bgActive,
-                border: `1px solid ${ss.border}`,
-                color: ss.textMuted,
-                cursor: "pointer",
-                fontFamily: ss.fontUI,
-                whiteSpace: "nowrap",
-              }}
-              title="Run all 4 items as a single script"
-            >
-              ▶▶ Run All (4)
-            </button>
           </div>
           <FixBtn
             cmd="Get-ChildItem Env: | Sort-Object Name | Format-Table Name,Value -AutoSize"
@@ -863,30 +732,6 @@ export default function Advanced() {
             >
               Windows Features
             </GroupTitle>
-            <button
-              onClick={() => runBatch("Windows Features", [
-                { label: "List Optional Features", cmd: "Get-WindowsOptionalFeature -Online | Where State -eq 'Enabled' | Select FeatureName | Sort FeatureName" },
-                { label: "Enable .NET 3.5", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'NetFx3' -All" },
-                { label: "Enable Telnet Client", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'TelnetClient'" },
-                { label: "Enable Hyper-V", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Hyper-V-All' -All" },
-                { label: "Enable WSL", cmd: "Start-Process wsl -ArgumentList '--install' -Verb RunAs" },
-                { label: "Open Features Wizard", cmd: "Start-Process optionalfeatures.exe" },
-              ])}
-              style={{
-                fontSize: 10,
-                padding: "3px 9px",
-                borderRadius: 4,
-                background: ss.bgActive,
-                border: `1px solid ${ss.border}`,
-                color: ss.textMuted,
-                cursor: "pointer",
-                fontFamily: ss.fontUI,
-                whiteSpace: "nowrap",
-              }}
-              title="Run all 6 items as a single script"
-            >
-              ▶▶ Run All (6)
-            </button>
           </div>
           <FixBtn
             cmd="Get-WindowsOptionalFeature -Online | Where State -eq 'Enabled' | Select FeatureName | Sort FeatureName"
@@ -961,30 +806,6 @@ export default function Advanced() {
             >
               System Tools
             </GroupTitle>
-            <button
-              onClick={() => runBatch("System Tools", [
-                { label: "System Configuration", cmd: "Start-Process msconfig.exe" },
-                { label: "Computer Management", cmd: "Start-Process compmgmt.msc" },
-                { label: "Device Manager", cmd: "Start-Process devmgmt.msc" },
-                { label: "Disk Management", cmd: "Start-Process diskmgmt.msc" },
-                { label: "Services Console", cmd: "Start-Process services.msc" },
-                { label: "Reliability Monitor", cmd: "Start-Process perfmon -ArgumentList '/rel'" },
-              ])}
-              style={{
-                fontSize: 10,
-                padding: "3px 9px",
-                borderRadius: 4,
-                background: ss.bgActive,
-                border: `1px solid ${ss.border}`,
-                color: ss.textMuted,
-                cursor: "pointer",
-                fontFamily: ss.fontUI,
-                whiteSpace: "nowrap",
-              }}
-              title="Run all 6 items as a single script"
-            >
-              ▶▶ Run All (6)
-            </button>
           </div>
           <FixBtn
             cmd="Start-Process msconfig.exe"
