@@ -646,6 +646,18 @@ export default function AiDiagnostics() {
   });
   const watchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+
+  // ─── Re-Analyze: reset state for a fresh analysis ────────────
+  const handleReAnalyze = useCallback(() => {
+    setAnalyzed(false);
+    setFindings([]);
+    setMessages([]);
+    setAiError(null);
+    setInputText("");
+    setWatchConfig((prev) => ({ ...prev, lastRun: null }));
+    addLog("log-info", "[AI] Reset for re-analysis.");
+  }, [addLog]);
+
   const ts = () => new Date().toLocaleTimeString("en-US", { hour12: false });
 
   // Auto scroll chat

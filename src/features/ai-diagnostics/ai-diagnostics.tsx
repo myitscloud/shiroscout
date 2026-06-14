@@ -28,8 +28,10 @@ import {
   getSystemInfo,
   queryCmdlet,
   runPs,
+  runHealthSnapshot,
   saveFixRecord,
   searchCmdlets,
+  type HealthFinding,
 } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -735,8 +737,9 @@ function ChatBubble({ message }: { message: ChatMessage }) {
   }
 
   // Render markdown-like formatting for code blocks
-  const renderContent = (content: string) => {
-    const parts = content.split(/(```[\s\S]*?```)/g);
+  const renderContent = (content: unknown) => {
+    const safe = typeof content === "string" ? content : String(content ?? "");
+    const parts = safe.split(/(```[\s\S]*?```)/g);
     return parts.map((part, i) => {
       if (part.startsWith("```")) {
         const code = part.replace(/```(\w+)?\n?/, "").replace(/```$/, "");
@@ -1244,8 +1247,32 @@ export default function AiDiagnostics() {
           ts: ts(),
         },
       ]);
+      // ── Step 0: Run health snapshot and inject ❌/⚠️ findings ──
+      let healthFindings: HealthFinding[] = [];
+      try {
+        healthFindings = await runHealthSnapshot();
+      } catch { /* non-blocking */ }
+
+      const failedHealth = healthFindings.filter((h) => !h.passed);
+      const healthContext = failedHealth.length > 0
+        ? `\n\nHEALTH SNAPSHOT (auto-detected issues):\n${failedHealth.map((h) => `- ${h.title}: ${h.description} [fixId: ${h.fixId || "none"}]`).join("\n")}`
+        : "";
+
+      const healthAiFindings: AiFinding[] = failedHealth.map((h, idx) => ({
+        id: `health-${h.fixId || "warning"}-${idx}`,
+        level: (["L1","L2","L3","L4"] as FixLevel[]).includes(h.severity as FixLevel) ? (h.severity as FixLevel) : "L2",
+        confidence: 100,
+        title: `[HEALTH] ${h.title}`,
+        summary: h.description,
+        command: h.fixId,
+        eventIds: [],
+        approveState: "pending" as const,
+      }));
+
+      const enrichedComplaint = `${complaint}${healthContext}`;
+
       const { rcaQuickScan } = await import("@/lib/tauri-commands");
-      const rcaResult = await rcaQuickScan(24, complaint || undefined);
+      const rcaResult = await rcaQuickScan(24, enrichedComplaint || undefined);
       trackUsage(
         rcaResult.modelUsed || "unknown",
         rcaResult.modelUsed || "Unknown",
@@ -1254,7 +1281,9 @@ export default function AiDiagnostics() {
         rcaResult.rcaDurationMs || 0
       );
       const parsedFindings = parseRcaFindings(rcaResult);
-      setFindings(parsedFindings);
+
+      // Merge health findings first, then RCA findings
+      setFindings([...healthAiFindings, ...parsedFindings]);
       setAnalyzing(false);
       setAnalyzed(true);
       setIsTyping(false);
@@ -1321,7 +1350,7 @@ export default function AiDiagnostics() {
       const response = await aiChat(CHAT_SYSTEM_PROMPT, fullContext);
       setMessages((p) => [
         ...p,
-        { role: "assistant", content: response, ts: ts() },
+        { role: "assistant", content: response.content, ts: ts() },
       ]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -1366,7 +1395,7 @@ export default function AiDiagnostics() {
           const response = await aiChat(CHAT_SYSTEM_PROMPT, fullContext);
           setMessages((p) => [
             ...p,
-            { role: "assistant", content: response, ts: ts() },
+            { role: "assistant", content: response.content, ts: ts() },
           ]);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -1659,7 +1688,7 @@ export default function AiDiagnostics() {
               );
               setMessages((p) => [
                 ...p,
-                { role: "assistant", content: response, ts: ts() },
+                { role: "assistant", content: response.content, ts: ts() },
               ]);
             } catch (err) {
               setMessages((p) => [
@@ -1759,6 +1788,9 @@ export default function AiDiagnostics() {
   ).length;
 
   const doneCount = findings.filter((f) => f.approveState === "done").length;
+  const actionableCount = findings.filter(
+    (f) => f.command && (f.approveState === "approved" || f.approveState === "pending" || f.approveState === "done")
+  ).length;
 
   // ─── Create Ticket from AI findings ──────────────────────────
   function handleCreateTicket() {
@@ -1784,8 +1816,20 @@ export default function AiDiagnostics() {
           `[WARN] Skipped: ${f.title} (${f.approveState})`
         );
       });
-    addLog("log-info", "[TICKET] Navigating to Tickets page…");
-    navigate("/integrations/tickets");
+    // Pass findings + machine info via route state so the Tickets page picks them up
+    const ticketPayload = {
+      machine: pcName,
+      findings: findings.map((f) => ({
+        title: f.title,
+        summary: f.summary,
+        command: f.command,
+        level: f.level,
+        approveState: f.approveState,
+        result: f.result,
+      })),
+    };
+    addLog("log-info", "[TICKET] Navigating to Tickets page with findings payload…");
+    navigate("/integrations/tickets", { state: ticketPayload });
   }
 
   return (
@@ -2054,7 +2098,7 @@ export default function AiDiagnostics() {
           )}
 
           {/* ─── Create Ticket from AI findings ────────────────── */}
-          {doneCount > 0 && (
+          {actionableCount > 0 && (
             <div
               style={{
                 marginTop: 10,

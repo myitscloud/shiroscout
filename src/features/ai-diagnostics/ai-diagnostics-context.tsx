@@ -18,6 +18,10 @@ import {
   aiChat,
   rcaQuickScan,
   runPs,
+  runHealthSnapshot,
+  type AiChatResponse,
+  type AiFixCommand,
+  type HealthFinding,
   type RcaResult,
 } from "@/lib/tauri-commands";
 
@@ -90,12 +94,35 @@ export function useAiDiagnostics() {
 const CHAT_SYSTEM_PROMPT =
   "You are ShiroAI, an expert Windows IT support assistant embedded in ShiroScout. " +
   "You help technicians diagnose Windows PC issues by analyzing event logs and " +
-  "suggesting PowerShell remediation commands. Keep answers concise, practical, " +
-  "and focused on actionable fixes. When you recommend a PowerShell command, " +
-  "make sure it is a single copy-paste-ready line.";
+  "suggesting PowerShell remediation commands.\n\n" +
+  "CONVERSATION RULES:\n" +
+  "- You may reference ANY authoritative web resource (Microsoft Docs, TechNet, " +
+  "  Stack Overflow, etc.) and include URLs. Freely cite KB articles.\n" +
+  "- For EXECUTABLE PowerShell commands, you MUST use fixIds from the KNOWN FIX " +
+  "  IDS list below. Mention the fixId by name (e.g. 'use restart_spooler'). " +
+  "  Never invent or fabricate cmdlets.\n" +
+  "- If no known fix matches, say so — provide a URL reference for the solution " +
+  "  but do NOT make up commands.\n" +
+  "- Keep answers concise and practical.\n\n" +
+  "KNOWN FIX IDS (mention these by name for executable commands):\n" +
+  "  flush_dns, release_renew_ip, flush_arp, restart_nic, reset_winsock,\n" +
+  "  reset_tcpip, sfc_scan, dism_health, chkdsk, repair_wmi,\n" +
+  "  reset_windows_update, restart_spooler, clear_print_queue,\n" +
+  "  renew_kerberos, register_dlls, reset_ie,\n" +
+  "  clear_temp, empty_recycle_bin, clear_prefetch, disk_cleanup";
 
 const ts = () =>
   new Date().toLocaleTimeString("en-US", { hour12: false });
+
+// Deduplicate findings by fixId
+function dedupeFindings(findings: AiFinding[]): AiFinding[] {
+  const seen = new Set<string>();
+  return findings.filter((f) => {
+    if (seen.has(f.title)) return false;
+    seen.add(f.title);
+    return true;
+  });
+}
 
 // ─── Provider ─────────────────────────────────────────────────
 export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
@@ -194,13 +221,42 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
         },
       ]);
 
+      // ── Step 0: Run health snapshot and inject ❌/⚠️ findings ──
+      let healthFindings: HealthFinding[] = [];
+      try {
+        healthFindings = await runHealthSnapshot();
+      } catch {
+        // non-blocking — proceed without health data
+      }
+
+      const failedHealth = healthFindings.filter((h) => !h.passed);
+      const healthContext = failedHealth.length > 0
+        ? `\n\nHEALTH SNAPSHOT (auto-detected issues):\n${failedHealth.map((h) => `- ${h.title}: ${h.description} [fixId: ${h.fixId || "none"}]`).join("\n")}`
+        : "";
+
+      // Build health AiFindings for the findings panel
+      const healthAiFindings: AiFinding[] = failedHealth.map((h, idx) => ({
+        id: `health-${h.fixId || "warning"}-${idx}`,
+        level: (h.severity === "L1" || h.severity === "L2" || h.severity === "L3" || h.severity === "L4") ? h.severity as FixLevel : "L2",
+        confidence: 100,
+        title: `[HEALTH] ${h.title}`,
+        summary: h.description,
+        command: h.fixId, // resolved by frontend from fixId
+        eventIds: [],
+        approveState: "pending" as const,
+      }));
+
+      // Inject health context into the user complaint for the LLM
+      const enrichedComplaint = `${complaint}${healthContext}`;
+
       // Run the two-agent pipeline (Triage + RCA)
-      const rcaResult = await rcaQuickScan(24, complaint || undefined);
+      const rcaResult = await rcaQuickScan(24, enrichedComplaint || undefined);
 
       // Parse RCA findings into AiFinding[]
       const parsedFindings = parseRcaFindings(rcaResult);
 
-      setFindings(parsedFindings);
+      // Merge: health findings first, then RCA findings
+      setFindings([...healthAiFindings, ...parsedFindings]);
       setAnalyzing(false);
       setAnalyzed(true);
 
@@ -267,10 +323,31 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
         CHAT_SYSTEM_PROMPT,
         `${text}${findingsContext}`
       );
+
+      // Add the chat text to the message list
       setMessages((p) => [
         ...p,
-        { role: "assistant", content: response, ts: ts() },
+        { role: "assistant", content: response.content, ts: ts() },
       ]);
+
+      // If the LLM response included valid fixIds, surface them in the findings panel
+      if (response.fixCommands.length > 0) {
+        const chatFindings: AiFinding[] = response.fixCommands.map(
+          (cmd, idx) => ({
+            id: `chat-${ts().replace(/:/g, "")}-${idx}`,
+            level: "L1" as FixLevel,
+            confidence: 100,
+            title: cmd.fixId,
+            summary: cmd.description,
+            command: cmd.command,
+            eventIds: [],
+            approveState: "pending" as const,
+          })
+        );
+        setFindings((p) =>
+          dedupeFindings([...p, ...chatFindings])
+        );
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setMessages((p) => [

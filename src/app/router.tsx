@@ -16,6 +16,7 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 // Bundle size is well within acceptable range for Tauri (~534 kB main chunk).
 // Each route file exports a named Component — import them eagerly here.
 import { Component as HomeRoute } from "@/app/routes/home";
+import { Component as DesktopHealthRoute } from "@/app/routes/desktop-health";
 import { Component as QuickFixesRoute } from "@/app/routes/quick-fixes";
 import { Component as ServicesRoute } from "@/app/routes/services";
 import { Component as NetworkRoute } from "@/app/routes/network";
@@ -244,6 +245,7 @@ function RouteError() {
 const routeTitles: Record<string, string> = {
   "/": "Dashboard",
   "/dashboard": "Dashboard",
+  "/fix/desktop-health": "Desktop Health",
   "/fix/quick-fixes": "Quick Fixes",
   "/fix/services": "Services",
   "/fix/network": "Network",
@@ -326,6 +328,7 @@ const createAppRouter = () =>
         route("/dashboard", HomeRoute),
 
         // ── Fix It ────────────────────────────────────────
+        route("/fix/desktop-health", DesktopHealthRoute),
         route("/fix/quick-fixes", QuickFixesRoute),
         route("/fix/services", ServicesRoute),
         route("/fix/network", NetworkRoute),

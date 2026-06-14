@@ -142,8 +142,20 @@ export async function getSimilarFixContext(issueKeywords: string, eventIds: numb
 }
 export async function clearFixHistory(): Promise<number> { return safeInvoke<number>("clear_fix_history"); }
 
-export async function aiChat(systemPrompt: string, userMessage: string): Promise<string> {
-  return safeInvoke<string>("ai_chat", { systemPrompt, userMessage });
+export interface AiChatResponse {
+  content: string;
+  fixCommands: AiFixCommand[];
+}
+
+export interface AiFixCommand {
+  command: string;
+  description: string;
+  isKnownFix: boolean;
+  fixId: string;
+}
+
+export async function aiChat(systemPrompt: string, userMessage: string): Promise<AiChatResponse> {
+  return safeInvoke<AiChatResponse>("ai_chat", { systemPrompt, userMessage });
 }
 export async function aiAnalyzeSession(computerName: string, osVersion: string, events: string[]): Promise<AiAnalysisResult> {
   return safeInvoke<AiAnalysisResult>("ai_analyze_session", { computerName, osVersion, events });
@@ -525,6 +537,21 @@ export async function resetLocalUserPassword(username: string, newPassword: stri
 export async function saveApiKey(providerId: string, apiKey: string): Promise<void> { return safeInvoke<void>("save_api_key", { providerId, apiKey }); }
 export async function deleteApiKey(providerId: string): Promise<void> { return safeInvoke<void>("delete_api_key", { providerId }); }
 export async function runHealthCheck(): Promise<string> { return safeInvoke<string>("run_health_check"); }
+
+export interface HealthFinding {
+  category: string;
+  title: string;
+  description: string;
+  severity: string;
+  fixId: string;
+  currentValue: string;
+  recommendedValue: string;
+  passed: boolean;
+}
+
+export async function runHealthSnapshot(): Promise<HealthFinding[]> {
+  return safeInvoke<HealthFinding[]>("run_health_snapshot");
+}
 
 export interface AttestResult { authorized: boolean; fingerprint: string; reason: string; }
 export async function runAttestation(): Promise<AttestResult> { return safeInvoke<AttestResult>("run_attestation"); }

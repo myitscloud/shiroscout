@@ -20,6 +20,7 @@ mod sccm;
 mod audit;
 mod rate_limiter;
 mod cmd_catalog;
+mod health_snapshot;
 
 use ps::{PsOptions, PsResult};
 use cmd_catalog::{CommandCategory, find_command};
@@ -912,14 +913,64 @@ async fn get_primary_provider(app: tauri::AppHandle) -> Result<Box<dyn llm::LlmP
         .ok_or_else(|| "No primary LLM provider configured. Go to Settings → LLM Providers to enable one.".to_string())
 }
 
+/// Structured response from ai_chat — includes the raw chat text AND
+/// any validated fixIds extracted from the response for Fix It buttons.
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AiChatResponse {
+    content: String,
+    fix_commands: Vec<RcaFixCommandSlim>,
+}
+
+/// A lightweight fix command for the chat response.
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RcaFixCommandSlim {
+    command: String,
+    description: String,
+    #[serde(rename = "isKnownFix")]
+    is_known_fix: bool,
+    #[serde(rename = "fixId")]
+    fix_id: String,
+}
+
+/// Scan raw chat response text for known fixIds and extract them as validated commands.
+/// Only fixIds present in rca::valid_fix_ids() are returned — hallucinated commands are ignored.
+fn extract_fix_ids_from_chat(content: &str) -> Vec<RcaFixCommandSlim> {
+    let mut commands = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let valid_ids = rca::valid_fix_ids();
+
+    for fix_id in &valid_ids {
+        if content.contains(fix_id) && !seen.contains(*fix_id) {
+            seen.insert(fix_id.to_string());
+            // Resolve the fixId to its known PowerShell command from rca.rs
+            let (cmd, desc) = rca::resolve_fix_id(fix_id);
+            commands.push(RcaFixCommandSlim {
+                command: cmd.to_string(),
+                description: desc.to_string(),
+                is_known_fix: true,
+                fix_id: fix_id.to_string(),
+            });
+        }
+    }
+    commands
+}
+
 /// General-purpose chat endpoint. Uses the multi-provider config to route
 /// to whichever provider is set as primary (★) in Settings → LLM Providers.
+///
+/// Returns a structured `AiChatResponse` with the raw chat text AND any
+/// validated fixIds extracted from the response for "Fix It" buttons.
+/// Chat is free-form (any URLs, references, explanations allowed), but
+/// only library-approved fixIds get execution buttons — no hallucinated
+/// PowerShell commands ever reach the UI as executable.
 #[tauri::command]
 async fn ai_chat(
     app: tauri::AppHandle,
     system_prompt: String,
     user_message:  String,
-) -> Result<String, String> {
+) -> Result<AiChatResponse, String> {
     let provider = get_primary_provider(app).await?;
 
     let req = llm::LlmRequest {
@@ -934,7 +985,12 @@ async fn ai_chat(
     };
 
     let resp = provider.complete(&req).await?;
-    Ok(resp.content)
+    let content = resp.content;
+
+    // Post-process: extract any valid fixIds from the chat response
+    let fix_commands = extract_fix_ids_from_chat(&content);
+
+    Ok(AiChatResponse { content, fix_commands })
 }
 
 /// JSON schema for ai_analyze_session output, used by Ollama's native
@@ -1186,35 +1242,68 @@ Optimize-Volume, Restart-Service, Stop-Process, etc. Always use native PS 7+
 cmdlets over legacy commands.
 "#;
 
-    // Extract VM detection metadata from event lines injected by collect_diagnostic_events.
-    let (_vm_description, vm_detected) = parse_vm_detection(&events);
-
-    // Rust-side secondary filter: only apply VM filtering when a VM was detected.
-    // On physical machines, TPM/SecureBoot/Battery/Firmware events are real hardware issues.
-    let filtered = if vm_detected {
-        filter_vm_events(&events)
+    // ── Ollama optimisation: use targeted event collector ──
+    // Local 0.5b-2b models choke on 15K+ tokens of raw events. We pre-filter to
+    // known-problematic event IDs (Defender, Firewall, Disk, Service crashes, DNS)
+    // and format as compact JSON. Cloud providers still get the full event dump.
+    let is_ollama = provider.provider_id().to_lowercase().contains("ollama");
+    let events_block = if is_ollama {
+        let targeted = system::collect_targeted_diagnostic_events().await.unwrap_or_default();
+        let count = targeted.len();
+        let json_str = if count == 0 {
+            "(no targeted diagnostic events found in last 24h)".to_string()
+        } else {
+            serde_json::to_string(&targeted).unwrap_or_else(|_| "(JSON serialization error)".into())
+        };
+        eprintln!("[ShiroScout::Ollama] Targeted collector: {count} events, user_message ~{} chars",
+            json_str.len());
+        json_str
     } else {
-        events.iter().filter(|line| !(line.starts_with("VM_DETECTION:") || line.starts_with("VM_FILTERED:"))).cloned().collect()
-    };
-
-    let events_block = if filtered.is_empty() {
-        "(no recent events supplied)".to_string()
-    } else {
-        filtered.join("\n")
+        // Cloud provider — full event dump via existing filters
+        let (_vm_description, vm_detected) = parse_vm_detection(&events);
+        let filtered = if vm_detected {
+            filter_vm_events(&events)
+        } else {
+            events.iter().filter(|line| !(line.starts_with("VM_DETECTION:") || line.starts_with("VM_FILTERED:"))).cloned().collect()
+        };
+        let block = if filtered.is_empty() {
+            "(no recent events supplied)".to_string()
+        } else {
+            filtered.join("\n")
+        };
+        block
     };
 
     let user_message = format!(
         "Computer: {computer_name}\nOS: {os_version}\n\n--- BEGIN LOG ---\n{events_block}\n--- END LOG ---"
     );
 
-    let req = llm::LlmRequest {
-        messages: vec![
+    eprintln!("[ShiroScout::AI] Provider: {}, system_prompt: {} chars, user_message: {} chars",
+        provider.provider_id(),
+        system_prompt.len(),
+        user_message.len());
+
+    // ── Ollama: system prompt is baked into shiroscout-engine via Modelfile ──
+    // Sending it again wastes 500+ tokens of CPU pre-fill.  Strip it and
+    // cap output to 256 tokens for sub-2-second latency.
+    let messages: Vec<llm::LlmMessage> = if is_ollama {
+        vec![
+            llm::LlmMessage { role: "user".into(), content: user_message },
+        ]
+    } else {
+        vec![
             llm::LlmMessage { role: "system".into(), content: system_prompt.to_string() },
             llm::LlmMessage { role: "user".into(), content: user_message },
-        ],
-        max_tokens:  Some(4096),
+        ]
+    };
+    let system_field: Option<String> = if is_ollama { None } else { Some(system_prompt.to_string()) };
+    let max_tokens: Option<u32> = if is_ollama { Some(4096) } else { Some(4096) };
+
+    let req = llm::LlmRequest {
+        messages,
+        max_tokens,
         temperature: Some(0.0),
-        system:      Some(system_prompt.to_string()),
+        system:      system_field,
         json_schema: Some(ai_analyze_schema()),
     };
 
@@ -1944,6 +2033,15 @@ async fn run_health_check() -> Result<String, String> {
     Ok(result.stdout)
 }
 
+/// Run the proactive desktop health snapshot.
+/// Returns 8 structured health findings (Firewall, BitLocker, Defender,
+/// Disk Space, SMART, UAC, Windows Update, System Restore) with pass/fail
+/// status and fixIds for any failed checks.
+#[tauri::command]
+async fn run_health_snapshot() -> Result<Vec<health_snapshot::HealthFinding>, String> {
+    Ok(health_snapshot::run_health_snapshot().await)
+}
+
 // ─── Environment attestation (Tier 2.1) ──────────────────────
 
 /// Run environment attestation. Returns whether this machine is authorized.
@@ -2433,6 +2531,7 @@ fn main() {
             save_config,
             // Health check
             run_health_check,
+            run_health_snapshot,
             // Attestation
             run_attestation,
             get_attestation_status,

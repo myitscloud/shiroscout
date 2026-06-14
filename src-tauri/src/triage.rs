@@ -113,22 +113,14 @@ const NOISY_SOURCES: &[&str] = &[
     "Microsoft-Windows-Kernel-Processor-Power",
 ];
 
-/// Event IDs that are known to be benign at Warning level.
+/// Event IDs that are known to be benign — DCOM/GPO noise that fires constantly
+/// on healthy Windows systems. Service failures, DNS errors, TCP issues, and disk
+/// errors are NOT here — those are diagnostic signals ShiroScout should surface.
 const NOISY_EVENT_IDS: &[u32] = &[
-    1001,  // DCOM: "Unable to start a DCOM Server"
-    10016, // DCOM: "The application-specific permission settings"
-    1058,  // Group Policy: "Processing of Group Policy failed"
-    1014,  // DNS Client: "Name resolution for the name timed out"
-    1015,  // DNS Client: "Name resolution for the name failed"
-    4227,  // TCP/IP: "TCP/IP failed to establish an outgoing connection"
-    4231,  // TCP/IP: "TCP/IP failed to establish an inbound connection"
-    7030,  // Service: "Service failed to start"
-    7031,  // Service: "Service terminated unexpectedly"
-    7034,  // Service: "Service terminated unexpectedly"
-    7000,  // Service: "Service start failed"
-    7001,  // Service: "Service start failed (dependency)"
-    7023,  // Service: "Service terminated with error"
-    7024,  // Service: "Service terminated with service-specific error"
+    1001,  // DCOM: "Unable to start a DCOM Server" (benign transient)
+    10016, // DCOM: "The application-specific permission settings" (benign transient)
+    1058,  // Group Policy: "Processing of Group Policy failed" (often transient on reboot)
+    1116,  // Defender: "Antimalware platform hit an error" (self-healing transient)
 ];
 
 /// Security log event IDs that contain PII in their message bodies.
@@ -224,16 +216,14 @@ fn is_noise(event: &RawEvent) -> (bool, Option<String>) {
         return (false, None);
     }
 
-    // Filter Warning level from known noisy sources
+    // Filter Warning level: only suppress Warnings that match BOTH a noisy
+    // source AND a known benign event ID (e.g. DCOM 1001/10016, GP 1058).
+    // All other Warnings pass through — they are diagnostic signals.
     if matches!(event.level, EventLevel::Warning) {
         let source_lower = event.source.to_lowercase();
-        for &noisy in NOISY_SOURCES {
-            if source_lower.contains(&noisy.to_lowercase()) {
-                return (true, Some(format!("Warning from noisy source '{}'", noisy)));
-            }
-        }
-        if NOISY_EVENT_IDS.contains(&event.event_id) {
-            return (true, Some(format!("Known noisy event ID {}", event.event_id)));
+        let is_noisy_source = NOISY_SOURCES.iter().any(|&ns| source_lower.contains(&ns.to_lowercase()));
+        if is_noisy_source && NOISY_EVENT_IDS.contains(&event.event_id) {
+            return (true, Some(format!("Benign noise: Warning event ID {} from {}", event.event_id, event.source)));
         }
     }
 

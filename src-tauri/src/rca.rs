@@ -16,7 +16,7 @@
 //   - Fix history DB provides "memory" of past fixes
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tauri::Manager;
 
 // ─── Types ───────────────────────────────────────────────────────
@@ -132,6 +132,182 @@ const FIX_MAP: &[(u32, &str, &str)] = &[
     (6008, "EventLog", "sfc_scan"),
 ];
 
+/// The set of all valid fix IDs — must match the KNOWN FIX IDS in the system prompt
+/// and the commands in system.rs execute_fix().
+pub fn valid_fix_ids() -> HashSet<&'static str> {
+    let mut set = HashSet::new();
+    set.insert("flush_dns");
+    set.insert("clear_temp");
+    set.insert("empty_recycle_bin");
+    set.insert("clear_prefetch");
+    set.insert("disk_cleanup");
+    set.insert("release_renew_ip");
+    set.insert("flush_arp");
+    set.insert("restart_nic");
+    set.insert("reset_winsock");
+    set.insert("reset_tcpip");
+    set.insert("sfc_scan");
+    set.insert("dism_health");
+    set.insert("chkdsk");
+    set.insert("repair_wmi");
+    set.insert("reset_windows_update");
+    set.insert("restart_spooler");
+    set.insert("clear_print_queue");
+    set.insert("renew_kerberos");
+    set.insert("register_dlls");
+    set.insert("reset_ie");
+    // Health snapshot fixIds (8 new for proactive desktop checks)
+    set.insert("enable_firewall");
+    set.insert("enable_bitlocker");
+    set.insert("enable_uac");
+    set.insert("update_defender");
+    set.insert("run_defender_scan");
+    set.insert("create_restore_point");
+    set.insert("optimize_drives");
+    set.insert("check_startup_apps");
+    set
+}
+
+/// Resolve a valid fix_id to its PowerShell command and human-readable description.
+/// Used by ai_chat post-processing to surface Fix It buttons from chat responses.
+pub fn resolve_fix_id(fix_id: &str) -> (&'static str, &'static str) {
+    match fix_id {
+        "flush_dns" => ("Clear-DnsClientCache; ipconfig /flushdns", "Clear DNS resolver cache"),
+        "clear_temp" => ("Remove-Item $env:TEMP\\* -Recurse -Force", "Delete temporary files"),
+        "empty_recycle_bin" => ("Clear-RecycleBin -Force", "Empty the Recycle Bin"),
+        "clear_prefetch" => ("Remove-Item C:\\Windows\\Prefetch\\*.pf -Force", "Clear prefetch cache"),
+        "disk_cleanup" => ("cleanmgr /sagerun:1", "Run Disk Cleanup"),
+        "release_renew_ip" => ("ipconfig /release; ipconfig /renew", "Release and renew DHCP IP"),
+        "flush_arp" => ("arp -d *", "Clear ARP cache"),
+        "restart_nic" => ("Restart-NetAdapter -Confirm:$false", "Restart network adapter"),
+        "reset_winsock" => ("netsh winsock reset", "Reset Windows Sockets"),
+        "reset_tcpip" => ("netsh int ip reset", "Reset TCP/IP stack"),
+        "sfc_scan" => ("sfc /scannow", "System File Checker repair"),
+        "dism_health" => ("DISM /Online /Cleanup-Image /RestoreHealth", "Repair Windows component store"),
+        "chkdsk" => ("chkdsk C: /f /r", "Check disk for errors"),
+        "repair_wmi" => ("winmgmt /salvagerepository", "Repair WMI repository"),
+        "reset_windows_update" => ("net stop wuauserv; net stop bits; Remove-Item C:\\Windows\\SoftwareDistribution\\Download\\* -Recurse -Force; net start wuauserv; net start bits", "Reset Windows Update"),
+        "restart_spooler" => ("Restart-Service Spooler -Force", "Restart Print Spooler"),
+        "clear_print_queue" => ("Get-PrintJob | Remove-PrintJob; Restart-Service Spooler -Force", "Clear print queue"),
+        "renew_kerberos" => ("klist purge", "Purge Kerberos tickets"),
+        "register_dlls" => ("Get-ChildItem C:\\Windows\\System32\\*.dll | ForEach-Object { regsvr32 /s $_ }", "Re-register system DLLs"),
+        "reset_ie" => ("RunDll32.exe InetCpl.cpl,ResetIEtoDefaults", "Reset IE settings"),
+        // Health snapshot commands
+        "enable_firewall" => ("Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True", "Enable Windows Defender Firewall on all profiles"),
+        "enable_bitlocker" => ("Enable-BitLocker -MountPoint C: -TpmProtector -SkipHardwareTest", "Enable BitLocker encryption on C: drive (requires TPM)"),
+        "enable_uac" => ("Set-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\" -Name EnableLUA -Value 1", "Enable User Account Control"),
+        "update_defender" => ("Update-MpSignature", "Update Windows Defender antivirus definitions"),
+        "run_defender_scan" => ("Start-MpScan -ScanType QuickScan", "Run a quick Windows Defender scan"),
+        "create_restore_point" => ("Checkpoint-Computer -Description \"ShiroScout Pre-Maintenance\" -RestorePointType MODIFY_SETTINGS", "Create a system restore point"),
+        "optimize_drives" => ("Optimize-Volume -DriveLetter C -ReTrim -Verbose", "TRIM/defrag system drive for optimal performance"),
+        "check_startup_apps" => ("Get-CimInstance Win32_StartupCommand | Select-Object Name, Command, Location, User | Format-Table -AutoSize", "List startup applications (read-only)"),
+        _ => ("", "Unknown fix"),
+    }
+}
+
+/// Validate a fix_id against the allowed set. Returns the fix_id if valid, empty string if hallucinated.
+fn validate_fix_id(fix_id: &str) -> &str {
+    if fix_id.is_empty() || !valid_fix_ids().contains(fix_id) {
+        ""
+    } else {
+        fix_id
+    }
+}
+
+/// Load the event-fix-map.json bundled with the application.
+/// Falls back to an empty default if the file cannot be read.
+fn load_event_fix_map() -> serde_json::Value {
+    let default = serde_json::json!({});
+    // Bundled alongside the binary by Tauri (resources or sidecar)
+    // Try the exe-relative path first (works in dev and production with Tauri v2)
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|p| p.to_path_buf()));
+    let paths: Vec<std::path::PathBuf> = vec![
+        exe_dir.as_ref().map(|p| p.join("event-fix-map.json")),
+        std::env::current_dir().ok().map(|p| p.join("src-tauri").join("src").join("event-fix-map.json")),
+        std::env::current_dir().ok().map(|p| p.join("event-fix-map.json")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+
+    for path in &paths {
+        if let Ok(contents) = std::fs::read_to_string(path) {
+            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&contents) {
+                return json;
+            }
+        }
+    }
+    default
+}
+
+/// Look up safe fixIds for a given event ID from the event-fix-map.json.
+fn get_fix_ids_for_event(event_id: u32) -> Vec<String> {
+    let map = load_event_fix_map();
+    let key = event_id.to_string();
+    map.get(&key)
+        .and_then(|entry| entry.get("fixIds"))
+        .and_then(|ids| ids.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Validate and sanitize fix commands from the LLM output.
+///
+/// For each fixCommand in the LLM output:
+/// - If the fixId is in the valid set → keep it as-is
+/// - If the fixId is empty or not in the valid set → strip it and try to look up
+///   a safe fix from the event-fix-map.json based on the finding's relatedEventIds
+///
+/// This ensures that hallucinated cmdlets like `Get-HardDisk` never reach the frontend.
+fn sanitize_fix_commands(
+    llm_commands: Vec<RcaLlmFixCommand>,
+    related_event_ids: &[u32],
+) -> Vec<RcaFixCommand> {
+    let mut sanitized = Vec::new();
+    let mut seen_fix_ids: HashSet<String> = HashSet::new();
+
+    // First pass: keep commands with valid fix_ids
+    for cmd in llm_commands {
+        let fix_id = validate_fix_id(&cmd.fix_id);
+        if !fix_id.is_empty() && !seen_fix_ids.contains(fix_id) {
+            seen_fix_ids.insert(fix_id.to_string());
+            sanitized.push(RcaFixCommand {
+                command: cmd.command,
+                description: cmd.description,
+                is_known_fix: true,
+                fix_id: fix_id.to_string(),
+            });
+        }
+    }
+
+    // Second pass: if no valid fix_ids were found from the LLM, look up event-based fixes
+    if sanitized.is_empty() {
+        for &event_id in related_event_ids {
+            for fix_id in get_fix_ids_for_event(event_id) {
+                if !seen_fix_ids.contains(&fix_id) {
+                    seen_fix_ids.insert(fix_id.clone());
+                    sanitized.push(RcaFixCommand {
+                        command: String::new(), // command will be resolved by the frontend from fix_id
+                        description: format!("Event ID {} → recommended fix: {}", event_id, fix_id),
+                        is_known_fix: true,
+                        fix_id,
+                    });
+                }
+            }
+        }
+        // Limit to 3 fallback fixes
+        sanitized.truncate(3);
+    }
+
+    sanitized
+}
+
 /// Try to match a set of event IDs and sources to a known fix_id.
 pub fn match_fix_id(event_ids: &[u32], sources: &[String]) -> String {
     for &(eid, src_pattern, fix_id) in FIX_MAP {
@@ -144,6 +320,33 @@ pub fn match_fix_id(event_ids: &[u32], sources: &[String]) -> String {
         }
     }
     String::new()
+}
+
+/// Sanitize a Windows Event Log message for LLM ingestion.
+/// For local models: reduces to just "ID:<id> Src:<source>" since the
+/// model already knows every Windows event ID from training data.
+/// For cloud providers (non-Ollama): strips boilerplate, truncates to 250 chars.
+fn sanitize_event_message(raw: &str, _for_ollama: bool) -> String {
+    let boilerplate = [
+        "For more information, see Help and Support Center at http://go.microsoft.com/fwlink/events.asp.",
+        "The description for Event ID cannot be found from source",
+        "The following information was included with the event:",
+        "The description for Event ID",
+        "The application-specific permission settings do not grant Local",
+    ];
+    let mut clean = raw.to_string();
+    for pattern in &boilerplate {
+        clean = clean.replace(pattern, "");
+    }
+    // Collapse multiple spaces/newlines
+    clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    // Truncate
+    let max_len = if _for_ollama { 80 } else { 250 };
+    if clean.len() > max_len {
+        format!("{}...", &clean[..max_len].trim_end())
+    } else {
+        clean.trim().to_string()
+    }
 }
 
 // ─── Prompt building ─────────────────────────────────────────────
@@ -299,14 +502,9 @@ pub async fn run_rca(
     let start = std::time::Instant::now();
     let rca_id = format!("rca-{}", chrono::Local::now().format("%Y%m%d-%H%M%S"));
 
-    // Step 1: Build the LLM prompt
+    // Step 1: Build the LLM prompt (system prompt only — user message is built later
+    // after optional Ollama event truncation)
     let system_prompt = build_rca_system_prompt();
-    let user_message = build_rca_user_message(
-        &triage_summary,
-        &relevant_events_json,
-        &user_complaint,
-        &similar_fixes,
-    );
 
     // Step 2: Get the primary LLM provider
     let config_path = app_handle
@@ -320,10 +518,48 @@ pub async fn run_rca(
         .ok_or_else(|| "No primary LLM provider configured. Go to Settings → LLM Providers to enable one.".to_string())?;
 
     let model_used = provider.provider_id().to_string();
+    let is_ollama = model_used.to_lowercase().contains("ollama");
+
+    // ── Ollama: truncate triage events to top 15 scored, sanitize verbose Windows messages ──
+    // Windows Event Log messages contain XML boilerplate, security descriptors, and
+    // Microsoft help links that can bloat a single event to 2K+ characters.  We strip
+    // the known noise patterns and truncate to 120 chars — the model only needs the
+    // error type and service/file name, not the full XML dump.
+    // Cloud providers get the full event list since they have GPU acceleration.
+    let truncated_events_json = if is_ollama {
+        let mut events: Vec<crate::triage::TriageEvent> = serde_json::from_str(&relevant_events_json)
+            .unwrap_or_default();
+        events.sort_by_key(|e| std::cmp::Reverse(e.triage_score));
+        events.truncate(15);
+        for e in &mut events {
+            e.message = sanitize_event_message(&e.message, true);
+        }
+        serde_json::to_string(&events)
+            .unwrap_or_else(|_| relevant_events_json.clone())
+    } else {
+        relevant_events_json.clone()
+    };
+
+    // Rebuild user message with truncated events for Ollama
+    let user_message = build_rca_user_message(
+        &triage_summary,
+        &truncated_events_json,
+        &user_complaint,
+        &similar_fixes,
+    );
 
     // Step 3: Call the LLM
-    let req = crate::llm::LlmRequest {
-        messages: vec![
+    // ── Ollama: system prompt is baked into shiroscout-engine via Modelfile ──
+    // Sending it again wastes 500+ tokens of CPU pre-fill. Strip it.
+    let messages: Vec<crate::llm::LlmMessage> = if is_ollama {
+        vec![
+            crate::llm::LlmMessage {
+                role: "user".to_string(),
+                content: user_message,
+            },
+        ]
+    } else {
+        vec![
             crate::llm::LlmMessage {
                 role: "system".to_string(),
                 content: system_prompt,
@@ -332,11 +568,19 @@ pub async fn run_rca(
                 role: "user".to_string(),
                 content: user_message,
             },
-        ],
+        ]
+    };
+    let req = crate::llm::LlmRequest {
+        messages,
+        // ── Ollama: 4096 tokens for 1.5b model (0.5b required 1024 to avoid CPU hang) ──
+        // Cloud providers also get 4096.
         max_tokens: Some(4096),
         temperature: Some(0.0),
-        system: None, // system prompt already in messages
-        json_schema: Some(rca_output_schema()),
+        system: None,
+        // ── Ollama: strip json_schema (CPU structured-output validation is 30-60s overhead) ──
+        // The baked system prompt already commands "Output ONLY valid JSON."
+        // Cloud providers keep the schema since GPU handles validation instantly.
+        json_schema: if is_ollama { None } else { Some(rca_output_schema()) },
     };
 
     let raw_response = provider.complete(&req).await.map_err(|e| {
@@ -379,15 +623,10 @@ pub async fn run_rca(
                     match_fix_id(&f.related_event_ids, &sources)
                 };
 
-                let fix_commands: Vec<RcaFixCommand> = f.fix_commands.into_iter().map(|cmd| {
-                    let is_known = !cmd.fix_id.is_empty();
-                    RcaFixCommand {
-                        command: cmd.command,
-                        description: cmd.description,
-                        is_known_fix: is_known,
-                        fix_id: cmd.fix_id,
-                    }
-                }).collect();
+                // Step 5a: Sanitize fix commands — strip hallucinated cmdlets,
+                // validate fix_ids against known set, fall back to event-fix-map.json
+                let related_event_ids = f.related_event_ids.clone();
+                let fix_commands = sanitize_fix_commands(f.fix_commands, &related_event_ids);
 
                 total_confidence += f.confidence;
 

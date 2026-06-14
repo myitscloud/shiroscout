@@ -225,7 +225,12 @@ impl LlmProvider for OllamaProvider {
             "model":    self.config.model,
             "messages": req.messages.iter().map(|m| serde_json::json!({ "role": m.role, "content": m.content })).collect::<Vec<_>>(),
             "stream":   false,
-            "options":  { "num_predict": req.max_tokens.unwrap_or(1024), "temperature": req.temperature.unwrap_or(0.7) }
+            "options":  {
+                "num_predict":  req.max_tokens.unwrap_or(1024),
+                "temperature":  req.temperature.unwrap_or(0.0),
+                "use_mmap":     true,
+                "num_thread":   4
+            }
         });
         // Ollama's native structured output: enforces JSON at the token-sampler level.
         // This eliminates markdown fences, conversational filler, and mis-formatted JSON.

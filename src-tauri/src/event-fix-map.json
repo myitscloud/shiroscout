@@ -1,0 +1,396 @@
+{
+  "_description": "ShiroScout Event ID → PowerShell fix mapping. Each Event ID maps to one or more fixIds from the Modelfile's KNOWN FIX IDS. Used by the Rust backend as a hard fallback when the LLM returns empty or hallucinated fixCommands.",
+  "_generated": "2026-06-14",
+  "_maintainers": "Add new Event ID → fix correlations as they are discovered and verified.",
+
+  "41": {
+    "description": "System rebooted without clean shutdown (kernel-power)",
+    "fixIds": ["chkdsk", "sfc_scan"],
+    "severity": "L2"
+  },
+  "1001": {
+    "description": "Windows Error Reporting — application crash dump",
+    "fixIds": ["chkdsk", "sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "6008": {
+    "description": "Unexpected shutdown — dirty shutdown detected",
+    "fixIds": ["chkdsk", "sfc_scan"],
+    "severity": "L2"
+  },
+  "6009": {
+    "description": "Windows startup — kernel version info (informational)",
+    "fixIds": [],
+    "severity": "L1"
+  },
+  "7031": {
+    "description": "Service terminated unexpectedly",
+    "fixIds": ["restart_spooler", "sfc_scan", "register_dlls"],
+    "severity": "L1"
+  },
+  "7034": {
+    "description": "Service terminated unexpectedly (generic — service name varies)",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "7045": {
+    "description": "New Windows Service installed",
+    "fixIds": [],
+    "severity": "L2"
+  },
+  "1000": {
+    "description": "Application Error — application crash",
+    "fixIds": ["sfc_scan", "dism_health", "register_dlls"],
+    "severity": "L2"
+  },
+  "10005": {
+    "description": "DCOM error — distributed COM failure",
+    "fixIds": ["sfc_scan", "dism_health", "repair_wmi"],
+    "severity": "L2"
+  },
+  "10010": {
+    "description": "DCOM server did not register within timeout",
+    "fixIds": ["sfc_scan", "dism_health", "repair_wmi"],
+    "severity": "L2"
+  },
+  "1014": {
+    "description": "DNS client events — name resolution timeout",
+    "fixIds": ["flush_dns", "release_renew_ip", "reset_winsock"],
+    "severity": "L1"
+  },
+  "2004": {
+    "description": "Resource exhaustion — unable to allocate memory",
+    "fixIds": ["clear_temp", "disk_cleanup"],
+    "severity": "L3"
+  },
+  "2019": {
+    "description": "Server unable to allocate from system nonpaged pool",
+    "fixIds": ["disk_cleanup", "clear_temp", "sfc_scan"],
+    "severity": "L3"
+  },
+  "2021": {
+    "description": "Service hung on starting",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "219": {
+    "description": "Kernel-PnP driver load failure",
+    "fixIds": ["sfc_scan", "dism_health", "register_dlls"],
+    "severity": "L2"
+  },
+  "36871": {
+    "description": "Schannel fatal alert — TLS/SSL error",
+    "fixIds": ["renew_kerberos", "sfc_scan"],
+    "severity": "L2"
+  },
+  "36874": {
+    "description": "Schannel connection error — TLS handshake failure",
+    "fixIds": ["renew_kerberos", "sfc_scan", "reset_winsock"],
+    "severity": "L2"
+  },
+  "4625": {
+    "description": "Failed logon attempt (security audit)",
+    "fixIds": ["renew_kerberos", "flush_dns"],
+    "severity": "L2"
+  },
+  "7000": {
+    "description": "Service failed to start — timeout or dependency",
+    "fixIds": ["sfc_scan", "dism_health", "restart_spooler"],
+    "severity": "L2"
+  },
+  "7001": {
+    "description": "Service failed to start — dependency service not running",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "7011": {
+    "description": "Service timeout — service did not respond in a timely fashion",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "7022": {
+    "description": "Service hung on starting",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "7023": {
+    "description": "Service terminated with specific error",
+    "fixIds": ["sfc_scan", "dism_health", "register_dlls"],
+    "severity": "L2"
+  },
+  "7024": {
+    "description": "Service terminated with service-specific error",
+    "fixIds": ["sfc_scan", "dism_health", "register_dlls"],
+    "severity": "L2"
+  },
+  "7026": {
+    "description": "Boot-start or system-start driver failed to load",
+    "fixIds": ["sfc_scan", "dism_health", "register_dlls"],
+    "severity": "L3"
+  },
+  "7030": {
+    "description": "Service is marked as an interactive service",
+    "fixIds": ["sfc_scan"],
+    "severity": "L2"
+  },
+  "8000": {
+    "description": "DNS resolution failure (DNS Client Events)",
+    "fixIds": ["flush_dns", "release_renew_ip", "reset_winsock"],
+    "severity": "L1"
+  },
+  "8198": {
+    "description": "Security SPP — activation or license issue",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "1101": {
+    "description": "Audit events dropped — event log overload",
+    "fixIds": ["clear_temp", "disk_cleanup"],
+    "severity": "L2"
+  },
+  "55": {
+    "description": "NTFS file system corruption detected",
+    "fixIds": ["chkdsk", "sfc_scan", "dism_health"],
+    "severity": "L3"
+  },
+  "137": {
+    "description": "NTFS — default transaction resource manager error",
+    "fixIds": ["chkdsk", "sfc_scan", "dism_health"],
+    "severity": "L3"
+  },
+  "153": {
+    "description": "Disk — IO operation retried",
+    "fixIds": ["chkdsk", "sfc_scan"],
+    "severity": "L2"
+  },
+  "157": {
+    "description": "Disk — block was retired (bad sector reallocation)",
+    "fixIds": ["chkdsk"],
+    "severity": "L3"
+  },
+  "25": {
+    "description": "Print spooler event — print job stuck",
+    "fixIds": ["restart_spooler", "clear_print_queue"],
+    "severity": "L1"
+  },
+  "26": {
+    "description": "Print spooler event — printer communication error",
+    "fixIds": ["restart_spooler", "clear_print_queue"],
+    "severity": "L1"
+  },
+  "372": {
+    "description": "Print spooler event — print driver error",
+    "fixIds": ["restart_spooler", "clear_print_queue", "sfc_scan"],
+    "severity": "L1"
+  },
+  "27": {
+    "description": "Network link disconnected",
+    "fixIds": ["restart_nic", "reset_winsock", "release_renew_ip"],
+    "severity": "L2"
+  },
+  "10400": {
+    "description": "Network interface state change",
+    "fixIds": ["restart_nic", "reset_winsock", "release_renew_ip", "flush_arp"],
+    "severity": "L1"
+  },
+  "1310": {
+    "description": "ASP.NET compilation error or IIS worker process",
+    "fixIds": ["sfc_scan", "dism_health", "register_dlls"],
+    "severity": "L2"
+  },
+  "8194": {
+    "description": "VSS errors — volume shadow copy failure",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "12289": {
+    "description": "VSS writer error",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "5719": {
+    "description": "NETLOGON — no domain controller available",
+    "fixIds": ["release_renew_ip", "flush_dns", "reset_winsock"],
+    "severity": "L3"
+  },
+  "5722": {
+    "description": "NETLOGON — secure channel broken (domain trust)",
+    "fixIds": ["renew_kerberos"],
+    "severity": "L3"
+  },
+  "4": {
+    "description": "Kerberos Key Distribution Center error",
+    "fixIds": ["renew_kerberos", "flush_dns"],
+    "severity": "L2"
+  },
+  "6": {
+    "description": "Kerberos authentication failure",
+    "fixIds": ["renew_kerberos", "flush_dns"],
+    "severity": "L2"
+  },
+  "7": {
+    "description": "Kerberos ticket-granting-ticket error",
+    "fixIds": ["renew_kerberos"],
+    "severity": "L2"
+  },
+  "10": {
+    "description": "WMI error — provider failure",
+    "fixIds": ["repair_wmi", "sfc_scan"],
+    "severity": "L2"
+  },
+  "11": {
+    "description": "WMI error — corruption detected",
+    "fixIds": ["repair_wmi", "sfc_scan", "dism_health"],
+    "severity": "L3"
+  },
+  "5612": {
+    "description": "WMI repository integrity check failed",
+    "fixIds": ["repair_wmi", "sfc_scan"],
+    "severity": "L3"
+  },
+  "1085": {
+    "description": "Group Policy processing — driver or service dependency",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "1129": {
+    "description": "Group Policy processing — network not available",
+    "fixIds": ["restart_nic", "reset_winsock", "release_renew_ip"],
+    "severity": "L2"
+  },
+  "1058": {
+    "description": "Group Policy processing — registry access denied",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "1500": {
+    "description": "Group Policy — processing aborted",
+    "fixIds": ["sfc_scan", "dism_health", "restart_nic"],
+    "severity": "L2"
+  },
+  "1053": {
+    "description": "Group Policy — AD unavailable or timeout",
+    "fixIds": ["release_renew_ip", "flush_dns", "renew_kerberos"],
+    "severity": "L2"
+  },
+  "20": {
+    "description": "Windows Update — installation failure",
+    "fixIds": ["reset_windows_update", "sfc_scan", "dism_health", "disk_cleanup", "clear_temp"],
+    "severity": "L2"
+  },
+  "25": {
+    "description": "Windows Update — download failure (network/timeout)",
+    "fixIds": ["flush_dns", "reset_winsock", "release_renew_ip"],
+    "severity": "L1"
+  },
+  "31": {
+    "description": "Windows Update — failed to start",
+    "fixIds": ["sfc_scan", "dism_health", "chkdsk"],
+    "severity": "L2"
+  },
+  "34": {
+    "description": "Windows Update — search failure",
+    "fixIds": ["flush_dns", "reset_winsock"],
+    "severity": "L1"
+  },
+  "43": {
+    "description": "Windows Update — error with third-party driver update",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "37": {
+    "description": "Windows Update — self-update failed",
+    "fixIds": ["sfc_scan", "dism_health", "chkdsk"],
+    "severity": "L2"
+  },
+  "8224": {
+    "description": "Security-SPP — product key validation failure",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "8229": {
+    "description": "Security-SPP — license activation timer",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "20001": {
+    "description": "Device installation — driver package error",
+    "fixIds": ["sfc_scan", "dism_health", "register_dlls"],
+    "severity": "L2"
+  },
+  "20001": {
+    "description": "Device Setup Manager — metadata staging failed",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "131": {
+    "description": "Device Setup Manager — metadata download error",
+    "fixIds": ["release_renew_ip", "flush_dns", "reset_winsock"],
+    "severity": "L1"
+  },
+  "430": {
+    "description": "Device Setup Manager — staging error (general)",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "432": {
+    "description": "Device Setup Manager — driver package failed to install",
+    "fixIds": ["sfc_scan", "dism_health", "register_dlls"],
+    "severity": "L2"
+  },
+  "11708": {
+    "description": "MSI Installer — product installation failure",
+    "fixIds": ["sfc_scan", "disk_cleanup", "clear_temp"],
+    "severity": "L2"
+  },
+  "11724": {
+    "description": "MSI Installer — removal failure",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "11935": {
+    "description": "MSI Installer — configuration error",
+    "fixIds": ["sfc_scan", "dism_health"],
+    "severity": "L2"
+  },
+  "10016": {
+    "description": "DCOM — application-specific permission error",
+    "fixIds": ["sfc_scan", "dism_health", "repair_wmi"],
+    "severity": "L2"
+  },
+  "513": {
+    "description": "Windows is shutting down (audit)",
+    "fixIds": [],
+    "severity": "L1"
+  },
+  "1023": {
+    "description": ".NET Runtime — fatal error",
+    "fixIds": ["sfc_scan", "dism_health", "register_dlls"],
+    "severity": "L3"
+  },
+  "1026": {
+    "description": ".NET Runtime — application crash (managed)",
+    "fixIds": ["sfc_scan", "dism_health", "register_dlls"],
+    "severity": "L3"
+  },
+  "455": {
+    "description": "ESENT — database corruption or recovery",
+    "fixIds": ["sfc_scan", "chkdsk", "dism_health"],
+    "severity": "L4"
+  },
+  "472": {
+    "description": "ESENT — database engine terminated abnormally",
+    "fixIds": ["sfc_scan", "chkdsk", "dism_health"],
+    "severity": "L4"
+  },
+  "486": {
+    "description": "ESENT — database engine corruption during recovery",
+    "fixIds": ["sfc_scan", "chkdsk", "dism_health"],
+    "severity": "L4"
+  },
+  "489": {
+    "description": "ESENT — catalog corruption",
+    "fixIds": ["sfc_scan", "chkdsk", "dism_health"],
+    "severity": "L4"
+  }
+}

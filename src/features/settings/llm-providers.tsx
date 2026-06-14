@@ -51,8 +51,8 @@ const PROVIDER_TIPS: Record<string, string> = {
   mistral: "EU-hosted, GDPR-friendly, strong value",
   groq: "300+ tokens/sec — fastest free API available",
   openrouter: "Routes to 11+ free models — one key, many providers",
-  ollama: "Air-gap compliant, BYOM. Recommended: qwen3:4b or phi4-mini for 16GB CPU-only",
-  lmstudio: "Start LM Studio and load a model to use",
+  ollama: "Air-gap compliant, BYOM. Min: 12GB VRAM GPU + 32GB RAM. Rec: 24GB VRAM + 64GB RAM for 14B models.",
+  lmstudio: "Air-gap compliant, BYOM. Min: 12GB VRAM GPU + 32GB RAM. Rec: 24GB VRAM + 64GB RAM for 14B models.",
 };
 
 // ─── Sub-components ───────────────────────────────────────────
@@ -335,8 +335,8 @@ export default function LlmProvidersPanel() {
         </div>
       </div>
 
-      <button disabled={saving} onClick={handleSave} style={{ display: "flex", alignItems: "center", gap: 5, padding: "7px 16px", borderRadius: 6, background: saved ? ss.badgeOkBg : ss.accentBlueBg, border: `1px solid ${saved ? "rgba(63,185,80,.35)" : ss.accentBlueBorder}`, color: saved ? ss.badgeOk : ss.accentBlue, fontSize: 11, cursor: saving ? "wait" : "pointer", fontFamily: ss.fontUI, transition: "all .2s" }}>
-        {saved ? <><svg fill="none" height="11" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="11"><polyline points="20 6 9 17 4 12" /></svg>Saved!</> : saving ? "Saving…" : "Save All Providers"}
+      <button disabled={saving} onClick={handleSave} style={{ display: "flex", alignItems: "center", gap: 5, padding: "7px 16px", borderRadius: 6, background: saved ? ss.badgeOkBg : dirty ? "#fff3cd" : ss.accentBlueBg, border: `1px solid ${saved ? "rgba(63,185,80,.35)" : dirty ? "#ffc107" : ss.accentBlueBorder}`, color: saved ? ss.badgeOk : dirty ? "#856404" : ss.accentBlue, fontSize: 11, cursor: saving ? "wait" : "pointer", fontFamily: ss.fontUI, fontWeight: dirty ? 600 : 400, transition: "all .2s", animation: dirty ? "ss-pulse-warn 1.5s ease-in-out infinite" : "none" }}>
+        {saved ? <><svg fill="none" height="11" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="11"><polyline points="20 6 9 17 4 12" /></svg>Saved!</> : saving ? "Saving…" : dirty ? "⚠ Save Changes" : "Save All Providers"}
       </button>
     </div>
   );

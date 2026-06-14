@@ -45,6 +45,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   {
     title: "Fix It",
     items: [
+      item("Desktop Health", "/fix/desktop-health", QuickFixesIcon),
       item("Disk", "/fix/disk", DiskIcon),
       item("Network", "/fix/network", NetworkIcon),
       item("Quick Fixes", "/fix/quick-fixes", QuickFixesIcon, { text: "3", variant: "err" }),
@@ -106,7 +107,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       item("Integrations", "/integrations", IntegrationsIcon),
       item("Custom Webhooks", "/integrations/custom-webhooks", WebhooksIcon),
-      item("Tickets", "/tickets", TicketsIcon),
+      item("Tickets", "/integrations/tickets", TicketsIcon),
     ],
   },
   {

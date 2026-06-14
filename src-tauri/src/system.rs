@@ -711,6 +711,75 @@ $evts | Sort-Object TimeCreated -Descending | ForEach-Object {
         .map_err(|e| format!("Failed to parse diagnostic events: {e}"))
 }
 
+/// Compact targeted event collection for local Ollama LLMs.
+/// Collects only known-problematic event IDs (Defender, Firewall, Disk, Service crashes,
+/// DNS failures) from the last 24h and returns them as a compact JSON array of objects
+/// with { time, log, id, source, message }. Output is < 2KB — optimal for 0.5b-2b models.
+pub async fn collect_targeted_diagnostic_events() -> Result<Vec<serde_json::Value>, String> {
+    let cmd = r#"
+$since = (Get-Date).AddHours(-24)
+$all = @()
+
+# ── Defender (update/signature failures) ──
+$all += Get-WinEvent -FilterHashtable @{
+    LogName='Microsoft-Windows-Windows Defender/Operational'; Id=2000,2002; StartTime=$since
+} -EA 0 | Select @{n='t';e={$_.TimeCreated.ToString('s')}},
+    @{n='l';e={'Defender'}},Id,
+    @{n='s';e={$_.ProviderName}},
+    @{n='m';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}}
+
+# ── Firewall state changes ──
+$all += Get-WinEvent -FilterHashtable @{
+    LogName='Microsoft-Windows-Windows Firewall With Advanced Security/Firewall'; Id=2002,2003; StartTime=$since
+} -EA 0 | Select @{n='t';e={$_.TimeCreated.ToString('s')}},
+    @{n='l';e={'Firewall'}},Id,
+    @{n='s';e={$_.ProviderName}},
+    @{n='m';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}}
+
+# ── Disk (bad blocks, controller errors) ──
+$all += Get-WinEvent -FilterHashtable @{
+    LogName='System'; ProviderName='disk'; Id=7,11,51,52,55; StartTime=$since
+} -EA 0 | Select @{n='t';e={$_.TimeCreated.ToString('s')}},
+    @{n='l';e={'System'}},Id,
+    @{n='s';e={'disk'}},
+    @{n='m';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}}
+
+# ── Service crashes ──
+$all += Get-WinEvent -LogName System -EA 0 |
+    Where { $_.Id -in @(7031,7034,7000,7023,7024) -and $_.TimeCreated -gt $since } |
+    Select @{n='t';e={$_.TimeCreated.ToString('s')}},
+        @{n='l';e={'System'}},Id,
+        @{n='s';e={$_.ProviderName}},
+        @{n='m';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}}
+
+# ── Unexpected shutdowns ──
+$all += Get-WinEvent -LogName System -EA 0 |
+    Where { $_.Id -in @(41,6008) -and $_.TimeCreated -gt $since } |
+    Select @{n='t';e={$_.TimeCreated.ToString('s')}},
+        @{n='l';e={'System'}},Id,
+        @{n='s';e={$_.ProviderName}},
+        @{n='m';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}}
+
+# ── DNS failures ──
+$all += Get-WinEvent -LogName System -EA 0 |
+    Where { $_.Id -in @(1014,1015) -and $_.TimeCreated -gt $since } |
+    Select @{n='t';e={$_.TimeCreated.ToString('s')}},
+        @{n='l';e={'System'}},Id,
+        @{n='s';e={$_.ProviderName}},
+        @{n='m';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}}
+
+$all = $all | Sort t -Descending
+if ($all.Count -eq 0) { '[]' } else { $all | ConvertTo-Json -Compress }
+"#;
+    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
+    if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
+        return Ok(vec![]);
+    }
+    serde_json::from_str(result.stdout.trim())
+        .map_err(|e| format!("Failed to parse targeted diagnostic events: {e}"))
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  EXECUTE SPECIFIC FIX (for quick-fixes action buttons)
 // ═══════════════════════════════════════════════════════════════
@@ -739,6 +808,15 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
         "renew_kerberos" => "klist purge",
         "register_dlls" => "Get-ChildItem $env:WINDIR\\System32\\*.dll | ForEach-Object { regsvr32 /s $_ }",
         "reset_ie" => "RunDll32.exe InetCpl.cpl,ResetIEtoDefaults",
+        // ── Health snapshot fixes ──────────────────────────────
+        "enable_firewall" => "Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True",
+        "enable_bitlocker" => "Enable-BitLocker -MountPoint C: -TpmProtector -SkipHardwareTest",
+        "enable_uac" => "Set-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\" -Name EnableLUA -Value 1",
+        "update_defender" => "Update-MpSignature",
+        "run_defender_scan" => "Start-MpScan -ScanType QuickScan",
+        "create_restore_point" => "Checkpoint-Computer -Description \"ShiroScout Pre-Maintenance\" -RestorePointType MODIFY_SETTINGS",
+        "optimize_drives" => "Optimize-Volume -DriveLetter C -ReTrim -Verbose",
+        "check_startup_apps" => "Get-CimInstance Win32_StartupCommand | Select-Object Name, Command, Location, User | Format-Table -AutoSize",
         _ => return Err(format!("Unknown fix_id: {}", fix_id)),
     };
     let opts = PsOptions { target: None, timeout_secs: Some(60) };
