@@ -273,8 +273,9 @@ export async function restartService(name: string, target?: string): Promise<voi
 export interface ScheduledTaskInfo {
   name: string;
   path: string;
-  state: string;
-  enabled: boolean;
+  /** PowerShell TaskState enum: 1=Disabled 2=Queued 3=Ready 4=Running */
+  state: number;
+  enabled: boolean | null;
   last_run: string | null;
   next_run: string | null;
   author: string | null;

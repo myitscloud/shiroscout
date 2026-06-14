@@ -22,6 +22,19 @@ import { exportToCsv } from "@/lib/export-utils";
 type ActionStatus = "idle" | "running" | "done" | "error";
 type FilterType = "All" | "Ready" | "Running" | "Disabled" | "Not Enabled";
 
+/** PowerShell TaskState enum: 1=Disabled 2=Queued 3=Ready 4=Running */
+const TASK_STATE = { DISABLED: 1, QUEUED: 2, READY: 3, RUNNING: 4 } as const;
+
+function taskStateLabel(state: number): string {
+  switch (state) {
+    case TASK_STATE.DISABLED: return "Disabled";
+    case TASK_STATE.QUEUED: return "Queued";
+    case TASK_STATE.READY: return "Ready";
+    case TASK_STATE.RUNNING: return "Running";
+    default: return `Unknown (${state})`;
+  }
+}
+
 interface TaskActionMap {
   [taskPath: string]: {
     start: ActionStatus;
@@ -33,10 +46,10 @@ interface TaskActionMap {
 
 // ─── Micro-components ─────────────────────────────────────────
 
-function StatusBadge({ state, enabled }: { state: string; enabled: boolean }) {
-  const isReady = state === "Ready" && enabled;
-  const isRunning = state === "Running";
-  const isDisabled = !enabled || state === "Disabled";
+function StatusBadge({ state, enabled }: { state: number; enabled: boolean | null }) {
+  const isReady = state === TASK_STATE.READY && enabled !== false;
+  const isRunning = state === TASK_STATE.RUNNING;
+  const isDisabled = enabled === false || state === TASK_STATE.DISABLED;
 
   let bg: string;
   let color: string;
@@ -57,7 +70,7 @@ function StatusBadge({ state, enabled }: { state: string; enabled: boolean }) {
   } else {
     bg = ss.badgeWarnBg;
     color = ss.badgeWarn;
-    label = state;
+    label = taskStateLabel(state);
   }
 
   return (
@@ -259,10 +272,10 @@ export default function ScheduledTasksPage() {
     let list = tasks;
 
     // Apply filter
-    if (filter === "Ready") list = list.filter((t) => t.state === "Ready" && t.enabled);
-    else if (filter === "Running") list = list.filter((t) => t.state === "Running");
-    else if (filter === "Disabled") list = list.filter((t) => !t.enabled || t.state === "Disabled");
-    else if (filter === "Not Enabled") list = list.filter((t) => !t.enabled);
+    if (filter === "Ready") list = list.filter((t) => t.state === TASK_STATE.READY && t.enabled !== false);
+    else if (filter === "Running") list = list.filter((t) => t.state === TASK_STATE.RUNNING);
+    else if (filter === "Disabled") list = list.filter((t) => t.enabled === false || t.state === TASK_STATE.DISABLED);
+    else if (filter === "Not Enabled") list = list.filter((t) => t.enabled === false);
 
     // Apply search
     if (search.trim()) {
@@ -283,9 +296,9 @@ export default function ScheduledTasksPage() {
 
   const stats = useMemo(() => {
     const total = tasks.length;
-    const running = tasks.filter((t) => t.state === "Running").length;
-    const ready = tasks.filter((t) => t.state === "Ready" && t.enabled).length;
-    const disabled = tasks.filter((t) => !t.enabled || t.state === "Disabled").length;
+    const running = tasks.filter((t) => t.state === TASK_STATE.RUNNING).length;
+    const ready = tasks.filter((t) => t.state === TASK_STATE.READY && t.enabled !== false).length;
+    const disabled = tasks.filter((t) => t.enabled === false || t.state === TASK_STATE.DISABLED).length;
     return { total, running, ready, disabled };
   }, [tasks]);
 
@@ -461,8 +474,8 @@ export default function ScheduledTasksPage() {
               filteredTasks.map((t) => ({
                 Name: t.name,
                 Path: t.path,
-                State: t.state,
-                Enabled: t.enabled ? "Yes" : "No",
+                State: taskStateLabel(t.state),
+                Enabled: t.enabled === null ? "Unknown" : t.enabled ? "Yes" : "No",
                 "Last Run": t.last_run ?? "",
                 "Next Run": t.next_run ?? "",
                 Author: t.author ?? "",
@@ -617,7 +630,7 @@ export default function ScheduledTasksPage() {
                     style={{ display: "flex", gap: 3 }}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {task.state !== "Running" && (
+                    {task.state !== TASK_STATE.RUNNING && (
                       <ActionBtn
                         label="Start"
                         onClick={() =>
@@ -639,7 +652,7 @@ export default function ScheduledTasksPage() {
                         }
                       />
                     )}
-                    {task.state === "Running" && (
+                    {task.state === TASK_STATE.RUNNING && (
                       <ActionBtn
                         label="Stop"
                         onClick={() =>
@@ -682,10 +695,10 @@ export default function ScheduledTasksPage() {
                         marginBottom: 10,
                       }}
                     >
-                      <DetailField label="State" value={task.state} />
+                      <DetailField label="State" value={taskStateLabel(task.state)} />
                       <DetailField
                         label="Enabled"
-                        value={task.enabled ? "Yes" : "No"}
+                        value={task.enabled === null ? "Unknown" : task.enabled ? "Yes" : "No"}
                       />
                       <DetailField
                         label="Last Run"
@@ -738,7 +751,7 @@ export default function ScheduledTasksPage() {
                         paddingTop: 8,
                       }}
                     >
-                      {task.state !== "Running" && (
+                      {task.state !== TASK_STATE.RUNNING && (
                         <ActionBtn
                           label="Start"
                           onClick={() =>
@@ -760,7 +773,7 @@ export default function ScheduledTasksPage() {
                           }
                         />
                       )}
-                      {task.state === "Running" && (
+                      {task.state === TASK_STATE.RUNNING && (
                         <ActionBtn
                           label="Stop"
                           onClick={() =>
@@ -782,7 +795,7 @@ export default function ScheduledTasksPage() {
                           }
                         />
                       )}
-                      {!task.enabled && (
+                      {task.enabled === false && (
                         <ActionBtn
                           label="Enable"
                           onClick={() =>
@@ -804,7 +817,7 @@ export default function ScheduledTasksPage() {
                           }
                         />
                       )}
-                      {task.enabled && (
+                      {task.enabled !== false && (
                         <ActionBtn
                           label="Disable"
                           onClick={() =>
@@ -918,5 +931,3 @@ function DetailField({
     </div>
   );
 }
-
-
