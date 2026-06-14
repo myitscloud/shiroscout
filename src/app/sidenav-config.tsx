@@ -69,7 +69,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       item("Remote Registry", "/tools/remote-registry", RegistryBrowserIcon, { text: "New", variant: "new" }),
       item("RDM", "/tools/rdm", RdmIcon, { text: "New", variant: "new" }),
       item("Scheduled Tasks", "/tools/scheduled-tasks", ScheduledTasksIcon, { text: "New", variant: "new" }),
-      item("Installed Software", "/tools/installed-software", InstalledSoftwareIcon, { text: "New", variant: "new" }),
       item("Network Config", "/tools/network-config", NetworkConfigIcon, { text: "New", variant: "new" }),
       item("Performance", "/tools/perf-monitor", PerformanceIcon, { text: "New", variant: "new" }),
       item("Registry Browser", "/tools/registry-browser", RegistryBrowserIcon, { text: "New", variant: "new" }),
