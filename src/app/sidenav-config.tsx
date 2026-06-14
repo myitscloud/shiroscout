@@ -62,19 +62,19 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     ],
   },
   {
-    title: "System",
-    items: [
-      item("Users", "/fix/users", UsersIcon),
-      item("Services", "/fix/services", ServicesIcon, { text: "1", variant: "err" }),
-      item("Processes", "/tools/processes", PerformanceIcon),
-    ],
-  },
-  {
     title: "Tools",
     items: [
       item("Remote Tools", "/tools/remote", RemoteToolsIcon),
       item("RDM", "/tools/rdm", RdmIcon, { text: "New", variant: "new" }),
       item("File Explorer", "/tools/file-explorer", FileExplorerIcon, { text: "New", variant: "new" }),
+    ],
+  },
+  {
+    title: "System",
+    items: [
+      item("Users", "/fix/users", UsersIcon),
+      item("Services", "/fix/services", ServicesIcon, { text: "1", variant: "err" }),
+      item("Processes", "/tools/processes", PerformanceIcon),
       item("Software", "/tools/software", InstalledSoftwareIcon),
       item("Startup", "/tools/startup", StartupIcon),
     ],
