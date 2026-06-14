@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { useTerminal } from "@/features/terminal/terminal-context";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
+import { runPs, listCatalogCommands } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 
@@ -26,6 +26,7 @@ const BUILTIN_COMMANDS: Record<string, (args: string[]) => string> = {
       "ShiroScout PS Console — Built-in Commands",
       "",
       "  help          Show this help message",
+      "  cmds          List all approved PowerShell commands",
       "  clear / cls   Clear the terminal",
       "  history       Show command history",
       "  whoami        Display current user",
@@ -40,6 +41,30 @@ const BUILTIN_COMMANDS: Record<string, (args: string[]) => string> = {
   date: () => new Date().toLocaleString(),
   ver: () => "ShiroScout PS Console v1.0.0 (PowerShell 7+)",
 };
+
+// ─── Cmds handler (async, triggers on "cmds" in execute flow) ──
+
+async function handleCmdsCommand(addEntry: (e: { type: ConsoleEntry["type"]; text: string }) => void) {
+  try {
+    const catalog = await listCatalogCommands();
+    const lines = [
+      `ShiroScout Approved Commands (${catalog.length} total)`,
+      "",
+      ...catalog.map(
+        (c, i) =>
+          `  ${String(i + 1).padStart(2)}. ${c.name.padEnd(30)} [${c.category}]  ${c.description}`,
+      ),
+      "",
+      "Type any approved command name to execute it via PowerShell.",
+    ];
+    addEntry({ type: "output", text: lines.join("\n") });
+  } catch (e) {
+    addEntry({
+      type: "error",
+      text: `Failed to load command catalog: ${String(e)}`,
+    });
+  }
+}
 
 // ─── Terminal Console Component ───────────────────────────────
 
@@ -120,6 +145,11 @@ export default function TerminalConsole() {
           ? history.map((c, i) => `  ${i + 1}.  ${c}`).join("\n")
           : "(no commands in history)";
         addEntry({ type: "output", text: result });
+        return;
+      }
+
+      if (cmdName === "cmds") {
+        await handleCmdsCommand(addEntry);
         return;
       }
 

@@ -116,6 +116,22 @@ export interface LlmProviderEntry {
 export interface DetectedLocalProvider { id: string; name: string; url: string; reachable: boolean; models: string[]; }
 export interface LlmConnectionTest { providerId: string; reachable: boolean; latencyMs: number; error?: string; models?: string[]; }
 
+// ─── Command Catalog ──────────────────────────────────────────
+
+export interface CatalogCommandEntry {
+  name: string;
+  script: string;
+  description: string;
+  category: string;
+  timeout_secs: number;
+  supports_remote: boolean;
+}
+
+/** List all approved commands in the ShiroScout command catalog. */
+export async function listCatalogCommands(): Promise<CatalogCommandEntry[]> {
+  return safeInvoke<CatalogCommandEntry[]>("list_catalog_commands");
+}
+
 // ─── PowerShell commands ──────────────────────────────────────
 
 export async function runPs(cmd: string, target?: string, timeoutSecs?: number): Promise<PsResult> {
