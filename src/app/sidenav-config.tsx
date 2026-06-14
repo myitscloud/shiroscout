@@ -50,8 +50,14 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       item("Network", "/fix/network", NetworkIcon),
       item("Quick Fixes", "/fix/quick-fixes", QuickFixesIcon, { text: "3", variant: "err" }),
       item("Advanced", "/fix/advanced", AdvancedIcon),
+    ],
+  },
+  {
+    title: "System",
+    items: [
       item("Users", "/fix/users", UsersIcon),
       item("Services", "/fix/services", ServicesIcon, { text: "1", variant: "err" }),
+      item("Processes", "/tools/processes", PerformanceIcon),
     ],
   },
   {
@@ -70,7 +76,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       item("PS Console", "/tools/terminal-console", PsConsoleIcon, { text: "New", variant: "new" }),
       item("Software", "/tools/software", InstalledSoftwareIcon),
       item("Startup", "/tools/startup", StartupIcon),
-      item("Processes", "/tools/processes", PerformanceIcon),
     ],
   },
   {
