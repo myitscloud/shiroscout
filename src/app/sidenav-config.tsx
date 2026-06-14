@@ -9,7 +9,7 @@ import {
   UsersIcon, ServicesIcon, AiDiagnosticsIcon, FixHistoryIcon,
   RemoteToolsIcon, RdmIcon, ScheduledTasksIcon,
   InstalledSoftwareIcon, PerformanceIcon,
-  RegistryBrowserIcon, FileExplorerIcon, PsConsoleIcon, StartupIcon,
+  FileExplorerIcon, PsConsoleIcon, StartupIcon,
   GroupPolicyIcon, AdUsersIcon, SccmUpdatesIcon, SccmActionsIcon,
   SoftwareCenterIcon, EventViewerIcon, SecurityLogsIcon,
   IntegrationsIcon, WebhooksIcon, TicketsIcon, SettingsIcon,
