@@ -77,6 +77,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       item("Processes", "/tools/processes", PerformanceIcon),
       item("Software", "/tools/software", InstalledSoftwareIcon),
       item("Startup", "/tools/startup", StartupIcon),
+      item("Windows Update", "/logs/windows-update", ScheduledTasksIcon),
     ],
   },
   {
@@ -94,7 +95,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       item("Event Viewer", "/logs/event-logs", EventViewerIcon),
       item("Security", "/logs/security", SecurityLogsIcon, { text: "2", variant: "err" }),
-      item("Windows Update", "/logs/windows-update", ScheduledTasksIcon),
       item("Application", "/logs/application", InstalledSoftwareIcon),
       item("Network Logs", "/logs/network", NetworkIcon),
     ],
