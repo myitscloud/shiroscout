@@ -51,6 +51,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       item("Fix Library", "/fix/quick-fixes", QuickFixesIcon),
       item("Disk", "/fix/disk", DiskIcon),
       item("Network", "/fix/network", NetworkIcon),
+      item("PS Console", "/tools/terminal-console", PsConsoleIcon, { text: "New", variant: "new" }),
     ],
   },
   {
@@ -74,7 +75,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       item("Remote Tools", "/tools/remote", RemoteToolsIcon),
       item("RDM", "/tools/rdm", RdmIcon, { text: "New", variant: "new" }),
       item("File Explorer", "/tools/file-explorer", FileExplorerIcon, { text: "New", variant: "new" }),
-      item("PS Console", "/tools/terminal-console", PsConsoleIcon, { text: "New", variant: "new" }),
       item("Software", "/tools/software", InstalledSoftwareIcon),
       item("Startup", "/tools/startup", StartupIcon),
     ],
