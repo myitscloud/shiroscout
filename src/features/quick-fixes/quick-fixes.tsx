@@ -111,20 +111,6 @@ const FIX_GROUPS: FixGroup[] = [
     ],
   },
   {
-    title: "Session Control",
-    titleColor: ss.ledYellow,
-    icon: (
-      <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
-        <path d="M18.36 6.64a9 9 0 11-12.73 0" /><line x1="12" x2="12" y1="2" y2="12" />
-      </svg>
-    ),
-    buttons: [
-      { label: "Schedule Restart (5m)", cmd: "shutdown /r /t 300 /c 'ShiroScout scheduled restart'", variant: "warning", noBatch: true, info: "Sends a 5-minute restart countdown." },
-      { label: "Force Logoff", cmd: "logoff", variant: "danger", noBatch: true, info: "Immediately terminates the current interactive session." },
-      { label: "Force Shutdown", cmd: "shutdown /s /t 0", variant: "danger", noBatch: true, info: "Immediately shuts down the computer." },
-    ],
-  },
-  {
     title: "Security & Defender",
     titleColor: ss.accentBlue,
     icon: (
