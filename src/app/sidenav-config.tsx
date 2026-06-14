@@ -65,7 +65,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     title: "Tools",
     items: [
       item("Remote Tools", "/tools/remote", RemoteToolsIcon),
-      item("Remote Services", "/tools/remote-services", ServicesIcon, { text: "New", variant: "new" }),
       item("Remote Registry", "/tools/remote-registry", RegistryBrowserIcon, { text: "New", variant: "new" }),
       item("RDM", "/tools/rdm", RdmIcon, { text: "New", variant: "new" }),
       item("Scheduled Tasks", "/tools/scheduled-tasks", ScheduledTasksIcon, { text: "New", variant: "new" }),
