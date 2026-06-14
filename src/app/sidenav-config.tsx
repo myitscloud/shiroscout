@@ -40,12 +40,14 @@ function item(label: string, path: string, Icon: React.FC, badge?: NavItemDef["b
 export const NAV_SECTIONS: NavSectionDef[] = [
   {
     title: "Overview",
-    items: [item("Dashboard", "/dashboard", DashboardIcon)],
+    items: [
+      item("Dashboard", "/dashboard", DashboardIcon),
+      item("Desktop Health", "/fix/desktop-health", QuickFixesIcon),
+    ],
   },
   {
     title: "Run",
     items: [
-      item("Desktop Health", "/fix/desktop-health", QuickFixesIcon),
       item("Fix Library", "/fix/quick-fixes", QuickFixesIcon),
       item("Disk", "/fix/disk", DiskIcon),
       item("Network", "/fix/network", NetworkIcon),
