@@ -98,8 +98,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       item("Event Viewer", "/logs/event-logs", EventViewerIcon),
       item("Security", "/logs/security", SecurityLogsIcon, { text: "2", variant: "err" }),
       item("Windows Update", "/logs/windows-update", ScheduledTasksIcon),
-      item("Application", "/logs/application-logs", InstalledSoftwareIcon),
-      item("Network Logs", "/logs/network-logs", NetworkIcon),
+      item("Application", "/logs/application", InstalledSoftwareIcon),
+      item("Network Logs", "/logs/network", NetworkIcon),
     ],
   },
   {

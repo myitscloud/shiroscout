@@ -76,7 +76,6 @@ export default function DesktopHealth() {
   const [findings, setFindings] = useState<HealthFinding[]>([]);
   const [loading, setLoading] = useState(true);
   const [fixing, setFixing] = useState<string | null>(null);
-  const [firstLoad, setFirstLoad] = useState(true);
 
   // Hardcoded card order so the grid renders immediately with
   // placeholder cards — LEDs update in-place as results stream back.
@@ -88,7 +87,7 @@ export default function DesktopHealth() {
 
   useEffect(() => {
     // Build placeholder map keyed by fixId category
-    const placeholders = PLACEHOLDER_ORDER.map((key, i) => ({
+    const placeholders: HealthFinding[] = PLACEHOLDER_ORDER.map((key, i) => ({
       category:
         key === "disk_space" || key === "smart" ? "STORAGE" :
         key === "windows_update" || key === "system_restore" || key === "pending_reboot" ? "MAINTENANCE" :
@@ -96,9 +95,9 @@ export default function DesktopHealth() {
       title: "Checking…",
       description: `Health check #${i + 1} in progress`,
       severity: "L1" as const,
-      fix_id: "",
-      current_value: "Checking…",
-      recommended_value: "—",
+      fixId: "",
+      currentValue: "Checking…",
+      recommendedValue: "—",
       passed: false,
     }));
     setFindings(placeholders);
@@ -109,7 +108,6 @@ export default function DesktopHealth() {
     try {
       const f = await runHealthSnapshot();
       setFindings(f);
-      setFirstLoad(false);
     } catch {
       // keep placeholders on error
     } finally {

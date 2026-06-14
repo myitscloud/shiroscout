@@ -19,8 +19,6 @@ import {
   rcaQuickScan,
   runPs,
   runHealthSnapshot,
-  type AiChatResponse,
-  type AiFixCommand,
   type HealthFinding,
   type RcaResult,
 } from "@/lib/tauri-commands";

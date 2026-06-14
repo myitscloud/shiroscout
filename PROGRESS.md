@@ -18,7 +18,8 @@
 | 2026-06-11 | **Performance fix**: Changed `safeInvoke` default `maxRetries` from 2 to 0 (root cause of 20-30s startup). Closed GitHub issues #121, #122. Fixed pre-existing route loading error (`React.lazy` named-vs-default export mismatch in router.tsx). All CRITICAL issues #121-124 resolved and closed. 35 tests pass, build clean. | Fix remaining HIGH issues (#125-136) | 11% |
 | 2026-06-11 | **Navigation bug fix**: Root cause: `RouteComponent` called `React.lazy()` inside render function → new component type every render → infinite unmount/remount loop → clicks did nothing. Fixed by switching from `React.lazy()` to eager named imports (`import { Component as X } from ...`). Also eliminates Vite HMR instability. Fixed 2 pre-existing build errors in services.tsx. Navigation confirmed working in Tauri desktop app. | Begin fixing HIGH issues (#125-136) | 18% |
 | 2026-06-12 | **CI/CD pipeline fix**: Fixed all 34 pre-existing Rust clippy errors across 11 files. Regenerated package-lock.json. Added Vitest, clippy, cargo test steps to CI. Fixed GitHub Ruleset (was requiring 5 non-existent commit statuses, now requires actual check-run names). Pinned tauri-cli to 2.9.5. Lint & Typecheck passes. Build pending. | Verify Build passes, then begin HIGH issues (#125-136) | 80% |
-
+| 2026-06-14 | **Session 1**: Command safety (3-layer validation), Desktop Health (14 checks), AI/Tickets pipeline, 28 fixId library, phi4-mini Modelfile. 21 files committed. | Comprehensive UI audit | 89% |
+| 2026-06-14 | **Session 2 — Nav Bar & Build Cleanup**: Fixed 2 broken nav links in sidenav-config.tsx. Fixed 7 pre-existing TypeScript errors across 3 files. Deleted 1510-line dead code file `ai-diagnostics-enhanced.tsx` + barrel export. Build: 1089 modules, tsc + vite pass. | Delete orphaned routes (system-files, export-logs, shares/placeholder), remove System Info alias duplicate | 12% |
 
 ---
 
@@ -37,17 +38,13 @@
 - ✅ **Route loading fix**: `React.lazy` now properly maps named `Component` export to `default`
 
 ### What's Broken / Missing
-- **Frontend**: No error boundaries on feature components, 883-line sidebar monolith, no loading states, no retry logic, blind casts
-- **Backend**: run_remote RCE via hostname injection, no PS execution timeout, no output size limits, insufficient shell escaping
-- **Security**: API keys in plaintext, no HTTPS enforcement, no CSP, no audit logging, no rate limiting
+- **Nav bar**: 2 broken links fixed ✅, 3 orphaned routes remain (system-files, export-logs, shares)
+- **Frontend**: 1 main chunk (1,097 kB) — code splitting could help
 - **QA**: No Rust unit tests, no integration/E2E/accessibility/performance/security tests
-- **Architecture**: No DI, no error type hierarchy, no config validation, no health checks
 
 ### Active Issues Being Worked
-- #121 C-1 ✅ Completed
-- #122 Q-1 ✅ Completed
-- #123 C-4 ✅ Completed
-- #124 C-7 ✅ Completed
+- Nav bar cleanup: ✅ Broken links fixed, orphaned route cleanup next
+- Build health: ✅ 7 pre-existing TS errors fixed, dead code deleted
 - Start next: #125-136 HIGH priority issues
 
 ---

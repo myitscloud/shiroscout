@@ -574,7 +574,7 @@ export default function Tickets() {
   const [jiraConfig, setJiraConfig] = useState<JiraConfig | null>(null);
   const configLoadedRef = useRef(false);
   const location = useLocation();
-  const aiPayload = location.state as { machine?: string; findings?: Array<{ title: string; summary: string; command: string; level: string; approveState: string; result?: string }> } | null;
+  const aiPayload = location.state as { machine?: string; findings?: Array<{ title: string; summary: string; command: string; level: string; approveState: string; result?: string }>; _consumed?: boolean } | null;
 
   // ── Load SMTP + ServiceNow + Jira config on mount ─────────────
   useEffect(() => {
