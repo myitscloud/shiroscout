@@ -503,6 +503,9 @@ export default function FixLibrary() {
             Fix Library
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>One-click PowerShell remediation — all commands logged · colored left border = risk level</div>
+          <div style={{ fontSize: 10, color: ss.textMuted, marginTop: 2 }}>
+            🟢 SAFE = Read-only / no changes &nbsp;|&nbsp; 🟡 CAUTION = Modifies system &nbsp;|&nbsp; 🔴 HIGH RISK = Destructive / irreversible
+          </div>
         </div>
         {psLines.length > 0 && (
           <button onClick={() => setPsLines([])} style={{ background: ss.bgRaised, border: `1px solid ${ss.border}`, borderRadius: 6, padding: "5px 12px", fontSize: 11, color: ss.textSecondary, cursor: "pointer", fontFamily: ss.fontUI }}>
