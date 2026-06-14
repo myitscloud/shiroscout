@@ -226,6 +226,9 @@ export default function TerminalConsole() {
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
             Interactive PowerShell — {remoteTarget && targetHost ? `remote: ${targetHost}` : "local machine"}
           </div>
+          <div style={{ fontSize: 10, color: ss.textMuted, marginTop: 2 }}>
+            Only approved PowerShell commands are permitted. Commands are validated against the ShiroScout command catalog.
+          </div>
         </div>
 
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
