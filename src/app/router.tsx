@@ -346,7 +346,6 @@ const createAppRouter = () =>
         route("/logs/export", ExportLogsRoute),
 
         // ── Tools ─────────────────────────────────────────
-        route("/tools/system-info", HomeRoute),
         route("/tools/processes", ProcessesRoute),
         route("/tools/software", SoftwareRoute),
         route("/tools/startup", StartupRoute),

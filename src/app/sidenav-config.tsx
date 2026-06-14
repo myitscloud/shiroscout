@@ -7,7 +7,7 @@ import React from "react";
 import {
   DashboardIcon, DiskIcon, NetworkIcon, QuickFixesIcon, AdvancedIcon,
   UsersIcon, ServicesIcon, AiDiagnosticsIcon, FixHistoryIcon,
-  SystemInfoIcon, RemoteToolsIcon, RdmIcon, ScheduledTasksIcon,
+  RemoteToolsIcon, RdmIcon, ScheduledTasksIcon,
   InstalledSoftwareIcon, NetworkConfigIcon, PerformanceIcon,
   RegistryBrowserIcon, FileExplorerIcon, PsConsoleIcon, StartupIcon,
   GroupPolicyIcon, AdUsersIcon, SccmUpdatesIcon, SccmActionsIcon,
@@ -64,7 +64,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   {
     title: "Tools",
     items: [
-      item("System Info", "/tools/system-info", SystemInfoIcon),
       item("Remote Tools", "/tools/remote", RemoteToolsIcon),
       item("Remote Services", "/tools/remote-services", ServicesIcon, { text: "New", variant: "new" }),
       item("Remote Registry", "/tools/remote-registry", RegistryBrowserIcon, { text: "New", variant: "new" }),
