@@ -65,10 +65,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     title: "Tools",
     items: [
       item("Remote Tools", "/tools/remote", RemoteToolsIcon),
-      item("Remote Registry", "/tools/remote-registry", RegistryBrowserIcon, { text: "New", variant: "new" }),
       item("RDM", "/tools/rdm", RdmIcon, { text: "New", variant: "new" }),
-      item("Performance", "/tools/perf-monitor", PerformanceIcon, { text: "New", variant: "new" }),
-      item("Registry Browser", "/tools/registry-browser", RegistryBrowserIcon, { text: "New", variant: "new" }),
       item("File Explorer", "/tools/file-explorer", FileExplorerIcon, { text: "New", variant: "new" }),
       item("PS Console", "/tools/terminal-console", PsConsoleIcon, { text: "New", variant: "new" }),
       item("Software", "/tools/software", InstalledSoftwareIcon),
