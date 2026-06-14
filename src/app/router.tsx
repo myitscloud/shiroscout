@@ -22,7 +22,6 @@ import { Component as ServicesRoute } from "@/app/routes/services";
 import { Component as NetworkRoute } from "@/app/routes/network";
 import { Component as DiskRoute } from "@/app/routes/disk";
 import { Component as UsersRoute } from "@/app/routes/users";
-import { Component as AdvancedRoute } from "@/app/routes/advanced";
 import { Component as EventLogsRoute } from "@/app/routes/event-logs";
 import { Component as WindowsUpdateRoute } from "@/app/routes/windows-update";
 import { Component as ApplicationLogsRoute } from "@/app/routes/application-logs";
@@ -246,12 +245,11 @@ const routeTitles: Record<string, string> = {
   "/": "Dashboard",
   "/dashboard": "Dashboard",
   "/fix/desktop-health": "Desktop Health",
-  "/fix/quick-fixes": "Quick Fixes",
+  "/fix/quick-fixes": "Fix Library",
   "/fix/services": "Services",
   "/fix/network": "Network",
   "/fix/disk": "Disk",
   "/fix/users": "Users",
-  "/fix/advanced": "Advanced",
   "/logs/event-logs": "Event Logs",
   "/logs/windows-update": "Windows Update",
   "/logs/application": "Application Logs",
@@ -334,8 +332,6 @@ const createAppRouter = () =>
         route("/fix/network", NetworkRoute),
         route("/fix/disk", DiskRoute),
         route("/fix/users", UsersRoute),
-        route("/fix/advanced", AdvancedRoute),
-
         // ── Logs ──────────────────────────────────────────
         route("/logs/event-logs", EventLogsRoute),
         route("/logs/windows-update", WindowsUpdateRoute),

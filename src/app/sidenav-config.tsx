@@ -5,7 +5,7 @@
 
 import React from "react";
 import {
-  DashboardIcon, DiskIcon, NetworkIcon, QuickFixesIcon, AdvancedIcon,
+  DashboardIcon, DiskIcon, NetworkIcon, QuickFixesIcon,
   UsersIcon, ServicesIcon, AiDiagnosticsIcon, FixHistoryIcon,
   RemoteToolsIcon, RdmIcon, ScheduledTasksIcon,
   InstalledSoftwareIcon, PerformanceIcon,
@@ -46,10 +46,16 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     title: "Run",
     items: [
       item("Desktop Health", "/fix/desktop-health", QuickFixesIcon),
+      item("Fix Library", "/fix/quick-fixes", QuickFixesIcon),
       item("Disk", "/fix/disk", DiskIcon),
       item("Network", "/fix/network", NetworkIcon),
-      item("Quick Fixes", "/fix/quick-fixes", QuickFixesIcon, { text: "3", variant: "err" }),
-      item("Advanced", "/fix/advanced", AdvancedIcon),
+    ],
+  },
+  {
+    title: "AI Assistant",
+    items: [
+      item("AI Diagnostics", "/ai/diagnostics", AiDiagnosticsIcon, { text: "LLM", variant: "ai" }),
+      item("Fix History", "/ai/fix-history", FixHistoryIcon),
     ],
   },
   {
@@ -58,13 +64,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       item("Users", "/fix/users", UsersIcon),
       item("Services", "/fix/services", ServicesIcon, { text: "1", variant: "err" }),
       item("Processes", "/tools/processes", PerformanceIcon),
-    ],
-  },
-  {
-    title: "AI Assistant",
-    items: [
-      item("AI Diagnostics", "/ai/diagnostics", AiDiagnosticsIcon, { text: "LLM", variant: "ai" }),
-      item("Fix History", "/ai/fix-history", FixHistoryIcon),
     ],
   },
   {

@@ -40,7 +40,7 @@ const RISK_LABEL: Record<BtnVariant, string> = {
   danger: "HIGH RISK",
 };
 
-// ─── Fix groups (3-column grid) ───────────────────────────────
+// ─── Fix Library — all PowerShell fix cards in one page ───────
 const FIX_GROUPS: FixGroup[] = [
   {
     title: "Cleanup",
@@ -142,18 +142,111 @@ const FIX_GROUPS: FixGroup[] = [
     ],
   },
   {
-    title: "Licensing & Power",
-    titleColor: ss.badgePurple,
+    title: "Windows Activation",
+    titleColor: ss.ledYellow,
     icon: (
       <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
-        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        <polyline points="9 12 11 14 15 10" />
       </svg>
     ),
     buttons: [
-      { label: "Check Activation", cmd: "slmgr /xpr", variant: "success", info: "Displays the Windows activation status." },
-      { label: "Power Diagnostics", cmd: "powercfg /energy /output C:\\PowerReport.html; Start-Process C:\\PowerReport.html", variant: "success", duration: "~60 sec", info: "Runs a 60-second power trace." },
-      { label: "Set High Performance", cmd: "powercfg -setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", variant: "success", info: "Activates the High Performance power plan." },
-      { label: "Trigger Activation", cmd: "slmgr /ato", variant: "warning", info: "Contacts Microsoft activation servers to activate Windows." },
+      { label: "Check Activation", cmd: "slmgr /xpr", variant: "success", info: "Displays a dialog showing whether Windows is permanently activated or shows the activation expiry date." },
+      { label: "View License Info", cmd: "slmgr /dlv", variant: "success", info: "Displays detailed licensing info: edition, activation type, product key channel, partial product key, and license status." },
+      { label: "Trigger Activation", cmd: "slmgr /ato", variant: "warning", info: "Contacts Microsoft activation servers to activate or re-activate Windows." },
+      { label: "View Product Key", cmd: "(Get-WmiObject -query 'select * from SoftwareLicensingService').OA3xOriginalProductKey", variant: "success", info: "Reads the OEM product key embedded in UEFI firmware (OA3). Only works on OEM machines." },
+      { label: "Activation Troubleshooter", cmd: "Start-Process msdt.exe -ArgumentList '-id WindowsActivationDiagnostic'", variant: "success", info: "Opens the built-in Windows Activation troubleshooter wizard." },
+      { label: "Remove Product Key", cmd: "slmgr /cpky", variant: "danger", info: "Removes the product key from the registry to prevent theft. The machine stays activated. Irreversible." },
+    ],
+  },
+  {
+    title: "Registry",
+    titleColor: ss.badgePurple,
+    icon: (
+      <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+      </svg>
+    ),
+    buttons: [
+      { label: "Backup Registry", cmd: "reg export HKLM C:\\RegBackup_HKLM.reg /y", variant: "success", info: "Exports the entire HKEY_LOCAL_MACHINE hive to C:\\RegBackup_HKLM.reg. Creates a restore point for the registry." },
+      { label: "Fix Desktop Icons", cmd: "reg delete 'HKCU\\Software\\Microsoft\\Windows\\Shell' /va /f; Stop-Process explorer; Start-Process explorer", variant: "success", info: "Clears desktop shell settings from the registry and restarts Explorer. Fixes misplaced, invisible, or duplicate desktop icons." },
+      { label: "Fix Right-Click Menu", cmd: "reg delete 'HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}' /f", variant: "success", info: "Removes the registry key that forces the modern Windows 11 right-click menu. Restores the legacy full context menu." },
+      { label: "Rebuild Icon Cache", cmd: "Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Remove-Item -Path '$env:LOCALAPPDATA\\IconCache.db' -Force -ErrorAction SilentlyContinue; Start-Process explorer", variant: "success", info: "Stops Explorer, deletes the icon cache database, then restarts Explorer. Fixes broken or blank application icons." },
+      { label: "Enable UAC", cmd: "reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' /v EnableLUA /t REG_DWORD /d 1 /f", variant: "warning", info: "Re-enables User Account Control (UAC) via registry. A reboot is required to take effect." },
+      { label: "Clear Run History", cmd: "reg delete 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU' /va /f", variant: "success", info: "Clears the list of recently typed commands from the Win+R Run dialog. Safe and instant." },
+    ],
+  },
+  {
+    title: "Performance",
+    titleColor: ss.accentBlue,
+    icon: (
+      <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+      </svg>
+    ),
+    buttons: [
+      { label: "Set High Performance", cmd: "powercfg -setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", variant: "success", info: "Activates the High Performance power plan, disabling CPU throttling and core parking." },
+      { label: "Power Diagnostics", cmd: "powercfg /energy /output C:\\PowerReport.html; Start-Process C:\\PowerReport.html", variant: "success", duration: "~60 sec", info: "Runs a 60-second power trace and generates an HTML report." },
+      { label: "Disable Visual Effects", cmd: "reg add 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' /v VisualFXSetting /t REG_DWORD /d 2 /f", variant: "success", info: "Sets Windows visual effects to 'Adjust for best performance'." },
+      { label: "Adjust for Performance", cmd: "Start-Process SystemPropertiesPerformance.exe", variant: "success", info: "Opens the Performance Options dialog to manually choose visual effects." },
+      { label: "Clear Standby Memory", cmd: "Start-Process RamMap.exe -ArgumentList '-Ew'", variant: "success", info: "Runs Sysinternals RAMMap to empty the standby memory list. Requires RAMMap.exe on PATH." },
+      { label: "Resource Monitor", cmd: "Start-Process resmon", variant: "success", info: "Opens Resource Monitor showing real-time CPU, memory, disk, and network usage per process." },
+    ],
+  },
+  {
+    title: "Environment Variables",
+    titleColor: ss.badgeOk,
+    icon: (
+      <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+        <polyline points="4 17 10 11 4 5" />
+        <line x1="12" x2="20" y1="19" y2="19" />
+      </svg>
+    ),
+    buttons: [
+      { label: "List All Env Vars", cmd: "Get-ChildItem Env: | Sort-Object Name | Format-Table Name,Value -AutoSize", variant: "success", info: "Outputs all current environment variables sorted alphabetically. Read-only." },
+      { label: "View PATH Variable", cmd: "$env:PATH -split ';' | Format-List", variant: "success", info: "Splits the PATH environment variable and lists each entry on its own line." },
+      { label: "Refresh Env Vars", cmd: "$env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')", variant: "warning", info: "Rebuilds the session PATH by merging Machine and User PATH registry values." },
+      { label: "Open Env Vars Editor", cmd: "Start-Process rundll32.exe -ArgumentList 'sysdm.cpl,EditEnvironmentVariables'", variant: "success", info: "Opens the System Properties Environment Variables editor dialog." },
+    ],
+  },
+  {
+    title: "Windows Features",
+    titleColor: ss.badgeWarn,
+    icon: (
+      <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+        <rect height="7" rx="1" width="7" x="3" y="3" />
+        <rect height="7" rx="1" width="7" x="14" y="3" />
+        <rect height="7" rx="1" width="7" x="3" y="14" />
+        <path d="M17.5 14.5l3 3-3 3M14 17.5h3" />
+      </svg>
+    ),
+    buttons: [
+      { label: "List Optional Features", cmd: "Get-WindowsOptionalFeature -Online | Where State -eq 'Enabled' | Select FeatureName | Sort FeatureName", variant: "success", info: "Lists all currently enabled Windows Optional Features. Read-only." },
+      { label: "Enable .NET 3.5", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'NetFx3' -All", variant: "warning", info: "Installs the .NET Framework 3.5 (includes 2.0 and 3.0). May prompt for Windows installation media." },
+      { label: "Enable Telnet Client", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'TelnetClient'", variant: "success", info: "Installs the Telnet client for testing raw TCP port connectivity." },
+      { label: "Enable Hyper-V", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Hyper-V-All' -All", variant: "warning", info: "Enables Hyper-V hypervisor and management tools. Requires a reboot." },
+      { label: "Enable WSL", cmd: "Start-Process wsl -ArgumentList '--install' -Verb RunAs", variant: "warning", info: "Installs Windows Subsystem for Linux with the default Ubuntu distribution." },
+      { label: "Open Features Wizard", cmd: "Start-Process optionalfeatures.exe", variant: "success", info: "Opens the Turn Windows Features On or Off wizard." },
+    ],
+  },
+  {
+    title: "System Tools",
+    titleColor: ss.ledRed,
+    icon: (
+      <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+        <circle cx="12" cy="12" r="10" />
+        <line x1="12" x2="12" y1="8" y2="12" />
+        <line x1="12" x2="12.01" y1="16" y2="16" />
+      </svg>
+    ),
+    buttons: [
+      { label: "System Configuration", cmd: "Start-Process msconfig.exe", variant: "success", info: "Opens System Configuration (MSConfig) for managing startup programs, boot options, services, and safe mode settings." },
+      { label: "Computer Management", cmd: "Start-Process compmgmt.msc", variant: "success", info: "Opens Computer Management — a unified console for Device Manager, Disk Management, Event Viewer, and more." },
+      { label: "Device Manager", cmd: "Start-Process devmgmt.msc", variant: "success", info: "Opens Device Manager to view hardware, update or roll back drivers, and check for hardware conflicts." },
+      { label: "Disk Management", cmd: "Start-Process diskmgmt.msc", variant: "success", info: "Opens Disk Management for viewing partitions, assigning drive letters, and formatting volumes." },
+      { label: "Services Console", cmd: "Start-Process services.msc", variant: "success", info: "Opens the Services console to start, stop, restart, and configure Windows services." },
+      { label: "Reliability Monitor", cmd: "Start-Process perfmon -ArgumentList '/rel'", variant: "success", info: "Opens the Reliability Monitor — a timeline of system events, application crashes, and Windows failures." },
     ],
   },
   {
@@ -373,14 +466,14 @@ function PsPanel({ lines }: { lines: string[] }) {
   );
 }
 
-// ─── Main Quick Fixes page ────────────────────────────────────
-export default function QuickFixes() {
+// ─── Main Fix Library page ────────────────────────────────────
+export default function FixLibrary() {
   const { pcName, addLog } = useEnvironment();
   const [runMap, setRunMap] = useState<RunMap>({});
 
   useEffect(() => { setRunMap({}); }, [pcName]);
   const [psLines, setPsLines] = useState<string[]>([]);
-  const trackPs = useTrackPs({ page: "quick-fixes", timeoutSecs: 30 });
+  const trackPs = useTrackPs({ page: "fix-library", timeoutSecs: 30 });
 
   const setStatus = useCallback((label: string, status: RunStatus) => {
     setRunMap((prev) => ({ ...prev, [label]: status }));
@@ -421,7 +514,7 @@ export default function QuickFixes() {
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600 }}>
             <svg fill="none" height="18" stroke={ss.accentBlue} strokeWidth="2" viewBox="0 0 24 24" width="18"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
-            Quick Fixes
+            Fix Library
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>One-click PowerShell remediation — all commands logged · colored left border = risk level</div>
         </div>
