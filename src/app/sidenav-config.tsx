@@ -43,7 +43,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [item("Dashboard", "/dashboard", DashboardIcon)],
   },
   {
-    title: "Fix It",
+    title: "Run",
     items: [
       item("Desktop Health", "/fix/desktop-health", QuickFixesIcon),
       item("Disk", "/fix/disk", DiskIcon),
