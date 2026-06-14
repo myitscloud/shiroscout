@@ -388,7 +388,10 @@ export default function Software() {
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
             {loading
               ? "Loading installed software…"
-              : `${filtered.length} applications installed · click column headers to sort`}
+                : `${filtered.length} applications installed · click column headers to sort`}
+            <div style={{ fontSize: 10, color: ss.textMuted, marginTop: 2 }}>
+              Uninstall works for MSI/MSIX packages. For EXE installers, use the app's own uninstaller or Windows Settings.
+            </div>
           </div>
         </div>
 
