@@ -516,6 +516,9 @@ export default function FixLibrary() {
           <div key={v} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: ss.textMuted }}>
             <span style={{ width: 3, height: 14, borderRadius: 2, background: RISK_DOT[v], flexShrink: 0 }} />
             <span style={{ color: RISK_DOT[v], fontWeight: 600 }}>{RISK_LABEL[v]}</span>
+            <span style={{ color: ss.textMuted, opacity: 0.7 }}>
+              {v === "success" ? "— Read-only / no changes" : v === "warning" ? "— Modifies system" : "— Destructive / irreversible"}
+            </span>
           </div>
         ))}
         <div style={{ flex: 1 }} />
