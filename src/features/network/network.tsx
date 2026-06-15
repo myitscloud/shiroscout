@@ -5,18 +5,18 @@ import { runPs, getNetworkAdapters } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type ToolStatus = "idle" | "running" | "done" | "error";
-type ToolVariant = "default" | "success" | "warning";
+type ToolVariant = "success" | "warning" | "danger";
 
 const RISK_DOT: Record<ToolVariant, string> = {
-  default: "#6e7681",
   success: ss.ledGreen,
   warning: ss.ledYellow,
+  danger: ss.ledRed,
 };
 
 const RISK_LABEL: Record<ToolVariant, string> = {
-  default: "LOW RISK",
   success: "SAFE",
   warning: "CAUTION",
+  danger: "HIGH RISK",
 };
 
 interface AdapterInfo {
@@ -275,7 +275,7 @@ function ToolBtn({
   cmd,
   status,
   onRun,
-  variant = "default",
+  variant = "success",
   disabled: disabledProp = false,
   info,
 }: {
@@ -292,8 +292,7 @@ function ToolBtn({
   const isDone = status === "done";
   const isDisabled = disabledProp || isRunning;
 
-  const hoverMap = {
-    default: { bg: ss.bgActive, color: ss.textPrimary, border: "#444c56" },
+  const hoverMap: Record<ToolVariant, { bg: string; color: string; border: string }> = {
     success: {
       bg: ss.badgeOkBg,
       color: ss.badgeOk,
@@ -303,6 +302,11 @@ function ToolBtn({
       bg: ss.badgeWarnBg,
       color: ss.badgeWarn,
       border: "rgba(210,153,34,.35)",
+    },
+    danger: {
+      bg: ss.badgeErrBg,
+      color: ss.badgeErr,
+      border: "rgba(248,81,73,.35)",
     },
   };
   const hc = hoverMap[variant];
@@ -568,7 +572,7 @@ export default function Network() {
       <div
         style={{ display: "flex", gap: 14, marginBottom: 12, paddingLeft: 2, alignItems: "center" }}
       >
-        {(["success", "warning", "default"] as ToolVariant[]).map((v) => (
+        {(["success", "warning", "danger"] as ToolVariant[]).map((v) => (
           <div
             key={v}
             style={{
