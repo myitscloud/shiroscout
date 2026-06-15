@@ -27,12 +27,9 @@ import { Component as WindowsUpdateRoute } from "@/app/routes/windows-update";
 import { Component as ApplicationLogsRoute } from "@/app/routes/application-logs";
 import { Component as NetworkLogsRoute } from "@/app/routes/network-logs";
 import { Component as SecurityRoute } from "@/app/routes/security";
-import { Component as SystemFilesRoute } from "@/app/routes/system-files";
-import { Component as ExportLogsRoute } from "@/app/routes/export-logs";
 import { Component as ProcessesRoute } from "@/app/routes/processes";
 import { Component as SoftwareRoute } from "@/app/routes/software";
 import { Component as StartupRoute } from "@/app/routes/startup";
-import { Component as PlaceholderRoute } from "@/app/routes/placeholder";
 import { Component as RemoteRoute } from "@/app/routes/remote";
 import { Component as RemoteServiceManagerRoute } from "@/app/routes/remote-service-manager";
 import { Component as RemoteRegistryRoute } from "@/app/routes/remote-registry";
@@ -255,13 +252,9 @@ const routeTitles: Record<string, string> = {
   "/logs/application": "Application Logs",
   "/logs/network": "Network Logs",
   "/logs/security": "Security Logs",
-  "/logs/system-files": "System Files",
-  "/logs/export": "Export Logs",
-  "/tools/system-info": "System Info",
   "/tools/processes": "Processes",
   "/tools/software": "Software",
   "/tools/startup": "Startup",
-  "/tools/shares": "Shares",
   "/tools/remote": "Remote",
   "/tools/remote-services": "Remote Services",
   "/tools/remote-registry": "Remote Registry",
@@ -338,14 +331,11 @@ const createAppRouter = () =>
         route("/logs/application", ApplicationLogsRoute),
         route("/logs/network", NetworkLogsRoute),
         route("/logs/security", SecurityRoute),
-        route("/logs/system-files", SystemFilesRoute),
-        route("/logs/export", ExportLogsRoute),
 
         // ── Tools ─────────────────────────────────────────
         route("/tools/processes", ProcessesRoute),
         route("/tools/software", SoftwareRoute),
         route("/tools/startup", StartupRoute),
-        route("/tools/shares", PlaceholderRoute),
         route("/tools/remote", RemoteRoute),
         route("/tools/remote-services", RemoteServiceManagerRoute),
         route("/tools/remote-registry", RemoteRegistryRoute),

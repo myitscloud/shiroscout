@@ -45,9 +45,7 @@ fn hash_uuid(uuid: &str) -> String {
 /// Store the expected fingerprint hash to disk via DPAPI (pure Rust, no PS).
 fn store_fingerprint(hash: &str) -> Result<(), String> {
     let encrypted = dpapi::protect(hash.as_bytes())?;
-    let data_dir = dirs::data_dir()
-        .ok_or("No app data directory")?
-        .join("com.shiroscout.app");
+    let data_dir = std::path::PathBuf::from("C:\\ShiroScout_Logs\\db");
     std::fs::create_dir_all(&data_dir).map_err(|e| format!("Create dir error: {e}"))?;
     let path = data_dir.join("attest.dat");
     std::fs::write(&path, encrypted).map_err(|e| format!("Write attest err: {e}"))
@@ -55,9 +53,7 @@ fn store_fingerprint(hash: &str) -> Result<(), String> {
 
 /// Load and verify the stored fingerprint.
 fn load_and_verify(hash: &str) -> Result<bool, String> {
-    let data_dir = dirs::data_dir()
-        .ok_or("No app data directory")?
-        .join("com.shiroscout.app");
+    let data_dir = std::path::PathBuf::from("C:\\ShiroScout_Logs\\db");
     let path = data_dir.join("attest.dat");
     let encrypted = match std::fs::read(&path) {
         Ok(data) => data,

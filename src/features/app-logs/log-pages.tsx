@@ -710,7 +710,7 @@ export function ExportLogs() {
       const outputPath = await exportLogs(
         exportEntries,
         format,
-        "C:\\ShiroScout_Logs"
+        "C:\\ShiroScout_Logs\\exports"
       );
       addLog("log-ok", `[OK] Logs exported as ${format} to ${outputPath}`);
       setExported(true);
@@ -755,19 +755,19 @@ export function ExportLogs() {
   const psExports = [
     {
       label: "Export System Log",
-      cmd: "Get-WinEvent -LogName System -MaxEvents 500 -ErrorAction SilentlyContinue | Export-Csv C:\\ShiroScout_Logs\\System.csv -NoTypeInformation",
+      cmd: "Get-WinEvent -LogName System -MaxEvents 500 -ErrorAction SilentlyContinue | Export-Csv C:\\ShiroScout_Logs\\event-logs\\System.csv -NoTypeInformation",
     },
     {
       label: "Export Application Log",
-      cmd: "Get-WinEvent -LogName Application -MaxEvents 500 -ErrorAction SilentlyContinue | Export-Csv C:\\ShiroScout_Logs\\Application.csv -NoTypeInformation",
+      cmd: "Get-WinEvent -LogName Application -MaxEvents 500 -ErrorAction SilentlyContinue | Export-Csv C:\\ShiroScout_Logs\\event-logs\\Application.csv -NoTypeInformation",
     },
     {
       label: "Export Security Log",
-      cmd: "Get-WinEvent -LogName Security -MaxEvents 500 -ErrorAction SilentlyContinue | Export-Csv C:\\ShiroScout_Logs\\Security.csv -NoTypeInformation",
+      cmd: "Get-WinEvent -LogName Security -MaxEvents 500 -ErrorAction SilentlyContinue | Export-Csv C:\\ShiroScout_Logs\\event-logs\\Security.csv -NoTypeInformation",
     },
     {
       label: "Export All + ZIP",
-      cmd: "foreach ($log in @('System','Application','Security')) { Get-WinEvent -LogName $log -MaxEvents 500 -EA SilentlyContinue | Export-Csv \"C:\\ShiroScout_Logs\\$log.csv\" -NoTypeInformation }; Compress-Archive C:\\ShiroScout_Logs -DestinationPath C:\\ShiroScout_Logs.zip -Force",
+      cmd: "foreach ($log in @('System','Application','Security')) { Get-WinEvent -LogName $log -MaxEvents 500 -EA SilentlyContinue | Export-Csv \"C:\\ShiroScout_Logs\\event-logs\\$log.csv\" -NoTypeInformation }; Compress-Archive C:\\ShiroScout_Logs\\event-logs -DestinationPath C:\\ShiroScout_Logs\\exports\\ShiroScout_All_Logs.zip -Force",
     },
   ];
 
@@ -1010,7 +1010,7 @@ export function ExportLogs() {
           Export Settings
         </div>
         {[
-          { label: "Output Path", value: "C:\\ShiroScout_Logs\\" },
+          { label: "Output Path", value: "C:\\ShiroScout_Logs\\exports\\" },
           { label: "Include Timestamps", value: "Yes" },
           { label: "Compress Output", value: "ZIP when > 10 MB" },
           { label: "Auto-attach to Ticket", value: "Enabled (ServiceNow)" },

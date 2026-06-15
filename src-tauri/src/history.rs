@@ -21,11 +21,7 @@ pub struct FixRecord {
 }
 
 fn db_path() -> PathBuf {
-    // FIX: use `dirs` crate instead of `dirs_next`; use lowercase `shiroscout`
-    // to match Tauri's app_data_dir convention.
-    let base = dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("shiroscout").join("history.db")
+    PathBuf::from("C:\\ShiroScout_Logs\\db\\history.db")
 }
 
 /// One-time migration: move history.db from the old `ShiroScout\` directory

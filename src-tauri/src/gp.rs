@@ -152,8 +152,7 @@ $domain = (Get-CimInstance Win32_ComputerSystem).Domain
 /// Run gpresult /h to generate an HTML report and return the path.
 #[tauri::command]
 pub async fn gp_get_html_report() -> Result<String, String> {
-    let temp_dir = std::env::temp_dir();
-    let report_path = temp_dir.join("ShiroScout_GPReport.html");
+    let report_path = std::path::PathBuf::from("C:\\ShiroScout_Logs\\gp-reports\\ShiroScout_GPReport.html");
     let escaped_path = report_path.to_string_lossy().replace('\\', "\\\\");
 
     let ps = format!(

@@ -2450,14 +2450,12 @@ fn main() {
             // audit_logger writes to %APPDATA%/ShiroScout/audit/ (not cwd)
             // to avoid Tauri dev watcher rebuild loops on audit log changes.
             audit_logger: audit::AuditLogger::new(
-                dirs::data_dir().unwrap_or_else(|| std::path::PathBuf::from(".")).join("ShiroScout"),
+                std::path::PathBuf::from("C:\\ShiroScout_Logs"),
             ),
             rate_limiter: rate_limiter::RateLimiter::new(),
         })
         .setup(|app| {
-            let db_path = app.path().app_data_dir()
-                .map_err(|e| format!("app_data_dir error: {}", e))?
-                .join("shiroscout.db");
+            let db_path = std::path::PathBuf::from("C:\\ShiroScout_Logs\\db\\shiroscout.db");
             std::fs::create_dir_all(db_path.parent().unwrap()).ok();
             let conn = rusqlite::Connection::open(&db_path)
                 .map_err(|e| format!("Failed to open SQLite for cmdlet_reference: {}", e))?;
