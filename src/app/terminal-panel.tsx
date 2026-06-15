@@ -128,19 +128,34 @@ function EntryRow({ entry }: { entry: TerminalEntry }) {
             fontFamily: ss.fontMono,
             fontSize: 10,
             lineHeight: 1.55,
-            maxHeight: 120,
+            maxHeight: 180,
             overflowY: "auto",
             whiteSpace: "pre-wrap",
             wordBreak: "break-all",
           }}
         >
-          {entry.stdout && (
-            <div style={{ color: ss.ledGreen }}>
-              {entry.stdout}
-            </div>
-          )}
+          {/* Color-coded lines by prefix — same style as the old inline PsPanel */}
+          {entry.stdout.split("\n").map((line, i) => {
+            const prefix = line.startsWith("[RUN]") ? "[RUN]"
+              : line.startsWith("[OUT]") ? "[OUT]"
+              : line.startsWith("[OK]") ? "[OK]"
+              : line.startsWith("[ERR]") ? "[ERR]"
+              : line.startsWith("[WARN]") ? "[WARN]"
+              : null;
+            const color = prefix === "[RUN]" ? ss.accentBlue
+              : prefix === "[OUT]" ? ss.ledGreen
+              : prefix === "[OK]" ? ss.ledGreen
+              : prefix === "[ERR]" ? ss.ledRed
+              : prefix === "[WARN]" ? ss.ledYellow
+              : "#6e7681";
+            return (
+              <div key={i} style={{ padding: "1px 0", color }}>
+                {line}
+              </div>
+            );
+          })}
           {entry.stderr && (
-            <div style={{ color: ss.ledRed, marginTop: entry.stdout ? 4 : 0 }}>
+            <div style={{ color: ss.ledRed, marginTop: 4 }}>
               {entry.stderr}
             </div>
           )}

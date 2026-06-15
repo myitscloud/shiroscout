@@ -27,7 +27,35 @@ export function useTrackPs(opts: TrackPsOptions) {
       const id = startEntry(command, opts.page);
       try {
         const result = await runPs(command, opts.target, opts.timeoutSecs);
-        finishEntry(id, result);
+        // Build styled output for the terminal panel — same format the old
+        // inline PsPanel used, so techs see color-coded [RUN]/[OUT]/[OK]/[ERR] lines.
+        const lines: string[] = [];
+        lines.push(`[RUN]  ${command.substring(0, 90)}${command.length > 90 ? "…" : ""}`);
+        if (result.stdout) {
+          result.stdout
+            .split("\n")
+            .filter(Boolean)
+            .slice(0, 20)
+            .forEach((l) => lines.push(`[OUT]  ${l.trim()}`));
+        }
+        if (result.stderr) {
+          result.stderr
+            .split("\n")
+            .filter(Boolean)
+            .slice(0, 8)
+            .forEach((l) => lines.push(`[WARN] ${l.trim()}`));
+        }
+        if (result.success) {
+          lines.push(`[OK]   completed (${result.duration_ms}ms) · exit ${result.exit_code}`);
+        } else {
+          lines.push(`[ERR]  failed (${result.duration_ms}ms) · exit ${result.exit_code}`);
+        }
+        const styled: PsResult = {
+          ...result,
+          stdout: lines.join("\n"),
+          stderr: "",
+        };
+        finishEntry(id, styled);
         return result;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
