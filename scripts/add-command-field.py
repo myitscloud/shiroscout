@@ -3,7 +3,9 @@
 
 import re
 
-path = "src-tauri/src/health_snapshot.rs"
+BASE = "C:/Powershell-React-Material-Dashboard/shiroscout"
+path = f"{BASE}/src-tauri/src/health_snapshot.rs"
+
 with open(path, "r", encoding="utf-8", errors="replace", newline="") as f:
     content = f.read()
 
