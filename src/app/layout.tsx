@@ -23,7 +23,7 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
         <ShiroSidenav />
 
         {/* Center Content */}
-        <main className="flex-1 overflow-auto bg-background p-4">
+        <main id="shiroscout-main" className="flex-1 overflow-auto bg-background p-4">
           {children}
         </main>
       </div>

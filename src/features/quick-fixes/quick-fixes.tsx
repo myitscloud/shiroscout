@@ -435,60 +435,33 @@ function FixGroupCard({
   );
 }
 
-// ─── PS output panel ──────────────────────────────────────────
-function PsPanel({ lines }: { lines: string[] }) {
-  return (
-    <div style={{ background: "#090c10", border: "1px solid #1f2937", borderRadius: 6, padding: "10px 12px", fontFamily: ss.fontMono, fontSize: 10, maxHeight: 160, overflowY: "auto", marginTop: 14, minHeight: 38 }}>
-      {lines.length === 0 ? (
-        <div style={{ color: "#2d333b", userSelect: "none" }}>— output panel — commands will appear here —</div>
-      ) : (
-        lines.map((line, i) => (
-          <div key={i} style={{ padding: "1px 0", lineHeight: 1.6, color: line.startsWith("[OK]") ? ss.ledGreen : line.startsWith("[ERR]") ? ss.ledRed : line.startsWith("[RUN]") ? ss.accentBlue : line.startsWith("[WARN]") ? ss.ledYellow : "#6e7681" }}>
-            {line}
-          </div>
-        ))
-      )}
-    </div>
-  );
-}
-
 // ─── Main Fix Library page ────────────────────────────────────
 export default function FixLibrary() {
   const { pcName, addLog } = useEnvironment();
   const [runMap, setRunMap] = useState<RunMap>({});
 
   useEffect(() => { setRunMap({}); }, [pcName]);
-  const [psLines, setPsLines] = useState<string[]>([]);
   const trackPs = useTrackPs({ page: "fix-library", timeoutSecs: 30 });
 
   const setStatus = useCallback((label: string, status: RunStatus) => {
     setRunMap((prev) => ({ ...prev, [label]: status }));
   }, []);
 
-  const appendPs = useCallback((line: string) => {
-    setPsLines((prev) => [line, ...prev].slice(0, 100));
-  }, []);
-
   const runFix = useCallback(async (label: string, cmd: string) => {
     setStatus(label, "running");
     addLog("log-info", `[RUN] ${label}`);
-    appendPs(`[RUN] ${label}`);
-    appendPs(`> ${cmd.substring(0, 90)}${cmd.length > 90 ? "…" : ""}`);
     try {
       const result = await trackPs(cmd);
-      if (result.stdout) { result.stdout.split("\n").filter(Boolean).slice(0, 10).forEach((l) => appendPs(`[OUT] ${l.trim()}`)); }
-      if (result.stderr) { const warn = result.stderr.split("\n")[0].trim(); if (warn) { appendPs(`[WARN] ${warn}`); addLog("log-warn", `[WARN] ${label}: ${warn.substring(0, 80)}`); } }
+      if (result.stderr) { const warn = result.stderr.split("\n")[0].trim(); if (warn) { addLog("log-warn", `[WARN] ${label}: ${warn.substring(0, 80)}`); } }
       if (!result.success) { throw new Error(result.stderr?.split("\n")[0] || "Command failed"); }
-      appendPs(`[OK]  ${label} completed (${result.duration_ms}ms)`);
       addLog("log-ok", `[OK] ${label} completed (${result.duration_ms}ms)`);
       setStatus(label, "done");
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      appendPs(`[ERR] ${label}: ${msg}`);
       addLog("log-err", `[ERR] ${label} failed: ${msg}`);
       setStatus(label, "error");
     }
-  }, [addLog, appendPs, setStatus]);
+  }, [addLog, setStatus]);
 
   const sharedProps = { runMap, onRun: runFix };
 
@@ -507,11 +480,6 @@ export default function FixLibrary() {
             🟢 SAFE = Read-only / no changes &nbsp;|&nbsp; 🟡 CAUTION = Modifies system &nbsp;|&nbsp; 🔴 HIGH RISK = Destructive / irreversible
           </div>
         </div>
-        {psLines.length > 0 && (
-          <button onClick={() => setPsLines([])} style={{ background: ss.bgRaised, border: `1px solid ${ss.border}`, borderRadius: 6, padding: "5px 12px", fontSize: 11, color: ss.textSecondary, cursor: "pointer", fontFamily: ss.fontUI }}>
-            Clear Output
-          </button>
-        )}
       </div>
 
       <div style={{ display: "flex", gap: 14, marginBottom: 12, paddingLeft: 2, alignItems: "center" }}>
@@ -522,7 +490,7 @@ export default function FixLibrary() {
           </div>
         ))}
         <div style={{ flex: 1 }} />
-        <button onClick={() => { setRunMap({}); setPsLines([]); }} style={{ display: "flex", alignItems: "center", gap: 4, background: ss.bgRaised, border: `1px solid ${Object.values(runMap).some(s => s === "done" || s === "error") ? ss.accentBlueBorder : ss.border}`, borderRadius: 5, padding: "4px 10px", fontSize: 10, color: Object.values(runMap).some(s => s === "done" || s === "error") ? ss.accentBlue : ss.textMuted, cursor: Object.values(runMap).some(s => s === "done" || s === "error") ? "pointer" : "default", fontFamily: ss.fontUI, whiteSpace: "nowrap", opacity: Object.values(runMap).some(s => s === "done" || s === "error") ? 1 : 0.5 }}>
+        <button onClick={() => { setRunMap({}); }} style={{ display: "flex", alignItems: "center", gap: 4, background: ss.bgRaised, border: `1px solid ${Object.values(runMap).some(s => s === "done" || s === "error") ? ss.accentBlueBorder : ss.border}`, borderRadius: 5, padding: "4px 10px", fontSize: 10, color: Object.values(runMap).some(s => s === "done" || s === "error") ? ss.accentBlue : ss.textMuted, cursor: Object.values(runMap).some(s => s === "done" || s === "error") ? "pointer" : "default", fontFamily: ss.fontUI, whiteSpace: "nowrap", opacity: Object.values(runMap).some(s => s === "done" || s === "error") ? 1 : 0.5 }}>
           <svg fill="none" height="10" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="10"><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10" /></svg>
           Reset Session
         </button>
@@ -545,7 +513,13 @@ export default function FixLibrary() {
       </div>
 
       <FixGroupCard group={HIGH_RISK_GROUP} {...sharedProps} columns={3} />
-      <PsPanel lines={psLines} />
+
+      <div style={{ marginTop: 18, padding: "10px 14px", background: ss.bgSurface, border: `1px solid ${ss.border}`, borderRadius: 6, fontSize: 11, color: ss.textMuted, fontFamily: ss.fontUI, display: "flex", alignItems: "center", gap: 8 }}>
+        <svg fill="none" height="13" stroke={ss.accentBlue} strokeWidth="2" viewBox="0 0 24 24" width="13">
+          <polyline points="4 17 10 11 4 5" /><line x1="12" x2="20" y1="19" y2="19" />
+        </svg>
+        Command output appears in the <strong style={{ color: ss.textSecondary }}>central Terminal panel</strong> at the bottom of the screen — expand it to view full stdout/stderr.
+      </div>
     </div>
   );
 }

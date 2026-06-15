@@ -21,6 +21,7 @@ mod audit;
 mod rate_limiter;
 mod cmd_catalog;
 mod health_snapshot;
+mod screenshot;
 
 use ps::{PsOptions, PsResult};
 use cmd_catalog::{CommandCategory, find_command};
@@ -39,7 +40,7 @@ use crate::gp::{
 use tauri::Manager;
 use std::sync::Mutex;
 
-// ─── Log entry (used by export_logs) ─────────────────────────
+// â”€â”€â”€ Log entry (used by export_logs) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 #[derive(Debug, serde::Deserialize, serde::Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct LogEntry {
@@ -50,8 +51,8 @@ pub struct LogEntry {
     pub message:   String,
 }
 
-// ─── App state ────────────────────────────────────────────────
-// Minimal — LLM state is now stateless (key loaded from keyring per call).
+// â”€â”€â”€ App state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Minimal â€” LLM state is now stateless (key loaded from keyring per call).
 // attestation cache stores the result of environment attestation at startup.
 // audit_logger and rate_limiter are shared across all Tauri commands.
 pub(crate) struct AppState {
@@ -60,9 +61,9 @@ pub(crate) struct AppState {
     pub(crate) rate_limiter: rate_limiter::RateLimiter,
 }
 
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 //  POWERSHELL COMMANDS
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 #[tauri::command]
 async fn run_ps(
@@ -119,10 +120,10 @@ async fn ping_host(host: String) -> u64 {
     ps::ping_host(&host).await.unwrap_or(0)
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  COMMAND CATALOG (Allowlist-based PS execution — Issue #121)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  COMMAND CATALOG (Allowlist-based PS execution â€” Issue #121)
 //  Replaces the denylist-only run_ps with a named-command catalog.
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 /// Execute a named command from the allowlist catalog.
 /// Only commands registered in cmd_catalog can be executed.
@@ -233,9 +234,9 @@ async fn run_ai_ps(
     Ok(result)
 }
 
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 //  LOCAL USER MANAGEMENT
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 /// Validate a Windows local username: only `[a-zA-Z0-9._-]`, max 20 chars, non-empty.
 /// Prevents shell injection when the name is interpolated into PS commands.
@@ -357,7 +358,7 @@ async fn enable_local_user(state: tauri::State<'_, AppState>, username: String) 
 
 /// Reset a local user's password. Optionally force a change on next logon.
 ///
-/// The password is never interpolated raw — it is passed through
+/// The password is never interpolated raw â€” it is passed through
 /// `ps::shell_escape_single` which wraps in single quotes and doubles any embedded
 /// single quotes, preventing injection into the PowerShell command string.
 #[tauri::command]
@@ -376,7 +377,7 @@ async fn reset_local_user_password(
     let escaped_user = ps::shell_escape_single(&username);
     let escaped_pw = ps::shell_escape_single(&new_password);
 
-    // must_change is a Rust bool — safe to interpolate directly (no user input).
+    // must_change is a Rust bool â€” safe to interpolate directly (no user input).
     let must_change_cmd = if must_change {
         format!(
             "; Set-LocalUser -Name {escaped_user} -PasswordNeverExpires $false -ErrorAction Stop"
@@ -417,9 +418,9 @@ async fn check_ps7() -> Result<bool, String> {
     Ok(result.success && result.stdout.trim() == "True")
 }
 
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 //  SERVICE MANAGEMENT (local + remote)
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct ServiceInfo {
@@ -516,9 +517,9 @@ async fn restart_service(state: tauri::State<'_, AppState>, name: String, target
     Ok(())
 }
 
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 //  SCHEDULED TASKS MANAGEMENT (local + remote)
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct ScheduledTaskInfo {
@@ -643,9 +644,9 @@ async fn disable_scheduled_task(state: tauri::State<'_, AppState>, name: String,
     Ok(())
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  REMOTE TOOLS — RDP, Wake-on-LAN, port connectivity
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  REMOTE TOOLS â€” RDP, Wake-on-LAN, port connectivity
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 /// Validate a hostname: only `[a-zA-Z0-9._-]`, max 253 chars, non-empty.
 /// Returns the trimmed hostname on success, error string on failure.
@@ -698,7 +699,7 @@ fn launch_rdp(hostname: String) -> Result<String, String> {
 
         std::process::Command::new("mstsc.exe")
             .spawn()
-            .map(|_| "RDP client launched (blank — enter target manually)".to_string())
+            .map(|_| "RDP client launched (blank â€” enter target manually)".to_string())
             .map_err(|e| format!("Failed to launch mstsc.exe: {e}"))
     } else {
         let safe_host = validate_hostname(host)?;
@@ -791,12 +792,12 @@ async fn test_port_connectivity(
     Ok(results)
 }
 
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 //  ENVIRONMENT DETECTION
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 // FIX: detect_environment returns EnvironmentResult directly (not Result<>)
-// so no .map_err() or .or_else() needed — just await and return.
+// so no .map_err() or .or_else() needed â€” just await and return.
 #[tauri::command]
 async fn run_environment_detection(
     target:       Option<String>,
@@ -806,9 +807,9 @@ async fn run_environment_detection(
     environment::detect_environment(target_ref, is_localhost).await
 }
 
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 //  FIX HISTORY DATABASE
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 #[tauri::command]
 async fn save_fix_record(record: FixRecord) -> Result<i64, String> {
@@ -845,9 +846,9 @@ async fn clear_fix_history(state: tauri::State<'_, AppState>) -> Result<usize, S
     clear_history().map_err(|e| e.to_string())
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  LLM / AI COMMANDS  (Multi-provider — config-driven)
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  LLM / AI COMMANDS  (Multi-provider â€” config-driven)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 /// Extract all hex error codes (0xXXXXXXXX) from a string using simple scanning.
 fn extract_hex_codes(haystack: &str) -> Vec<String> {
@@ -910,10 +911,10 @@ async fn get_primary_provider(app: tauri::AppHandle) -> Result<Box<dyn llm::LlmP
         .join("config.json");
     let cfg = load_config_from_path(&config_path).await?;
     llm::build_primary_from_config(&cfg)
-        .ok_or_else(|| "No primary LLM provider configured. Go to Settings → LLM Providers to enable one.".to_string())
+        .ok_or_else(|| "No primary LLM provider configured. Go to Settings â†’ LLM Providers to enable one.".to_string())
 }
 
-/// Structured response from ai_chat — includes the raw chat text AND
+/// Structured response from ai_chat â€” includes the raw chat text AND
 /// any validated fixIds extracted from the response for Fix It buttons.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -935,7 +936,7 @@ struct RcaFixCommandSlim {
 }
 
 /// Scan raw chat response text for known fixIds and extract them as validated commands.
-/// Only fixIds present in rca::valid_fix_ids() are returned — hallucinated commands are ignored.
+/// Only fixIds present in rca::valid_fix_ids() are returned â€” hallucinated commands are ignored.
 fn extract_fix_ids_from_chat(content: &str) -> Vec<RcaFixCommandSlim> {
     let mut commands = Vec::new();
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -958,12 +959,12 @@ fn extract_fix_ids_from_chat(content: &str) -> Vec<RcaFixCommandSlim> {
 }
 
 /// General-purpose chat endpoint. Uses the multi-provider config to route
-/// to whichever provider is set as primary (★) in Settings → LLM Providers.
+/// to whichever provider is set as primary (â˜…) in Settings â†’ LLM Providers.
 ///
 /// Returns a structured `AiChatResponse` with the raw chat text AND any
 /// validated fixIds extracted from the response for "Fix It" buttons.
 /// Chat is free-form (any URLs, references, explanations allowed), but
-/// only library-approved fixIds get execution buttons — no hallucinated
+/// only library-approved fixIds get execution buttons â€” no hallucinated
 /// PowerShell commands ever reach the UI as executable.
 #[tauri::command]
 async fn ai_chat(
@@ -1088,8 +1089,8 @@ User may optionally provide:
 
 [TASK SEQUENCE - EXECUTE IN THIS ORDER]
 Step 1: Scan log from beginning to end. Identify the FIRST line containing:
-       - exit code ≠ 0, or
-       - return value ≠ 0, or
+       - exit code â‰  0, or
+       - return value â‰  0, or
        - HRESULT failure (FAILED(), 0x8xxxxxxx), or
        - Keyword "FATAL", "ERROR", "FAILED", "ACCESS DENIED"
 
@@ -1242,7 +1243,7 @@ Optimize-Volume, Restart-Service, Stop-Process, etc. Always use native PS 7+
 cmdlets over legacy commands.
 "#;
 
-    // ── Ollama optimisation: use targeted event collector ──
+    // â”€â”€ Ollama optimisation: use targeted event collector â”€â”€
     // Local 0.5b-2b models choke on 15K+ tokens of raw events. We pre-filter to
     // known-problematic event IDs (Defender, Firewall, Disk, Service crashes, DNS)
     // and format as compact JSON. Cloud providers still get the full event dump.
@@ -1259,7 +1260,7 @@ cmdlets over legacy commands.
             json_str.len());
         json_str
     } else {
-        // Cloud provider — full event dump via existing filters
+        // Cloud provider â€” full event dump via existing filters
         let (_vm_description, vm_detected) = parse_vm_detection(&events);
         let filtered = if vm_detected {
             filter_vm_events(&events)
@@ -1283,7 +1284,7 @@ cmdlets over legacy commands.
         system_prompt.len(),
         user_message.len());
 
-    // ── Ollama: system prompt is baked into shiroscout-engine via Modelfile ──
+    // â”€â”€ Ollama: system prompt is baked into shiroscout-engine via Modelfile â”€â”€
     // Sending it again wastes 500+ tokens of CPU pre-fill.  Strip it and
     // cap output to 256 tokens for sub-2-second latency.
     let messages: Vec<llm::LlmMessage> = if is_ollama {
@@ -1350,7 +1351,7 @@ cmdlets over legacy commands.
         .map_err(|e: String| format!("AI returned non-JSON response (fallback also failed): {e}\n\nRaw response:\n{raw}"))
 }
 
-// ─── Diagnostic event collection ──────────────────────────────
+// â”€â”€â”€ Diagnostic event collection â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /// Collect recent error/warning events from System, Application, and Security
 /// event logs for AI analysis. Includes VM detection metadata and filters
@@ -1363,7 +1364,7 @@ async fn collect_diagnostic_events() -> Result<Vec<String>, String> {
 $ErrorActionPreference = 'Continue'
 $lines  = [System.Collections.Generic.List[string]]::new()
 
-# ─── VM Detection ───────────────────────────────────────────
+# â”€â”€â”€ VM Detection â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 $isVm  = $false
 $vmType = $null
 $vmGen  = $null
@@ -1395,13 +1396,13 @@ if ($isVm) {
     $lines.Add("VM_DETECTION: type=$vmType gen=$vmGen is_vm=true")
 }
 
-# ─── Event IDs to filter on VMs ─────────────────────────────
+# â”€â”€â”€ Event IDs to filter on VMs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 # Deduplicated: Event IDs that are strictly VM-expected (no overlapping categories)
 $vmIgnoreIds = @(15,16,17,19,20,32,33,34,35,36,37,38,39,40)
 # Narrowed: only patterns that are unambiguously VM/fake-hardware
 $vmIgnorePatterns = @('TPM','Trusted Platform Module','thermal zone','fan speed','hardware watchdog','machine check','temperature threshold','cooling device')
 
-# ─── Collect Events ─────────────────────────────────────────
+# â”€â”€â”€ Collect Events â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 $logs = @('System', 'Application', 'Security')
 $filtered = 0
 foreach ($log in $logs) {
@@ -1495,7 +1496,7 @@ fn filter_vm_events(events: &[String]) -> Vec<String> {
     }).cloned().collect()
 }
 
-// ─── Multi-provider LLM management commands ───────────────────
+// â”€â”€â”€ Multi-provider LLM management commands â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /// Test connection to a specific LLM provider by its ID.
 /// Loads the provider entry from saved config, then probes its API endpoint.
@@ -1604,12 +1605,12 @@ async fn load_llm_config(app: tauri::AppHandle) -> Result<LlmConfigPayload, Stri
 /// Timeout: 10 seconds.
 ///
 /// `encryption` must be one of: `"none"` | `"starttls"` | `"ssl_tls"`.
-/// - `"none"` — plaintext (port 25 / Mailpit 1025 / internal relays)
-/// - `"starttls"` — STARTTLS upgrade on submission port 587
-/// - `"ssl_tls"` — implicit TLS on port 465
+/// - `"none"` â€” plaintext (port 25 / Mailpit 1025 / internal relays)
+/// - `"starttls"` â€” STARTTLS upgrade on submission port 587
+/// - `"ssl_tls"` â€” implicit TLS on port 465
 ///
 /// When `subject` and `body` are provided they override the built-in test
-/// message — this lets the Tickets page send real ticket emails through
+/// message â€” this lets the Tickets page send real ticket emails through
 /// the same command instead of needing a separate endpoint.
 ///
 /// Authentication: when `username` and `password` are both non-empty, the
@@ -1639,7 +1640,7 @@ async fn test_smtp_connection(
     };
     use std::time::Duration;
 
-    // Build the email — use custom subject/body when provided, else test defaults.
+    // Build the email â€” use custom subject/body when provided, else test defaults.
     let subject_str = subject.unwrap_or_else(|| "ShiroScout SMTP Test".into());
     let body_str = body.unwrap_or_else(|| "This is a ShiroScout SMTP connectivity test.".into());
     let email = Message::builder()
@@ -1655,7 +1656,7 @@ async fn test_smtp_connection(
     // needed, THEN call .build() to construct the final transport.
     let mut builder = match encryption.as_str() {
         "none" => {
-            // Plaintext — no TLS at all. Useful for Mailpit, Docker, internal relays.
+            // Plaintext â€” no TLS at all. Useful for Mailpit, Docker, internal relays.
             AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&server)
         }
         "ssl_tls" => {
@@ -1699,9 +1700,9 @@ async fn get_api_key_status() -> Result<bool, String> {
     Ok(llm::api_key_exists())
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  SERVICENOW / JIRA WEBHOOK COMMANDS (Phase 2 — Item 6)
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  SERVICENOW / JIRA WEBHOOK COMMANDS (Phase 2 â€” Item 6)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 /// Test ServiceNow connection by querying the REST API table endpoint.
 /// Returns "OK" on success or a descriptive error string on failure.
@@ -1896,12 +1897,12 @@ async fn send_to_jira(
     }
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  APP CONFIG — async I/O via tokio::fs, path via AppHandle
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  APP CONFIG â€” async I/O via tokio::fs, path via AppHandle
 //  (fixes #7 std::fs blocking, #8 path casing, #9 AppHandle path)
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
-/// Shared helper — read and deserialise a config file from an explicit path.
+/// Shared helper â€” read and deserialise a config file from an explicit path.
 /// Returns `AppConfig::default()` when the file does not exist yet.
 /// Both `load_config` and `save_config` call this so the read logic is not duplicated (issue #24).
 pub(crate) async fn load_config_from_path(config_path: &std::path::Path) -> Result<config::AppConfig, String> {
@@ -1945,7 +1946,7 @@ async fn save_config(state: tauri::State<'_, AppState>, config: config::AppConfi
         .map_err(|e| e.to_string())
 }
 
-// ─── API key management ───────────────────────────────────────
+// â”€â”€â”€ API key management â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 #[tauri::command]
 async fn save_api_key(state: tauri::State<'_, AppState>, provider_id: String, api_key: String) -> Result<(), String> {
@@ -1965,7 +1966,7 @@ async fn save_api_key(state: tauri::State<'_, AppState>, provider_id: String, ap
 // keyring directly. If the frontend needs to confirm a key works, route through
 // a backend command that uses the key server-side (e.g. ai_chat, test_smtp_connection).
 
-// FIX: delete_credential → delete_password for keyring v2
+// FIX: delete_credential â†’ delete_password for keyring v2
 #[tauri::command]
 async fn delete_api_key(state: tauri::State<'_, AppState>, provider_id: String) -> Result<(), String> {
     check_authorized(&state)?;
@@ -1974,7 +1975,7 @@ async fn delete_api_key(state: tauri::State<'_, AppState>, provider_id: String) 
     entry.delete_password().map_err(|e| e.to_string())
 }
 
-// ─── SMTP password keyring management (#99) ──────────────────
+// â”€â”€â”€ SMTP password keyring management (#99) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /// Store the SMTP password in the OS keyring (service = "shiroscout", account = "smtp_password").
 /// This replaces the old plaintext storage in config.json.
@@ -1995,7 +1996,7 @@ async fn delete_smtp_password(state: tauri::State<'_, AppState>) -> Result<(), S
     check_authorized(&state)?;
     let entry = keyring::Entry::new("shiroscout", "smtp_password")
         .map_err(|e| format!("Keyring error: {e}"))?;
-    // Ignore "not found" errors — the goal is to ensure no password remains.
+    // Ignore "not found" errors â€” the goal is to ensure no password remains.
     let _ = entry.delete_password();
     Ok(())
 }
@@ -2012,7 +2013,7 @@ async fn smtp_password_exists() -> Result<bool, String> {
     }
 }
 
-/// Load the SMTP password from the OS keyring (Rust-side only — never exposed to frontend).
+/// Load the SMTP password from the OS keyring (Rust-side only â€” never exposed to frontend).
 fn load_smtp_password() -> Option<String> {
     keyring::Entry::new("shiroscout", "smtp_password")
         .ok()
@@ -2020,10 +2021,10 @@ fn load_smtp_password() -> Option<String> {
         .filter(|pw| !pw.is_empty())
 }
 
-// ─── Embedded health-check script (Tier 1.2) ────────────────
+// â”€â”€â”€ Embedded health-check script (Tier 1.2) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /// Run the embedded health-check.ps1 script and return its JSON output.
-/// The script is compiled into the binary via include_str!() — no file
+/// The script is compiled into the binary via include_str!() â€” no file
 /// on disk to tamper with.
 #[tauri::command]
 async fn run_health_check() -> Result<String, String> {
@@ -2042,7 +2043,7 @@ async fn run_health_snapshot() -> Result<Vec<health_snapshot::HealthFinding>, St
     Ok(health_snapshot::run_health_snapshot().await)
 }
 
-// ─── Environment attestation (Tier 2.1) ──────────────────────
+// â”€â”€â”€ Environment attestation (Tier 2.1) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /// Run environment attestation. Returns whether this machine is authorized.
 /// Uses motherboard UUID + SHA-256 hash stored via DPAPI.
@@ -2058,7 +2059,7 @@ async fn run_attestation(
 }
 
 /// Return the cached attestation status (set at startup or by run_attestation).
-/// Does not re-run attestation — use run_attestation for that.
+/// Does not re-run attestation â€” use run_attestation for that.
 #[tauri::command]
 async fn get_attestation_status(
     state: tauri::State<'_, AppState>,
@@ -2078,7 +2079,7 @@ pub(crate) fn check_authorized(state: &tauri::State<'_, AppState>) -> Result<(),
     match guard.as_ref() {
         Some(r) if r.authorized => Ok(()),
         Some(r) => Err(format!(
-            "Unauthorized machine — {}. Read-only features are still available.",
+            "Unauthorized machine â€” {}. Read-only features are still available.",
             r.reason
         )),
         None => Err(
@@ -2088,9 +2089,9 @@ pub(crate) fn check_authorized(state: &tauri::State<'_, AppState>) -> Result<(),
     }
 }
 
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 //  LOG EXPORT
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -2211,9 +2212,9 @@ async fn export_logs(
     }
 }
 
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 //  POWERSHELL CMDLET REFERENCE (Tier 3)
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 /// Query a single PowerShell cmdlet reference by exact name.
 #[tauri::command]
@@ -2242,9 +2243,9 @@ fn list_cmdlets(
     list_all_cmdlets_impl(&db)
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  TRIAGE AGENT (Phase 1 — Two-Agent Pipeline)
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  TRIAGE AGENT (Phase 1 â€” Two-Agent Pipeline)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 /// Quick scan: System, Application, Security logs only (Tier 1).
 /// Returns filtered events with PII redacted and noise categorized.
@@ -2254,7 +2255,7 @@ async fn triage_quick_scan(hours_back: Option<u32>) -> Result<triage::TriageResu
     triage::quick_scan(hours).await
 }
 
-/// Deep scan: all available logs (Tier 2 — 25+ logs).
+/// Deep scan: all available logs (Tier 2 â€” 25+ logs).
 /// Returns filtered events with PII redacted and noise categorized.
 #[tauri::command]
 async fn triage_deep_scan(hours_back: Option<u32>) -> Result<triage::TriageResult, String> {
@@ -2262,9 +2263,9 @@ async fn triage_deep_scan(hours_back: Option<u32>) -> Result<triage::TriageResul
     triage::deep_scan(hours).await
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  RCA AGENT (Phase 2 — Two-Agent Pipeline)
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  RCA AGENT (Phase 2 â€” Two-Agent Pipeline)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 /// Quick scan + RCA: Triage quick scan followed by RCA analysis.
 #[tauri::command]
@@ -2360,9 +2361,9 @@ async fn rca_analyze(
     .await
 }
 
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 //  SCCM / CONFIGMGR COMMANDS (Phase 2)
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 /// Trigger a ConfigMgr client schedule by its schedule ID GUID.
 #[tauri::command]
@@ -2415,15 +2416,15 @@ async fn sccm_check_health() -> Result<sccm::SccmHealthStatus, String> {
     sccm::check_health().await
 }
 
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 //  APP ENTRY POINT
-// ═══════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 
 // Admin elevation is now enforced by the embedded Windows manifest
-// (ShiroScout.exe.manifest → requireAdministrator).  Windows triggers
+// (ShiroScout.exe.manifest â†’ requireAdministrator).  Windows triggers
 // a single UAC prompt at launch; after that every PS command runs elevated.
-// The old is_elevated() soft warning has been removed — the manifest
+// The old is_elevated() soft warning has been removed â€” the manifest
 // guarantees the process token is already elevated before main() runs.
 
 fn main() {
@@ -2432,11 +2433,11 @@ fn main() {
     }
 
     // Run attestation BEFORE opening the window so destructive commands are gated from the start.
-    // Unauthorized machines get read-only access — this is non-blocking (we never exit).
+    // Unauthorized machines get read-only access â€” this is non-blocking (we never exit).
     let attest_result = attestation::attest_environment();
     if !attest_result.authorized {
         eprintln!(
-            "WARNING: Machine attestation failed — {}. Read-only mode.",
+            "WARNING: Machine attestation failed â€” {}. Read-only mode.",
             attest_result.reason
         );
     }
@@ -2471,7 +2472,7 @@ fn main() {
             get_local_hostname,
             ping_host,
             check_ps7,
-            // Command catalog (allowlist-based PS execution — Issue #121)
+            // Command catalog (allowlist-based PS execution â€” Issue #121)
             execute_catalog_command,
             list_catalog_commands,
             run_ai_ps,
@@ -2533,27 +2534,29 @@ fn main() {
             // Attestation
             run_attestation,
             get_attestation_status,
+            // Screenshot
+            screenshot::save_screenshot,
             // Log export
             export_logs,
             // Cmdlet reference (Tier 3)
             query_cmdlet,
             search_cmdlets,
             list_cmdlets,
-            // ── Triage Agent (Phase 1) ─────────────────────
+            // â”€â”€ Triage Agent (Phase 1) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             triage_quick_scan,
             triage_deep_scan,
-            // ── RCA Agent (Phase 2) ────────────────────────
+            // â”€â”€ RCA Agent (Phase 2) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             rca_quick_scan,
             rca_deep_scan,
             rca_analyze,
-            // ── AD User Management (Phase 2) ───────────────
+            // â”€â”€ AD User Management (Phase 2) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             ad_search_users,
             ad_unlock_user,
             ad_enable_user,
             ad_disable_user,
             ad_reset_password,
             ad_get_user_properties,
-            // ── Group Policy (Phase 2) ─────────────────────
+            // â”€â”€ Group Policy (Phase 2) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             gp_run_update,
             gp_get_result,
             gp_get_html_report,
@@ -2568,7 +2571,7 @@ fn main() {
             gp_check_gpo_errors,
             gp_list_logon_scripts,
             gp_check_domain_shares,
-            // ── Commands from commands.rs (system queries) ──
+            // â”€â”€ Commands from commands.rs (system queries) â”€â”€
             commands::get_dashboard_stats,
             commands::get_dashboard_issues,
             commands::get_processes,
@@ -2586,25 +2589,25 @@ fn main() {
             commands::get_installed_software,
             commands::get_security_logs,
             commands::execute_fix,
-            // ── Remote Registry Browser (Item 3) ────────────
+            // â”€â”€ Remote Registry Browser (Item 3) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             commands::get_registry_keys,
             commands::get_registry_values,
             commands::set_registry_value,
             commands::delete_registry_value,
             commands::delete_registry_key,
-            // ── File Explorer Integration (Item 8) ──────────
+            // â”€â”€ File Explorer Integration (Item 8) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             commands::get_directory_contents,
             commands::get_file_info,
             commands::open_file_location,
             commands::delete_file,
             commands::copy_file,
             commands::move_file,
-            // ── ServiceNow / Jira Webhooks (Phase 2 — Item 6) ──
+            // â”€â”€ ServiceNow / Jira Webhooks (Phase 2 â€” Item 6) â”€â”€
             test_servicenow_connection,
             send_to_servicenow,
             test_jira_connection,
             send_to_jira,
-            // ── SCCM / ConfigMgr (Phase 2) ─────────────────────
+            // â”€â”€ SCCM / ConfigMgr (Phase 2) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             sccm_trigger_schedule,
             sccm_get_updates,
             sccm_get_software_center,

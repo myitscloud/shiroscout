@@ -12,6 +12,7 @@ import {
   checkWorkstationFeatures,
   launchRdp,
   runPs,
+  saveScreenshot,
   type WorkstationFeatures,
 } from "@/lib/tauri-commands";
 import {
@@ -1036,6 +1037,78 @@ export function ShiroNavbar() {
             <path d="M15 8l-3 3 3 3M9 11h6" />
           </svg>
           RDP
+        </NavBtn>
+
+        {/* Screenshot — full scroll capture */}
+        <NavBtn
+          onClick={() => {
+            const main = document.getElementById("shiroscout-main");
+            if (!main) {
+              addLog("log-err", "[Screenshot] Main content area not found");
+              return;
+            }
+            addLog("log-info", "[Screenshot] Capturing full page…");
+            import("html2canvas").then(({ default: html2canvas }) => {
+              html2canvas(main, {
+                scrollY: 0,
+                windowWidth: main.scrollWidth,
+                windowHeight: main.scrollHeight,
+                useCORS: true,
+                allowTaint: true,
+                backgroundColor: "#0d1117",
+                onclone: (clonedDoc) => {
+                  // 1) Expand main element so ALL scrollable content is rendered.
+                  const clonedMain = clonedDoc.getElementById("shiroscout-main");
+                  if (clonedMain) {
+                    clonedMain.style.overflow = "visible";
+                    clonedMain.style.maxHeight = "none";
+                    clonedMain.style.height = "auto";
+                  }
+                  // 2) Remove overflow-hidden from flex container so full height renders.
+                  const flexParent = clonedMain?.parentElement;
+                  if (flexParent && flexParent.className.includes("overflow-hidden")) {
+                    flexParent.style.overflow = "visible";
+                    flexParent.style.height = "auto";
+                  }
+                  // 3) Strip oklch() from <style> elements (Tailwind v4 → html2canvas incompat).
+                  clonedDoc.querySelectorAll("style").forEach((el) => {
+                    if (el.textContent?.includes("oklch(")) {
+                      el.textContent = el.textContent.replace(/oklch\([^)]+\)/g, "#4a5568");
+                    }
+                  });
+                  // 4) Strip oklch() from inline style attributes.
+                  clonedDoc.querySelectorAll("[style]").forEach((el) => {
+                    const s = (el as HTMLElement).style.cssText;
+                    if (s.includes("oklch(")) {
+                      (el as HTMLElement).style.cssText = s.replace(/oklch\([^)]+\)/g, "#4a5568");
+                    }
+                  });
+                },
+              }).then((canvas) => {
+                const dataUrl = canvas.toDataURL("image/png");
+                // Copy to clipboard
+                canvas.toBlob((blob) => {
+                  if (blob) {
+                    navigator.clipboard.write([new ClipboardItem({ "image/png": blob })])
+                      .then(() => addLog("log-info", "[Screenshot] Copied to clipboard"))
+                      .catch(() => addLog("log-warn", "[Screenshot] Clipboard copy failed (saved to disk)"));
+                  }
+                }, "image/png");
+                // Save to disk
+                saveScreenshot(dataUrl)
+                  .then((path) => addLog("log-ok", `[Screenshot] Saved: ${path}`))
+                  .catch((err) => addLog("log-err", `[Screenshot] Save failed: ${err}`));
+              }).catch((err) => addLog("log-err", `[Screenshot] Capture failed: ${err}`));
+            });
+          }}
+          title="Screenshot full scroll area"
+        >
+          <svg fill="none" height="13" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="13">
+            <rect height="14" rx="2" width="20" x="2" y="3" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <path d="M21 15l-5-5L5 21" />
+          </svg>
+          Snap
         </NavBtn>
 
         {/* Settings */}

@@ -866,3 +866,8 @@ export async function moveFile(source: string, destination: string): Promise<voi
   return safeInvoke<void>("move_file", { source, destination });
 }
 
+/** Save a screenshot (base64 PNG data URL) to C:\ShiroScout_Logs\screenshots\ */
+export async function saveScreenshot(dataUrl: string): Promise<string> {
+  return safeInvoke<string>("save_screenshot", { dataUrl });
+}
+
