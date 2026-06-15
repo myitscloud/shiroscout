@@ -44,7 +44,7 @@ const BUILTIN_COMMANDS: Record<string, (args: string[]) => string> = {
 
 // ─── Cmds handler (async, triggers on "cmds" in execute flow) ──
 
-const MAX_SCRIPT_PREVIEW = 120;
+const SCRIPT_MAX_LINE = 95;
 
 async function handleCmdsCommand(addEntry: (e: { type: ConsoleEntry["type"]; text: string }) => void) {
   try {
@@ -59,16 +59,34 @@ async function handleCmdsCommand(addEntry: (e: { type: ConsoleEntry["type"]; tex
       lines.push(
         `  ${num}. ${c.name.padEnd(30)} [${c.category}]  ⏱ ${c.timeout_secs}s`,
       );
-      const scriptOneLine = c.script.replace(/\s+/g, " ").trim();
-      const preview =
-        scriptOneLine.length > MAX_SCRIPT_PREVIEW
-          ? `${scriptOneLine.slice(0, MAX_SCRIPT_PREVIEW)}…`
-          : scriptOneLine;
-      lines.push(`       > ${preview}`);
+      // Print the full script — split by semicolons into logical segments,
+      // then word-wrap each segment to SCRIPT_MAX_LINE with hanging indent.
+      const parts = c.script.trim().split(";").map((s) => s.trim()).filter(Boolean);
+      for (let pi = 0; pi < parts.length; pi++) {
+        let chunk = parts[pi];
+        while (chunk.length > 0) {
+          // Try to break at a space boundary
+          let cut = SCRIPT_MAX_LINE;
+          if (chunk.length > SCRIPT_MAX_LINE) {
+            const space = chunk.lastIndexOf(" ", SCRIPT_MAX_LINE);
+            if (space > SCRIPT_MAX_LINE / 2) cut = space;
+          }
+          const segment = chunk.slice(0, cut).trim();
+          lines.push(`       ${segment}`);
+          chunk = chunk.slice(cut).trim();
+        }
+        // Add semicolons between parts for valid PS syntax when copy-pasted
+        if (pi < parts.length - 1) {
+          const last = lines[lines.length - 1];
+          if (last && !last.endsWith(";")) {
+            lines[lines.length - 1] = `${last};`;
+          }
+        }
+      }
       lines.push("");
     }
     lines.push(
-      "Copy the PowerShell line under any command and paste it into the console to run.",
+      "Copy the PowerShell block under any command and paste it into the console to run.",
     );
     addEntry({ type: "output", text: lines.join("\n") });
   } catch (e) {
