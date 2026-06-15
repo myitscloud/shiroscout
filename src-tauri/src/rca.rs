@@ -260,11 +260,15 @@ fn get_fix_ids_for_event(event_id: u32) -> Vec<String> {
 /// Validate and sanitize fix commands from the LLM output.
 ///
 /// For each fixCommand in the LLM output:
-/// - If the fixId is in the valid set → keep it as-is
+/// - If the fixId is in the valid set → resolve the actual PS command from the catalog
+///   (ignore whatever the LLM put in `command` — it sometimes echoes catalog names
+///    like `create_restore_point` instead of the actual PowerShell script)
 /// - If the fixId is empty or not in the valid set → strip it and try to look up
 ///   a safe fix from the event-fix-map.json based on the finding's relatedEventIds
 ///
-/// This ensures that hallucinated cmdlets like `Get-HardDisk` never reach the frontend.
+/// This ensures that hallucinated cmdlets like `Get-HardDisk` never reach the frontend,
+/// and that catalog names like `create_restore_point` are always resolved to real
+/// PowerShell commands like `Checkpoint-Computer -Description "ShiroScout"`.
 fn sanitize_fix_commands(
     llm_commands: Vec<RcaLlmFixCommand>,
     related_event_ids: &[u32],
@@ -277,9 +281,19 @@ fn sanitize_fix_commands(
         let fix_id = validate_fix_id(&cmd.fix_id);
         if !fix_id.is_empty() && !seen_fix_ids.contains(fix_id) {
             seen_fix_ids.insert(fix_id.to_string());
+            // Resolve the actual PS command from the catalog — the LLM may have
+            // echoed the catalog name (e.g. "create_restore_point") instead of
+            // the real PowerShell script.
+            let (actual_cmd, actual_desc) = resolve_fix_id(fix_id);
+            // Prefer the LLM's description if it wrote a meaningful one, otherwise use catalog
+            let desc = if cmd.description.len() > 10 && !cmd.description.contains("fix_id") {
+                cmd.description
+            } else {
+                actual_desc.to_string()
+            };
             sanitized.push(RcaFixCommand {
-                command: cmd.command,
-                description: cmd.description,
+                command: actual_cmd.to_string(),
+                description: desc,
                 is_known_fix: true,
                 fix_id: fix_id.to_string(),
             });
@@ -292,8 +306,9 @@ fn sanitize_fix_commands(
             for fix_id in get_fix_ids_for_event(event_id) {
                 if !seen_fix_ids.contains(&fix_id) {
                     seen_fix_ids.insert(fix_id.clone());
+                    let (actual_cmd, _desc) = resolve_fix_id(&fix_id);
                     sanitized.push(RcaFixCommand {
-                        command: String::new(), // command will be resolved by the frontend from fix_id
+                        command: actual_cmd.to_string(),
                         description: format!("Event ID {} → recommended fix: {}", event_id, fix_id),
                         is_known_fix: true,
                         fix_id,
