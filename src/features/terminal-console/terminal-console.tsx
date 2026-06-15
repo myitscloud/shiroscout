@@ -44,19 +44,32 @@ const BUILTIN_COMMANDS: Record<string, (args: string[]) => string> = {
 
 // ─── Cmds handler (async, triggers on "cmds" in execute flow) ──
 
+const MAX_SCRIPT_PREVIEW = 120;
+
 async function handleCmdsCommand(addEntry: (e: { type: ConsoleEntry["type"]; text: string }) => void) {
   try {
     const catalog = await listCatalogCommands();
-    const lines = [
+    const lines: string[] = [
       `ShiroScout Approved Commands (${catalog.length} total)`,
       "",
-      ...catalog.map(
-        (c, i) =>
-          `  ${String(i + 1).padStart(2)}. ${c.name.padEnd(30)} [${c.category}]  ${c.description}`,
-      ),
-      "",
-      "Type any approved command name to execute it via PowerShell.",
     ];
+    for (const c of catalog) {
+      const idx = catalog.indexOf(c) + 1;
+      const num = String(idx).padStart(2);
+      lines.push(
+        `  ${num}. ${c.name.padEnd(30)} [${c.category}]  ⏱ ${c.timeout_secs}s`,
+      );
+      const scriptOneLine = c.script.replace(/\s+/g, " ").trim();
+      const preview =
+        scriptOneLine.length > MAX_SCRIPT_PREVIEW
+          ? `${scriptOneLine.slice(0, MAX_SCRIPT_PREVIEW)}…`
+          : scriptOneLine;
+      lines.push(`       > ${preview}`);
+      lines.push("");
+    }
+    lines.push(
+      "Copy the PowerShell line under any command and paste it into the console to run.",
+    );
     addEntry({ type: "output", text: lines.join("\n") });
   } catch (e) {
     addEntry({
