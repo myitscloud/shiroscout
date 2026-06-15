@@ -5,6 +5,7 @@
 
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { AiAnalysisResult, DiagnosticResult, SmartDataRaw, SystemInfo } from "@/types/tauri-types";
+import { runWithTerminalReporting } from "@/lib/terminal-reporter";
 
 // ─── Retry options ──────────────────────────────────────────────
 export interface RetryOptions {
@@ -134,8 +135,13 @@ export async function listCatalogCommands(): Promise<CatalogCommandEntry[]> {
 
 // ─── PowerShell commands ──────────────────────────────────────
 
+/** Run arbitrary PowerShell via the Tauri PS bridge.
+ *  Every call is auto-reported to the central TerminalPanel (bottom of screen)
+ *  with styled [RUN]/[OUT]/[ERR]/[OK] lines. */
 export async function runPs(cmd: string, target?: string, timeoutSecs?: number): Promise<PsResult> {
-  return safeInvoke<PsResult>("run_ps", { cmd, target, timeoutSecs });
+  return runWithTerminalReporting(cmd, () =>
+    safeInvoke<PsResult>("run_ps", { cmd, target, timeoutSecs })
+  );
 }
 
 export async function getLocalHostname(): Promise<string> { return safeInvoke<string>("get_local_hostname"); }

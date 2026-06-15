@@ -9,9 +9,11 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useReducer,
 } from "react";
 import type { PsResult } from "@/lib/tauri-commands";
+import { setTerminalReporter } from "@/lib/terminal-reporter";
 
 // ─── Types ────────────────────────────────────────────────────
 
@@ -169,6 +171,13 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   const clearEntries = useCallback(() => {
     dispatch({ type: "CLEAR" });
   }, []);
+
+  // Wire the global reporter singleton so runPs() (imported by every page)
+  // can push entries into this provider without needing React hooks.
+  useEffect(() => {
+    setTerminalReporter({ startEntry, finishEntry, failEntry });
+    return () => setTerminalReporter(null);
+  }, [startEntry, finishEntry, failEntry]);
 
   return (
     <TerminalContext.Provider
