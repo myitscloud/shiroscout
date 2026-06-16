@@ -22,6 +22,7 @@ import {
   type HealthFinding,
   type RcaResult,
 } from "@/lib/tauri-commands";
+import { resolveFixId } from "@/lib/fix-catalog";
 
 // ─── Types ────────────────────────────────────────────────────
 export type FixLevel = "L1" | "L2" | "L3" | "L4";
@@ -233,16 +234,21 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
         : "";
 
       // Build health AiFindings for the findings panel
-      const healthAiFindings: AiFinding[] = failedHealth.map((h, idx) => ({
-        id: `health-${h.fixId || "warning"}-${idx}`,
-        level: (h.severity === "L1" || h.severity === "L2" || h.severity === "L3" || h.severity === "L4") ? h.severity as FixLevel : "L2",
-        confidence: 100,
-        title: `[HEALTH] ${h.title}`,
-        summary: h.description,
-        command: h.fixId, // resolved by frontend from fixId
-        eventIds: [],
-        approveState: "pending" as const,
-      }));
+      // IMPORTANT: Resolve fixId to actual PowerShell command so runPs() doesn't
+      // receive a fix_id name (e.g. "reset_windows_update") as a command.
+      const healthAiFindings: AiFinding[] = failedHealth.map((h, idx) => {
+        const [resolvedCmd] = h.fixId ? resolveFixId(h.fixId) : ["", ""];
+        return {
+          id: `health-${h.fixId || "warning"}-${idx}`,
+          level: (h.severity === "L1" || h.severity === "L2" || h.severity === "L3" || h.severity === "L4") ? h.severity as FixLevel : "L2",
+          confidence: 100,
+          title: `[HEALTH] ${h.title}`,
+          summary: h.description,
+          command: resolvedCmd || h.fixId, // prefer resolved command, fallback to fixId
+          eventIds: [],
+          approveState: "pending" as const,
+        };
+      });
 
       // Inject health context into the user complaint for the LLM
       const enrichedComplaint = `${complaint}${healthContext}`;

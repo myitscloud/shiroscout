@@ -117,4 +117,5 @@
 - Build failure: I stop and report the error rather than guessing.
 - Cross-layer dependency: I stop and ask for guidance before touching code that spans PS <-> Rust <-> React.
 - Task completed: All items in the current working queue are done.
-- Need clarification: I need your input on priority, approach, or design decisions.| 2026-06-15 | **Desktop Health command field**: Added `command: String` field to `HealthFinding` struct. All 14 health checks now resolve their fix_id through `rca::resolve_fix_id()` so the frontend receives the actual PowerShell command string. Added `use crate::rca;` import. Cargo check + npm run build both clean. | Audit other pages for inline terminals (network.tsx has per-tool panels) | 64% |
+- Need clarification: I need your input on priority, approach, or design decisions.
+| 2026-06-15 | **Fix Library → Central Terminal routing**: Created `src/lib/fix-catalog.ts` with `resolveFixId()` function that mirrors Rust `rca::resolve_fix_id()`. Fixed AI Diagnostics context bug where `h.fixId` (e.g. `reset_windows_update`) was stored directly in `finding.command` and sent to `runPs()` as a raw command. Now resolves fix_id to actual PowerShell command string before storing. TypeScript build clean. | Continue UI audit, verify all features end-to-end | 76% |
