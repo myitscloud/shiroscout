@@ -8,6 +8,40 @@ import {
   type HealthFinding,
 } from "@/lib/tauri-commands";
 
+// ─── Category icon SVGs ───────────────────────────────────────
+const CATEGORY_ICONS: Record<string, React.ReactNode> = {
+  SECURITY: (
+    <svg fill="none" height="14" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="14">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    </svg>
+  ),
+  MAINTENANCE: (
+    <svg fill="none" height="14" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="14">
+      <path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z" />
+    </svg>
+  ),
+  STORAGE: (
+    <svg fill="none" height="14" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="14">
+      <ellipse cx="12" cy="5" rx="9" ry="3" />
+      <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+      <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+    </svg>
+  ),
+  SYSTEM: (
+    <svg fill="none" height="14" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="14">
+      <rect height="14" rx="2" width="20" x="2" y="3" />
+      <path d="M8 21h8M12 17v4" />
+    </svg>
+  ),
+};
+
+// ─── Severity colors ──────────────────────────────────────────
+const SEVERITY_STYLES: Record<string, { bg: string; color: string; label: string }> = {
+  L1: { bg: "rgba(63,185,80,.15)", color: ss.ledGreen, label: "L1" },
+  L2: { bg: "rgba(210,153,34,.15)", color: ss.badgeWarn, label: "L2" },
+  L3: { bg: "rgba(139,148,158,.15)", color: ss.textMuted, label: "L3" },
+};
+
 // ─── Micro-components ──────────────────────────────────────────
 
 function ActionBtn({
@@ -58,6 +92,8 @@ function ActionBtn({
   );
 }
 
+// (no category emoji — the passing count is sufficient)
+
 // ─── Category colors ──────────────────────────────────────────
 function categoryColor(cat: string): string {
   switch (cat) {
@@ -76,6 +112,7 @@ export default function DesktopHealth() {
   const [findings, setFindings] = useState<HealthFinding[]>([]);
   const [loading, setLoading] = useState(true);
   const [fixing, setFixing] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
 
   // Hardcoded card order so the grid renders immediately with
   // placeholder cards — LEDs update in-place as results stream back.
@@ -134,9 +171,17 @@ export default function DesktopHealth() {
     }
   }
 
+  // Group findings by category, then sort failures first within each group
   const grouped: Record<string, HealthFinding[]> = {};
   for (const f of findings) {
     (grouped[f.category] ||= []).push(f);
+  }
+  // Sort each category: non-passing first, then passing
+  for (const cat of Object.keys(grouped)) {
+    grouped[cat].sort((a, b) => {
+      if (a.passed !== b.passed) return a.passed ? 1 : -1;
+      return 0;
+    });
   }
 
   const total = findings.length;
@@ -144,10 +189,10 @@ export default function DesktopHealth() {
   const needsAttention = total - passed;
 
   const categoryLabels: Record<string, string> = {
-    SECURITY: "🔒 Security",
-    MAINTENANCE: "🛠 Maintenance",
-    STORAGE: "💾 Storage",
-    SYSTEM: "⚙ System",
+    SECURITY: "Security",
+    MAINTENANCE: "Maintenance",
+    STORAGE: "Storage",
+    SYSTEM: "System",
   };
 
   return (
@@ -186,6 +231,9 @@ export default function DesktopHealth() {
             {pcName} — {loading ? "Running checks…" : `${passed}/${total} passing`}
             {needsAttention > 0 && <span style={{ color: ss.ledRed }}> — {needsAttention} need attention</span>}
           </div>
+          <div style={{ fontSize: 10, color: ss.textMuted, marginTop: 2 }}>
+            🟢 SAFE = Read-only / no changes &nbsp;|&nbsp; 🟡 CAUTION = Modifies system &nbsp;|&nbsp; 🔴 HIGH RISK = Destructive / irreversible
+          </div>
         </div>
         <ActionBtn onClick={load} variant={loading ? "checking" : "ghost"}>
           <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" style={{
@@ -199,10 +247,26 @@ export default function DesktopHealth() {
         </ActionBtn>
       </div>
 
+      {/* Risk level badges row (matching Fix Library pattern) */}
+      <div style={{ display: "flex", gap: 14, marginBottom: 12, paddingLeft: 2, alignItems: "center" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: ss.textMuted }}>
+          <span style={{ width: 3, height: 14, borderRadius: 2, background: ss.ledGreen, flexShrink: 0 }} />
+          <span style={{ color: ss.ledGreen, fontWeight: 600 }}>SAFE</span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: ss.textMuted }}>
+          <span style={{ width: 3, height: 14, borderRadius: 2, background: ss.ledYellow, flexShrink: 0 }} />
+          <span style={{ color: ss.ledYellow, fontWeight: 600 }}>CAUTION</span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: ss.textMuted }}>
+          <span style={{ width: 3, height: 14, borderRadius: 2, background: ss.ledRed, flexShrink: 0 }} />
+          <span style={{ color: ss.ledRed, fontWeight: 600 }}>HIGH RISK</span>
+        </div>
+      </div>
+
       {/* Summary banner */}
       {total > 0 && (
         <div style={{
-          background: needsAttention > 0 ? ss.badgeWarnBg : "rgba(40,167,69,.12)",
+          background: needsAttention > 0 ? ss.bgBase : "rgba(40,167,69,.12)",
           border: `1px solid ${needsAttention > 0 ? "rgba(210,153,34,.3)" : "rgba(40,167,69,.25)"}`,
           borderRadius: 8,
           padding: "10px 14px",
@@ -239,84 +303,145 @@ export default function DesktopHealth() {
         const catPassed = items.filter((f) => f.passed).length;
         return (
           <div key={cat} style={{ marginBottom: 14 }}>
+            {/* Category header */}
             <div style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: categoryColor(cat),
-              textTransform: "uppercase",
-              letterSpacing: ".05em",
-              marginBottom: 8,
-              fontFamily: ss.fontUI,
               display: "flex",
               alignItems: "center",
-              gap: 8,
+              gap: 10,
+              marginBottom: 8,
             }}>
-              {categoryLabels[cat] || cat}
-              <span style={{ fontSize: 10, fontWeight: 400, color: ss.textMuted }}>
+              <div style={{
+                fontSize: 12,
+                fontWeight: 600,
+                color: categoryColor(cat),
+                textTransform: "uppercase",
+                letterSpacing: ".05em",
+                fontFamily: ss.fontUI,
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+              }}>
+                {CATEGORY_ICONS[cat] || null}
+                {categoryLabels[cat] || cat}
+              </div>
+              <span style={{ fontSize: 10, color: ss.textMuted }}>
                 {catPassed}/{items.length} passing
               </span>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 8 }}>
-              {items.map((f, i) => (
-                <div
-                  key={i}
-                  style={{
-                    background: ss.bgSurface,
-                    border: `1px solid ${f.passed ? "rgba(63,185,80,.2)" : f.fixId ? "rgba(220,53,69,.3)" : "rgba(210,153,34,.3)"}`,
-                    borderRadius: 8,
-                    padding: "10px 14px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    transition: "border-color .2s",
-                  }}
-                >
-                  <span style={{ fontSize: 16, flexShrink: 0 }}>
-                    {f.passed ? "🟢" : f.fixId ? "🔴" : "🟡"}
-                  </span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{
-                      fontSize: 11,
-                      fontWeight: 600,
-                      color: f.passed ? ss.ledGreen : f.fixId ? ss.badgeErr : ss.ledYellow,
-                    }}>
-                      {f.title}
-                    </div>
-                    <div style={{
-                      fontSize: 9,
-                      color: ss.textMuted,
-                      marginTop: 2,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}>
-                      {f.currentValue !== f.recommendedValue
-                        ? `${f.currentValue} → ${f.recommendedValue}`
-                        : f.description}
-                    </div>
-                  </div>
-                  {f.fixId && !f.passed && (
-                    <button
-                      disabled={fixing === f.fixId}
-                      onClick={() => handleFix(f.fixId)}
-                      style={{
-                        flexShrink: 0,
+
+            {/* Card grid */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 8 }}>
+              {items.map((f, i) => {
+                const isExpanded = expanded === `${cat}-${i}`;
+                const sevStyle = SEVERITY_STYLES[f.severity] || SEVERITY_STYLES.L3;
+                const accentColor = f.passed ? "rgba(63,185,80,.3)" : f.fixId ? "rgba(248,81,73,.5)" : "rgba(210,153,34,.5)";
+                const bgTint = f.passed ? "transparent" : f.fixId ? "rgba(248,81,73,.04)" : "rgba(210,153,34,.04)";
+
+                return (
+                  <div
+                    key={i}
+                    onClick={() => setExpanded(isExpanded ? null : `${cat}-${i}`)}
+                    style={{
+                      background: bgTint,
+                      border: `1px solid ${f.passed ? "rgba(63,185,80,.2)" : f.fixId ? "rgba(248,81,73,.3)" : "rgba(210,153,34,.3)"}`,
+                      borderLeft: `3px solid ${accentColor}`,
+                      borderRadius: 8,
+                      padding: "10px 14px",
+                      cursor: "pointer",
+                      transition: "border-color .2s, background .2s",
+                    }}
+                  >
+                    {/* Top row: icon + title + severity + fix button */}
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      {/* Status icon */}
+                      <span style={{ fontSize: 14, flexShrink: 0 }}>
+                        {f.passed ? "🟢" : f.fixId ? "🔴" : "🟡"}
+                      </span>
+
+                      {/* Title */}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color: f.passed ? ss.ledGreen : f.fixId ? ss.badgeErr : ss.ledYellow,
+                        }}>
+                          {f.title}
+                        </div>
+                      </div>
+
+                      {/* Severity pill */}
+                      <span style={{
                         fontSize: 9,
-                        padding: "3px 10px",
+                        fontWeight: 600,
+                        fontFamily: ss.fontMono,
+                        padding: "1px 6px",
                         borderRadius: 4,
-                        background: fixing === f.fixId ? ss.bgActive : ss.accentBlueBg,
-                        border: `1px solid ${ss.accentBlueBorder}`,
-                        color: ss.accentBlue,
-                        cursor: fixing === f.fixId ? "wait" : "pointer",
-                        fontFamily: ss.fontUI,
+                        background: sevStyle.bg,
+                        color: sevStyle.color,
+                        flexShrink: 0,
+                      }}>
+                        {sevStyle.label}
+                      </span>
+
+                      {/* Fix button */}
+                      {f.fixId && !f.passed && (
+                        <button
+                          disabled={fixing === f.fixId}
+                          onClick={(e) => { e.stopPropagation(); handleFix(f.fixId); }}
+                          style={{
+                            flexShrink: 0,
+                            fontSize: 9,
+                            padding: "3px 10px",
+                            borderRadius: 4,
+                            background: fixing === f.fixId ? ss.bgActive : ss.accentBlueBg,
+                            border: `1px solid ${ss.accentBlueBorder}`,
+                            color: ss.accentBlue,
+                            cursor: fixing === f.fixId ? "wait" : "pointer",
+                            fontFamily: ss.fontUI,
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {fixing === f.fixId ? "…" : "Fix Now"}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Expandable details */}
+                    {isExpanded && (
+                      <div style={{
+                        marginTop: 8,
+                        paddingTop: 8,
+                        borderTop: `1px solid ${ss.borderSubtle}`,
+                        fontSize: 10,
+                        color: ss.textSecondary,
+                        lineHeight: 1.6,
+                      }}>
+                        <div><span style={{ color: ss.textMuted }}>Current:</span> {f.currentValue}</div>
+                        <div><span style={{ color: ss.textMuted }}>Recommended:</span> {f.recommendedValue}</div>
+                        {f.description && (
+                          <div style={{ marginTop: 4, color: ss.textMuted, fontStyle: "italic" }}>
+                            {f.description}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Collapsed hint */}
+                    {!isExpanded && f.currentValue !== f.recommendedValue && (
+                      <div style={{
+                        fontSize: 9,
+                        color: ss.textMuted,
+                        marginTop: 4,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
                         whiteSpace: "nowrap",
-                      }}
-                    >
-                      {fixing === f.fixId ? "…" : "Fix Now"}
-                    </button>
-                  )}
-                </div>
-              ))}
+                      }}>
+                        {f.currentValue} → {f.recommendedValue}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         );

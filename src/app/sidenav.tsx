@@ -93,8 +93,11 @@ export function ShiroSidenav() {
     <nav
       style={{
         width: ss.navWidth,
-        background: ss.bgSurface,
-        borderRight: `1px solid ${ss.border}`,
+        background: "rgba(22, 27, 34, 0.75)",
+        backdropFilter: "blur(16px)",
+        WebkitBackdropFilter: "blur(16px)",
+        borderRight: "1px solid rgba(255,255,255,0.06)",
+        boxShadow: "4px 0 24px rgba(0,0,0,0.3)",
         display: "flex",
         flexDirection: "column",
         overflowY: "auto",

@@ -21,3 +21,15 @@
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
+
+/* ─── Subtle gradient background ──────────────────────────────────────────
+ * Very slight radial gradient — barely perceptible, just adds depth.
+ */
+body {
+  background: radial-gradient(ellipse at 50% 0%, #131920 0%, #0d1117 100%) fixed !important;
+}
+
+/* ─── Smooth transitions on all interactive elements ────────────────────── */
+*, *::before, *::after {
+  transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}

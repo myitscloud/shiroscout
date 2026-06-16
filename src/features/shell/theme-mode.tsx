@@ -30,14 +30,9 @@ interface ThemeModeContextValue {
 const STORAGE_KEY = "shiroscout-theme-mode";
 
 function getInitialMode(): ThemeMode {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored === "dark" || stored === "light" || stored === "system")
-      return stored;
-  } catch {
-    // localStorage unavailable
-  }
-  return "dark"; // default
+  // NOTE: Locked to dark mode. The light theme needs significant color tuning
+  // across all 37 feature components. Re-enable localStorage when ready.
+  return "dark";
 }
 
 /** Resolve "system" to actual dark/light based on OS preference */
