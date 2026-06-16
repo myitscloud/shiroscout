@@ -73,15 +73,16 @@ This project uses a **two-agent harness** for working across multiple context wi
 ### On Every Session Start (MANDATORY — Coding Agent Ritual):
 
 1. **RUN `pwd`** — Confirm working directory
-2. **READ `SHIROSCOUT-TASKS.md`** — This is your starting point. Always read it first.
-3. **READ `PROGRESS.md`** — Get up to speed on what was recently worked on
-4. **READ `FEATURES.json`** — Choose the highest-priority feature/issue not yet done
-5. **CHECK git log** — `git log --oneline -10` to see what was last committed
-6. **CHECK running processes** — Look for `shiroscout.exe` or `vite` dev server
-7. **START dev server** — Run `npm run tauri dev` (or `npm run build` if dev is unavailable)
-8. **TEST basic functionality** — Verify the app still works before making changes
-9. **IDENTIFY** the next uncompleted task from `SHIROSCOUT-TASKS.md`
-10. **PROCEED** with implementation — ONE feature/issue at a time
+2. **SYNC rule files** — Read `.clinerules`, `CLAUDE.md`, and `GEMINI.md`. If they differ, sync them (`.clinerules` is canonical — overwrite the other two to match). This ensures all AI models see the same instructions.
+3. **READ `SHIROSCOUT-TASKS.md`** — This is your starting point. Always read it first.
+4. **READ `PROGRESS.md`** — Get up to speed on what was recently worked on
+5. **READ `FEATURES.json`** — Choose the highest-priority feature/issue not yet done
+6. **CHECK git log** — `git log --oneline -10` to see what was last committed
+7. **CHECK running processes** — Look for `shiroscout.exe` or `vite` dev server
+8. **START dev server** — Run `npm run tauri dev` (or `npm run build` if dev is unavailable)
+9. **TEST basic functionality** — Verify the app still works before making changes
+10. **IDENTIFY** the next uncompleted task from `SHIROSCOUT-TASKS.md`
+11. **PROCEED** with implementation — ONE feature/issue at a time
 
 ### On Every Session End (MANDATORY):
 
