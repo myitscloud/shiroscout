@@ -22,6 +22,7 @@ import { useEnvironment } from "@/features/environment/use-environment";
 import { useAiDiagnostics } from "@/features/ai-diagnostics/ai-diagnostics-context";
 
 import { ss } from "@/features/shell/theme";
+import { resolveFixId } from "@/lib/fix-catalog";
 import {
   aiChat,
   getMachineFixHistory,
@@ -1258,16 +1259,19 @@ export default function AiDiagnostics() {
         ? `\n\nHEALTH SNAPSHOT (auto-detected issues):\n${failedHealth.map((h) => `- ${h.title}: ${h.description} [fixId: ${h.fixId || "none"}]`).join("\n")}`
         : "";
 
-      const healthAiFindings: AiFinding[] = failedHealth.map((h, idx) => ({
-        id: `health-${h.fixId || "warning"}-${idx}`,
-        level: (["L1","L2","L3","L4"] as FixLevel[]).includes(h.severity as FixLevel) ? (h.severity as FixLevel) : "L2",
-        confidence: 100,
-        title: `[HEALTH] ${h.title}`,
-        summary: h.description,
-        command: h.fixId,
-        eventIds: [],
-        approveState: "pending" as const,
-      }));
+      const healthAiFindings: AiFinding[] = failedHealth.map((h, idx) => {
+        const [resolvedCmd] = h.fixId ? resolveFixId(h.fixId) : ["", ""];
+        return {
+          id: `health-${h.fixId || "warning"}-${idx}`,
+          level: (["L1","L2","L3","L4"] as FixLevel[]).includes(h.severity as FixLevel) ? (h.severity as FixLevel) : "L2",
+          confidence: 100,
+          title: `[HEALTH] ${h.title}`,
+          summary: h.description,
+          command: resolvedCmd || h.fixId,
+          eventIds: [],
+          approveState: "pending" as const,
+        };
+      });
 
       const enrichedComplaint = `${complaint}${healthContext}`;
 
