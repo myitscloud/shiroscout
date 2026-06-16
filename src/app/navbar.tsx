@@ -7,7 +7,7 @@ import {
 } from "react";
 import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
-import { ss } from "@/features/shell/theme";
+import { ss, useSs } from "@/features/shell/theme";
 import {
   checkWorkstationFeatures,
   launchRdp,
@@ -699,6 +699,7 @@ function FindPcPopover({
 
 // ─── Main navbar ──────────────────────────────────────────────
 export function ShiroNavbar() {
+  const ss = useSs();
   const { env, pcName, setPcName, recheck, checking, addLog, networkInfo } =
     useEnvironment();
   const navigate = useNavigate();

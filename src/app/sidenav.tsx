@@ -5,13 +5,13 @@
 
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ss } from "@/features/shell/theme";
-import { useThemeMode } from "@/features/shell/theme-mode";
+import { useSs } from "@/features/shell/theme";
 import type { NavItemDef } from "./sidenav-config";
 import { NAV_SECTIONS } from "./sidenav-config";
 
 // ─── Badge component ──────────────────────────────────────────
 function NavBadge({ text, variant }: { text: string; variant: string }) {
+  const ss = useSs();
   const styles: Record<string, React.CSSProperties> = {
     err: { background: ss.badgeErrBg, color: ss.badgeErr },
     warn: { background: ss.badgeWarnBg, color: ss.badgeWarn },
@@ -45,6 +45,7 @@ interface NavItemProps {
 }
 
 function NavItem({ item, active, onClick }: NavItemProps) {
+  const ss = useSs();
   const [hovered, setHovered] = useState(false);
 
   const bg = active ? ss.bgActive : hovered ? ss.bgHover : "transparent";
@@ -83,56 +84,8 @@ function NavItem({ item, active, onClick }: NavItemProps) {
   );
 }
 
-// ─── Main Sidenav ─────────────────────────────────────────────
-function ThemeToggle() {
-  const { mode, toggleMode } = useThemeMode();
-  const [hovered, setHovered] = useState(false);
-
-  return (
-    <button
-      onClick={toggleMode}
-      title={mode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        width: 26,
-        height: 26,
-        borderRadius: 6,
-        background: hovered ? ss.bgHover : "transparent",
-        border: `1px solid ${ss.border}`,
-        color: hovered ? ss.textPrimary : ss.textSecondary,
-        cursor: "pointer",
-        flexShrink: 0,
-        transition: "all .12s",
-      }}
-    >
-      {mode === "dark" ? (
-        <svg fill="none" height="13" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="13">
-          <title>Light mode</title>
-          <circle cx="12" cy="12" r="5" />
-          <line x1="12" x2="12" y1="1" y2="3" />
-          <line x1="12" x2="12" y1="21" y2="23" />
-          <line x1="4.22" x2="5.64" y1="4.22" y2="5.64" />
-          <line x1="18.36" x2="19.78" y1="18.36" y2="19.78" />
-          <line x1="1" x2="3" y1="12" y2="12" />
-          <line x1="21" x2="23" y1="12" y2="12" />
-          <line x1="4.22" x2="5.64" y1="19.78" y2="18.36" />
-          <line x1="18.36" x2="19.78" y1="5.64" y2="4.22" />
-        </svg>
-      ) : (
-        <svg fill="none" height="13" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="13">
-          <title>Dark mode</title>
-          <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
-        </svg>
-      )}
-    </button>
-  );
-}
-
 export function ShiroSidenav() {
+  const ss = useSs();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -192,25 +145,6 @@ export function ShiroSidenav() {
         </div>
       ))}
 
-      {/* Footer */}
-      <div
-        style={{
-          marginTop: "auto",
-          padding: "10px 14px",
-          borderTop: `1px solid ${ss.border}`,
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "flex-end",
-            width: "100%",
-          }}
-        >
-          <ThemeToggle />
-        </div>
-      </div>
     </nav>
   );
 }

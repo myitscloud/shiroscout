@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
-import { ss } from "@/features/shell/theme";
+import { useSs } from "@/features/shell/theme";
 import {
   runPs,
   getAttestationStatus,
@@ -182,6 +182,7 @@ function Badge({
   text: string;
   variant: "ok" | "warn" | "err" | "info" | "purple";
 }) {
+  const ss = useSs();
   const map = {
     ok: { bg: ss.badgeOkBg, color: ss.badgeOk },
     warn: { bg: ss.badgeWarnBg, color: ss.badgeWarn },
@@ -217,6 +218,7 @@ function Card({
   children: React.ReactNode;
   style?: React.CSSProperties;
 }) {
+  const ss = useSs();
   return (
     <div
       style={{
@@ -239,6 +241,7 @@ function CardTitle({
   children: React.ReactNode;
   color?: string;
 }) {
+  const ss = useSs();
   return (
     <div
       style={{
@@ -268,6 +271,7 @@ function SectionTitle({
   children: React.ReactNode;
   color?: string;
 }) {
+  const ss = useSs();
   return (
     <div
       style={{
@@ -299,6 +303,7 @@ function InfoRow({
   badge?: { text: string; variant: "ok" | "warn" | "err" | "info" | "purple" };
   onNav?: () => void;
 }) {
+  const ss = useSs();
   const [hov, setHov] = useState(false);
   return (
     <div
@@ -378,6 +383,7 @@ function HwRow({
   mono?: boolean;
   highlight?: string;
 }) {
+  const ss = useSs();
   return (
     <div
       style={{
@@ -407,6 +413,7 @@ function HwRow({
 }
 
 function ProgressBar({ value, color }: { value: number; color: string }) {
+  const ss = useSs();
   return (
     <div
       style={{
@@ -439,6 +446,7 @@ function HwProgressBar({
   color: string;
   label?: string;
 }) {
+  const ss = useSs();
   return (
     <div style={{ marginTop: 6 }}>
       <div
@@ -486,6 +494,7 @@ function ActionBtn({
   onClick?: () => void;
   variant?: "primary" | "ghost" | "checking";
 }) {
+  const ss = useSs();
   const [hov, setHov] = useState(false);
   const isPrimary = variant === "primary";
   const isChecking = variant === "checking";
@@ -549,6 +558,7 @@ function StatCard({
   progress: number;
   alert?: boolean;
 }) {
+  const ss = useSs();
   return (
     <div
       style={{
@@ -591,6 +601,7 @@ function StatCard({
 
 // ─── Main Dashboard ───────────────────────────────────────────
 export default function Dashboard() {
+  const ss = useSs();
   const { env, pcName, recheck, checking, addLog, networkInfo } =
     useEnvironment();
   const navigate = useNavigate();

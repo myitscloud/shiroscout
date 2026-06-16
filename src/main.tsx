@@ -45,8 +45,8 @@ const LIGHT_THEME = createTheme({
 });
 
 function ThemedApp() {
-  const { mode } = useThemeMode();
-  const theme = mode === "dark" ? DARK_THEME : LIGHT_THEME;
+  const { resolvedMode } = useThemeMode();
+  const theme = resolvedMode === "dark" ? DARK_THEME : LIGHT_THEME;
 
   return (
     <ThemeProvider theme={theme}>
@@ -63,4 +63,3 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     </ThemeModeProvider>
   </React.StrictMode>
 );
-

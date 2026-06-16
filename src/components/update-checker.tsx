@@ -5,7 +5,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { ss } from "@/features/shell/theme";
+import { useSs } from "@/features/shell/theme";
 
 // ─── Types ────────────────────────────────────────────────────
 interface UpdateInfo {
@@ -104,6 +104,7 @@ export function UpdateBadge({
   onInstall,
   onDismiss,
 }: UpdateBadgeProps) {
+  const ss = useSs();
   const [showPanel, setShowPanel] = useState(false);
 
   if (!update.available && !checking) return null;

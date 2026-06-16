@@ -1,23 +1,24 @@
 import { useEffect, useRef } from "react";
 import type { LogEntry } from "@/features/environment/use-environment";
 import { useEnvironment } from "@/features/environment/use-environment";
-import { ss } from "@/features/shell/theme";
+import { useSs } from "@/features/shell/theme";
 
 interface ActivityLogBarProps {
   expanded: boolean;
   onToggle: () => void;
 }
 
-const LOG_COLORS: Record<LogEntry["cls"], string> = {
-  "log-ok": ss.ledGreen,
-  "log-warn": ss.ledYellow,
-  "log-err": ss.ledRed,
-  "log-info": ss.accentBlue,
-  "log-ai": "#a371f7",
-};
-
 export function ActivityLogBar({ expanded, onToggle }: ActivityLogBarProps) {
+  const ss = useSs();
   const { logs } = useEnvironment();
+
+  const LOG_COLORS: Record<LogEntry["cls"], string> = {
+    "log-ok": ss.ledGreen,
+    "log-warn": ss.ledYellow,
+    "log-err": ss.ledRed,
+    "log-info": ss.accentBlue,
+    "log-ai": "#a371f7",
+  };
   const entriesRef = useRef<HTMLDivElement>(null);
 
   const lastLog = logs[0];

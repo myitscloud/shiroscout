@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTerminal, type TerminalEntry } from "@/features/terminal/terminal-context";
-import { ss } from "@/features/shell/theme";
+import { useSs } from "@/features/shell/theme";
 
 // ─── Props ─────────────────────────────────────────────────────
 
@@ -15,19 +15,19 @@ interface TerminalPanelProps {
   onToggle: () => void;
 }
 
-// ─── Colors ────────────────────────────────────────────────────
-
-const STATUS_COLOR: Record<TerminalEntry["status"], string> = {
-  running: ss.accentBlue,
-  done: ss.ledGreen,
-  error: ss.ledRed,
-};
-
 // ─── Single entry row ──────────────────────────────────────────
 
 function EntryRow({ entry }: { entry: TerminalEntry }) {
+  const ss = useSs();
   const [showOutput, setShowOutput] = useState(false);
   const hasOutput = entry.stdout.length > 0 || entry.stderr.length > 0;
+
+  const statusColor =
+    entry.status === "running"
+      ? ss.accentBlue
+      : entry.status === "done"
+        ? ss.ledGreen
+        : ss.ledRed;
 
   return (
     <div
@@ -56,7 +56,7 @@ function EntryRow({ entry }: { entry: TerminalEntry }) {
             height: 7,
             borderRadius: "50%",
             flexShrink: 0,
-            background: STATUS_COLOR[entry.status],
+            background: statusColor,
             boxShadow:
               entry.status === "running"
                 ? `0 0 4px ${ss.accentBlue}`
@@ -168,6 +168,7 @@ function EntryRow({ entry }: { entry: TerminalEntry }) {
 // ─── Main panel ────────────────────────────────────────────────
 
 export function TerminalPanel({ expanded, onToggle }: TerminalPanelProps) {
+  const ss = useSs();
   const { entries, clearEntries } = useTerminal();
   const listRef = useRef<HTMLDivElement>(null);
   const [copyLabel, setCopyLabel] = useState("Copy All");
@@ -204,6 +205,14 @@ export function TerminalPanel({ expanded, onToggle }: TerminalPanelProps) {
 
   const lastEntry = entries[0];
   const runningCount = entries.filter((e) => e.status === "running").length;
+
+  const statusColor = lastEntry
+    ? lastEntry.status === "running"
+      ? ss.accentBlue
+      : lastEntry.status === "done"
+        ? ss.ledGreen
+        : ss.ledRed
+    : ss.textMuted;
 
   return (
     <div
@@ -288,7 +297,7 @@ export function TerminalPanel({ expanded, onToggle }: TerminalPanelProps) {
               marginLeft: 8,
               fontFamily: ss.fontMono,
               fontSize: 10,
-              color: STATUS_COLOR[lastEntry.status],
+              color: statusColor,
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",

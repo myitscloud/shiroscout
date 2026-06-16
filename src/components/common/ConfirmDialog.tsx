@@ -4,7 +4,7 @@
 // Used via the useConfirm() hook which manages state through a promise-based API.
 
 import React, { createContext, useCallback, useContext, useState, type ReactNode } from "react";
-import { ss } from "@/features/shell/theme";
+import { useSs } from "@/features/shell/theme";
 
 // ─── Types ────────────────────────────────────────────────────
 export interface ConfirmOptions {
@@ -97,6 +97,7 @@ function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const ss = useSs();
   // Map severity to colors
   const severityStyles: Record<string, { border: string; bg: string; btnBg: string; btnHover: string }> = {
     error: {
