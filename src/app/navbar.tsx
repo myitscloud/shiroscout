@@ -19,6 +19,8 @@ import {
   useUpdateChecker,
   UpdateBadge,
 } from "@/components/update-checker";
+import { SessionExportButton } from "@/components/session";
+import { useSessionContext } from "@/components/session/SessionContext";
 
 // ─── LED colors ───────────────────────────────────────────────
 const LED = {
@@ -849,6 +851,14 @@ export function ShiroNavbar() {
     setShowFindPc(false);
   }
 
+  // ── Session recorder context ──────────────────────────────────
+  let sessionCtx: { exportHtml: () => Promise<string>; exportJson: () => Promise<string>; started: boolean } | null = null;
+  try {
+    sessionCtx = useSessionContext();
+  } catch {
+    // SessionProvider not mounted — export button will be disabled
+  }
+
   // ── Update checker ────────────────────────────────────────────
   const updater = useUpdateChecker();
 
@@ -1114,6 +1124,13 @@ export function ShiroNavbar() {
           </svg>
           Snap
         </NavBtn>
+
+        {/* Export Report */}
+        <SessionExportButton
+          onExportHtml={() => sessionCtx?.exportHtml() ?? Promise.reject("Session not started")}
+          onExportJson={() => sessionCtx?.exportJson() ?? Promise.reject("Session not started")}
+          disabled={!sessionCtx?.started}
+        />
 
         {/* Settings */}
         <NavBtn onClick={() => navigate("/settings")} title="Settings">

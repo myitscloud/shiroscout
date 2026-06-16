@@ -877,3 +877,156 @@ export async function saveScreenshot(dataUrl: string): Promise<string> {
   return safeInvoke<string>("save_screenshot", { dataUrl });
 }
 
+// ─── Session Recording (Phase 2 — Item 9) ─────────────────────
+
+export interface SessionStartPayload {
+  osVersion: string;
+  osCaption: string;
+  loggedUser: string;
+  domain: string;
+  manufacturer: string;
+  model: string;
+  serial: string;
+}
+
+export interface PsCommandPayload {
+  command: string;
+  commandTruncated: string;
+  durationMs: number;
+  exitCode: number;
+  success: boolean;
+  outputSummary: string;
+  page: string;
+}
+
+export interface HealthSnapshotPayload {
+  totalChecks: number;
+  passed: number;
+  failed: number;
+  findings: HealthFindingPayload[];
+}
+
+export interface HealthFindingPayload {
+  category: string;
+  title: string;
+  description: string;
+  severity: string;
+  currentValue: string;
+  recommendedValue: string;
+  passed: boolean;
+}
+
+export interface SystemSnapshotPayload {
+  cpuName: string;
+  cpuCores: number;
+  cpuThreads: number;
+  cpuUsePct: number;
+  totalRamGb: number;
+  usedRamGb: number;
+  gpuName: string;
+  gpuVramMb: number;
+  diskTotalGb: number;
+  diskUsedGb: number;
+  osName: string;
+  osVersion: string;
+  osArch: string;
+  biosVer: string;
+  biosDate: string;
+  ipv4: string;
+  mac: string;
+  uptime: string;
+}
+
+export interface FixAppliedPayload {
+  fixId: string;
+  command: string;
+  description: string;
+  success: boolean;
+  durationMs: number;
+  outputSummary: string;
+}
+
+export interface SessionEvent {
+  timestamp: string;
+  eventType: string;
+  sessionId: string;
+  computerName: string;
+  payload: Record<string, unknown>;
+}
+
+export interface SessionSummary {
+  computerName: string;
+  sessionStart: string;
+  totalPsCommands: number;
+  totalFixesApplied: number;
+  totalHealthSnapshots: number;
+  healthPassed: number;
+  healthFailed: number;
+  totalEvents: number;
+}
+
+/** Start a new session recording. Call once on app launch. */
+export async function sessionStart(
+  computerName: string,
+  payload: SessionStartPayload,
+): Promise<string> {
+  return safeInvoke<string>("session_start", {
+    computerName,
+    ...payload,
+  });
+}
+
+/** Record a PowerShell command execution. */
+export async function sessionRecordPsCommand(
+  payload: PsCommandPayload,
+): Promise<void> {
+  return safeInvoke<void>("session_record_ps_command", { payload });
+}
+
+/** Record a health snapshot. */
+export async function sessionRecordHealthSnapshot(
+  payload: HealthSnapshotPayload,
+): Promise<void> {
+  return safeInvoke<void>("session_record_health_snapshot", { payload });
+}
+
+/** Record a system snapshot. */
+export async function sessionRecordSystemSnapshot(
+  payload: SystemSnapshotPayload,
+): Promise<void> {
+  return safeInvoke<void>("session_record_system_snapshot", { payload });
+}
+
+/** Record a fix applied. */
+export async function sessionRecordFixApplied(
+  payload: FixAppliedPayload,
+): Promise<void> {
+  return safeInvoke<void>("session_record_fix_applied", { payload });
+}
+
+/** Get the current session ID. */
+export async function sessionGetId(): Promise<string> {
+  return safeInvoke<string>("session_get_id");
+}
+
+/** Get the current session summary. */
+export async function sessionGetSummary(): Promise<SessionSummary> {
+  return safeInvoke<SessionSummary>("session_get_summary");
+}
+
+/** Query all events for the current session. */
+export async function sessionQueryEvents(): Promise<SessionEvent[]> {
+  return safeInvoke<SessionEvent[]>("session_query_events");
+}
+
+/** Export the current session as an HTML report. Returns the file path. */
+export async function sessionExportHtml(): Promise<string> {
+  return safeInvoke<string>("session_export_html");
+}
+
+/** Export the current session as a JSON report. Returns the file path. */
+export async function sessionExportJson(): Promise<string> {
+  return safeInvoke<string>("session_export_json");
+}
+
+

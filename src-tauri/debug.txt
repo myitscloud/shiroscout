@@ -1,0 +1,1 @@
+b'cape("\\"quote\\""), ""quote"");\n        assert_eq!(html_escape("\'single\'"), "&#39;single&#39;");\n    '

@@ -22,6 +22,8 @@ mod rate_limiter;
 mod cmd_catalog;
 mod health_snapshot;
 mod screenshot;
+mod session_recorder;
+
 
 use ps::{PsOptions, PsResult};
 use cmd_catalog::{CommandCategory, find_command};
@@ -59,7 +61,9 @@ pub(crate) struct AppState {
     attestation: Mutex<Option<AttestResult>>,
     pub(crate) audit_logger: audit::AuditLogger,
     pub(crate) rate_limiter: rate_limiter::RateLimiter,
+    pub(crate) session_recorder: session_recorder::SessionRecorder,
 }
+
 
 // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 //  POWERSHELL COMMANDS
@@ -2417,8 +2421,142 @@ async fn sccm_check_health() -> Result<sccm::SccmHealthStatus, String> {
 }
 
 // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  SESSION RECORDING (Phase 2 â€” Item 9)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+/// Start a new session recording. Call this once on app launch.
+#[tauri::command]
+async fn session_start(
+    state: tauri::State<'_, AppState>,
+    computer_name: String,
+    os_version: String,
+    os_caption: String,
+    logged_user: String,
+    domain: String,
+    manufacturer: String,
+    model: String,
+    serial: String,
+) -> Result<String, String> {
+    state.session_recorder.start_session(
+        &computer_name,
+        &os_version,
+        &os_caption,
+        &logged_user,
+        &domain,
+        &manufacturer,
+        &model,
+        &serial,
+    )
+}
+
+/// Record a PowerShell command execution in the session log.
+#[tauri::command]
+async fn session_record_ps_command(
+    state: tauri::State<'_, AppState>,
+    payload: session_recorder::PsCommandPayload,
+) -> Result<(), String> {
+    state.session_recorder.record_ps_command(&payload)
+}
+
+/// Record a health snapshot in the session log.
+#[tauri::command]
+async fn session_record_health_snapshot(
+    state: tauri::State<'_, AppState>,
+    payload: session_recorder::HealthSnapshotPayload,
+) -> Result<(), String> {
+    state.session_recorder.record_health_snapshot(&payload)
+}
+
+/// Record a system snapshot in the session log.
+#[tauri::command]
+async fn session_record_system_snapshot(
+    state: tauri::State<'_, AppState>,
+    payload: session_recorder::SystemSnapshotPayload,
+) -> Result<(), String> {
+    state.session_recorder.record_system_snapshot(&payload)
+}
+
+/// Record a fix applied in the session log.
+#[tauri::command]
+async fn session_record_fix_applied(
+    state: tauri::State<'_, AppState>,
+    payload: session_recorder::FixAppliedPayload,
+) -> Result<(), String> {
+    state.session_recorder.record_fix_applied(&payload)
+}
+
+/// Get the current session ID.
+#[tauri::command]
+async fn session_get_id(
+    state: tauri::State<'_, AppState>,
+) -> Result<String, String> {
+    state.session_recorder.get_session_id()
+}
+
+/// Get the current session summary.
+#[tauri::command]
+async fn session_get_summary(
+    state: tauri::State<'_, AppState>,
+) -> Result<session_recorder::SessionSummary, String> {
+    state.session_recorder.get_session_summary()
+}
+
+/// Query all events for the current session.
+#[tauri::command]
+async fn session_query_events(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<session_recorder::SessionEvent>, String> {
+    state.session_recorder.query_session_events()
+}
+
+/// Export the current session as an HTML report and save to disk.
+/// Returns the file path of the saved report.
+#[tauri::command]
+async fn session_export_html(
+    state: tauri::State<'_, AppState>,
+) -> Result<String, String> {
+    let events = state.session_recorder.query_session_events()?;
+    let summary = state.session_recorder.get_session_summary()?;
+    let html = session_recorder::generate_html_report(&events, &summary)?;
+
+    let export_dir = std::path::PathBuf::from("C:\\ShiroScout_Logs\\reports");
+    std::fs::create_dir_all(&export_dir)
+        .map_err(|e| format!("Failed to create reports directory: {e}"))?;
+
+    let now = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
+    let file_path = export_dir.join(format!("ShiroScout_Report_{}.html", now));
+    std::fs::write(&file_path, &html)
+        .map_err(|e| format!("Failed to write report: {e}"))?;
+
+    Ok(file_path.to_string_lossy().to_string())
+}
+
+/// Export the current session as a JSON report and save to disk.
+/// Returns the file path of the saved report.
+#[tauri::command]
+async fn session_export_json(
+    state: tauri::State<'_, AppState>,
+) -> Result<String, String> {
+    let events = state.session_recorder.query_session_events()?;
+    let summary = state.session_recorder.get_session_summary()?;
+    let json = session_recorder::generate_json_report(&events, &summary)?;
+
+    let export_dir = std::path::PathBuf::from("C:\\ShiroScout_Logs\\reports");
+    std::fs::create_dir_all(&export_dir)
+        .map_err(|e| format!("Failed to create reports directory: {e}"))?;
+
+    let now = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
+    let file_path = export_dir.join(format!("ShiroScout_Report_{}.json", now));
+    std::fs::write(&file_path, &json)
+        .map_err(|e| format!("Failed to write report: {e}"))?;
+
+    Ok(file_path.to_string_lossy().to_string())
+}
+
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 //  APP ENTRY POINT
 // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
 
 
 // Admin elevation is now enforced by the embedded Windows manifest
@@ -2454,7 +2592,11 @@ fn main() {
                 std::path::PathBuf::from("C:\\ShiroScout_Logs"),
             ),
             rate_limiter: rate_limiter::RateLimiter::new(),
+            session_recorder: session_recorder::SessionRecorder::new(
+                std::path::PathBuf::from("C:\\ShiroScout_Logs"),
+            ),
         })
+
         .setup(|app| {
             let db_path = std::path::PathBuf::from("C:\\ShiroScout_Logs\\db\\shiroscout.db");
             std::fs::create_dir_all(db_path.parent().unwrap()).ok();
@@ -2616,7 +2758,19 @@ fn main() {
             sccm_get_log,
             sccm_repair_client,
             sccm_check_health,
+            // â”€â”€ Session Recording (Phase 2 â€” Item 9) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            session_start,
+            session_record_ps_command,
+            session_record_health_snapshot,
+            session_record_system_snapshot,
+            session_record_fix_applied,
+            session_get_id,
+            session_get_summary,
+            session_query_events,
+            session_export_html,
+            session_export_json,
         ])
+
 
         .run(tauri::generate_context!())
         .expect("error while running ShiroScout");

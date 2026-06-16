@@ -9,7 +9,7 @@
 
 ShiroScout replaces legacy tools (LazyWinAdmin, BatchPatch) with a fast, AI-assisted diagnostic dashboard. Technicians connect to a local or remote Windows PC, diagnose issues, and run PowerShell remediation — all from a single React UI.
 
-**Current phase**: Phase 1 — Workgroup/Standalone PCs (in progress)
+**Current phase**: Phase 2 — Domain-Joined PCs (in progress)
 
 ---
 
@@ -17,67 +17,101 @@ ShiroScout replaces legacy tools (LazyWinAdmin, BatchPatch) with a fast, AI-assi
 
 | Layer     | Technology                                                         |
 |-----------|--------------------------------------------------------------------|
-| Frontend  | React 18 + TypeScript ^6 + Vite (port 1420 dev)                    |
+| Frontend  | React 18 + TypeScript + Vite (port 1420 dev)                        |
 | UI        | MUI v5 + TailwindCSS v4                                             |
 | Desktop   | Tauri v2 (Rust backend)                                             |
 | Bridge    | PowerShell via Rust `ps.rs` — `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass` |
 | Database  | SQLite via `rusqlite` — fix history only                            |
 | AI        | Multi-provider LLM (`llm.rs`) — Phase 3                             |
-| Linting   | Biome via `ultracite` (`npm run check` / `npm run fix`)            |
+| Linting   | Biome via `ultracite` (`npm run check` / `npm run fix`) |
 | Git hooks | Husky + lint-staged (pre-commit)                                   |
 
 ---
 
 ## Repository
 
-- **GitHub**: https://github.com/myitscloud-org/shiroscout.git
-- **Account**: myitscloud-org
+- **GitHub**: https://github.com/myitscloud/shiroscout
+- **Account**: myitscloud
 - **Default branch**: main
 - **Remote**: origin (HTTPS)
-- **gh CLI**: installed and authenticated as myitscloud-org
+- **gh CLI**: installed and authenticated as myitscloud
 
 ---
 
 ## Key File Map
 
-| File / Directory                          | Role                                                              |
-|-------------------------------------------|-------------------------------------------------------------------|
-| `src/`                                    | React + Vite frontend (TypeScript)                                 |
-| `src/app/`                                | App layout, routing, theme providers                               |
-| `src/components/`                         | Reusable UI components                                             |
-| `src/features/`                           | Feature modules (dashboard, services, disk, network, event-log, etc.) |
-| `src/hooks/`                              | Custom React hooks                                                 |
-| `src/lib/`                                | Shared utilities, API wrappers, type helpers                       |
-| `src/config/`                             | Frontend configuration constants                                   |
-| `src-tauri/src/main.rs`                   | Tauri app entry, ~15 core command handlers (PS, RDP, WoL, LLM, Defender, SFC/DISM, local users) |
-| `src-tauri/src/commands.rs`               | System-feature command handlers (~25 commands, delegates to `system.rs`) |
-| `src-tauri/src/ps.rs`                     | PowerShell execution wrapper (encoding, timeout, denylist, error handling) |
-| `src-tauri/src/system.rs`                 | PowerShell scripts for system info, processes, services, disk, network, events, updates, software, fixes |
-| `src-tauri/src/environment.rs`            | Environment detection (domain, OS, VM, hardware)                   |
-| `src-tauri/src/history.rs`                | Fix history database (SQLite CRUD, similarity search)              |
-| `src-tauri/src/llm.rs`                    | Multi-provider LLM abstraction (OpenAI, Anthropic, OpenRouter, local) |
-| `src-tauri/src/config.rs`                 | App configuration loading/saving (config.json in app data dir)     |
-| `src-tauri/src/attestation.rs`            | Environment attestation (hardware fingerprint, startup validation) |
-| `src-tauri/src/dpapi.rs`                  | Windows DPAPI wrapper for secure credential storage                |
-| `src-tauri/src/ps_audit.rs`               | PowerShell command audit logging                                   |
-| `src-tauri/src/cmdlet_reference.rs`       | Built-in PowerShell cmdlet reference lookup                        |
-| `src-tauri/tauri.conf.json`               | Tauri config (window, CSP, bundle, plugins, ports)                 |
-| `src-tauri/capabilities/`                 | Tauri v2 capability permissions                                    |
-| `package.json`                            | Frontend dependencies and scripts                                  |
-| `vite.config.ts`                          | Vite bundler config                                                |
-| `tsconfig.json`                           | TypeScript config                                                  |
-| `biome.json`                              | Biome linter/formatter config                                      |
+| File | Purpose |
+|------|---------|
+| `SHIROSCOUT-TASKS.md` | **Persistent task list** — read first, update last every session |
+| `SHIRO-SCOUT.md` | Full project spec, architecture, phase checklists |
+| `.clinerules` | This file — agent instructions (CANONICAL — sync to CLAUDE.md + GEMINI.md on every edit) |
+| `CLAUDE.md` | Synced copy of `.clinerules` for Claude Code |
+| `GEMINI.md` | Synced copy of `.clinerules` for Gemini CLI |
+| `FEATURES.json` | **Feature list JSON** — all features with `passes: false/true` status (Anthropic pattern) |
+| `PROGRESS.md` | **Session progress log** — updated every session end |
+| `MODIFICATION-LOG.md` | **Centralized project map** — every file edit recorded with file, line, description |
+| `src-tauri/src/main.rs` | Tauri command registration + invoke_handler |
+| `src-tauri/src/ps.rs` | PowerShell bridge (run_local, run_remote, run_ps) |
+| `src-tauri/src/sccm.rs` | SCCM PowerShell functions |
+| `src-tauri/src/llm.rs` | Multi-provider LLM integration |
+| `src-tauri/src/config.rs` | App configuration (LLM providers, etc.) |
+| `src/lib/tauri-commands.ts` | Frontend safeInvoke() wrappers for all Tauri commands |
+| `src/features/sccm/sccm.tsx` | SCCM UI (Updates, Actions, Software Center) |
+| `src/features/settings/llm-providers.tsx` | LLM provider settings panel |
 
-# Project Context
+---
 
-> This file is auto-read by Gemini CLI (as `GEMINI.md`) and Claude Code (as `CLAUDE.md`)
-> at the start of every session. It primes the model with the project's stack, structure,
-> and rules so it understands the codebase immediately — no pasting required.
->
-> **Usage note:** This project uses multiple AI models. DeepSeek (via Cline) does the bulk
-> of the coding. Gemini and Claude are brought in as higher-quality "consultants" or to
-> directly fix hard problems. When you (the AI reading this) are asked a question, assume
-> you are the senior reviewer being consulted on something the primary model got stuck on.
+## ⚠️ CRITICAL AGENT INSTRUCTIONS
+
+### Long-Running Agent Pattern (Anthropic-Inspired)
+
+This project uses a **two-agent harness** for working across multiple context windows:
+
+1. **Initializer Agent** — Runs ONCE at project setup. Creates `FEATURES.json`, `PROGRESS.md`, `init.sh`, and initial git commit.
+2. **Coding Agent** — Runs every session. Makes incremental progress, leaves clean state.
+
+### On Every Session Start (MANDATORY — Coding Agent Ritual):
+
+1. **RUN `pwd`** — Confirm working directory
+2. **READ `SHIROSCOUT-TASKS.md`** — This is your starting point. Always read it first.
+3. **READ `PROGRESS.md`** — Get up to speed on what was recently worked on
+4. **READ `FEATURES.json`** — Choose the highest-priority feature/issue not yet done
+5. **CHECK git log** — `git log --oneline -10` to see what was last committed
+6. **CHECK running processes** — Look for `shiroscout.exe` or `vite` dev server
+7. **START dev server** — Run `npm run tauri dev` (or `npm run build` if dev is unavailable)
+8. **TEST basic functionality** — Verify the app still works before making changes
+9. **IDENTIFY** the next uncompleted task from `SHIROSCOUT-TASKS.md`
+10. **PROCEED** with implementation — ONE feature/issue at a time
+
+### On Every Session End (MANDATORY):
+
+1. **UPDATE `SHIROSCOUT-TASKS.md`**:
+   - Move completed items from 🔄 Remaining to ✅ Completed
+   - Add new items discovered during the session
+   - Update the Session Log table with date, work done, next priority
+2. **UPDATE `FEATURES.json`** — Toggle `passes` from `false` to `true` for completed features
+   - ⚠️ NEVER delete or modify feature descriptions — only toggle the `passes` field
+3. **UPDATE `PROGRESS.md`** — Write a summary of what was done, what was learned, and what's next
+4. **UPDATE `MODIFICATION-LOG.md`** — Record every file edit made during the session
+5. **COMMIT changes** with descriptive message referencing the task list
+6. **PUSH** to origin if applicable
+
+### Workflow Rules:
+- **NEVER** start working without reading `SHIROSCOUT-TASKS.md` first
+- **ALWAYS** update `SHIROSCOUT-TASKS.md` before ending a session
+- **ONE TASK AT A TIME** — complete one item before moving to the next
+- **BUILD AFTER EVERY CHANGE** — run `npm run tauri build` (or `npm run tauri dev`) to verify
+- **FIX BUILD ERRORS** immediately before moving on
+- **COMMIT FREQUENTLY** — after each completed task item
+- **SELF-VERIFY** — Before marking any feature as passing, test it end-to-end as a human user would
+- **LEAVE CLEAN STATE** — No half-implemented features, no undocumented bugs, no broken builds
+
+### Build Commands:
+```bash
+npm run tauri dev    # Development mode (hot reload)
+npm run tauri build  # Production build (verifies TypeScript + Rust)
+npm run build        # Frontend only (tsc + vite)
+```
 
 ---
 
@@ -89,91 +123,94 @@ These are non-negotiable standing orders. They override default behavior.
 - **Tauri: v2 ONLY.** Never use v1 APIs or patterns (no `tauri::api::*` v1-style calls).
 - **PowerShell: 7.x ONLY.** No Windows PowerShell 5.x cmdlets or syntax.
 - Do not use deprecated, removed, or "commonly seen online but outdated" commands.
-- If you are unsure whether an API/command is current, **say so — do not guess with an
-  older one.** A flagged uncertainty is useful; a silent stale API wastes hours.
+- If you are unsure whether an API/command is current, **say so — do not guess with an older one.** A flagged uncertainty is useful; a silent stale API wastes hours.
 
 ### Before changing ANY cross-layer code — MANDATORY
-Most bugs live in the seam between layers, not inside one layer. For any problem touching
-the PowerShell ↔ Rust ↔ React flow, you MUST read all three before acting:
+Most bugs live in the seam between layers, not inside one layer. For any problem touching the PowerShell ↔ Rust ↔ React flow, you MUST read all three before acting:
 1. The **React/TS frontend** code for this feature
 2. The **Rust backend** command handler for this feature
 3. The **PowerShell** being invoked
 Only after reading all three: state your diagnosis, THEN make the change.
 **Do not propose or apply a fix after reading only one layer.**
 
+### File Writing & Tool Execution Protocols
+- **NEVER** use `write_to_file` on existing files — only `replace_in_file` with precise SEARCH/REPLACE blocks
+- Match surrounding anchor lines exactly in diffs; no placeholders like `// ... rest remains ...`
+- Verify target path exists before writing
+- Run build/lint check immediately after every edit — if build fails, read the file and fix syntax errors
+- Files over 300-400 lines → refactor into smaller modules
+- For large new files, use "Write to Temp" strategy: write as `.tmp`, verify size/syntax, then rename
+
 ---
 
 ## Sub-Agent Personas
 
-When dispatching work to sub-agents via `use_subagents`, reference these persona
-definitions to craft the appropriate specialist prompt. Each persona has strict
-ownership boundaries, rules, and preferred patterns. All personas inherit TOP RULES
-from this file. Full persona specs live in `agents/`.
+When dispatching work to sub-agents via `use_subagents`, reference these persona definitions to craft the appropriate specialist prompt. Each persona has strict ownership boundaries, rules, and preferred patterns. All personas inherit TOP RULES from this file.
 
-### Orchestrator (Lead) — `agents/01-orchestrator.md`
+### Orchestrator (Lead)
 - **Role:** Project lead — does NOT write production code; breaks tasks into subtasks and delegates to specialists
 - **Owns:** Task breakdown, agent assignment, integrating results, enforcing read-all-three for cross-layer changes
 - **Rules:** Never write React/Rust/PS directly. Use handoff format: `TO:/TASK:/FILES TO READ FIRST:/CONSTRAINTS:/RETURN:`
 
-### Frontend Developer — `agents/02-frontend-react.md`
-- **Role:** React 18 + TypeScript ^6 + Vite + MUI v5 + TailwindCSS v4 specialist
+### Frontend Developer
+- **Role:** React 18 + TypeScript + Vite + MUI v5 + TailwindCSS v4 specialist
 - **Owns:** `src/` directory (all `.tsx`, `.ts` files under `src/app/`, `src/components/`, `src/features/`, `src/hooks/`, `src/lib/`, `src/config/`)
 - **Never touches:** `src-tauri/` (Rust), `.ps1` files, PowerShell scripts
 - **Rules:** All IPC through `invoke()` wrappers in `src/lib/tauri-commands.ts` — never raw `invoke()`. Theme: always `ss.*` tokens. Export `Component` as named. Every route in error boundary. No `any` without justification. Run `npm run check` + `npm run typecheck` before done.
 
-### Rust Backend Developer — `agents/03-backend-rust.md`
+### Rust Backend Developer
 - **Role:** Tauri v2 + Rust specialist
 - **Owns:** `src-tauri/` directory (all `.rs` files, `Cargo.toml`, `tauri.conf.json`, `capabilities/`)
 - **Never touches:** `src/` (frontend), standalone `.ps1` scripts
 - **Rules:** Tauri v2 ONLY. Every command registered in BOTH `invoke_handler` AND `capabilities/`. Return `Result<T, String>` — never `unwrap()`. PS commands must go through `ps::run_ps()`. Destructive ops call `check_authorized()`. Run `cargo check` before done.
 
-### PowerShell Expert — `agents/04-powershell-expert.md`
+### PowerShell Expert
 - **Role:** Windows PowerShell 7.x diagnostic & remediation script author
 - **Owns:** `src-tauri/src/system.rs`, `src-tauri/src/ps.rs`, `skills/*.md` (PowerShell skills)
 - **Never touches:** `src/` (frontend UI)
 - **Rules:** PowerShell 7.x ONLY. Prefer `Get-CimInstance` over `Get-WmiObject`; NEVER `wmic`. Emit `ConvertTo-Json -Compress`. Set UTF-8 encoding explicitly. Use `shell_escape_single()` for user-supplied values. Safety tiers: Tier 1 (auto), Tier 2 (prompt), Tier 3 (double-confirm), Tier 4 (blocked). Timeouts: 10s info, 15s network, 30s general, 60s complex. Output >10MB truncated.
 
-### Debugger / Troubleshooter — `agents/05-debugger.md`
+### Debugger / Troubleshooter
 - **Role:** Called when normal fixes fail (stuck 30min–3hr). Accurate diagnosis, not guessing.
 - **Owns:** Forming one specific hypothesis, testing with smallest probe, tracking ruled-out causes
 - **Rules:** Read ALL three layers before forming theory. Check seams first: arg shape mismatch, encoding, missing permission, stale API. State hypothesis before changing code. If wrong, say so and form next hypothesis.
 
-### Code Reviewer — `agents/06-code-reviewer.md`
+### Code Reviewer
 - **Role:** Gatekeeper — reviews output before acceptance. Enforces TOP RULES and catches cross-layer mistakes.
 - **Owns:** Version compliance check, cross-layer consistency, error handling audit, permissions validation
 - **Rules:** Checklist: Tauri v2/PS 7.x compliance, `invoke()` ↔ Rust handler match, return type match, no `unwrap()`, all commands registered AND permitted. Output PASS or CHANGES NEEDED with file/line/fix.
 
-### UI/UX Designer — `agents/07-uiux-designer.md`
+### UI/UX Designer
 - **Role:** Visual and interaction design — works BEFORE Frontend Developer codes
 - **Owns:** Design tokens (`ss.*`), component patterns, layout conventions, accessibility (WCAG AA), MUI v5 + TailwindCSS v4 design system
 - **Rules:** All colors from `ss.*` tokens. Handoff format: DESIGN SPEC/LAYOUT/TOKENS/STATES/BEHAVIOR/ACCESSIBILITY.
 
-### Architect — `agents/08-architect.md`
+### Architect
 - **Role:** High-level system design. Orchestrator MUST consult before any feature spanning all 3 layers.
 - **Owns:** Module structure, IPC design, dependency decisions, cross-cutting concerns, design principles
 - **Rules:** Layer isolation (PS never called from frontend). Command surface (every operation a named `#[tauri::command]`). Error propagation (`Result<T, String>`). Decisions recorded in decisions log.
 
-### Tester / QA — `agents/09-tester-qa.md`
+### Tester / QA
 - **Role:** Write and run tests, verify fixes, report failures with reproduction steps
 - **Owns:** Vitest (frontend), cargo test (Rust), manual PS verification, cross-layer test validation
 - **Rules:** Tests must cover: happy path, error path, loading/empty/error states, edge cases. Bug report format: BUG/SEVERITY/LAYER/REPRODUCTION/EXPECTED/ACTUAL.
 
-### Security Reviewer — `agents/10-security-reviewer.md`
+### Security Reviewer
 - **Role:** Audit security boundary — injection prevention, credential safety, attestation, denylist enforcement
 - **Owns:** Input validation, Tauri permissions, PS denylist, DPAPI/keyring credential safety, CSP, audit trail
 - **Rules:** All user input validated/escaped before PS interpolation. Credentials never in config/logs/env vars. Denylist (Tier 4) enforced before any command execution. Checklist: Input → Permissions → PS Injection → Credentials → CSP → Authorization.
 
-### DevOps / Build Engineer — `agents/11-devops-build.md`
+### DevOps / Build Engineer
 - **Role:** Build pipeline, packaging, release process, CI/CD
 - **Owns:** Build scripts, `tauri.conf.json` bundle section, CI config, release artifacts, dependency pinning, Git hooks
 - **Rules:** Verify: `npm run typecheck`, `npm run check`, `cargo check`, `npm run build`, `npx tauri build` all pass before merge. Bundle: `.msi` + `.exe`, code signing, icon set.
 
-### Documentation Writer — `agents/12-docs-writer.md`
+### Documentation Writer
 - **Role:** Keep all project documentation current and synced
-- **Owns:** `.clinerules`, `CLAUDE.md`, `GEMINI.md`, `README.md`, `SHIRO-SCOUT.md`, `CHANGELOG.md`, agent persona files
+- **Owns:** `.clinerules`, `CLAUDE.md`, `GEMINI.md`, `README.md`, `SHIRO-SCOUT.md`, `CHANGELOG.md`, `MODIFICATION-LOG.md`
 - **Rules:** `.clinerules` is canonical — after any edit, immediately sync to `CLAUDE.md` and `GEMINI.md`. Changelog format: `## [version] - YYYY-MM-DD`. All three rule files must be identical.
 
-### Git Manager — `agents/13-git-manager.md`
+### Git Manager
 - **Role:** Git workflow and GitHub integration — sole interface to `gh` CLI and `git` operations
 - **Owns:** Branches, commits, PRs, merges, release tags, `ISSUES_QUEUE.md` check-off
 - **Rules:** Branch naming: `feature/`, `fix/`, `chore/`, `security/`. Commits: `<type>: <imperative summary>`. Squash merge to `main`. Never force-push shared branches. Don't commit broken code (run checks first).
@@ -182,11 +219,7 @@ from this file. Full persona specs live in `agents/`.
 
 ## What this project is
 
-A Windows desktop application built with Tauri v2. The frontend is React 18 + Vite
-(TypeScript ^6). The backend is Rust with Tauri command handlers. PowerShell 7.x
-is invoked from Rust via `ps.rs` and results are returned to the frontend as
-structured JSON. The app is a diagnostic and remediation dashboard for IT support
-technicians managing standalone Windows workstations.
+A Windows desktop application built with Tauri v2. The frontend is React 18 + Vite (TypeScript). The backend is Rust with Tauri command handlers. PowerShell 7.x is invoked from Rust via `ps.rs` and results are returned to the frontend as structured JSON. The app is a diagnostic and remediation dashboard for IT support technicians managing standalone Windows workstations.
 
 ## Project structure
 
@@ -225,19 +258,14 @@ technicians managing standalone Windows workstations.
 
 ## How the PowerShell ↔ Rust ↔ React flow works
 
-This is the single most error-prone part of the app, so understand it fully before
-making changes.
+This is the single most error-prone part of the app, so understand it fully before making changes.
 
 1. React calls a Tauri command via `invoke("command_name", { args })`.
 2. The Rust handler in `main.rs` or `commands.rs` receives the call.
-   - **Core commands** (PS execution, RDP, WoL, LLM chat, Defender scans, SFC/DISM,
-     local user management) are defined in `main.rs`.
-   - **System-feature commands** (dashboard, processes, services, disk, network,
-     event logs, GPO, Windows Update, software inventory, quick fixes) are defined
-     in `commands.rs` and delegate to `system.rs`.
+   - **Core commands** (PS execution, RDP, WoL, LLM chat, Defender scans, SFC/DISM, local user management) are defined in `main.rs`.
+   - **System-feature commands** (dashboard, processes, services, disk, network, event logs, GPO, Windows Update, software inventory, quick fixes) are defined in `commands.rs` and delegate to `system.rs`.
 3. `system.rs` builds PowerShell scripts and invokes them through `ps::run_ps()`.
-4. `ps.rs` handles: encoding (UTF-8 via `$OutputEncoding`), timeouts, command
-   denylist checks, error propagation, and output parsing.
+4. `ps.rs` handles: encoding (UTF-8 via `$OutputEncoding`), timeouts, command denylist checks, error propagation, and output parsing.
 5. PowerShell is invoked as: `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "..."`.
    - Output is serialized as JSON via `ConvertTo-Json -Compress` in the PS script.
 6. Rust parses the JSON output and returns a `Result<T, String>` back to the frontend.
@@ -251,7 +279,7 @@ making changes.
 
 ## Coding rules / conventions
 
-- TypeScript: prefer explicit types; no `any` unless justified. Use `^6.0.2` features where appropriate.
+- TypeScript: prefer explicit types; no `any` unless justified.
 - Rust: return `Result<T, String>` from commands; never `unwrap()` on anything that can fail at runtime — propagate a readable error string to the frontend instead.
 - Rust: use `thiserror` for library error types, `anyhow` for application-level error handling.
 - PowerShell: keep scripts in `system.rs` readable; comment any non-obvious cmdlet usage.
@@ -274,15 +302,111 @@ making changes.
 - `cargo check` (inside `src-tauri/`) — fast Rust compilation check without full build
 - `cargo build` (inside `src-tauri/`) — full Rust compilation
 
+## Architecture Patterns
+
+### PowerShell Bridge
+```
+React UI → invoke Tauri command → Rust spawns PowerShell → PS returns JSON → React displays
+```
+
+### Domain Gating
+- Frontend checks `env.envType === "domain"` before showing AD/GP tools
+- Shows locked overlay for workgroup PCs
+- No manual override (by design)
+
+### SCCM Gating
+- Frontend checks `env.sccm !== "running"` showing `SccmLocked` overlay
+- Three states: "missing" (not installed), "stopped" (service not running), "running" (active)
+
+### Security
+- Hostname validation in `ps.rs`
+- PowerShell command denylist
+- Shell escaping via `shell_escape_single()`
+
+---
+
+## 🔄 Automated Session Handoff Workflow
+
+This project has automation scripts to enable a continuous work loop without manual intervention between sessions.
+
+### Available npm Scripts
+
+| Command | Description |
+|---------|-------------|
+| `npm run new-task` | **Full end-to-end handoff**: commits changes, pushes, reads session artifacts, identifies next task, opens files |
+| `npm run session-end` | Quick commit + push only |
+| `npm run session-start` | Reads session state, shows git log/processes, opens key files |
+| `npm run git-init` | Initializes the repo with initial commit and push to origin/main |
+
+### Automatic Handoff Flow
+
+When a task is complete, do NOT ask the user to switch tasks manually. Instead:
+
+1. **Update session artifacts** (SHIROSCOUT-TASKS.md, PROGRESS.md, FEATURES.json, MODIFICATION-LOG.md)
+2. **Run** `execute_command` with `npm run new-task` — this will:
+   - Auto-commit and push all changes
+   - Read session artifacts to identify the next task
+   - Print the next task context
+3. **Continue working** on the next task without waiting for the user
+
+### Session End Checklist (Automated by new-task script):
+
+1. `git add -A` — stage all changes
+2. Auto-generate commit message with task reference and date
+3. `git push origin main` — push to remote
+4. Read SHIROSCOUT-TASKS.md for next `[ ]` task item
+5. Print next task summary
+6. Open session files in VS Code
+
+### Cline Model Settings
+
+- **DO NOT USE** `deepseek-v4-pro` (reasoning model) — causes freezing
+- **USE** `deepseek-chat` or `deepseek-v4-flash` (non-reasoning models)
+- Session ends automatically at ~60% context usage to prevent degraded reasoning
+
+---
+
+## 🧠 Self-Evaluation & Confidence Thresholds
+
+To prevent wasted effort and context window exhaustion, the agent MUST self-evaluate during every session.
+
+### Confidence Checkpoints
+
+The agent evaluates its confidence at these natural breakpoints:
+1. **After reading task requirements** — "Do I understand what's being asked?" (Yes/No)
+2. **After reading relevant files** — "Do I have enough context to make the change?" (Yes/No)
+3. **After first edit attempt** — "Did the edit apply cleanly?" (Yes/No)
+4. **After build check** — "Did the build pass?" (Yes/No)
+
+### Failure Escalation
+
+If the agent answers "No" to any checkpoint, or encounters repeated failures:
+
+| Consecutive Failures | Action |
+|----------------------|--------|
+| 1 | Re-read the relevant files and try again |
+| 2 | Switch approach — try a different strategy |
+| 3 | **STOP and ask the user for guidance** — do not continue guessing |
+
+### Time Threshold
+
+- If the agent has been working on a single task for **more than 15 minutes** without making progress (no successful edit, no passing build), it MUST stop and ask the user for guidance.
+- "Progress" is defined as: a successful file edit that passes build/lint checks.
+
+### Context Window Guard
+
+- When context usage reaches **~60%**, the agent MUST stop work, update session artifacts, and signal for a fresh session.
+- This prevents degraded reasoning at high context levels.
+
+---
+
 ## Dev Tools (Python venv)
 
 The project includes two Python-based developer tools installed in `.venv/`:
 
 ### Graphify — Codebase Knowledge Graph
 
-Graphify builds a queryable knowledge graph of the ShiroScout codebase for AI coding
-assistants. It parses 28+ languages via tree-sitter ASTs (including Rust, TypeScript,
-JavaScript, and PowerShell) and produces a NetworkX graph.
+Graphify builds a queryable knowledge graph of the ShiroScout codebase for AI coding assistants. It parses 28+ languages via tree-sitter ASTs (including Rust, TypeScript, JavaScript, and PowerShell) and produces a NetworkX graph.
 
 **Build the graph** (AST-only, no API key needed):
 ```
@@ -311,8 +435,7 @@ JavaScript, and PowerShell) and produces a NetworkX graph.
 
 ### Headroom — Token Compression Layer
 
-Headroom compresses prompts and conversation context before they reach the LLM,
-achieving 60-95% token reduction. It runs as a CLI tool called `max`.
+Headroom compresses prompts and conversation context before they reach the LLM, achieving 60-95% token reduction. It runs as a CLI tool called `max`.
 
 **First-run setup** (choose Anthropic for DeepSeek's Anthropic-compatible API):
 ```
@@ -335,16 +458,6 @@ achieving 60-95% token reduction. It runs as a CLI tool called `max`.
 .venv\Scripts\python.exe -m pip install --upgrade git+https://github.com/safishamsi/graphify.git
 ```
 
-## When you (the AI) are consulted
-
-- Assume the primary coding model (DeepSeek) is stuck. Read the **actual files** named in
-  the question before answering — don't guess at the code.
-- Prefer the smallest correct fix over a rewrite.
-- If the problem is a stale/incorrect API assumption (common with Tauri v2 and current React),
-  say so explicitly and give the current, correct pattern.
-- If you change a file directly, state clearly which file(s) and what you changed, so the
-  change can be handed back to the primary model cleanly.
-
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
@@ -354,3 +467,10 @@ Rules:
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+
+## When you (the AI) are consulted
+
+- Assume the primary coding model (DeepSeek) is stuck. Read the **actual files** named in the question before answering — don't guess at the code.
+- Prefer the smallest correct fix over a rewrite.
+- If the problem is a stale/incorrect API assumption (common with Tauri v2 and current React), say so explicitly and give the current, correct pattern.
+- If you change a file directly, state clearly which file(s) and what you changed, so the change can be handed back to the primary model cleanly.
