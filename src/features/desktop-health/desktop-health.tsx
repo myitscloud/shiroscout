@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import { useSessionContext } from "@/components/session/SessionContext";
 import {
   runHealthSnapshot,
   executeFix,
@@ -114,6 +115,10 @@ export default function DesktopHealth() {
   const [fixing, setFixing] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
 
+  // Session recorder — may be null if SessionProvider not mounted
+  let sessionCtx: ReturnType<typeof useSessionContext> | null = null;
+  try { sessionCtx = useSessionContext(); } catch { /* session not available */ }
+
   // Hardcoded card order so the grid renders immediately with
   // placeholder cards — LEDs update in-place as results stream back.
   const PLACEHOLDER_ORDER = [
@@ -133,6 +138,7 @@ export default function DesktopHealth() {
       description: `Health check #${i + 1} in progress`,
       severity: "L1" as const,
       fixId: "",
+      command: "",
       currentValue: "Checking…",
       recommendedValue: "—",
       passed: false,
@@ -145,6 +151,25 @@ export default function DesktopHealth() {
     try {
       const f = await runHealthSnapshot();
       setFindings(f);
+      // Record health snapshot to session
+      if (sessionCtx?.started && f.length > 0) {
+        const passed = f.filter((x) => x.passed).length;
+        const failed = f.length - passed;
+        sessionCtx.recordHealthSnapshot({
+          totalChecks: f.length,
+          passed,
+          failed,
+          findings: f.map((x) => ({
+            category: x.category,
+            title: x.title,
+            description: x.description,
+            severity: x.severity,
+            currentValue: x.currentValue,
+            recommendedValue: x.recommendedValue,
+            passed: x.passed,
+          })),
+        }).catch(() => { /* non-blocking */ });
+      }
     } catch {
       // keep placeholders on error
     } finally {
@@ -159,15 +184,34 @@ export default function DesktopHealth() {
   }, [pcName]);
 
   async function handleFix(fixId: string) {
+    const startedAt = Date.now();
     setFixing(fixId);
+    let success = false;
+    let outputSummary = "";
     try {
       await executeFix(fixId);
+      success = true;
+      outputSummary = `Fix ${fixId} completed successfully`;
       addLog("log-ok", `[Health] Applied fix: ${fixId}`);
       await load();
     } catch (e) {
+      outputSummary = `Fix failed: ${String(e).substring(0, 200)}`;
       addLog("log-err", `[Health] Fix failed: ${fixId} — ${e}`);
     } finally {
       setFixing(null);
+      // Record fix to session
+      if (sessionCtx?.started) {
+        const durationMs = Date.now() - startedAt;
+        const finding = findings.find((f) => f.fixId === fixId);
+        sessionCtx.recordFixApplied({
+          fixId,
+          command: finding?.command ?? fixId,
+          description: finding?.title ?? fixId,
+          success,
+          durationMs,
+          outputSummary,
+        }).catch(() => { /* non-blocking */ });
+      }
     }
   }
 

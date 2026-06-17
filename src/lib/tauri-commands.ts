@@ -567,6 +567,8 @@ export interface HealthFinding {
   description: string;
   severity: string;
   fixId: string;
+  /** The resolved PowerShell command for the fix (populated by Rust rca::resolve_fix_id). */
+  command: string;
   currentValue: string;
   recommendedValue: string;
   passed: boolean;

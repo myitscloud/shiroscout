@@ -121,10 +121,15 @@ npm run build        # Frontend only (tsc + vite)
 These are non-negotiable standing orders. They override default behavior.
 
 ### Versions — STRICT
-- **Tauri: v2 ONLY.** Never use v1 APIs or patterns (no `tauri::api::*` v1-style calls).
+- **Tauri: v2 ONLY.** Never use v1 APIs or patterns (no `tauri::api::*` v1-style calls). Core APIs from 1.0 are now isolated plugins (`@tauri-apps/plugin-fs`, `@tauri-apps/plugin-shell`).
 - **PowerShell: 7.x ONLY.** No Windows PowerShell 5.x cmdlets or syntax.
 - Do not use deprecated, removed, or "commonly seen online but outdated" commands.
 - If you are unsure whether an API/command is current, **say so — do not guess with an older one.** A flagged uncertainty is useful; a silent stale API wastes hours.
+
+### Architecture Constraints — STRICT
+- **SPA only.** No Server-Side Rendering (SSR) utilities. Standard client-side routing and rendering exclusively.
+- **Environment variables** must use the `VITE_` prefix for any client-exposed values.
+- **All Tauri commands must be `async fn`.** Sync commands block the frontend UI thread.
 
 ### Before changing ANY cross-layer code — MANDATORY
 Most bugs live in the seam between layers, not inside one layer. For any problem touching the PowerShell ↔ Rust ↔ React flow, you MUST read all three before acting:
@@ -144,9 +149,47 @@ Only after reading all three: state your diagnosis, THEN make the change.
 
 ---
 
+## Strict Coding Standards & Compliance
+
+All code output must adhere to these consortium specifications and industry best practices. These terms act as anchors, pulling precise patterns from training data.
+
+### Web Standards
+- **WHATWG HTML Living Standard** — valid element nesting, attribute usage, self-closing tag rules. Reference: https://html.spec.whatwg.org/
+- **W3C Semantic HTML5** — prefer native structural elements (`<header>`, `<nav>`, `<main>`, `<article>`, `<footer>`) over generic `<div>` soup
+
+### Accessibility (a11y)
+- **WCAG 2.1 Level AA** — text-to-background contrast ratio ≥ 4.5:1, full keyboard operability, visible `:focus-visible` rings, programmatic labels (`aria-label`) on icon-only interactive items. Reference: https://www.w3.org/TR/WCAG21/
+- **WAI-ARIA 1.2** — use ARIA attributes (`aria-expanded`, `aria-live`, `aria-controls`, `role`) only when native HTML elements lack built-in behavior. Reference: https://www.w3.org/TR/wai-aria-1.2/
+- **POUR Principles** — Perceivable (alt text), Operable (keyboard nav with visible focus indicators), Understandable (clear error messages), Robust (clean DOM tree)
+
+### Security
+- **OWASP Top 10** — sanitize all user inputs, prevent XSS via output escaping, avoid `dangerouslySetInnerHTML`/`innerHTML` without strict filtering, enforce proper access controls. Reference: https://owasp.org/www-project-top-ten/
+
+### Performance
+- **Core Web Vitals** — explicit image `width`/`height` to prevent Cumulative Layout Shift (CLS), non-blocking JS to minimize Interaction to Next Paint (INP), lazy-load offscreen content. Reference: https://web.dev/vitals/
+
+### Code Style
+- **JavaScript/TypeScript**: Airbnb Style Guide — ES6+ syntax, functional array methods over loops, strict type safety (no implicit `any`). Reference: https://github.com/airbnb/javascript
+- **CSS**: Mobile-first utility classes (TailwindCSS v4); BEM methodology for any vanilla CSS
+
+### Framework Reference URLs
+| Framework | URL |
+|-----------|-----|
+| Tauri v2 | https://v2.tauri.app/ |
+| React 18 | https://react.dev/ |
+| MUI v5 | https://mui.com/material-ui/ |
+| TailwindCSS v4 | https://tailwindcss.com/docs/v4-beta |
+| PowerShell 7.x | https://learn.microsoft.com/en-us/powershell/ |
+| Biome | https://biomejs.dev/ |
+| Vitest | https://vitest.dev/ |
+| PSScriptAnalyzer | https://github.com/PowerShell/PSScriptAnalyzer |
+| SQLite | https://www.sqlite.org/docs.html |
+
+---
+
 ## Sub-Agent Personas
 
-When dispatching work to sub-agents via `use_subagents`, reference these persona definitions to craft the appropriate specialist prompt. Each persona has strict ownership boundaries, rules, and preferred patterns. All personas inherit TOP RULES from this file.
+When dispatching work to sub-agents via `use_subagents`, reference these persona definitions to craft the appropriate specialist prompt. Each persona has strict ownership boundaries, rules, and preferred patterns. All personas inherit TOP RULES and COMPLIANCE STANDARDS from this file.
 
 ### Orchestrator (Lead)
 - **Role:** Project lead — does NOT write production code; breaks tasks into subtasks and delegates to specialists
@@ -157,19 +200,19 @@ When dispatching work to sub-agents via `use_subagents`, reference these persona
 - **Role:** React 18 + TypeScript + Vite + MUI v5 + TailwindCSS v4 specialist
 - **Owns:** `src/` directory (all `.tsx`, `.ts` files under `src/app/`, `src/components/`, `src/features/`, `src/hooks/`, `src/lib/`, `src/config/`)
 - **Never touches:** `src-tauri/` (Rust), `.ps1` files, PowerShell scripts
-- **Rules:** All IPC through `invoke()` wrappers in `src/lib/tauri-commands.ts` — never raw `invoke()`. Theme: always `ss.*` tokens. Export `Component` as named. Every route in error boundary. No `any` without justification. Run `npm run check` + `npm run typecheck` before done.
+- **Rules:** All IPC through `invoke()` wrappers in `src/lib/tauri-commands.ts` — never raw `invoke()`. Theme: always `ss.*` tokens. Export `Component` as named. Every route in error boundary. No `any` without justification. **Compliance**: WHATWG semantic HTML5, WCAG 2.1 AA + WAI-ARIA 1.2 for all components, Core Web Vitals performance, Airbnb JS/TS style. Run `npm run check` + `npm run typecheck` before done.
 
 ### Rust Backend Developer
 - **Role:** Tauri v2 + Rust specialist
 - **Owns:** `src-tauri/` directory (all `.rs` files, `Cargo.toml`, `tauri.conf.json`, `capabilities/`)
 - **Never touches:** `src/` (frontend), standalone `.ps1` scripts
-- **Rules:** Tauri v2 ONLY. Every command registered in BOTH `invoke_handler` AND `capabilities/`. Return `Result<T, String>` — never `unwrap()`. PS commands must go through `ps::run_ps()`. Destructive ops call `check_authorized()`. Run `cargo check` before done.
+- **Rules:** Tauri v2 ONLY. Every command `async fn` — never sync. Every command registered in BOTH `invoke_handler` AND `capabilities/`. Return `Result<T, String>` — never `unwrap()`. PS commands must go through `ps::run_ps()`. Destructive ops call `check_authorized()`. Manage global state via `tauri::State` (`&State<'_, YourData>`) — never globals. Run `cargo check` before done.
 
 ### PowerShell Expert
 - **Role:** Windows PowerShell 7.x diagnostic & remediation script author
 - **Owns:** `src-tauri/src/system.rs`, `src-tauri/src/ps.rs`, `skills/*.md` (PowerShell skills)
 - **Never touches:** `src/` (frontend UI)
-- **Rules:** PowerShell 7.x ONLY. Prefer `Get-CimInstance` over `Get-WmiObject`; NEVER `wmic`. Emit `ConvertTo-Json -Compress`. Set UTF-8 encoding explicitly. Use `shell_escape_single()` for user-supplied values. Safety tiers: Tier 1 (auto), Tier 2 (prompt), Tier 3 (double-confirm), Tier 4 (blocked). Timeouts: 10s info, 15s network, 30s general, 60s complex. Output >10MB truncated.
+- **Rules:** PowerShell 7.x ONLY. Prefer `Get-CimInstance` over `Get-WmiObject`; NEVER `wmic`. Every script must set `$ErrorActionPreference = 'Stop'` so failures bubble up immediately. Emit `ConvertTo-Json -Compress`. Set UTF-8 encoding explicitly. Use `shell_escape_single()` for user-supplied values. Safety tiers: Tier 1 (auto), Tier 2 (prompt), Tier 3 (double-confirm), Tier 4 (blocked). Timeouts: 10s info, 15s network, 30s general, 60s complex. Output >10MB truncated.
 
 ### Debugger / Troubleshooter
 - **Role:** Called when normal fixes fail (stuck 30min–3hr). Accurate diagnosis, not guessing.
@@ -179,12 +222,12 @@ When dispatching work to sub-agents via `use_subagents`, reference these persona
 ### Code Reviewer
 - **Role:** Gatekeeper — reviews output before acceptance. Enforces TOP RULES and catches cross-layer mistakes.
 - **Owns:** Version compliance check, cross-layer consistency, error handling audit, permissions validation
-- **Rules:** Checklist: Tauri v2/PS 7.x compliance, `invoke()` ↔ Rust handler match, return type match, no `unwrap()`, all commands registered AND permitted. Output PASS or CHANGES NEEDED with file/line/fix.
+- **Rules:** Checklist: Tauri v2/PS 7.x compliance, `invoke()` ↔ Rust handler match, return type match, no `unwrap()`, all commands registered AND permitted, WHATWG/W3C semantic HTML, WCAG 2.1 AA, OWASP Top 10, Core Web Vitals. Output PASS or CHANGES NEEDED with file/line/fix.
 
 ### UI/UX Designer
 - **Role:** Visual and interaction design — works BEFORE Frontend Developer codes
 - **Owns:** Design tokens (`ss.*`), component patterns, layout conventions, accessibility (WCAG AA), MUI v5 + TailwindCSS v4 design system
-- **Rules:** All colors from `ss.*` tokens. Handoff format: DESIGN SPEC/LAYOUT/TOKENS/STATES/BEHAVIOR/ACCESSIBILITY.
+- **Rules:** All colors from `ss.*` tokens. **Compliance**: WCAG 2.1 AA contrast ratios (≥ 4.5:1), POUR principles, WAI-ARIA 1.2 for complex widgets, keyboard navigation patterns. Handoff format: DESIGN SPEC/LAYOUT/TOKENS/STATES/BEHAVIOR/ACCESSIBILITY.
 
 ### Architect
 - **Role:** High-level system design. Orchestrator MUST consult before any feature spanning all 3 layers.
@@ -194,12 +237,12 @@ When dispatching work to sub-agents via `use_subagents`, reference these persona
 ### Tester / QA
 - **Role:** Write and run tests, verify fixes, report failures with reproduction steps
 - **Owns:** Vitest (frontend), cargo test (Rust), manual PS verification, cross-layer test validation
-- **Rules:** Tests must cover: happy path, error path, loading/empty/error states, edge cases. Bug report format: BUG/SEVERITY/LAYER/REPRODUCTION/EXPECTED/ACTUAL.
+- **Rules:** Tests must cover: happy path, error path, loading/empty/error states, edge cases. **Accessibility**: WCAG 2.1 AA keyboard navigation + screen reader testing required for all UI components. Bug report format: BUG/SEVERITY/LAYER/REPRODUCTION/EXPECTED/ACTUAL.
 
 ### Security Reviewer
 - **Role:** Audit security boundary — injection prevention, credential safety, attestation, denylist enforcement
 - **Owns:** Input validation, Tauri permissions, PS denylist, DPAPI/keyring credential safety, CSP, audit trail
-- **Rules:** All user input validated/escaped before PS interpolation. Credentials never in config/logs/env vars. Denylist (Tier 4) enforced before any command execution. Checklist: Input → Permissions → PS Injection → Credentials → CSP → Authorization.
+- **Rules:** Audit against OWASP Top 10 (XSS, injection, broken access control, security misconfiguration). All user input validated/escaped before PS interpolation. Credentials never in config/logs/env vars. Denylist (Tier 4) enforced before any command execution. Checklist: Input → Permissions → PS Injection → Credentials → CSP → Authorization.
 
 ### DevOps / Build Engineer
 - **Role:** Build pipeline, packaging, release process, CI/CD
@@ -280,9 +323,11 @@ This is the single most error-prone part of the app, so understand it fully befo
 
 ## Coding rules / conventions
 
-- TypeScript: prefer explicit types; no `any` unless justified.
-- Rust: return `Result<T, String>` from commands; never `unwrap()` on anything that can fail at runtime — propagate a readable error string to the frontend instead.
+- TypeScript: prefer explicit types; no `any` unless justified. Environment variables must use `VITE_` prefix.
+- Rust: all Tauri commands must be `async fn`. Return `Result<T, String>` from commands; never `unwrap()` on anything that can fail at runtime — propagate a readable error string to the frontend instead.
 - Rust: use `thiserror` for library error types, `anyhow` for application-level error handling.
+- Rust: manage global state (DB connections, system handles) via `tauri::State` (`&State<'_, YourData>`) — never mutable statics.
+- PowerShell: every script must set `$ErrorActionPreference = 'Stop'` at the top.
 - PowerShell: keep scripts in `system.rs` readable; comment any non-obvious cmdlet usage.
 - PowerShell: use `ConvertTo-Json -Compress` at the end of scripts for clean output to Rust.
 - PowerShell: prefer `Get-CimInstance` over `Get-WmiObject` (deprecated) and never use `wmic`.
@@ -302,6 +347,50 @@ This is the single most error-prone part of the app, so understand it fully befo
 - `npm run typecheck` — TypeScript type checking without emit (`tsc --noEmit`)
 - `cargo check` (inside `src-tauri/`) — fast Rust compilation check without full build
 - `cargo build` (inside `src-tauri/`) — full Rust compilation
+
+## MCP Servers & Sub-Agent Mapping
+
+This project uses these MCP servers. The Cline MCP config is at `%APPDATA%/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json`.
+
+| MCP Server | Install | Timeout | Used By | Primary Tools |
+|-----------|---------|---------|---------|---------------|
+| `@danielsogl/lighthouse-mcp` | `npx @danielsogl/lighthouse-mcp@latest` | 120s | Frontend, QA, Code Reviewer, UI/UX | 13 tools: `run_audit`, `get_accessibility_score` (WCAG 2.1), `get_core_web_vitals` (LCP/FID/CLS), `get_seo_analysis`, `get_security_audit`, `analyze_resources`, `find_unused_javascript`, `check_performance_budget`, `compare_mobile_desktop`, `check_pwa_readiness` |
+| `mcp-playwright` | `npx mcp-playwright` | 120s | Frontend, QA, UI/UX | Browser automation: navigate, screenshot, click, fill forms, evaluate JS — used for E2E tests and visual regression |
+| `mcp-fetch-server` | `npx mcp-fetch-server` | 60s | All agents | Fetch docs: `fetch_html`, `fetch_markdown`, `fetch_readable`, `fetch_json` |
+| `@modelcontextprotocol/server-github` | `npx -y @modelcontextprotocol/server-github` | 60s | Git Manager, DevOps | Full GitHub API: issues, PRs, repos, files, branches, commits, code search |
+| `@modelcontextprotocol/server-filesystem` | `npx -y @modelcontextprotocol/server-filesystem` | 60s | All agents | Read/write files within project directories |
+
+### Sub-Agent MCP Usage
+
+| Sub-Agent | MCP Servers Used |
+|-----------|-----------------|
+| **Frontend Developer** | lighthouse-mcp (audit WCAG AA, Core Web Vitals), mcp-playwright (E2E tests), fetch-mcp (docs), server-filesystem |
+| **UI/UX Designer** | lighthouse-mcp (`get_accessibility_score`, `compare_mobile_desktop`), mcp-playwright (screenshots, visual checks) |
+| **QA / Tester** | lighthouse-mcp (score baselines, budget checks), mcp-playwright (E2E automation), execute_command (vitest, cargo test) |
+| **Code Reviewer** | lighthouse-mcp (verify performance/accessibility/security scores), read_file + search_files |
+| **Security Reviewer** | lighthouse-mcp (`get_security_audit` for HTTPS/CSP/HSTS/mixed-content), execute_command (`npm audit`, `cargo audit`) |
+| **PowerShell Expert** | execute_command (`Invoke-ScriptAnalyzer` — no MCP server needed, local PS module) |
+| **Rust Backend Developer** | execute_command (`sqlite3` for fix history DB — no MCP server needed, local CLI) |
+| **DevOps / Build Engineer** | server-github (CI triggers, releases), execute_command (all build checks) |
+| **Git Manager** | server-github (all operations), execute_command (git CLI) |
+| **Architect** | server-filesystem, graphify, read_file, search_files |
+| **Debugger / Troubleshooter** | read_file, search_files, execute_command (all three layers) |
+| **Documentation Writer** | server-filesystem, read_file, write_to_file |
+| **Orchestrator** | All servers (delegates, does not write production code) |
+
+### Tools Available Without MCP Servers
+
+| Need | Tool | Command |
+|------|------|---------|
+| PS script linting | PSScriptAnalyzer (local) | `Invoke-ScriptAnalyzer -Path scripts/ -Recurse` |
+| SQLite fix history | sqlite3 CLI (local) | `sqlite3 .data/fix-history.db ".tables"` |
+| Frontend lint | Biome | `npm run check` |
+| Frontend types | TypeScript | `npm run typecheck` |
+| Rust check | cargo | `cargo check`, `cargo clippy` |
+| Dep vuln scan | npm audit, cargo audit | `npm audit`, `cargo audit` |
+| W3C HTML validation | fetch-mcp or curl | `curl -s https://validator.w3.org/nu/?out=json` |
+
+---
 
 ## Architecture Patterns
 

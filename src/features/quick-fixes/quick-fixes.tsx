@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { useTrackPs } from "@/hooks/use-track-ps";
+import { useSessionContext } from "@/components/session/SessionContext";
 import { ConfirmModal } from "@/features/quick-fixes/quick-fixes-confirm-modal";
 
 type BtnVariant = "default" | "success" | "warning" | "danger";
@@ -443,25 +444,48 @@ export default function FixLibrary() {
   useEffect(() => { setRunMap({}); }, [pcName]);
   const trackPs = useTrackPs({ page: "fix-library", timeoutSecs: 30 });
 
+  // Session recorder — may be null if SessionProvider not mounted
+  let sessionCtx: ReturnType<typeof useSessionContext> | null = null;
+  try { sessionCtx = useSessionContext(); } catch { /* session not available */ }
+
   const setStatus = useCallback((label: string, status: RunStatus) => {
     setRunMap((prev) => ({ ...prev, [label]: status }));
   }, []);
 
   const runFix = useCallback(async (label: string, cmd: string) => {
+    const startedAt = Date.now();
     setStatus(label, "running");
     addLog("log-info", `[RUN] ${label}`);
+    let success = false;
+    let outputSummary = "";
     try {
       const result = await trackPs(cmd);
       if (result.stderr) { const warn = result.stderr.split("\n")[0].trim(); if (warn) { addLog("log-warn", `[WARN] ${label}: ${warn.substring(0, 80)}`); } }
       if (!result.success) { throw new Error(result.stderr?.split("\n")[0] || "Command failed"); }
+      success = true;
+      outputSummary = result.stdout.trim().substring(0, 300) || `Fix ${label} completed (${result.duration_ms}ms)`;
       addLog("log-ok", `[OK] ${label} completed (${result.duration_ms}ms)`);
       setStatus(label, "done");
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      outputSummary = msg.substring(0, 300);
       addLog("log-err", `[ERR] ${label} failed: ${msg}`);
       setStatus(label, "error");
+    } finally {
+      // Record fix to session
+      if (sessionCtx?.started) {
+        const durationMs = Date.now() - startedAt;
+        sessionCtx.recordFixApplied({
+          fixId: label.toLowerCase().replace(/[^a-z0-9]+/g, "_"),
+          command: cmd.length > 500 ? cmd.substring(0, 497) + "..." : cmd,
+          description: label,
+          success,
+          durationMs,
+          outputSummary,
+        }).catch(() => { /* non-blocking */ });
+      }
     }
-  }, [addLog, setStatus]);
+  }, [addLog, setStatus, sessionCtx]);
 
   const sharedProps = { runMap, onRun: runFix };
 

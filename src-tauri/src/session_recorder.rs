@@ -32,6 +32,7 @@ use std::sync::Mutex;
 /// The type of session event being recorded.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
 pub enum SessionEventType {
     /// Session started (app launch)
     SessionStart,
@@ -221,7 +222,7 @@ impl SessionRecorder {
         self.ensure_db()?;
 
         let session_id = uuid_v4();
-        let timestamp = Local::now().format("%Y-%m-%dT%H:%M:%S%.3f").to_string();
+        let _timestamp = Local::now().format("%Y-%m-%dT%H:%M:%S%.3f").to_string();
 
         // Cache computer name and session ID
         {
@@ -469,24 +470,45 @@ pub fn generate_html_report(events: &[SessionEvent], summary: &SessionSummary) -
         if event.event_type == "health_snapshot" {
             if let Ok(payload) = serde_json::from_value::<HealthSnapshotPayload>(event.payload.clone()) {
                 sections.push_str(&format!(
-                    r#"<h2>✅ Desktop Health ({} passed, {} failed)</h2>
-                    <p class="timestamp">Snapshot at {}</p>
-                    <table class="health">"#,
+                    r#"<h2>🏥 Desktop Health — Full Diagnostic Scan</h2>
+                    <p class="timestamp">Snapshot taken at {} — {} total checks · <strong style="color:#3fb950">{} passed</strong> · <strong style="color:#f85149">{} failed</strong></p>
+                    <table class="health">
+                    <tr><th>Status</th><th>Check Name</th><th>Result</th><th>Category</th></tr>"#,
+                    html_escape(&event.timestamp),
+                    payload.passed + payload.failed,
                     payload.passed,
                     payload.failed,
-                    html_escape(&event.timestamp),
                 ));
 
                 for finding in &payload.findings {
-                    let icon = if finding.passed { "🟢" } else if finding.severity == "L2" { "🟡" } else { "🔴" };
+                    let (icon, sev_label, sev_color) = if finding.passed {
+                        ("🟢", "PASS", "#3fb950")
+                    } else if finding.severity == "L2" {
+                        ("🟡", "CAUTION", "#d29922")
+                    } else if finding.severity == "L3" {
+                        ("🔴", "WARNING", "#f85149")
+                    } else {
+                        ("🔴", "FAIL", "#f85149")
+                    };
                     let row_class = if finding.passed { "pass" } else { "fail" };
+                    let desc = if finding.description.is_empty() {
+                        String::new()
+                    } else {
+                        format!(r#"<div class="hint">{}</div>"#, html_escape(&finding.description))
+                    };
+                    let arrow = if finding.passed { "✓" } else { "→" };
                     sections.push_str(&format!(
-                        r#"<tr class="{}"><td class="icon">{}</td><td class="title">{}</td><td class="value">{}</td><td class="expected">{}</td></tr>"#,
+                        r#"<tr class="{}"><td class="icon">{}</td><td class="title">{}<span class="sev-badge" style="color:{}">{}</span>{}</td><td class="value">{}{} {}</td><td class="category">{}</td></tr>"#,
                         row_class,
                         icon,
                         html_escape(&finding.title),
+                        sev_color,
+                        sev_label,
+                        desc,
                         html_escape(&finding.current_value),
+                        arrow,
                         html_escape(&finding.recommended_value),
+                        html_escape(&finding.category),
                     ));
                 }
                 sections.push_str("</table>");
@@ -495,35 +517,39 @@ pub fn generate_html_report(events: &[SessionEvent], summary: &SessionSummary) -
     }
 
     // ── Activity Log ──
-    sections.push_str(&format!(
-        r#"<h2>📜 Activity Log ({} commands)</h2>
-        <table class="activity">
-        <tr><th>Time</th><th>Command</th><th>Result</th><th>Duration</th></tr>"#,
-        summary.total_ps_commands,
-    ));
+    if summary.total_ps_commands > 0 {
+        sections.push_str(&format!(
+            r#"<h2>📜 Activity Log ({} commands)</h2>
+            <table class="activity">
+            <tr><th>Time</th><th>Command</th><th>Result</th><th>Duration</th></tr>"#,
+            summary.total_ps_commands,
+        ));
 
-    for event in events {
-        if event.event_type == "ps_command" {
-            if let Ok(payload) = serde_json::from_value::<PsCommandPayload>(event.payload.clone()) {
-                let time = &event.timestamp[11..23]; // HH:MM:SS.mmm
-                let status_icon = if payload.success { "✅" } else { "❌" };
-                let cmd_display = if payload.command.len() > 80 {
-                    format!("{}…", &payload.command[..80])
-                } else {
-                    payload.command.clone()
-                };
-                sections.push_str(&format!(
-                    r#"<tr class="{}"><td>{}</td><td><code>{}</code></td><td>{}</td><td>{}ms</td></tr>"#,
-                    if payload.success { "ok" } else { "err" },
-                    html_escape(time),
-                    html_escape(&cmd_display),
-                    status_icon,
-                    payload.duration_ms,
-                ));
+        for event in events {
+            if event.event_type == "ps_command" {
+                if let Ok(payload) = serde_json::from_value::<PsCommandPayload>(event.payload.clone()) {
+                    let time = &event.timestamp[11..23]; // HH:MM:SS.mmm
+                    let status_icon = if payload.success { "✅" } else { "❌" };
+                    let cmd_display = if payload.command.len() > 80 {
+                        format!("{}…", &payload.command[..80])
+                    } else {
+                        payload.command.clone()
+                    };
+                    let page_label = if payload.page.is_empty() { String::new() } else { format!(r#" <span class="page-badge">{}</span>"#, html_escape(&payload.page)) };
+                    sections.push_str(&format!(
+                        r#"<tr class="{}"><td>{}</td><td><code>{}</code>{}</td><td>{}</td><td>{}ms</td></tr>"#,
+                        if payload.success { "ok" } else { "err" },
+                        html_escape(time),
+                        html_escape(&cmd_display),
+                        page_label,
+                        status_icon,
+                        payload.duration_ms,
+                    ));
+                }
             }
         }
+        sections.push_str("</table>");
     }
-    sections.push_str("</table>");
 
     // ── Fixes Applied ──
     if summary.total_fixes_applied > 0 {
@@ -578,10 +604,13 @@ table.kv td:last-child {{ color: #e1e4e8; }}
 table.health td {{ padding: 0.5rem 0.8rem; border-bottom: 1px solid #21262d; }}
 table.health tr.pass td {{ color: #3fb950; }}
 table.health tr.fail td {{ color: #f85149; }}
-table.health td.icon {{ width: 30px; text-align: center; }}
-table.health td.title {{ font-weight: 500; }}
-table.health td.value {{ color: #e1e4e8; }}
-table.health td.expected {{ color: #8b949e; }}
+table.health td.icon {{ width: 30px; text-align: center; font-size: 1.1rem; }}
+table.health td.title {{ font-weight: 500; padding-right: 1rem; }}
+table.health td.title .sev-badge {{ display: inline-block; margin-left: 6px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; opacity: 0.8; }}
+table.health td.title .hint {{ font-size: 0.75rem; color: #8b949e; font-weight: 400; margin-top: 2px; }}
+table.health td.value {{ color: #e1e4e8; font-family: 'Cascadia Code', 'Fira Code', monospace; font-size: 0.85rem; white-space: nowrap; }}
+table.health td.category {{ color: #484f58; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; }}
+table.health th {{ text-align: left; padding: 0.5rem 0.8rem; border-bottom: 2px solid #30363d; color: #8b949e; font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }}
 table.activity th {{ text-align: left; padding: 0.5rem 0.8rem; border-bottom: 2px solid #30363d; color: #8b949e; font-weight: 600; font-size: 0.85rem; text-transform: uppercase; }}
 table.activity td {{ padding: 0.4rem 0.8rem; border-bottom: 1px solid #21262d; font-size: 0.9rem; }}
 table.activity tr.ok td {{ color: #e1e4e8; }}
