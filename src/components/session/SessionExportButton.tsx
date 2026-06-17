@@ -2,10 +2,11 @@
 //
 // Export button for session reports. Shows a dropdown with HTML and JSON
 // export options. Displays a success snackbar with the file path on completion.
+// Styled to match the NavBtn component used elsewhere in the navbar.
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useRef } from "react";
+
 import {
-  Button,
   Menu,
   MenuItem,
   ListItemIcon,
@@ -17,6 +18,7 @@ import {
 import DescriptionIcon from "@mui/icons-material/Description";
 import CodeIcon from "@mui/icons-material/Code";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
+import { ss } from "@/features/shell/theme";
 
 interface SessionExportButtonProps {
   /** Export the session as HTML. Returns the file path. */
@@ -39,6 +41,8 @@ export const SessionExportButton: React.FC<SessionExportButtonProps> = ({
     message: string;
     severity: "success" | "error";
   }>({ open: false, message: "", severity: "success" });
+  const [hov, setHov] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
 
   const handleClick = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
@@ -78,22 +82,39 @@ export const SessionExportButton: React.FC<SessionExportButtonProps> = ({
 
   return (
     <>
-      <Button
-        variant="outlined"
-        size="small"
-        startIcon={
-          exporting ? (
-            <CircularProgress size={16} color="inherit" />
-          ) : (
-            <FileDownloadIcon />
-          )
-        }
-        onClick={handleClick}
+      <button
+        ref={btnRef}
         disabled={disabled || exporting}
-        sx={{ textTransform: "none" }}
+        onClick={handleClick}
+        onMouseEnter={() => setHov(true)}
+        onMouseLeave={() => setHov(false)}
+        title="Export session report"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 5,
+          height: 28,
+          padding: "0 10px",
+          background: hov ? ss.bgActive : ss.bgRaised,
+          border: `1px solid ${hov ? "#444c56" : ss.border}`,
+          borderRadius: 6,
+          color: hov ? ss.textPrimary : ss.textSecondary,
+          fontSize: 12,
+          cursor: disabled || exporting ? "not-allowed" : "pointer",
+          transition: "all .15s",
+          fontFamily: ss.fontUI,
+          flexShrink: 0,
+          opacity: disabled || exporting ? 0.6 : 1,
+          whiteSpace: "nowrap",
+        }}
       >
-        {exporting ? "Exporting..." : "Export Report"}
-      </Button>
+        {exporting ? (
+          <CircularProgress size={13} color="inherit" />
+        ) : (
+          <FileDownloadIcon sx={{ fontSize: 13 }} />
+        )}
+        Export Report
+      </button>
 
       <Menu
         anchorEl={anchorEl}
@@ -124,18 +145,27 @@ export const SessionExportButton: React.FC<SessionExportButtonProps> = ({
 
       <Snackbar
         open={snackbar.open}
-        autoHideDuration={6000}
+        autoHideDuration={4000}
         onClose={() => setSnackbar((prev) => ({ ...prev, open: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }}
+        sx={{ mt: 6 }}
       >
         <Alert
           onClose={() => setSnackbar((prev) => ({ ...prev, open: false }))}
           severity={snackbar.severity}
           variant="filled"
+          sx={{
+            py: 0.25,
+            px: 1.5,
+            fontSize: "0.75rem",
+            maxWidth: 380,
+            "& .MuiAlert-message": { overflow: "hidden", textOverflow: "ellipsis" },
+          }}
         >
           {snackbar.message}
         </Alert>
       </Snackbar>
+
     </>
   );
 };
