@@ -10,20 +10,24 @@
 |------|-----------|---------------|-----------|
 | 2026-06-17 | **Full site refactoring audit**: 3 sub-agents, 24 routes, 18 files >300 lines. Master audit at `SHIROSCOUT-AUDIT-REPORT.md`. Pages 1-3 (ai-diagnostics, users, services) complete. 25 files committed. | Page 4: dashboard.tsx | 52% |
 | 2026-06-17 | **Pages 4-12 refactored**: dashboard, disk, remote-service-manager, navbar, custom-webhook, log-pages, sccm, tickets, rdm. 44 new files, 9 commits, 1149 modules building clean. | Page 13: ad-users.tsx (934 lines) | 49% |
-| 2026-06-17 | **Page 13 refactored**: ad-users.tsx 954→200 lines. Extracted 4 components (StatusChip, ActionBtn, AdSearchBar, UserTable) + types + utils + index.ts. Build + typecheck pass. | Page 14: windows-update.tsx (929 lines) | 10% |
-| 2026-06-17 | **Page 14 refactored**: windows-update.tsx 958→300 lines. Extracted 6 components (SeverityBadge, StatusBadge, ToolBtn, PendingAlert, ModuleMissingBanner, UpdateTable) + types + utils + index.ts. | Page 15: security-logs.tsx (883 lines) | 14% |
-| 2026-06-17 | **Pages 15-16 refactored**: security-logs.tsx 906→300 lines + scheduled-tasks.tsx 933→250 lines. 11 components extracted across both pages. Build + typecheck pass. | Page 17: file-explorer.tsx (877 lines) | 24% |
-| 2026-06-17 | **Pages 17-18 refactored**: file-explorer.tsx 944→400 lines + integrations.tsx 1045→200 lines. 9 components extracted. **ALL 18/18 PAGES COMPLETE** 🎉 | — | 33% |
+| 2026-06-17 | **Pages 13-18 refactored**: ad-users, windows-update, security-logs, scheduled-tasks, file-explorer, integrations. ALL 18/18 PAGES COMPLETE. ~23K→~6.6K lines (-71%). | PS performance optimization | 24% |
+| 2026-06-17 | **PS Performance Optimization**: Applied 5 rules to dashboard scripts (parallel CIM, FilterHashtable, Generic.List, pipeline→.Where()). Created `docs/performance-optimization-rules.md` + `docs/performance-audit-results.md`. | Desktop Health batching | 33% |
+| 2026-06-17 | **Desktop Health batching**: Converted 14 individual PS processes → single batched invocation. Investigated timeouts/Unknowns — changed $ErrorActionPreference to 'Continue'. | **NEXT**: Test Desktop Health in `npm run tauri dev`, fix any remaining "Unknown" results | 62% |
 
 ---
 
-## 🔄 Remaining Refactoring Tasks
+## 🔄 Active Issues / Next Session
 
-| Priority | Page | File | Lines | Next Session |
-|----------|------|------|-------|-------------|
-| — | **ALL DONE** 🎉 | 18/18 pages refactored | ~23,000→~6,600 lines | — |
+| Priority | Issue | Detail |
+|----------|-------|--------|
+| 🔴 **P0** | Desktop Health "Unknown" results | Batched PS script returns empty/null for some checks. `$ErrorActionPreference` changed to `'Continue'` to prevent single failure killing all. May need individual test/debug in tauri dev. |
+| 🟡 **P1** | Dead code cleanup | 14 individual `check_*()` functions in `health_snapshot.rs` are unused after batching — mark `#[allow(dead_code)]` or remove. |
+| 🟢 **P2** | Main chunk code splitting | ~1,120 kB main JS bundle — needs dynamic imports |
+| 🟢 **P2** | 19 dependabot vulnerabilities | 3 high, 13 moderate, 3 low on GitHub |
 
-## ✅ Completed Refactoring (Pages 1-12)
+---
+
+## ✅ Completed Refactoring (Pages 1-18)
 
 | # | Page | Before | After | Reduction | Components Extracted |
 |---|------|--------|-------|-----------|---------------------|
@@ -45,6 +49,10 @@
 | 16 | scheduled-tasks | 933 | ~250 | -73% | 5 (StatusBadge, ActionBtn, StatBox, DetailField, TaskRow) + types + utils |
 | 17 | file-explorer | 944 | ~400 | -58% | 6 (SectionTitle, Card, ActionBtn, InputField, DetailRow, FileIcon) + types + utils |
 | 18 | integrations | 1045 | ~200 | -81% | 3 (StateBadge, IntegrationCard, ConfigModal) + types + utils |
+
+## 📄 Docs Created
+- `docs/performance-optimization-rules.md` — 5 PS rules + 3 Rust rules for agents
+- `docs/performance-audit-results.md` — Full PS script audit (9 pass, 5 fixed)
 
 ---
 

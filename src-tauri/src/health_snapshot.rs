@@ -1018,7 +1018,7 @@ async fn check_activation() -> HealthFinding {
 ///
 /// Returns a Vec<HealthFinding> with fix_ids resolved via rca::resolve_fix_id().
 pub async fn run_health_snapshot() -> Vec<HealthFinding> {
-    let cmd = r#"$ErrorActionPreference = 'Stop'
+    let cmd = r##"$ErrorActionPreference = 'Continue'
 $results = [System.Collections.Generic.List[object]]::new()
 
 # ── 1. Firewall ──
@@ -1144,7 +1144,7 @@ try { $lic = Get-CimInstance SoftwareLicensingProduct -Filter "Name like 'Window
 } catch { $results.Add(@{ category='SYSTEM'; title='Activation unknown'; description='Could not query'; severity='L2'; fix_id=''; current_value='Unknown'; recommended_value='Activated'; passed=$false }) }
 
 $results | ConvertTo-Json -Compress
-"#;
+"##;
 
     let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(60) };
     let result = crate::ps::run_ps(cmd, opts).await;
