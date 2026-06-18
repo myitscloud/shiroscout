@@ -1009,61 +1009,141 @@ async fn check_activation() -> HealthFinding {
 
 // ─── Main Entry Point ──────────────────────────────────────────
 
-/// Run all 14 health checks concurrently via tokio::join! for maximum speed.
-/// Each check spawns an independent PowerShell process — they don't contend for
-/// the same CIM/WMI session, so parallelism is safe.
+/// Run all 14 health checks with throttled concurrency.
 ///
-/// Performance: all checks run in parallel.
-/// Total expected runtime: < 1.5 seconds (dominated by slowest single check).
-pub async fn run_health_snapshot() -> Vec<HealthFinding> {
-    let (
-        firewall,
-        bitlocker,
-        defender,
-        disk_space,
-        smart,
-        uac,
-        windows_update,
-        system_restore,
-        secure_boot,
-        tpm,
-        network_profile,
-        rdp,
-        pending_reboot,
-        activation,
-    ) = tokio::join!(
-        check_firewall(),
-        check_bitlocker(),
-        check_defender(),
-        check_disk_space(),
-        check_smart(),
-        check_uac(),
-        check_windows_update(),
-        check_system_restore(),
-        check_secure_boot(),
-        check_tpm(),
-        check_network_profile(),
-        check_rdp(),
-        check_pending_reboot(),
-        check_activation(),
-    );
+/// Each check spawns a powershell.exe process (~200-300MB RAM on cold start).
+/// Running all 14 simultaneously overwhelms the system, causing timeouts and
+/// "Unknown" results. Instead, throttle to MAX_CONCURRENT (3) with a semaphore,
+/// keeping parallelism benefits (~2-3× faster than sequential) without resource
+/// contention.
+///
+/// Total expected runtime: ~2.5 seconds (14 checks / 3 concurrent × 0.5s avg).
+const MAX_CONCURRENT: usize = 3;
 
-    vec![
-        firewall,
-        bitlocker,
-        defender,
-        disk_space,
-        smart,
-        uac,
-        windows_update,
-        system_restore,
-        secure_boot,
-        tpm,
-        network_profile,
-        rdp,
-        pending_reboot,
-        activation,
-    ]
+pub async fn run_health_snapshot() -> Vec<HealthFinding> {
+    use std::sync::Arc;
+    let sem = Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT));
+
+    let tasks: Vec<tokio::task::JoinHandle<HealthFinding>> = vec![
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_firewall().await
+            })
+        },
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_bitlocker().await
+            })
+        },
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_defender().await
+            })
+        },
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_disk_space().await
+            })
+        },
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_smart().await
+            })
+        },
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_uac().await
+            })
+        },
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_windows_update().await
+            })
+        },
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_system_restore().await
+            })
+        },
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_secure_boot().await
+            })
+        },
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_tpm().await
+            })
+        },
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_network_profile().await
+            })
+        },
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_rdp().await
+            })
+        },
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_pending_reboot().await
+            })
+        },
+        {
+            let s = sem.clone();
+            tokio::spawn(async move {
+                let _p = s.acquire().await;
+                check_activation().await
+            })
+        },
+    ];
+
+    let mut results = Vec::with_capacity(14);
+    for task in tasks {
+        match task.await {
+            Ok(finding) => results.push(finding),
+            Err(_) => results.push(HealthFinding {
+                category: "SYSTEM".into(),
+                title: "Check failed".into(),
+                description: "Internal error — check could not be executed".into(),
+                severity: "L2".into(),
+                fix_id: String::new(),
+                command: String::new(),
+                current_value: "Error".into(),
+                recommended_value: "N/A".into(),
+                passed: false,
+            }),
+        }
+    }
+
+    results
 }
 
 // ─── Tests ─────────────────────────────────────────────────────
