@@ -14,6 +14,7 @@
 | 2026-06-17 | **PS Performance Optimization**: Applied 5 rules to dashboard scripts (parallel CIM, FilterHashtable, Generic.List, pipeline→.Where()). Created `docs/performance-optimization-rules.md` + `docs/performance-audit-results.md`. | Desktop Health batching | 33% |
 | 2026-06-17 | **Desktop Health batching**: Converted 14 individual PS processes → single batched invocation. Investigated timeouts/Unknowns — changed $ErrorActionPreference to 'Continue'. | **NEXT**: Test Desktop Health in `npm run tauri dev`, fix any remaining "Unknown" results | 62% |
 | 2026-06-17 | **P0: Desktop Health "Unknown" results FIXED**: Wrapped Firewall + Pending Reboot PS checks in try/catch (were the only 2 of 14 without error handling). Added auto-scan toggle (localStorage-persisted) to Desktop Health page — user can disable auto-scan and use manual Refresh button. | **NEXT**: P1 — dead code cleanup (14 unused `check_*()` in `health_snapshot.rs`) | 11% |
+| 2026-06-17 | **P0: Cards disappearing after 30s FIXED**: Added `-Depth 4` to `ConvertTo-Json` in batched PS script. Default `-Depth 2` truncated nested hashtable objects to `System.Collections.Hashtable` strings → broken JSON → `serde_json::unwrap_or_default()` returned `[]` → UI cleared all cards. Gemini confirmed diagnosis. | **NEXT**: Test Desktop Health page in dev, then P1 dead code cleanup | 15% |
 ---
 
 ## 🔄 Active Issues / Next Session

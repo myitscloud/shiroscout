@@ -1151,7 +1151,7 @@ try { $lic = Get-CimInstance SoftwareLicensingProduct -Filter "Name like 'Window
     else { $results.Add(@{ category='SYSTEM'; title='Windows activation issue'; description="Status: $($lic.LicenseStatus)"; severity='L2'; fix_id=''; current_value='Not activated'; recommended_value='Activated'; passed=$false }) }
 } catch { $results.Add(@{ category='SYSTEM'; title='Activation unknown'; description='Could not query'; severity='L2'; fix_id=''; current_value='Unknown'; recommended_value='Activated'; passed=$false }) }
 
-$results | ConvertTo-Json -Compress
+$results | ConvertTo-Json -Compress -Depth 4
 "##;
 
     let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(60) };
