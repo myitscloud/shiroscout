@@ -132,4 +132,22 @@
 | `src/features/ad-users/ad-users.tsx` | 1-954 | **Refactored** — 954→200 lines (-79%), thin orchestration importing sub-components |
 | `SHIROSCOUT-TASKS.md` | 9, 21-22, 42 | **Updated** — Page 13 marked complete, Page 14 next |
 | `PROGRESS.md` | 8, 22, 36-37, 41, 68 | **Updated** — 13/20 pages, next task pointer |
-| `MODIFICATION-LOG.md` | 129-140 | **Created** — this entry |
+| `MODIFICATION-LOG.md` | 129-135 | **Created** — this entry |
+
+## 2026-06-17 — Windows Update refactoring (Page 14)
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `src/features/windows-update/windows-update-types.ts` | All | **Created** — `UpdateStatus`, `ToolStatus`, `WindowsUpdate`, `WuSettings` types |
+| `src/features/windows-update/windows-update-utils.ts` | All | **Created** — `UPDATES` mock data, `INITIAL_WU_SETTINGS`, `filterUpdates()` |
+| `src/features/windows-update/components/SeverityBadge.tsx` | All | **Created** — Severity badge component (Critical/Important/Optional/Low) |
+| `src/features/windows-update/components/StatusBadge.tsx` | All | **Created** — Update status badge (Installed/Pending/Failed/Downloading) |
+| `src/features/windows-update/components/ToolBtn.tsx` | All | **Created** — Tool button with running/done/error/play states |
+| `src/features/windows-update/components/PendingAlert.tsx` | All | **Created** — Pending updates alert banner |
+| `src/features/windows-update/components/ModuleMissingBanner.tsx` | All | **Created** — PSWindowsUpdate module missing banner |
+| `src/features/windows-update/components/UpdateTable.tsx` | All | **Created** — Sortable update history table |
+| `src/features/windows-update/index.ts` | All | **Created** — barrel export |
+| `src/features/windows-update/windows-update.tsx` | 1-958 | **Refactored** — 958→300 lines (-69%), thin orchestration importing sub-components |
+| `SHIROSCOUT-TASKS.md` | 11, 22-24, 43 | **Updated** — Page 14 marked complete, Page 15 next |
+| `PROGRESS.md` | 22, 37-38, 41, 68 | **Updated** — 14/20 pages, next task pointer |
+| `MODIFICATION-LOG.md` | 139-151 | **Created** — this entry |

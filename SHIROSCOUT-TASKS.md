@@ -11,6 +11,7 @@
 | 2026-06-17 | **Full site refactoring audit**: 3 sub-agents, 24 routes, 18 files >300 lines. Master audit at `SHIROSCOUT-AUDIT-REPORT.md`. Pages 1-3 (ai-diagnostics, users, services) complete. 25 files committed. | Page 4: dashboard.tsx | 52% |
 | 2026-06-17 | **Pages 4-12 refactored**: dashboard, disk, remote-service-manager, navbar, custom-webhook, log-pages, sccm, tickets, rdm. 44 new files, 9 commits, 1149 modules building clean. | Page 13: ad-users.tsx (934 lines) | 49% |
 | 2026-06-17 | **Page 13 refactored**: ad-users.tsx 954→200 lines. Extracted 4 components (StatusChip, ActionBtn, AdSearchBar, UserTable) + types + utils + index.ts. Build + typecheck pass. | Page 14: windows-update.tsx (929 lines) | 10% |
+| 2026-06-17 | **Page 14 refactored**: windows-update.tsx 958→300 lines. Extracted 6 components (SeverityBadge, StatusBadge, ToolBtn, PendingAlert, ModuleMissingBanner, UpdateTable) + types + utils + index.ts. | Page 15: security-logs.tsx (883 lines) | 14% |
 
 ---
 
@@ -18,8 +19,7 @@
 
 | Priority | Page | File | Lines | Next Session |
 |----------|------|------|-------|-------------|
-| **14** | Windows Update | `src/features/windows-update/windows-update.tsx` | 929 | **PICK THIS FIRST** |
-| 15 | Security Logs | `src/features/security-logs/security-logs.tsx` | 883 | |
+| **15** | Security Logs | `src/features/security-logs/security-logs.tsx` | 883 | **PICK THIS FIRST** |
 | 16 | Scheduled Tasks | `src/features/scheduled-tasks/scheduled-tasks.tsx` | 881 | |
 | 17 | File Explorer | `src/features/file-explorer/file-explorer.tsx` | 877 | |
 | 18 | Integrations | `src/features/integrations/integrations.tsx` | 987 | |
@@ -41,6 +41,7 @@
 | 11 | tickets | 1,057 | ~340 | -68% | 3 (PriorityBadge, StatusBadge, TicketEditor) + types + utils |
 | 12 | rdm | 1,018 | ~250 | -75% | 5 (SectionTitle, Card, InputField, CheckboxField, ActionBtn) + types + utils |
 | 13 | ad-users | 954 | ~200 | -79% | 4 (StatusChip, ActionBtn, AdSearchBar, UserTable) + types + utils |
+| 14 | windows-update | 958 | ~300 | -69% | 6 (SeverityBadge, StatusBadge, ToolBtn, PendingAlert, ModuleMissingBanner, UpdateTable) + types + utils |
 
 ---
 

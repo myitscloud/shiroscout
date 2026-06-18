@@ -19,7 +19,7 @@
 - Vite build: 1149 modules, ~18s
 - Main chunk: ~1,119 kB (pre-existing, needs code splitting)
 
-### Site Refactoring Progress: 13/20 pages complete
+### Site Refactoring Progress: 14/20 pages complete
 
 #### ✅ Completed (Pages 1-12)
 1. ai-diagnostics (2,980→~2,200, 4 components)
@@ -34,12 +34,12 @@
 10. sccm (1,035→~290, 1 component)
 11. tickets (1,057→~340, 3 components)
 12. rdm (1,018→~250, 5 components)
-13. ad-users (954→~200, 4 components — StatusChip, ActionBtn, AdSearchBar, UserTable) ← NEW
+13. ad-users (954→~200, 4 components — StatusChip, ActionBtn, AdSearchBar, UserTable)
+14. windows-update (958→~300, 6 components — SeverityBadge, StatusBadge, ToolBtn, PendingAlert, ModuleMissingBanner, UpdateTable) ← NEW
 
-#### 🔄 Remaining (Pages 14-18)
+#### 🔄 Remaining (Pages 15-18)
 | # | Page | File | Lines |
 |---|------|------|-------|
-| 14 | Windows Update | `src/features/windows-update/windows-update.tsx` | 929 |
 | 15 | Security Logs | `src/features/security-logs/security-logs.tsx` | 883 |
 | 16 | Scheduled Tasks | `src/features/scheduled-tasks/scheduled-tasks.tsx` | 881 |
 | 17 | File Explorer | `src/features/file-explorer/file-explorer.tsx` | 877 |
@@ -65,4 +65,4 @@
 - [ ] Check git log --oneline -5
 - [ ] Check running processes
 - [ ] Start dev server (`npm run tauri dev`)
-- [ ] Pick next task: **Page 14 — windows-update.tsx (929 lines)**
+- [ ] Pick next task: **Page 15 — security-logs.tsx (883 lines)**
