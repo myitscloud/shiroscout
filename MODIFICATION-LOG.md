@@ -45,3 +45,27 @@ Each entry follows this structure:
 | `src-tauri/src/session_recorder.rs` | 35 | **Fixed dead code warning**: Added `#[allow(dead_code)]` to `SessionEventType` enum |
 | `src-tauri/src/session_recorder.rs` | 505-525 | **Removed duplicate activity log block** left from old code — single activity log section now gated on `total_ps_commands > 0` |
 | `src-tauri/src/session_recorder.rs` | 431-568 | **Restructured Health report CSS**: Added `.sev-badge`, `.hint`, `.category` styles; removed duplicate `.pass` rule; added `table.health th` styles |
+
+## 2026-06-17 — Dashboard refactoring (Page 4 of site audit)
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `src/features/dashboard/types.ts` | All | **Created** — extracted `MachineStats`, `Issue`, `SysHardware` interfaces from dashboard.tsx |
+| `src/features/dashboard/dashboard-utils.ts` | All | **Created** — extracted `issueNavPath()` function from dashboard.tsx |
+| `src/features/dashboard/dashboard-scripts.ts` | All | **Created** — extracted `STATS_PS` and `ISSUES_PS` PowerShell script constants |
+| `src/features/dashboard/components/Badge.tsx` | All | **Created** — extracted Badge component (ok/warn/err/info/purple variants) |
+| `src/features/dashboard/components/Card.tsx` | All | **Created** — extracted Card surface wrapper component |
+| `src/features/dashboard/components/CardTitle.tsx` | All | **Created** — extracted CardTitle header component |
+| `src/features/dashboard/components/SectionTitle.tsx` | All | **Created** — extracted SectionTitle with icon component |
+| `src/features/dashboard/components/InfoRow.tsx` | All | **Created** — extracted InfoRow with optional Badge + nav arrow, added `aria-label` on nav button |
+| `src/features/dashboard/components/HwRow.tsx` | All | **Created** — extracted HwRow hardware detail component |
+| `src/features/dashboard/components/ProgressBar.tsx` | All | **Created** — extracted ProgressBar compact component |
+| `src/features/dashboard/components/HwProgressBar.tsx` | All | **Created** — extracted HwProgressBar labeled component |
+| `src/features/dashboard/components/ActionBtn.tsx` | All | **Created** — extracted ActionBtn (primary/ghost/checking) component |
+| `src/features/dashboard/components/StatCard.tsx` | All | **Created** — extracted StatCard component |
+| `src/features/dashboard/dashboard.tsx` | 1-543 | **Refactored** — removed all inline types, scripts, utils, and 10 micro-components; now imports from new modules. 1,267→~470 lines |
+| `src/features/dashboard/index.ts` | All | **Created** — barrel export for Dashboard module |
+| `docs/modules/dashboard.md` | All | **Created** — module documentation with file map, data flow, hooks, and environment banners |
+| `SHIROSCOUT-TASKS.md` | 36 | **Added** — session log entry for Page 4 dashboard refactoring |
+| `PROGRESS.md` | 74, 83-84 | **Updated** — session log entry, page count (4/20), components count (18), next session target (Page 5: disk.tsx) |
+

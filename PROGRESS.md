@@ -72,11 +72,12 @@
 | Date | Work Done | Next Priority |
 |------|-----------|---------------|
 | 2026-06-17 | **Full site refactoring session**: Pages 1-3 of 20 completed. Extracted 8 sub-components across 3 feature modules. Created 3 module docs. Updated .clinerules with compliance standards, framework URLs, MCP server mapping. Installed 2 MCP servers (lighthouse, playwright). | Page 4: dashboard.tsx |
+| 2026-06-17 | **Page 4 (dashboard, 1,267→~470 lines)**: Extracted 10 micro-components to `src/features/dashboard/components/`. Extracted types, utils, scripts into separate files. Created barrel export + `docs/modules/dashboard.md`. Added aria-label to InfoRow nav button. tsc clean, build 1115 modules. 13 files committed. | Page 5: disk.tsx (1,122 lines) |
 
 ## Current State — 2026-06-17
-- **Pages refactored**: 3/20 (ai-diagnostics, users, services)
-- **Components extracted**: 8 (PsPreview, ConfidenceBar, ChatBubble, TypingIndicator, StatusBadge, ActionBtn, ServiceStatusBadge, StartupBadge)
-- **Module docs created**: 3 (ai-diagnostics, users, services)
+- **Pages refactored**: 4/20 (ai-diagnostics, users, services, dashboard)
+- **Components extracted**: 18 (PsPreview, ConfidenceBar, ChatBubble, TypingIndicator, StatusBadge, ActionBtn, ServiceStatusBadge, StartupBadge, Badge, Card, CardTitle, SectionTitle, InfoRow, HwRow, ProgressBar, HwProgressBar, StatCard — plus ActionBtn duplicate in dashboard)
+- **Module docs created**: 4 (ai-diagnostics, users, services, dashboard)
 - **New shared modules**: `types.ts` for ai-diagnostics
 - **`.clinerules`**: 566 lines with compliance standards, framework URLs, MCP server docs, sub-agent compliance
 - **MCP servers active**: 5 (fetch-mcp, server-github, server-filesystem, lighthouse-mcp, mcp-playwright)
@@ -84,15 +85,15 @@
 - **Git**: 25 files committed across 3 commits
 - **Tech debt known**: services.tsx has inline StatusBadge/StartupBadge duplicates (Unicode characters prevent SEARCH matching — extracted components ready in `components/`)
 
-## Next Session Start — Page 4: dashboard.tsx
+## Next Session Start — Page 5: disk.tsx
 
-`dashboard.tsx` (1,225 lines) — the most visible page. Already has 11 sub-components extracted but still needs:
-- Verify all 11 sub-components use `ss.*` tokens
+`disk.tsx` (1,122 lines) — disk health and cleanup. Priority #5 in refactoring order.
+- Extract sub-components: DiskVolumeCard, SmartStatus, DiskCleanupPanel, DiskPerformance
 - Check for `as any` casts, raw invoke calls
+- Verify all components use `ss.*` tokens
 - Add aria-labels to icon-only buttons
-- Check hardcoded colors
-- Create `docs/modules/dashboard.md`
-- Module file map: frontend (`dashboard.tsx`, 11 gauge components, theme.ts, system.ts hooks), backend (`main.rs` dashboard commands, `commands.rs`, `system.rs`), PS scripts for CPU/memory/disk/network/uptime/defender queries
+- Create `docs/modules/disk.md`
+- Module file map: frontend (`disk.tsx`), backend (disk-related Tauri commands in `commands.rs` + `system.rs`), PS scripts for Get-StorageReliabilityCounter, disk cleanup
 
 ---
 
