@@ -5,8 +5,7 @@ import { getServices, startService as startSvc, stopService as stopSvc, restartS
 import { useToast } from "@/components/notifications/useToast";
 import { exportToCsv } from "@/lib/export-utils";
 import { useSortable } from "@/hooks/useSortable";
-
-// â”€â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Types ─────────────────────────────────────────────────
 type ServiceStatus = "Running" | "Stopped" | "Paused" | "Starting" | "Stopping";
 type StartupType = "Automatic" | "Manual" | "Disabled" | "Automatic (Delayed)";
 type ActionStatus = "idle" | "running" | "done" | "error";
