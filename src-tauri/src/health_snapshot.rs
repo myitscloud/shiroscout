@@ -53,9 +53,9 @@ pub struct HealthFinding {
 
 /// Check 1: Windows Defender Firewall status on all profiles.
 async fn check_firewall() -> HealthFinding {
-    let cmd = r#"
+    let cmd = r#"$ErrorActionPreference = 'Stop'
 $profiles = Get-NetFirewallProfile | Select-Object Name, Enabled
-$disabled = ($profiles | Where-Object { -not $_.Enabled } | ForEach-Object { $_.Name }) -join ', '
+$disabled = ($profiles.Where({ -not $_.Enabled }).ForEach({ $_.Name }) -join ', ')
 if ($disabled) { "OFF:$disabled" } else { "ON" }
 "#;
     let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(5) };
@@ -1009,39 +1009,61 @@ async fn check_activation() -> HealthFinding {
 
 // ─── Main Entry Point ──────────────────────────────────────────
 
-/// Run all 8 health checks concurrently for maximum speed.
-/// Returns a Vec<HealthFinding> — one per check.
+/// Run all 14 health checks concurrently via tokio::join! for maximum speed.
+/// Each check spawns an independent PowerShell process — they don't contend for
+/// the same CIM/WMI session, so parallelism is safe.
 ///
-/// Performance: all checks run in parallel via tokio::join!.
-/// Total expected runtime: < 3 seconds (dominated by slowest check).
+/// Performance: all checks run in parallel.
+/// Total expected runtime: < 1.5 seconds (dominated by slowest single check).
 pub async fn run_health_snapshot() -> Vec<HealthFinding> {
-    // Run checks sequentially (not concurrently) to avoid overwhelming
-    // cold-start PowerShell and WMI/CIM subsystems. On a warm PS engine
-    // each check is ~200-400ms; 14 checks = ~4-5 seconds total.
-    let mut results = Vec::with_capacity(14);
+    let (
+        firewall,
+        bitlocker,
+        defender,
+        disk_space,
+        smart,
+        uac,
+        windows_update,
+        system_restore,
+        secure_boot,
+        tpm,
+        network_profile,
+        rdp,
+        pending_reboot,
+        activation,
+    ) = tokio::join!(
+        check_firewall(),
+        check_bitlocker(),
+        check_defender(),
+        check_disk_space(),
+        check_smart(),
+        check_uac(),
+        check_windows_update(),
+        check_system_restore(),
+        check_secure_boot(),
+        check_tpm(),
+        check_network_profile(),
+        check_rdp(),
+        check_pending_reboot(),
+        check_activation(),
+    );
 
-    results.push(check_firewall().await);
-
-    // If the first check came back unknown, PS is probably cold — wait a beat.
-    if !results.last().map_or(true, |f| f.passed) && results.last().unwrap().current_value == "Unknown" {
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    }
-
-    results.push(check_bitlocker().await);
-    results.push(check_defender().await);
-    results.push(check_disk_space().await);
-    results.push(check_smart().await);
-    results.push(check_uac().await);
-    results.push(check_windows_update().await);
-    results.push(check_system_restore().await);
-    results.push(check_secure_boot().await);
-    results.push(check_tpm().await);
-    results.push(check_network_profile().await);
-    results.push(check_rdp().await);
-    results.push(check_pending_reboot().await);
-    results.push(check_activation().await);
-
-    results
+    vec![
+        firewall,
+        bitlocker,
+        defender,
+        disk_space,
+        smart,
+        uac,
+        windows_update,
+        system_restore,
+        secure_boot,
+        tpm,
+        network_profile,
+        rdp,
+        pending_reboot,
+        activation,
+    ]
 }
 
 // ─── Tests ─────────────────────────────────────────────────────
