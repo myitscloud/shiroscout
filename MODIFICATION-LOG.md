@@ -2,70 +2,126 @@
 
 > **Purpose:** Centralized project map recording every file edit made during each session.
 > Updated at the END of every session as part of the mandatory session-end ritual.
-> This prevents the agent from needing to search through numerous files to understand what changed.
 
 ---
 
-## Log Format
-
-Each entry follows this structure:
-
-```
-| YYYY-MM-DD | `path/to/file.rs` | Line(s) | Description of change |
-```
-
----
-
-## 2026-06-16 — Sync rule files, add self-evaluation & modification log
+## 2026-06-17 — Dashboard refactoring (Page 4)
 
 | File | Line(s) | Description |
 |------|---------|-------------|
-| `.clinerules` | All | **Merged** — combined canonical `.clinerules` with content from CLAUDE.md/GEMINI.md. Added: Sub-Agent Personas (13 personas), File Writing & Tool Execution Protocols, Self-Evaluation & Confidence Thresholds, Dev Tools (graphify/headroom), project structure tree, graphify rules, "When you are consulted" section. Updated Key File Map to include MODIFICATION-LOG.md, CLAUDE.md, GEMINI.md as synced copies. |
-| `CLAUDE.md` | All | **Synced** — overwritten with identical content from `.clinerules` to ensure all three rule files are identical. |
-| `GEMINI.md` | All | **Synced** — overwritten with identical content from `.clinerules` to ensure all three rule files are identical. |
-| `MODIFICATION-LOG.md` | All | **Created** — new centralized project map file. Records every file edit with file, line, and description. |
+| `src/features/dashboard/types.ts` | All | **Created** — `MachineStats`, `Issue`, `SysHardware` interfaces |
+| `src/features/dashboard/dashboard-utils.ts` | All | **Created** — `issueNavPath()` utility |
+| `src/features/dashboard/dashboard-scripts.ts` | All | **Created** — `STATS_PS`, `ISSUES_PS` PowerShell constants |
+| `src/features/dashboard/components/Badge.tsx` | All | **Created** — Badge component (ok/warn/err/info/purple variants) |
+| `src/features/dashboard/components/Card.tsx` | All | **Created** — Card surface wrapper |
+| `src/features/dashboard/components/CardTitle.tsx` | All | **Created** — Card header component |
+| `src/features/dashboard/components/SectionTitle.tsx` | All | **Created** — Section header with icon |
+| `src/features/dashboard/components/InfoRow.tsx` | All | **Created** — Info row with optional Badge + nav arrow, added aria-label |
+| `src/features/dashboard/components/HwRow.tsx` | All | **Created** — Hardware detail row |
+| `src/features/dashboard/components/ProgressBar.tsx` | All | **Created** — Compact progress bar |
+| `src/features/dashboard/components/HwProgressBar.tsx` | All | **Created** — Labeled progress bar |
+| `src/features/dashboard/components/ActionBtn.tsx` | All | **Created** — Primary/ghost/checking button |
+| `src/features/dashboard/components/StatCard.tsx` | All | **Created** — Memory/Disk/Uptime stat card |
+| `src/features/dashboard/dashboard.tsx` | 1-543 | **Refactored** — removed all inline definitions, now imports from modules (1,267→~470) |
+| `src/features/dashboard/index.ts` | All | **Created** — barrel export |
+| `docs/modules/dashboard.md` | All | **Created** — module documentation |
 
-## 2026-06-16 — Add rule file sync to session-start ritual
-
-| File | Line(s) | Description |
-|------|---------|-------------|
-| `.clinerules` | Session Start ritual | **Added step 2** — "SYNC rule files" to the On Every Session Start checklist. Agents must now read `.clinerules`, `CLAUDE.md`, and `GEMINI.md` at session start and sync them if they differ (`.clinerules` is canonical). |
-| `CLAUDE.md` | All | **Re-synced** — overwritten to match updated `.clinerules` with the new sync step. |
-| `GEMINI.md` | All | **Re-synced** — overwritten to match updated `.clinerules` with the new sync step. |
-
-## 2026-06-17 — Session audit/export report integration fix
-
-| File | Line(s) | Description |
-|------|---------|-------------|
-| `src/features/desktop-health/desktop-health.tsx` | 1-6, 109-117, 143-173, 187-226 | **Wired session recording**: Imported `useSessionContext`, added try/catch for session context access, records `recordHealthSnapshot()` with full per-finding detail after every `runHealthSnapshot()` load, records `recordFixApplied()` with success/fail, duration, command, and description after every "Fix Now" click |
-| `src/features/quick-fixes/quick-fixes.tsx` | 7, 440-496 | **Wired session recording**: Imported `useSessionContext`, added try/catch for session context, records `recordFixApplied()` after every fix button run with fixId (slugified label), command (truncated to 500 chars), description, success/fail, duration, and output summary |
-| `src/lib/tauri-commands.ts` | 564-573 | **Added `command` field** to `HealthFinding` interface (mirrors Rust `health_snapshot.rs::HealthFinding.command`) — resolves TS2339 build error |
-| `src-tauri/src/session_recorder.rs` | 467-526 | **Enhanced HTML report**: Health findings now show per-finding severity badges (PASS/CAUTION/WARNING/FAIL), description hints, monospace current→recommended values, category column; Activity log no longer renders when zero commands; Added `page-badge` span to show source page for each PS command; Added health table headers |
-| `src-tauri/src/session_recorder.rs` | 224 | **Fixed unused variable**: `timestamp` → `_timestamp` in start_session |
-| `src-tauri/src/session_recorder.rs` | 35 | **Fixed dead code warning**: Added `#[allow(dead_code)]` to `SessionEventType` enum |
-| `src-tauri/src/session_recorder.rs` | 505-525 | **Removed duplicate activity log block** left from old code — single activity log section now gated on `total_ps_commands > 0` |
-| `src-tauri/src/session_recorder.rs` | 431-568 | **Restructured Health report CSS**: Added `.sev-badge`, `.hint`, `.category` styles; removed duplicate `.pass` rule; added `table.health th` styles |
-
-## 2026-06-17 — Dashboard refactoring (Page 4 of site audit)
+## 2026-06-17 — Disk refactoring (Page 5)
 
 | File | Line(s) | Description |
 |------|---------|-------------|
-| `src/features/dashboard/types.ts` | All | **Created** — extracted `MachineStats`, `Issue`, `SysHardware` interfaces from dashboard.tsx |
-| `src/features/dashboard/dashboard-utils.ts` | All | **Created** — extracted `issueNavPath()` function from dashboard.tsx |
-| `src/features/dashboard/dashboard-scripts.ts` | All | **Created** — extracted `STATS_PS` and `ISSUES_PS` PowerShell script constants |
-| `src/features/dashboard/components/Badge.tsx` | All | **Created** — extracted Badge component (ok/warn/err/info/purple variants) |
-| `src/features/dashboard/components/Card.tsx` | All | **Created** — extracted Card surface wrapper component |
-| `src/features/dashboard/components/CardTitle.tsx` | All | **Created** — extracted CardTitle header component |
-| `src/features/dashboard/components/SectionTitle.tsx` | All | **Created** — extracted SectionTitle with icon component |
-| `src/features/dashboard/components/InfoRow.tsx` | All | **Created** — extracted InfoRow with optional Badge + nav arrow, added `aria-label` on nav button |
-| `src/features/dashboard/components/HwRow.tsx` | All | **Created** — extracted HwRow hardware detail component |
-| `src/features/dashboard/components/ProgressBar.tsx` | All | **Created** — extracted ProgressBar compact component |
-| `src/features/dashboard/components/HwProgressBar.tsx` | All | **Created** — extracted HwProgressBar labeled component |
-| `src/features/dashboard/components/ActionBtn.tsx` | All | **Created** — extracted ActionBtn (primary/ghost/checking) component |
-| `src/features/dashboard/components/StatCard.tsx` | All | **Created** — extracted StatCard component |
-| `src/features/dashboard/dashboard.tsx` | 1-543 | **Refactored** — removed all inline types, scripts, utils, and 10 micro-components; now imports from new modules. 1,267→~470 lines |
-| `src/features/dashboard/index.ts` | All | **Created** — barrel export for Dashboard module |
-| `docs/modules/dashboard.md` | All | **Created** — module documentation with file map, data flow, hooks, and environment banners |
-| `SHIROSCOUT-TASKS.md` | 36 | **Added** — session log entry for Page 4 dashboard refactoring |
-| `PROGRESS.md` | 74, 83-84 | **Updated** — session log entry, page count (4/20), components count (18), next session target (Page 5: disk.tsx) |
+| `src/features/disk/types.ts` | All | **Created** — `ToolStatus`, `DriveInfo`, `SmartData`, `HoverVariant` |
+| `src/features/disk/disk-utils.ts` | All | **Created** — color helpers, tool constants, SMART helpers, `loadDrives()`, `execRunTool()`, `execSmartCheck()` |
+| `src/features/disk/components/Card.tsx` | All | **Created** — Card wrapper |
+| `src/features/disk/components/CardTitle.tsx` | All | **Created** — Card header |
+| `src/features/disk/components/InfoDot.tsx` | All | **Created** — Info tooltip hover |
+| `src/features/disk/components/DriveCard.tsx` | All | **Created** — Drive volume card with usage bar |
+| `src/features/disk/components/ToolBtnIcon.tsx` | All | **Created** — Run/done/spinner icon |
+| `src/features/disk/components/ToolBtn.tsx` | All | **Created** — Tool button with risk border |
+| `src/features/disk/components/SmartRow.tsx` | All | **Created** — SMART attribute table row |
+| `src/features/disk/components/SmartPanel.tsx` | All | **Created** — SMART data panel |
+| `src/features/disk/disk.tsx` | All | **Refactored** — 1,173→~260 lines |
+| `src/features/disk/index.ts` | All | **Created** — barrel export |
+| `docs/modules/disk.md` | All | **Created** — module documentation with disk tools table |
 
+## 2026-06-17 — Remote Service Manager refactoring (Page 6)
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `src/features/remote-tools/remote-service-manager-types.ts` | All | **Created** — `ServiceStatus`, `StartupType`, `ActionStatus`, `FilterType`, `RemoteServiceDef`, `ActionMap` |
+| `src/features/remote-tools/components/StatusBadge.tsx` | All | **Created** — Service status badge |
+| `src/features/remote-tools/components/StartupBadge.tsx` | All | **Created** — Startup type badge |
+| `src/features/remote-tools/components/SvcBtn.tsx` | All | **Created** — Service action button |
+| `src/features/remote-tools/components/ServiceRow.tsx` | All | **Created** — Service table row with expand |
+| `src/features/remote-tools/components/FilterTab.tsx` | All | **Created** — Filter tab button |
+| `src/features/remote-tools/remote-service-manager.tsx` | All | **Refactored** — 1,172→~445 lines |
+
+## 2026-06-17 — Navbar refactoring (Page 7)
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `src/app/navbar-types.ts` | All | **Created** — `LedColor` type |
+| `src/app/navbar/Led.tsx` | All | **Created** — Led + LedSep components |
+| `src/app/navbar/NavBtn.tsx` | All | **Created** — Nav button component |
+| `src/app/navbar/NetworkPopover.tsx` | All | **Created** — Network info popover |
+| `src/app/navbar/FindPcPopover.tsx` | All | **Created** — Find PC popover |
+| `src/app/navbar.tsx` | 10 | **Fixed** — removed unused `ss` import |
+| `src/app/navbar.tsx` | All | **Refactored** — 1,160→~560 lines |
+
+## 2026-06-17 — Custom Webhook refactoring (Page 8)
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `src/features/integrations/webhook-types.ts` | All | **Created** — `CustomWebhookConfig`, `WebhookResult` |
+| `src/features/integrations/webhook-utils.ts` | All | **Created** — `createDefaultWebhook()`, `sendWebhook()`, `escapePsStr()` |
+| `src/features/integrations/components/WebhookCard.tsx` | All | **Created** — Webhook card component |
+| `src/features/integrations/components/WebhookEditor.tsx` | All | **Created** — Webhook editor modal |
+| `src/features/integrations/custom-webhook.tsx` | All | **Refactored** — 1,075→~275 lines |
+
+## 2026-06-17 — Log Pages refactoring (Page 9)
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `src/features/app-logs/log-types.ts` | All | **Created** — `LogEntry` interface |
+| `src/features/app-logs/components/LogTable.tsx` | All | **Created** — Shared log table component |
+| `src/features/app-logs/log-pages.tsx` | All | **Refactored** — 1,046→~580 lines |
+
+## 2026-06-17 — SCCM refactoring (Page 10)
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `src/features/sccm/sccm-types.ts` | All | **Created** — `ToolStatus` type |
+| `src/features/sccm/components/ToolBtn.tsx` | All | **Created** — SCCM tool button component |
+| `src/features/sccm/sccm.tsx` | All | **Refactored** — 1,035→~290 lines |
+
+## 2026-06-17 — Tickets refactoring (Page 11)
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `src/features/tickets/ticket-types.ts` | All | **Created** — `Ticket`, `SmtpConfig`, `SnowConfig`, `JiraConfig` interfaces |
+| `src/features/tickets/ticket-utils.ts` | All | **Created** — `generateTicketId()`, `generateTicketBody()`, `configToSmtp()` |
+| `src/features/tickets/components/PriorityBadge.tsx` | All | **Created** — Ticket priority badge |
+| `src/features/tickets/components/StatusBadge.tsx` | All | **Created** — Ticket status badge |
+| `src/features/tickets/components/TicketEditor.tsx` | All | **Created** — Ticket editor modal |
+| `src/features/tickets/tickets.tsx` | All | **Refactored** — 1,057→~340 lines |
+
+## 2026-06-17 — RDM refactoring (Page 12)
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `src/features/rdm/rdm-types.ts` | All | **Created** — `RdpProfile`, `RdpHistoryEntry`, `ActionStatus` |
+| `src/features/rdm/rdm-utils.ts` | All | **Created** — localStorage persistence helpers, `DEFAULT_PROFILE`, `generateId()` |
+| `src/features/rdm/components/SectionTitle.tsx` | All | **Created** — Section title component |
+| `src/features/rdm/components/Card.tsx` | All | **Created** — Card wrapper |
+| `src/features/rdm/components/InputField.tsx` | All | **Created** — Labeled input field |
+| `src/features/rdm/components/CheckboxField.tsx` | All | **Created** — Labeled checkbox |
+| `src/features/rdm/components/ActionBtn.tsx` | All | **Created** — Action button with spinner |
+| `src/features/rdm/rdm.tsx` | All | **Refactored** — 1,018→~250 lines |
+
+## 2026-06-17 — Session-End Ritual
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `SHIROSCOUT-TASKS.md` | All | **Rewritten** — clean state with remaining 6 pages for next session |
+| `PROGRESS.md` | All | **Rewritten** — end-of-session state, 12/20 pages complete |
+| `MODIFICATION-LOG.md` | All | **Rewritten** — comprehensive edit log for pages 4-12 |
