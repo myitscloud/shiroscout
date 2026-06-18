@@ -12,6 +12,7 @@
 | 2026-06-17 | **Pages 4-12 refactored**: dashboard, disk, remote-service-manager, navbar, custom-webhook, log-pages, sccm, tickets, rdm. 44 new files, 9 commits, 1149 modules building clean. | Page 13: ad-users.tsx (934 lines) | 49% |
 | 2026-06-17 | **Page 13 refactored**: ad-users.tsx 954→200 lines. Extracted 4 components (StatusChip, ActionBtn, AdSearchBar, UserTable) + types + utils + index.ts. Build + typecheck pass. | Page 14: windows-update.tsx (929 lines) | 10% |
 | 2026-06-17 | **Page 14 refactored**: windows-update.tsx 958→300 lines. Extracted 6 components (SeverityBadge, StatusBadge, ToolBtn, PendingAlert, ModuleMissingBanner, UpdateTable) + types + utils + index.ts. | Page 15: security-logs.tsx (883 lines) | 14% |
+| 2026-06-17 | **Pages 15-16 refactored**: security-logs.tsx 906→300 lines + scheduled-tasks.tsx 933→250 lines. 11 components extracted across both pages. Build + typecheck pass. | Page 17: file-explorer.tsx (877 lines) | 24% |
 
 ---
 
@@ -19,9 +20,7 @@
 
 | Priority | Page | File | Lines | Next Session |
 |----------|------|------|-------|-------------|
-| **15** | Security Logs | `src/features/security-logs/security-logs.tsx` | 883 | **PICK THIS FIRST** |
-| 16 | Scheduled Tasks | `src/features/scheduled-tasks/scheduled-tasks.tsx` | 881 | |
-| 17 | File Explorer | `src/features/file-explorer/file-explorer.tsx` | 877 | |
+| **17** | File Explorer | `src/features/file-explorer/file-explorer.tsx` | 877 | **PICK THIS FIRST** |
 | 18 | Integrations | `src/features/integrations/integrations.tsx` | 987 | |
 
 ## ✅ Completed Refactoring (Pages 1-12)
@@ -42,6 +41,8 @@
 | 12 | rdm | 1,018 | ~250 | -75% | 5 (SectionTitle, Card, InputField, CheckboxField, ActionBtn) + types + utils |
 | 13 | ad-users | 954 | ~200 | -79% | 4 (StatusChip, ActionBtn, AdSearchBar, UserTable) + types + utils |
 | 14 | windows-update | 958 | ~300 | -69% | 6 (SeverityBadge, StatusBadge, ToolBtn, PendingAlert, ModuleMissingBanner, UpdateTable) + types + utils |
+| 15 | security-logs | 906 | ~300 | -67% | 5 (OutcomeBadge, CategoryBadge, FilterBtn, SecurityAlerts, SecurityLogTable) + types + utils |
+| 16 | scheduled-tasks | 933 | ~250 | -73% | 5 (StatusBadge, ActionBtn, StatBox, DetailField, TaskRow) + types + utils |
 
 ---
 

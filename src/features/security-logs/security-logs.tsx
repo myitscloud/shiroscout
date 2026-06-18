@@ -1,93 +1,14 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { getSecurityLogs } from "@/lib/tauri-commands";
 import { exportToCsv } from "@/lib/export-utils";
 import { useSortable } from "@/hooks/useSortable";
-
-type EventCategory =
-  | "Logon"
-  | "Logoff"
-  | "AccountLockout"
-  | "PrivilegeUse"
-  | "PolicyChange"
-  | "ObjectAccess";
-
-interface SecurityEvent {
-  account: string;
-  category: EventCategory;
-  computer: string;
-  details: string;
-  eventId: number;
-  id: number;
-  ip: string;
-  outcome: "Success" | "Failure" | "Audit";
-  time: string;
-}
-
-const CATEGORY_LABELS: Record<EventCategory, string> = {
-  Logon: "Logon",
-  Logoff: "Logoff",
-  AccountLockout: "Lockout",
-  PrivilegeUse: "Privilege",
-  PolicyChange: "Policy",
-  ObjectAccess: "Object",
-};
-
-function OutcomeBadge({ outcome }: { outcome: SecurityEvent["outcome"] }) {
-  const map: Record<string, { bg: string; color: string }> = {
-    Success: { bg: ss.badgeOkBg, color: ss.badgeOk },
-    Failure: { bg: ss.badgeErrBg, color: ss.badgeErr },
-    Audit: { bg: ss.badgeInfoBg, color: ss.badgeInfo },
-  };
-  const entry = map[outcome] ?? { bg: ss.bgRaised, color: ss.textMuted };
-  const { bg, color } = entry;
-  const label = outcome ?? "Unknown";
-  return (
-    <span
-      style={{
-        padding: "2px 7px",
-        borderRadius: 10,
-        fontSize: 9,
-        fontWeight: 600,
-        fontFamily: ss.fontMono,
-        background: bg,
-        color,
-      }}
-    >
-      {outcome === "Success" ? "✓ SUCCESS" : outcome === "Failure" ? "✖ FAILURE" : outcome === "Audit" ? "ℹ AUDIT" : label}
-    </span>
-  );
-}
-
-function CategoryBadge({ category }: { category: EventCategory }) {
-  const colorMap: Record<EventCategory, string> = {
-    Logon: ss.accentBlue,
-    Logoff: ss.textSecondary,
-    AccountLockout: ss.badgeErr,
-    PrivilegeUse: ss.badgePurple,
-    PolicyChange: ss.badgeWarn,
-    ObjectAccess: ss.textSecondary,
-  };
-  return (
-    <span
-      style={{
-        fontSize: 9,
-        padding: "2px 7px",
-        borderRadius: 10,
-        fontWeight: 600,
-        fontFamily: ss.fontMono,
-        background: ss.bgRaised,
-        color: colorMap[category],
-        border: `1px solid ${ss.border}`,
-      }}
-    >
-      {CATEGORY_LABELS[category]}
-    </span>
-  );
-}
-
-type AccessState = "ok" | "denied" | "loading" | "empty";
+import type { SecurityEvent, EventCategory, AccessState } from "./security-logs-types";
+import { filterEvents } from "./security-logs-utils";
+import { FilterBtn } from "./components/FilterBtn";
+import { SecurityAlerts } from "./components/SecurityAlerts";
+import { SecurityLogTable } from "./components/SecurityLogTable";
 
 export default function SecurityLogs() {
   const { addLog } = useEnvironment();
@@ -95,7 +16,7 @@ export default function SecurityLogs() {
     "All" | "Success" | "Failure" | "Audit"
   >("All");
   const [categoryFilter, setCategoryFilter] = useState<EventCategory | "All">(
-    "All"
+    "All",
   );
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -119,13 +40,13 @@ export default function SecurityLogs() {
         setAccessState("denied");
         addLog(
           "log-warn",
-          "[SEC] Access denied reading Security log — run as administrator"
+          "[SEC] Access denied reading Security log — run as administrator",
         );
       } else {
         setAccessState("empty");
         addLog(
           "log-err",
-          `[SEC] Failed to load security events: ${String(err)}`
+          `[SEC] Failed to load security events: ${String(err)}`,
         );
       }
     }
@@ -136,23 +57,12 @@ export default function SecurityLogs() {
     loadEvents();
   }, [loadEvents]);
 
-  const filtered = useMemo(() => {
-    return events.filter((e) => {
-      const matchOutcome =
-        outcomeFilter === "All" || e.outcome === outcomeFilter;
-      const matchCategory =
-        categoryFilter === "All" || e.category === categoryFilter;
-      const q = search.toLowerCase();
-      const matchSearch =
-        !q ||
-        e.account.toLowerCase().includes(q) ||
-        e.ip.includes(q) ||
-        String(e.eventId).includes(q);
-      return matchOutcome && matchCategory && matchSearch;
-    });
-  }, [events, outcomeFilter, categoryFilter, search]);
+  const filtered = useMemo(
+    () => filterEvents(events, outcomeFilter, categoryFilter, search),
+    [events, outcomeFilter, categoryFilter, search],
+  );
 
-  const { sorted, sortBy, sortDir: _sortDir, toggleSort, indicator } = useSortable(
+  const { sorted, sortBy, toggleSort, indicator } = useSortable(
     filtered,
     "time",
     "desc",
@@ -160,13 +70,13 @@ export default function SecurityLogs() {
 
   const failureCount = events.filter((e) => e.outcome === "Failure").length;
   const lockoutCount = events.filter(
-    (e) => e.category === "AccountLockout"
+    (e) => e.category === "AccountLockout",
   ).length;
   const suspiciousIPs = [
     ...new Set(
       events
         .filter((e) => e.outcome === "Failure" && e.ip !== "-" && e.ip !== "—")
-        .map((e) => e.ip)
+        .map((e) => e.ip),
     ),
   ];
 
@@ -174,42 +84,12 @@ export default function SecurityLogs() {
     await loadEvents();
   }
 
-  function FilterBtn({
-    label,
-    active,
-    onClick,
-    color,
-  }: {
-    label: string;
-    active: boolean;
-    onClick: () => void;
-    color?: string;
-  }) {
-    return (
-      <button
-        onClick={onClick}
-        style={{
-          padding: "4px 10px",
-          borderRadius: 5,
-          fontSize: 11,
-          cursor: "pointer",
-          fontFamily: ss.fontUI,
-          background: active ? ss.bgActive : "none",
-          border: `1px solid ${active ? ss.border : "transparent"}`,
-          color: active ? (color ?? ss.textPrimary) : ss.textSecondary,
-          transition: "all .12s",
-        }}
-      >
-        {label}
-      </button>
-    );
-  }
-
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
-      <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
+      <style>
+        {"@keyframes ss-spin { to { transform: rotate(360deg) } }"}
+      </style>
 
-      {/* Header */}
       <div
         style={{
           display: "flex",
@@ -282,98 +162,13 @@ export default function SecurityLogs() {
         </button>
       </div>
 
-      {/* Access denied banner */}
-      {accessState === "denied" && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            padding: "10px 14px",
-            marginBottom: 10,
-            background: ss.badgeWarnBg,
-            border: "1px solid rgba(210,153,34,.25)",
-            borderRadius: 8,
-          }}
-        >
-          <svg
-            fill="none"
-            height="14"
-            stroke={ss.badgeWarn}
-            strokeWidth="2"
-            style={{ flexShrink: 0 }}
-            viewBox="0 0 24 24"
-            width="14"
-          >
-            <title>Access Denied</title>
-            <rect height="11" rx="2" width="18" x="3" y="11" />
-            <path d="M7 11V7a5 5 0 0110 0v4" />
-          </svg>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: ss.badgeWarn }}>
-              Access denied — administrator privileges required
-            </div>
-            <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
-              The Security event log can only be read when running ShiroScout as
-              administrator. Restart the app with "Run as Administrator" to view
-              security events.
-            </div>
-          </div>
-        </div>
-      )}
+      <SecurityAlerts
+        accessState={accessState}
+        failureCount={failureCount}
+        lockoutCount={lockoutCount}
+        suspiciousIPs={suspiciousIPs}
+      />
 
-      {/* Loading state */}
-      {accessState === "loading" && (
-        <div
-          style={{
-            color: ss.textMuted,
-            fontSize: 12,
-            padding: "12px 0",
-            marginBottom: 10,
-          }}
-        >
-          Loading security events…
-        </div>
-      )}
-
-      {/* Alert banners */}
-      {accessState === "ok" && failureCount >= 3 && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            padding: "10px 14px",
-            marginBottom: 10,
-            background: ss.badgeErrBg,
-            border: "1px solid rgba(248,81,73,.25)",
-            borderRadius: 8,
-          }}
-        >
-          <div
-            style={{
-              width: 10,
-              height: 10,
-              borderRadius: "50%",
-              background: ss.ledRed,
-              boxShadow: `0 0 6px ${ss.ledRedGlow}`,
-              flexShrink: 0,
-            }}
-          />
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledRed }}>
-              {failureCount} failed logon attempts detected — possible brute
-              force
-            </div>
-            <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
-              Suspicious IPs: {suspiciousIPs.join(", ")} · {lockoutCount}{" "}
-              account lockout{lockoutCount === 1 ? "" : "s"}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Stats */}
       <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
         {[
           {
@@ -442,7 +237,6 @@ export default function SecurityLogs() {
         ))}
       </div>
 
-      {/* Toolbar */}
       <div
         style={{
           display: "flex",
@@ -613,294 +407,15 @@ export default function SecurityLogs() {
         </button>
       </div>
 
-      {/* Table */}
-      <div
-        style={{
-          background: ss.bgSurface,
-          border: `1px solid ${ss.border}`,
-          borderRadius: 8,
-          overflow: "hidden",
-        }}
-      >
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr style={{ background: ss.bgRaised }}>
-              <th style={{ width: 28 }} />
-              {([
-                ["Time", "time"],
-                ["Event ID", "eventId"],
-                ["Category", "category"],
-                ["Outcome", "outcome"],
-                ["Account", "account"],
-                ["Source IP", "ip"],
-                ["Details", "details"],
-              ] as [string, string][]).map(([label, field]) => (
-                <th
-                  key={field}
-                  onClick={() => toggleSort(field)}
-                  style={{
-                    padding: "7px 10px",
-                    textAlign: "left",
-                    fontSize: 10,
-                    fontWeight: 600,
-                    color: sortBy === field ? ss.accentBlue : ss.textMuted,
-                    textTransform: "uppercase",
-                    letterSpacing: ".06em",
-                    borderBottom: `1px solid ${ss.border}`,
-                    cursor: "pointer",
-                    userSelect: "none",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {label}{indicator(field)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {accessState === "denied" ? (
-              <tr>
-                <td
-                  colSpan={8}
-                  style={{
-                    padding: "24px",
-                    textAlign: "center",
-                    color: ss.badgeWarn,
-                    fontSize: 12,
-                  }}
-                >
-                  Administrator access required to read the Security event log.
-                </td>
-              </tr>
-            ) : accessState === "loading" ? (
-              <tr>
-                <td
-                  colSpan={8}
-                  style={{
-                    padding: "24px",
-                    textAlign: "center",
-                    color: ss.textMuted,
-                    fontSize: 12,
-                  }}
-                >
-                  Loading…
-                </td>
-              </tr>
-            ) : filtered.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={8}
-                  style={{
-                    padding: "24px",
-                    textAlign: "center",
-                    color: ss.textMuted,
-                    fontSize: 12,
-                  }}
-                >
-                  {events.length === 0
-                    ? "No security events found."
-                    : "No events match the current filter."}
-                </td>
-              </tr>
-            ) : null}
-            {accessState === "ok" &&
-              sorted.map((evt) => (
-                <Fragment key={evt.id}>
-                  <tr
-                    onClick={() =>
-                      setExpanded(expanded === evt.id ? null : evt.id)
-                    }
-                    style={{ cursor: "pointer" }}
-                  >
-                    <td
-                      style={{
-                        width: 28,
-                        padding: "6px 6px 6px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <svg
-                        fill="none"
-                        height="10"
-                        stroke={ss.textMuted}
-                        strokeWidth="2"
-                        style={{
-                          transform:
-                            expanded === evt.id ? "rotate(90deg)" : "rotate(0)",
-                          transition: "transform .15s",
-                        }}
-                        viewBox="0 0 24 24"
-                        width="10"
-                      >
-                        <title>Expand</title>
-                        <polyline points="9 18 15 12 9 6" />
-                      </svg>
-                    </td>
-                    <td
-                      style={{
-                        padding: "6px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontFamily: ss.fontMono,
-                          fontSize: 10,
-                          color: ss.textMuted,
-                        }}
-                      >
-                        {evt.time}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "6px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontFamily: ss.fontMono,
-                          fontSize: 11,
-                          color: ss.accentBlue,
-                        }}
-                      >
-                        {evt.eventId}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "6px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <CategoryBadge category={evt.category} />
-                    </td>
-                    <td
-                      style={{
-                        padding: "6px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <OutcomeBadge outcome={evt.outcome} />
-                    </td>
-                    <td
-                      style={{
-                        padding: "6px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontFamily: ss.fontMono,
-                          fontSize: 11,
-                          color: ss.textPrimary,
-                        }}
-                      >
-                        {evt.account}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "6px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontFamily: ss.fontMono,
-                          fontSize: 11,
-                          color:
-                            evt.outcome === "Failure" &&
-                            evt.ip !== "-" &&
-                            evt.ip !== "—"
-                              ? ss.badgeErr
-                              : ss.textMuted,
-                        }}
-                      >
-                        {evt.ip}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "6px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                        maxWidth: 240,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 11,
-                          color: ss.textSecondary,
-                          display: "-webkit-box",
-                          WebkitLineClamp: 1,
-                          WebkitBoxOrient: "vertical",
-                          overflow: "hidden",
-                        }}
-                      >
-                        {evt.details}
-                      </span>
-                    </td>
-                  </tr>
-                  {expanded === evt.id && (
-                    <tr>
-                      <td />
-                      <td
-                        colSpan={7}
-                        style={{
-                          padding: "0 10px 10px",
-                          background: ss.bgRaised,
-                        }}
-                      >
-                        <div
-                          style={{
-                            background: ss.bgBase,
-                            border: `1px solid ${ss.border}`,
-                            borderRadius: 6,
-                            padding: "10px 12px",
-                            fontSize: 11,
-                            color: ss.textSecondary,
-                            lineHeight: 1.7,
-                          }}
-                        >
-                          <div
-                            style={{
-                              marginBottom: 6,
-                              fontWeight: 600,
-                              color: ss.textPrimary,
-                            }}
-                          >
-                            Event {evt.eventId} — {evt.category} —{" "}
-                            {evt.computer}
-                          </div>
-                          {evt.details}
-                          <div
-                            style={{
-                              marginTop: 8,
-                              padding: "6px 10px",
-                              background: "#090c10",
-                              borderRadius: 5,
-                              fontFamily: ss.fontMono,
-                              fontSize: 10,
-                              color: ss.accentBlue,
-                            }}
-                          >
-                            PS&gt;{" "}
-                            <span style={{ color: ss.badgeOk }}>
-                              Get-WinEvent -LogName Security -MaxEvents 10 |
-                              Where-Object Id -eq {evt.eventId} | Format-List
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              ))}
-          </tbody>
-        </table>
-      </div>
+      <SecurityLogTable
+        events={sorted}
+        accessState={accessState}
+        expanded={expanded}
+        sortBy={sortBy}
+        toggleSort={toggleSort}
+        indicator={indicator}
+        onExpand={setExpanded}
+      />
     </div>
   );
 }
-

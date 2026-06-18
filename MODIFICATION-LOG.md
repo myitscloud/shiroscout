@@ -151,3 +151,34 @@
 | `SHIROSCOUT-TASKS.md` | 11, 22-24, 43 | **Updated** — Page 14 marked complete, Page 15 next |
 | `PROGRESS.md` | 22, 37-38, 41, 68 | **Updated** — 14/20 pages, next task pointer |
 | `MODIFICATION-LOG.md` | 139-151 | **Created** — this entry |
+
+## 2026-06-17 — Security Logs refactoring (Page 15)
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `src/features/security-logs/security-logs-types.ts` | All | **Created** — `EventCategory`, `SecurityEvent`, `AccessState` types |
+| `src/features/security-logs/security-logs-utils.ts` | All | **Created** — `CATEGORY_LABELS`, `filterEvents()` |
+| `src/features/security-logs/components/OutcomeBadge.tsx` | All | **Created** — Outcome badge (Success/Failure/Audit) |
+| `src/features/security-logs/components/CategoryBadge.tsx` | All | **Created** — Category badge with color per event type |
+| `src/features/security-logs/components/FilterBtn.tsx` | All | **Created** — Filter toggle button |
+| `src/features/security-logs/components/SecurityAlerts.tsx` | All | **Created** — Access denied/loading/brute force alert banners |
+| `src/features/security-logs/components/SecurityLogTable.tsx` | All | **Created** — Sortable security event table with expandable rows |
+| `src/features/security-logs/index.ts` | All | **Created** — barrel export |
+| `src/features/security-logs/security-logs.tsx` | 1-906 | **Refactored** — 906→300 lines (-67%) |
+
+## 2026-06-17 — Scheduled Tasks refactoring (Page 16)
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `src/features/scheduled-tasks/scheduled-tasks-types.ts` | All | **Created** — `ActionStatus`, `FilterType`, `TaskActionMap` types |
+| `src/features/scheduled-tasks/scheduled-tasks-utils.ts` | All | **Created** — `TASK_STATE`, `taskStateLabel()`, `filterTasks()`, `computeStats()` |
+| `src/features/scheduled-tasks/components/StatusBadge.tsx` | All | **Created** — Task status badge (Running/Ready/Disabled) |
+| `src/features/scheduled-tasks/components/ActionBtn.tsx` | All | **Created** — Task action button with spinner |
+| `src/features/scheduled-tasks/components/StatBox.tsx` | All | **Created** — Stats card (Total/Running/Ready/Disabled) |
+| `src/features/scheduled-tasks/components/DetailField.tsx` | All | **Created** — Label+value detail row |
+| `src/features/scheduled-tasks/components/TaskRow.tsx` | All | **Created** — Expandable task row with collapsed+expanded states |
+| `src/features/scheduled-tasks/index.ts` | All | **Created** — barrel export |
+| `src/features/scheduled-tasks/scheduled-tasks.tsx` | 1-933 | **Refactored** — 933→250 lines (-73%) |
+| `SHIROSCOUT-TASKS.md` | 12, 26-28, 44-45 | **Updated** — Pages 15-16 complete, Page 17 next |
+| `PROGRESS.md` | 22, 39-40, 43, 68 | **Updated** — 16/20 pages, next task pointer |
+| `MODIFICATION-LOG.md` | 154-179 | **Created** — this entry |
