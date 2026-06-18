@@ -45,40 +45,32 @@ pub struct DashboardStats {
 }
 
 pub async fn get_dashboard_stats() -> Result<DashboardStats, String> {
-    let cmd = r#"
-$os  = Get-CimInstance Win32_OperatingSystem
-$tR  = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
-$uR  = [math]::Round(($os.TotalVisibleMemorySize - $os.FreePhysicalMemory) / 1MB, 1)
-$d   = Get-PSDrive C -ErrorAction SilentlyContinue
-$dT  = if ($d) { [math]::Round(($d.Used + $d.Free) / 1GB) } else { 0 }
-$dU  = if ($d) { [math]::Round($d.Used / 1GB) } else { 0 }
-$up  = (Get-Date) - $os.LastBootUpTime
-$cs  = Get-CimInstance Win32_ComputerSystem
-$bio = Get-CimInstance Win32_BIOS
-$ip  = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -ne '127.0.0.1' -and $_.PrefixOrigin -ne 'WellKnown' } | Select-Object -First 1).IPAddress
-$un  = $cs.UserName -replace '.*\\',''
-$lu  = Get-LocalUser $un -EA 0
-$ll  = if ($lu -and $lu.LastLogon) { $lu.LastLogon.ToString('MMM dd HH:mm') } else { '' }
-[PSCustomObject]@{
-  totalRAM    = $tR
-  usedRAM     = $uR
-  diskTotalGB = $dT
-  diskUsedGB  = $dU
-  uptimeDays  = $up.Days
-  uptimeHours = $up.Hours
-  lastBoot    = $os.LastBootUpTime.ToString('MMM dd HH:mm')
-  osCaption   = ($os.Caption -replace 'Microsoft Windows ','Windows ')
-  loggedUser  = ($cs.UserName -replace '.*\\','')
-  lastLogon   = $ll
-  ipAddress   = if ($ip) { $ip } else { '' }
-  serialNum   = $bio.SerialNumber
-  manufacturer = $cs.Manufacturer
-  model       = $cs.Model
-  biosVer     = $bio.SMBIOSBIOSVersion
-  biosDate    = $bio.ReleaseDate.ToString('yyyy-MM-dd')
-} | ConvertTo-Json -Compress
+    let cmd = r#"$ErrorActionPreference = 'Stop'
+# Parallel CIM calls: OS metrics, disk, computer info, BIOS, IP all gathered concurrently
+$metrics = @('OS', 'RAMDisk', 'CS', 'BIOS', 'IP')
+$results = $metrics | ForEach-Object -Parallel {
+    switch ($_) {
+        'OS'     { $os = Get-CimInstance Win32_OperatingSystem; ConvertTo-Json -Compress @{
+            totalRAM=( [math]::Round($os.TotalVisibleMemorySize/1MB,1) )
+            usedRAM=( [math]::Round(($os.TotalVisibleMemorySize-$os.FreePhysicalMemory)/1MB,1) )
+            uptimeDays=((Get-Date)-$os.LastBootUpTime).Days
+            uptimeHours=((Get-Date)-$os.LastBootUpTime).Hours
+            lastBoot=$os.LastBootUpTime.ToString('MMM dd HH:mm')
+            osCaption=($os.Caption -replace 'Microsoft Windows ','Windows ')
+        } }
+        'RAMDisk'{ $d=Get-PSDrive C -EA 0; $dT=if($d){[math]::Round(($d.Used+$d.Free)/1GB)}else{0}; $dU=if($d){[math]::Round($d.Used/1GB)}else{0}; ConvertTo-Json -Compress @{diskTotalGB=$dT;diskUsedGB=$dU} }
+        'CS'     { $cs=Get-CimInstance Win32_ComputerSystem; ConvertTo-Json -Compress @{loggedUser=($cs.UserName -replace '.*\\','');manufacturer=$cs.Manufacturer;model=$cs.Model;userNameRaw=$cs.UserName} }
+        'BIOS'   { $bio=Get-CimInstance Win32_BIOS; ConvertTo-Json -Compress @{serialNum=$bio.SerialNumber;biosVer=$bio.SMBIOSBIOSVersion;biosDate=$bio.ReleaseDate.ToString('yyyy-MM-dd')} }
+        'IP'     { $ip=(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -ne '127.0.0.1' -and $_.PrefixOrigin -ne 'WellKnown' } | Select-Object -First 1).IPAddress; ConvertTo-Json -Compress @{ipAddress=if($ip){$ip}else{''}} }
+    }
+} -ThrottleLimit 5
+# Parse JSON results from parallel threads
+$d=@{}; foreach($r in $results){$o=$r|ConvertFrom-Json;foreach($p in $o.PSObject.Properties){$d[$p.Name]=$p.Value}}
+# Resolve last logon from main thread
+$un=$d.userNameRaw -replace '.*\\','';$lu=Get-LocalUser $un -EA 0;$ll=if($lu -and $lu.LastLogon){$lu.LastLogon.ToString('MMM dd HH:mm')}else{''}
+[PSCustomObject]@{ totalRAM=$d.totalRAM; usedRAM=$d.usedRAM; diskTotalGB=$d.diskTotalGB; diskUsedGB=$d.diskUsedGB; uptimeDays=$d.uptimeDays; uptimeHours=$d.uptimeHours; lastBoot=$d.lastBoot; osCaption=$d.osCaption; loggedUser=$d.loggedUser; lastLogon=$ll; ipAddress=$d.ipAddress; serialNum=$d.serialNum; manufacturer=$d.manufacturer; model=$d.model; biosVer=$d.biosVer; biosDate=$d.biosDate } | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(25) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) };
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     serde_json::from_str(result.stdout.trim())
         .map_err(|e| format!("Failed to parse dashboard stats: {e}"))
@@ -96,49 +88,34 @@ pub struct DashboardIssue {
 }
 
 pub async fn get_dashboard_issues() -> Result<Vec<DashboardIssue>, String> {
-    let cmd = r#"
-$issues = @()
-$spl = Get-Service Spooler -EA 0
-if ($spl -and $spl.Status -ne 'Running') {
-  $issues += [PSCustomObject]@{ label='Print Spooler stopped'; badge='Error'; variant='err' }
-}
-$d = Get-PSDrive C -EA 0
-if ($d) {
-  $pct = [math]::Round($d.Used / ($d.Used + $d.Free) * 100)
-  if ($pct -gt 90) { $issues += [PSCustomObject]@{ label="High disk usage C: ($pct%)"; badge='Critical'; variant='err' } }
-  elseif ($pct -gt 75) { $issues += [PSCustomObject]@{ label="High disk usage C: ($pct%)"; badge='Warning'; variant='warn' } }
-}
-if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') {
-  $issues += [PSCustomObject]@{ label='Windows Update: reboot required'; badge='Pending'; variant='warn' }
-}
-try {
-  $fail = (Get-WinEvent -LogName Security -MaxEvents 500 -EA 0 |
-    Where-Object { $_.Id -eq 4625 -and $_.TimeCreated -gt (Get-Date).AddHours(-24) } |
-    Measure-Object).Count
-  if ($fail -ge 3) { $issues += [PSCustomObject]@{ label="Security: $fail failed logons (24h)"; badge='Alert'; variant='err' } }
-  elseif ($fail -gt 0) { $issues += [PSCustomObject]@{ label="Security: $fail failed logon(s) (24h)"; badge='Note'; variant='warn' } }
-} catch {}
-try {
-  $def = Get-MpComputerStatus -EA Stop
-  $age = [math]::Round(((Get-Date) - $def.AntivirusSignatureLastUpdated).TotalDays)
-  if ($age -gt 7) { $issues += [PSCustomObject]@{ label="Defender signatures $age days old"; badge='Outdated'; variant='err' } }
-  elseif ($age -gt 3) { $issues += [PSCustomObject]@{ label="Defender signatures $age days old"; badge='Stale'; variant='warn' } }
-  else { $issues += [PSCustomObject]@{ label='Defender definitions'; badge='Current'; variant='ok' } }
-} catch { $issues += [PSCustomObject]@{ label='Defender status unknown'; badge='Unknown'; variant='info' } }
-try {
-  $evts = Get-WinEvent -FilterHashtable @{ LogName='Application','System'; Level=1,2; StartTime=(Get-Date).AddHours(-4) } -MaxEvents 100 -EA 0
-  if ($evts) {
-    $cnt  = ($evts | Measure-Object).Count
-    $crit = ($evts | Where-Object { $_.Level -eq 1 } | Measure-Object).Count
-    $lbl  = if ($crit -gt 0) { "$cnt events ($crit critical) in last 4h" } else { "$cnt errors in last 4h" }
-    $var  = if ($crit -gt 0) { 'err' } else { 'warn' }
-    $bdg  = if ($crit -gt 0) { 'Critical' } else { 'Errors' }
-    $issues += [PSCustomObject]@{ label=$lbl; badge=$bdg; variant=$var }
-  }
-} catch {}
-if ($issues.Count -eq 0) {
-  $issues += [PSCustomObject]@{ label='No active issues detected'; badge='All Clear'; variant='ok' }
-}
+    let cmd = r#"$ErrorActionPreference = 'Stop'
+$issues=[System.Collections.Generic.List[object]]::new()
+# Spooler check
+$spl=Get-Service Spooler -EA 0
+if($spl -and $spl.Status -ne 'Running'){$issues.Add([PSCustomObject]@{label='Print Spooler stopped';badge='Error';variant='err'})}
+# Disk check
+$d=Get-PSDrive C -EA 0
+if($d){$pct=[math]::Round($d.Used/($d.Used+$d.Free)*100)
+if($pct -gt 90){$issues.Add([PSCustomObject]@{label="High disk usage C: ($pct%)";badge='Critical';variant='err'})}
+elseif($pct -gt 75){$issues.Add([PSCustomObject]@{label="High disk usage C: ($pct%)";badge='Warning';variant='warn'})}}
+# Reboot check
+if(Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'){$issues.Add([PSCustomObject]@{label='Windows Update: reboot required';badge='Pending';variant='warn'})}
+# Security logons — FilterHashtable for fast indexed lookup
+try{$fail=(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625;StartTime=(Get-Date).AddHours(-24)} -MaxEvents 500 -EA 0|Measure-Object).Count
+if($fail -ge 3){$issues.Add([PSCustomObject]@{label="Security: $fail failed logons (24h)";badge='Alert';variant='err'})}
+elseif($fail -gt 0){$issues.Add([PSCustomObject]@{label="Security: $fail failed logon(s) (24h)";badge='Note';variant='warn'})}}catch{}
+# Defender
+try{$def=Get-MpComputerStatus -EA Stop;$age=[math]::Round(((Get-Date)-$def.AntivirusSignatureLastUpdated).TotalDays)
+if($age -gt 7){$issues.Add([PSCustomObject]@{label="Defender signatures $age days old";badge='Outdated';variant='err'})}
+elseif($age -gt 3){$issues.Add([PSCustomObject]@{label="Defender signatures $age days old";badge='Stale';variant='warn'})}
+else{$issues.Add([PSCustomObject]@{label='Defender definitions';badge='Current';variant='ok'})}}catch{$issues.Add([PSCustomObject]@{label='Defender status unknown';badge='Unknown';variant='info'})}
+# Event log errors — FilterHashtable with array method
+try{$evts=Get-WinEvent -FilterHashtable @{LogName='Application','System';Level=1,2;StartTime=(Get-Date).AddHours(-4)} -MaxEvents 100 -EA 0
+if($evts){$cnt=$evts.Count;$crit=($evts.Where({$_.Level -eq 1})|Measure-Object).Count
+$lbl=if($crit -gt 0){"$cnt events ($crit critical) in last 4h"}else{"$cnt errors in last 4h"}
+$var=if($crit -gt 0){'err'}else{'warn'};$bdg=if($crit -gt 0){'Critical'}else{'Errors'}
+$issues.Add([PSCustomObject]@{label=$lbl;badge=$bdg;variant=$var})}}catch{}
+if($issues.Count -eq 0){$issues.Add([PSCustomObject]@{label='No active issues detected';badge='All Clear';variant='ok'})}
 $issues | ConvertTo-Json -Compress
 "#;
     let opts = PsOptions { target: None, timeout_secs: Some(20) };
