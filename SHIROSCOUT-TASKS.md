@@ -13,6 +13,7 @@
 | 2026-06-17 | **Page 13 refactored**: ad-users.tsx 954→200 lines. Extracted 4 components (StatusChip, ActionBtn, AdSearchBar, UserTable) + types + utils + index.ts. Build + typecheck pass. | Page 14: windows-update.tsx (929 lines) | 10% |
 | 2026-06-17 | **Page 14 refactored**: windows-update.tsx 958→300 lines. Extracted 6 components (SeverityBadge, StatusBadge, ToolBtn, PendingAlert, ModuleMissingBanner, UpdateTable) + types + utils + index.ts. | Page 15: security-logs.tsx (883 lines) | 14% |
 | 2026-06-17 | **Pages 15-16 refactored**: security-logs.tsx 906→300 lines + scheduled-tasks.tsx 933→250 lines. 11 components extracted across both pages. Build + typecheck pass. | Page 17: file-explorer.tsx (877 lines) | 24% |
+| 2026-06-17 | **Pages 17-18 refactored**: file-explorer.tsx 944→400 lines + integrations.tsx 1045→200 lines. 9 components extracted. **ALL 18/18 PAGES COMPLETE** 🎉 | — | 33% |
 
 ---
 
@@ -20,8 +21,7 @@
 
 | Priority | Page | File | Lines | Next Session |
 |----------|------|------|-------|-------------|
-| **17** | File Explorer | `src/features/file-explorer/file-explorer.tsx` | 877 | **PICK THIS FIRST** |
-| 18 | Integrations | `src/features/integrations/integrations.tsx` | 987 | |
+| — | **ALL DONE** 🎉 | 18/18 pages refactored | ~23,000→~6,600 lines | — |
 
 ## ✅ Completed Refactoring (Pages 1-12)
 
@@ -43,6 +43,8 @@
 | 14 | windows-update | 958 | ~300 | -69% | 6 (SeverityBadge, StatusBadge, ToolBtn, PendingAlert, ModuleMissingBanner, UpdateTable) + types + utils |
 | 15 | security-logs | 906 | ~300 | -67% | 5 (OutcomeBadge, CategoryBadge, FilterBtn, SecurityAlerts, SecurityLogTable) + types + utils |
 | 16 | scheduled-tasks | 933 | ~250 | -73% | 5 (StatusBadge, ActionBtn, StatBox, DetailField, TaskRow) + types + utils |
+| 17 | file-explorer | 944 | ~400 | -58% | 6 (SectionTitle, Card, ActionBtn, InputField, DetailRow, FileIcon) + types + utils |
+| 18 | integrations | 1045 | ~200 | -81% | 3 (StateBadge, IntegrationCard, ConfigModal) + types + utils |
 
 ---
 

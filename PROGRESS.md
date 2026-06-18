@@ -19,7 +19,7 @@
 - Vite build: 1149 modules, ~18s
 - Main chunk: ~1,119 kB (pre-existing, needs code splitting)
 
-### Site Refactoring Progress: 16/20 pages complete
+### Site Refactoring Progress: 18/18 pages complete 🎉
 
 #### ✅ Completed (Pages 1-12)
 1. ai-diagnostics (2,980→~2,200, 4 components)
@@ -37,13 +37,14 @@
 13. ad-users (954→~200, 4 components — StatusChip, ActionBtn, AdSearchBar, UserTable)
 14. windows-update (958→~300, 6 components — SeverityBadge, StatusBadge, ToolBtn, PendingAlert, ModuleMissingBanner, UpdateTable)
 15. security-logs (906→~300, 5 components — OutcomeBadge, CategoryBadge, FilterBtn, SecurityAlerts, SecurityLogTable) ← NEW
-16. scheduled-tasks (933→~250, 5 components — StatusBadge, ActionBtn, StatBox, DetailField, TaskRow) ← NEW
+16. scheduled-tasks (933→~250, 5 components — StatusBadge, ActionBtn, StatBox, DetailField, TaskRow)
+17. file-explorer (944→~400, 6 components — SectionTitle, Card, ActionBtn, InputField, DetailRow, FileIcon) ← NEW
+18. integrations (1045→~200, 3 components — StateBadge, IntegrationCard, ConfigModal) ← NEW
 
-#### 🔄 Remaining (Pages 17-18)
+#### 🔄 ALL DONE
 | # | Page | File | Lines |
 |---|------|------|-------|
-| 17 | File Explorer | `src/features/file-explorer/file-explorer.tsx` | 877 |
-| 18 | Integrations | `src/features/integrations/integrations.tsx` | 987 |
+| — | Complete | 18/18 pages refactored | ~23,000→~6,600 lines (~71% avg reduction) |
 
 ### Module Docs Created: 5
 - `docs/modules/dashboard.md`
@@ -65,4 +66,4 @@
 - [ ] Check git log --oneline -5
 - [ ] Check running processes
 - [ ] Start dev server (`npm run tauri dev`)
-- [ ] Pick next task: **Page 17 — file-explorer.tsx (877 lines)**
+- [ ] Refactoring complete — evaluate next priorities from SHIROSCOUT-TASKS.md

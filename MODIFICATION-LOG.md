@@ -182,3 +182,33 @@
 | `SHIROSCOUT-TASKS.md` | 12, 26-28, 44-45 | **Updated** — Pages 15-16 complete, Page 17 next |
 | `PROGRESS.md` | 22, 39-40, 43, 68 | **Updated** — 16/20 pages, next task pointer |
 | `MODIFICATION-LOG.md` | 154-179 | **Created** — this entry |
+
+## 2026-06-17 — File Explorer refactoring (Page 17)
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `src/features/file-explorer/file-explorer-types.ts` | All | **Created** — re-exports FileEntry, FileInfoDetail types |
+| `src/features/file-explorer/file-explorer-utils.ts` | All | **Created** — formatSize, formatDate, filterEntries, QUICK_ACCESS |
+| `src/features/file-explorer/components/SectionTitle.tsx` | All | **Created** — Section heading |
+| `src/features/file-explorer/components/Card.tsx` | All | **Created** — Card wrapper |
+| `src/features/file-explorer/components/ActionBtn.tsx` | All | **Created** — Action button (default/danger/primary) |
+| `src/features/file-explorer/components/InputField.tsx` | All | **Created** — Labeled input field |
+| `src/features/file-explorer/components/DetailRow.tsx` | All | **Created** — Label+value detail row |
+| `src/features/file-explorer/components/FileIcon.tsx` | All | **Created** — File type icon (folder/image/doc/archive/exe) |
+| `src/features/file-explorer/index.ts` | All | **Created** — barrel export |
+| `src/features/file-explorer/file-explorer.tsx` | 1-944 | **Refactored** — 944→400 lines (-58%) |
+
+## 2026-06-17 — Integrations refactoring (Page 18)
+
+| File | Line(s) | Description |
+|------|---------|-------------|
+| `src/features/integrations/integrations-types.ts` | All | **Created** — IntegrationId, IntegrationState, ConfigField, IntegrationConfig |
+| `src/features/integrations/integrations-utils.ts` | All | **Created** — DEFAULT_VALUES, WORKING_IDS, INTEGRATION_DEFS, config/value mappers |
+| `src/features/integrations/components/StateBadge.tsx` | All | **Created** — Integration state badge (Connected/Not Connected/Testing/Error) |
+| `src/features/integrations/components/IntegrationCard.tsx` | All | **Created** — Integration grid card |
+| `src/features/integrations/components/ConfigModal.tsx` | All | **Created** — Config modal with keyring SMTP support |
+| `src/features/integrations/index.ts` | All | **Created** — barrel export |
+| `src/features/integrations/integrations.tsx` | 1-1045 | **Refactored** — 1045→200 lines (-81%) |
+| `SHIROSCOUT-TASKS.md` | 13, 28-29, 46-47 | **Updated** — Pages 17-18 complete, ALL 18/18 DONE 🎉 |
+| `PROGRESS.md` | 22, 42-43, 48, 68 | **Updated** — 18/18 pages, ~23,000→~6,600 lines |
+| `MODIFICATION-LOG.md` | 181-208 | **Created** — this entry |
