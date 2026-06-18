@@ -1022,12 +1022,16 @@ pub async fn run_health_snapshot() -> Vec<HealthFinding> {
 $results = [System.Collections.Generic.List[object]]::new()
 
 # ── 1. Firewall ──
-$fwProfiles = Get-NetFirewallProfile | Select-Object Name, Enabled
-$fwDisabled = ($fwProfiles.Where({ -not $_.Enabled }).ForEach({ $_.Name }) -join ', ')
-if ($fwDisabled) {
-    $results.Add(@{ category='SECURITY'; title='Firewall is OFF'; description="Disabled for: $fwDisabled"; severity='L1'; fix_id='enable_firewall'; current_value='Off'; recommended_value='On (all profiles)'; passed=$false })
-} else {
-    $results.Add(@{ category='SECURITY'; title='Firewall active'; description='Enabled on all profiles'; severity='L1'; fix_id=''; current_value='On'; recommended_value='On'; passed=$true })
+try {
+    $fwProfiles = Get-NetFirewallProfile -ErrorAction Stop | Select-Object Name, Enabled
+    $fwDisabled = ($fwProfiles.Where({ -not $_.Enabled }).ForEach({ $_.Name }) -join ', ')
+    if ($fwDisabled) {
+        $results.Add(@{ category='SECURITY'; title='Firewall is OFF'; description="Disabled for: $fwDisabled"; severity='L1'; fix_id='enable_firewall'; current_value='Off'; recommended_value='On (all profiles)'; passed=$false })
+    } else {
+        $results.Add(@{ category='SECURITY'; title='Firewall active'; description='Enabled on all profiles'; severity='L1'; fix_id=''; current_value='On'; recommended_value='On'; passed=$true })
+    }
+} catch {
+    $results.Add(@{ category='SECURITY'; title='Firewall unknown'; description='Could not query firewall profiles'; severity='L2'; fix_id=''; current_value='Unknown'; recommended_value='On (all profiles)'; passed=$false })
 }
 
 # ── 2. BitLocker ──
@@ -1130,12 +1134,16 @@ try { $rdp = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal 
 } catch { $results.Add(@{ category='SECURITY'; title='RDP unknown'; description='Could not query'; severity='L2'; fix_id=''; current_value='Unknown'; recommended_value='Restricted'; passed=$false }) }
 
 # ── 13. Pending reboot ──
-$rb = $false; $reason = ''
-if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') { $rb = $true; $reason += 'WindowsUpdate ' }
-if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\PendingFileRenameOperations') { $rb = $true; $reason += 'FileRename ' }
-if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') { $rb = $true; $reason += 'CBS ' }
-if ($rb) { $results.Add(@{ category='MAINTENANCE'; title='Reboot pending'; description="Reasons: $($reason.Trim())"; severity='L2'; fix_id=''; current_value='Pending'; recommended_value='Reboot now'; passed=$false }) }
-else { $results.Add(@{ category='MAINTENANCE'; title='No reboot needed'; description='No pending reboot'; severity='L2'; fix_id=''; current_value='Not pending'; recommended_value='Not pending'; passed=$true }) }
+try {
+    $rb = $false; $reason = ''
+    if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') { $rb = $true; $reason += 'WindowsUpdate ' }
+    if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\PendingFileRenameOperations') { $rb = $true; $reason += 'FileRename ' }
+    if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') { $rb = $true; $reason += 'CBS ' }
+    if ($rb) { $results.Add(@{ category='MAINTENANCE'; title='Reboot pending'; description="Reasons: $($reason.Trim())"; severity='L2'; fix_id=''; current_value='Pending'; recommended_value='Reboot now'; passed=$false }) }
+    else { $results.Add(@{ category='MAINTENANCE'; title='No reboot needed'; description='No pending reboot'; severity='L2'; fix_id=''; current_value='Not pending'; recommended_value='Not pending'; passed=$true }) }
+} catch {
+    $results.Add(@{ category='MAINTENANCE'; title='Reboot status unknown'; description='Could not check reboot state'; severity='L2'; fix_id=''; current_value='Unknown'; recommended_value='Reboot if pending'; passed=$false })
+}
 
 # ── 14. Activation ──
 try { $lic = Get-CimInstance SoftwareLicensingProduct -Filter "Name like 'Windows%' and PartialProductKey is not null"

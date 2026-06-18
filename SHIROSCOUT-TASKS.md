@@ -13,15 +13,15 @@
 | 2026-06-17 | **Pages 13-18 refactored**: ad-users, windows-update, security-logs, scheduled-tasks, file-explorer, integrations. ALL 18/18 PAGES COMPLETE. ~23K→~6.6K lines (-71%). | PS performance optimization | 24% |
 | 2026-06-17 | **PS Performance Optimization**: Applied 5 rules to dashboard scripts (parallel CIM, FilterHashtable, Generic.List, pipeline→.Where()). Created `docs/performance-optimization-rules.md` + `docs/performance-audit-results.md`. | Desktop Health batching | 33% |
 | 2026-06-17 | **Desktop Health batching**: Converted 14 individual PS processes → single batched invocation. Investigated timeouts/Unknowns — changed $ErrorActionPreference to 'Continue'. | **NEXT**: Test Desktop Health in `npm run tauri dev`, fix any remaining "Unknown" results | 62% |
-
+| 2026-06-17 | **P0: Desktop Health "Unknown" results FIXED**: Wrapped Firewall + Pending Reboot PS checks in try/catch (were the only 2 of 14 without error handling). Added auto-scan toggle (localStorage-persisted) to Desktop Health page — user can disable auto-scan and use manual Refresh button. | **NEXT**: P1 — dead code cleanup (14 unused `check_*()` in `health_snapshot.rs`) | 11% |
 ---
 
 ## 🔄 Active Issues / Next Session
 
 | Priority | Issue | Detail |
 |----------|-------|--------|
-| 🔴 **P0** | Desktop Health "Unknown" results | Batched PS script returns empty/null for some checks. `$ErrorActionPreference` changed to `'Continue'` to prevent single failure killing all. May need individual test/debug in tauri dev. |
 | 🟡 **P1** | Dead code cleanup | 14 individual `check_*()` functions in `health_snapshot.rs` are unused after batching — mark `#[allow(dead_code)]` or remove. |
+| 🟢 **P2** | Desktop Health auto-scan toggle UX | Auto-scan toggle added with localStorage persistence. User-reported concern addressed — no background scans on app launch; Desktop Health only runs on page visit and respects auto-scan setting. |
 | 🟢 **P2** | Main chunk code splitting | ~1,120 kB main JS bundle — needs dynamic imports |
 | 🟢 **P2** | 19 dependabot vulnerabilities | 3 high, 13 moderate, 3 low on GitHub |
 

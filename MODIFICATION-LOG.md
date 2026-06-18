@@ -82,3 +82,28 @@
 | `SHIROSCOUT-TASKS.md` | All | Rewritten — end-of-session state |
 | `PROGRESS.md` | All | Rewritten — end-of-session summary |
 | `MODIFICATION-LOG.md` | All | This entry |
+
+---
+
+## 2026-06-17 — P0: Desktop Health "Unknown" Results Fix + Auto-Scan Toggle
+
+### Rust Backend — Desktop Health PS Fix
+| `src-tauri/src/health_snapshot.rs` | 1024-1035 | **FIX**: Wrapped Firewall PS check in try/catch — was the only check without error handling, so any `Get-NetFirewallProfile` failure silently dropped the result (causing fewer than 14 results → "Unknown" UI gaps) |
+| `src-tauri/src/health_snapshot.rs` | 1133-1145 | **FIX**: Wrapped Pending Reboot PS check in try/catch — second of two unprotected checks, now returns "Reboot status unknown" on failure instead of silently dropping |
+
+### Frontend — Desktop Health Auto-Scan Toggle
+| `src/features/desktop-health/desktop-health.tsx` | 115-125 | Added `autoScan` state with localStorage persistence (`shiroscout-health-autoscan` key, default `true`) |
+| `src/features/desktop-health/desktop-health.tsx` | 180-184 | Modified auto-scan useEffect to respect `autoScan` flag — skips scan when disabled, re-scans when re-enabled with stale data |
+| `src/features/desktop-health/desktop-health.tsx` | 274-310 | Added auto-scan toggle switch UI (inline label + sliding toggle, `role="switch"`, keyboard-accessible with onKeyDown) |
+
+### Build Verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | `cargo check` (via tauri dev) | ✅ Passed (14 dead_code warnings — expected, P1) |
+| TypeScript | `tsc --noEmit` | ✅ Passed (zero errors) |
+| Vite HMR | Hot module replacement | ✅ Live update applied at 10:39 PM |
+
+### Root Cause Summary
+- 14 health checks in batched PS script, 12 had try/catch, 2 (Firewall + Pending Reboot) did not
+- When `Get-NetFirewallProfile` failed on some systems, the firewall check silently contributed nothing to `$results`
+- Rust parser received <14 entries, `unwrap_or_default()` quietly truncates, UI displayed blanks

@@ -114,6 +114,14 @@ export default function DesktopHealth() {
   const [loading, setLoading] = useState(true);
   const [fixing, setFixing] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [autoScan, setAutoScan] = useState<boolean>(() => {
+    try {
+      const stored = localStorage.getItem("shiroscout-health-autoscan");
+      return stored !== null ? stored === "true" : true;
+    } catch {
+      return true;
+    }
+  });
 
   // Session recorder — may be null if SessionProvider not mounted
   let sessionCtx: ReturnType<typeof useSessionContext> | null = null;
@@ -178,10 +186,11 @@ export default function DesktopHealth() {
   }
 
   useEffect(() => {
+    if (!autoScan) return;
     const timer = setTimeout(() => load(), 800);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pcName]);
+  }, [pcName, autoScan]);
 
   async function handleFix(fixId: string) {
     const startedAt = Date.now();
@@ -275,8 +284,61 @@ export default function DesktopHealth() {
             {pcName} — {loading ? "Running checks…" : `${passed}/${total} passing`}
             {needsAttention > 0 && <span style={{ color: ss.ledRed }}> — {needsAttention} need attention</span>}
           </div>
-          <div style={{ fontSize: 10, color: ss.textMuted, marginTop: 2 }}>
-            🟢 SAFE = Read-only / no changes &nbsp;|&nbsp; 🟡 CAUTION = Modifies system &nbsp;|&nbsp; 🔴 HIGH RISK = Destructive / irreversible
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 2 }}>
+            <div style={{ fontSize: 10, color: ss.textMuted }}>
+              🟢 SAFE = Read-only / no changes &nbsp;|&nbsp; 🟡 CAUTION = Modifies system &nbsp;|&nbsp; 🔴 HIGH RISK = Destructive / irreversible
+            </div>
+            {/* Auto-scan toggle */}
+            <label
+              title={autoScan ? "Auto-scan on page visit — click to disable" : "Manual scan only — click to enable auto-scan"}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                cursor: "pointer",
+                fontSize: 10,
+                color: ss.textMuted,
+                userSelect: "none",
+              }}
+            >
+              <span>Auto</span>
+              <div
+                onClick={() => {
+                  const next = !autoScan;
+                  setAutoScan(next);
+                  try { localStorage.setItem("shiroscout-health-autoscan", String(next)); } catch { /* ignore */ }
+                  if (next && findings.every((f) => f.currentValue === "Checking…")) {
+                    load();
+                  }
+                }}
+                style={{
+                  width: 28,
+                  height: 15,
+                  borderRadius: 8,
+                  background: autoScan ? ss.accentBlue : "rgba(139,148,158,.3)",
+                  position: "relative",
+                  transition: "background .15s",
+                  flexShrink: 0,
+                }}
+                role="switch"
+                aria-checked={autoScan}
+                aria-label="Toggle auto-scan"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setAutoScan((prev) => { const next = !prev; try { localStorage.setItem("shiroscout-health-autoscan", String(next)); } catch { /* ignore */ } return next; }); } }}
+              >
+                <div style={{
+                  width: 12,
+                  height: 12,
+                  borderRadius: "50%",
+                  background: "#fff",
+                  position: "absolute",
+                  top: 1.5,
+                  left: autoScan ? 14 : 2,
+                  transition: "left .15s",
+                  boxShadow: "0 1px 2px rgba(0,0,0,.3)",
+                }} />
+              </div>
+            </label>
           </div>
         </div>
         <ActionBtn onClick={load} variant={loading ? "checking" : "ghost"}>
