@@ -118,10 +118,18 @@
 | `src/features/rdm/components/ActionBtn.tsx` | All | **Created** — Action button with spinner |
 | `src/features/rdm/rdm.tsx` | All | **Refactored** — 1,018→~250 lines |
 
-## 2026-06-17 — Session-End Ritual
+## 2026-06-17 — AD Users refactoring (Page 13)
 
 | File | Line(s) | Description |
 |------|---------|-------------|
-| `SHIROSCOUT-TASKS.md` | All | **Rewritten** — clean state with remaining 6 pages for next session |
-| `PROGRESS.md` | All | **Rewritten** — end-of-session state, 12/20 pages complete |
-| `MODIFICATION-LOG.md` | All | **Rewritten** — comprehensive edit log for pages 4-12 |
+| `src/features/ad-users/ad-users-types.ts` | All | **Created** — `ActionState` type, `ADUser` interface |
+| `src/features/ad-users/ad-users-utils.ts` | All | **Created** — `AD_USERS` mock data, `filterUsers()`, `mapADSearchResults()` |
+| `src/features/ad-users/components/StatusChip.tsx` | All | **Created** — inline badge component extracted from main file |
+| `src/features/ad-users/components/ActionBtn.tsx` | All | **Created** — action button with loading/done/error states |
+| `src/features/ad-users/components/AdSearchBar.tsx` | All | **Created** — AD search bar with input + search button |
+| `src/features/ad-users/components/UserTable.tsx` | All | **Created** — sortable table with expandable rows + action buttons |
+| `src/features/ad-users/index.ts` | All | **Created** — barrel export |
+| `src/features/ad-users/ad-users.tsx` | 1-954 | **Refactored** — 954→200 lines (-79%), thin orchestration importing sub-components |
+| `SHIROSCOUT-TASKS.md` | 9, 21-22, 42 | **Updated** — Page 13 marked complete, Page 14 next |
+| `PROGRESS.md` | 8, 22, 36-37, 41, 68 | **Updated** — 13/20 pages, next task pointer |
+| `MODIFICATION-LOG.md` | 129-140 | **Created** — this entry |

@@ -1,4 +1,4 @@
-﻿import { Fragment, useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
@@ -11,265 +11,10 @@ import {
 } from "@/lib/tauri-commands";
 import { exportToCsv } from "@/lib/export-utils";
 import { useSortable } from "@/hooks/useSortable";
-
-type ActionState = "idle" | "running" | "done" | "error";
-
-interface ADUser {
-  department: string;
-  displayName: string;
-  email: string;
-  enabled: boolean;
-  groups: string[];
-  lastLogon: string;
-  locked: boolean;
-  ou: string;
-  passwordExpired: boolean;
-  samAccount: string;
-  title: string;
-}
-
-const AD_USERS: ADUser[] = [
-  {
-    samAccount: "jsmith",
-    displayName: "John Smith",
-    email: "jsmith@corp.local",
-    department: "IT",
-    title: "Systems Administrator",
-    enabled: true,
-    locked: false,
-    passwordExpired: false,
-    lastLogon: "Today 09:01",
-    groups: ["Domain Admins", "IT Staff", "VPN Users"],
-    ou: "OU=IT,DC=corp,DC=local",
-  },
-  {
-    samAccount: "jdoe",
-    displayName: "Jane Doe",
-    email: "jdoe@corp.local",
-    department: "HR",
-    title: "HR Coordinator",
-    enabled: true,
-    locked: true,
-    passwordExpired: false,
-    lastLogon: "Yesterday",
-    groups: ["Domain Users", "HR Staff"],
-    ou: "OU=HR,DC=corp,DC=local",
-  },
-  {
-    samAccount: "bwilliams",
-    displayName: "Bob Williams",
-    email: "bwilliams@corp.local",
-    department: "Finance",
-    title: "Financial Analyst",
-    enabled: true,
-    locked: false,
-    passwordExpired: true,
-    lastLogon: "05/24 14:30",
-    groups: ["Domain Users", "Finance", "VPN Users"],
-    ou: "OU=Finance,DC=corp,DC=local",
-  },
-  {
-    samAccount: "mgarcia",
-    displayName: "Maria Garcia",
-    email: "mgarcia@corp.local",
-    department: "Sales",
-    title: "Sales Manager",
-    enabled: true,
-    locked: false,
-    passwordExpired: false,
-    lastLogon: "05/25 08:45",
-    groups: ["Domain Users", "Sales", "Management"],
-    ou: "OU=Sales,DC=corp,DC=local",
-  },
-  {
-    samAccount: "tdavis",
-    displayName: "Tom Davis",
-    email: "tdavis@corp.local",
-    department: "IT",
-    title: "Help Desk Analyst",
-    enabled: true,
-    locked: false,
-    passwordExpired: false,
-    lastLogon: "Today 08:15",
-    groups: ["Domain Users", "IT Staff", "Help Desk"],
-    ou: "OU=IT,DC=corp,DC=local",
-  },
-  {
-    samAccount: "sconnor",
-    displayName: "Sarah Connor",
-    email: "sconnor@corp.local",
-    department: "Marketing",
-    title: "Marketing Specialist",
-    enabled: false,
-    locked: false,
-    passwordExpired: false,
-    lastLogon: "04/01 11:00",
-    groups: ["Domain Users", "Marketing"],
-    ou: "OU=Marketing,DC=corp,DC=local",
-  },
-  {
-    samAccount: "svc-backup",
-    displayName: "Backup Service",
-    email: "svc-backup@corp.local",
-    department: "IT",
-    title: "Service Account",
-    enabled: true,
-    locked: false,
-    passwordExpired: false,
-    lastLogon: "Today 02:00",
-    groups: ["Service Accounts", "Backup Operators"],
-    ou: "OU=ServiceAccounts,DC=corp,DC=local",
-  },
-];
-
-function StatusChip({
-  label,
-  color,
-  bg,
-}: {
-  label: string;
-  color: string;
-  bg: string;
-}) {
-  return (
-    <span
-      style={{
-        fontSize: 9,
-        padding: "1px 6px",
-        borderRadius: 8,
-        fontWeight: 600,
-        fontFamily: ss.fontMono,
-        background: bg,
-        color,
-        marginRight: 4,
-      }}
-    >
-      {label}
-    </span>
-  );
-}
-
-function ActionBtn({
-  label,
-  onClick,
-  status,
-  variant = "default",
-  disabled,
-}: {
-  label: string;
-  onClick: () => void;
-  status: ActionState;
-  variant?: "default" | "success" | "danger" | "warning";
-  disabled?: boolean;
-}) {
-  const [hov, setHov] = useState(false);
-  const isRunning = status === "running";
-  const isDone = status === "done";
-  const isError = status === "error";
-  const hoverMap = {
-    default: { bg: ss.bgActive, color: ss.textPrimary, border: "#444c56" },
-    success: {
-      bg: ss.badgeOkBg,
-      color: ss.badgeOk,
-      border: "rgba(63,185,80,.35)",
-    },
-    danger: {
-      bg: ss.badgeErrBg,
-      color: ss.badgeErr,
-      border: "rgba(248,81,73,.35)",
-    },
-    warning: {
-      bg: ss.badgeWarnBg,
-      color: ss.badgeWarn,
-      border: "rgba(210,153,34,.35)",
-    },
-  };
-  const hc = hoverMap[variant];
-  return (
-    <button
-      disabled={disabled || isRunning}
-      onClick={onClick}
-      onMouseEnter={() => !disabled && setHov(true)}
-      onMouseLeave={() => setHov(false)}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 4,
-        padding: "3px 9px",
-        height: 24,
-        background: disabled
-          ? "transparent"
-          : isRunning
-            ? ss.bgActive
-            : isDone
-              ? ss.badgeOkBg
-              : isError
-                ? ss.badgeErrBg
-                : hov
-                  ? hc.bg
-                  : ss.bgRaised,
-        border: `1px solid ${disabled ? ss.border : isRunning ? ss.accentBlueBorder : isDone ? "rgba(63,185,80,.35)" : isError ? "rgba(248,81,73,.35)" : hov ? hc.border : ss.border}`,
-        borderRadius: 5,
-        fontSize: 10,
-        cursor: disabled || isRunning ? "not-allowed" : "pointer",
-        color: disabled
-          ? ss.textMuted
-          : isRunning
-            ? ss.accentBlue
-            : isDone
-              ? ss.badgeOk
-              : isError
-                ? ss.badgeErr
-                : hov
-                  ? hc.color
-                  : ss.textSecondary,
-        transition: "all .12s",
-        fontFamily: ss.fontUI,
-        opacity: disabled ? 0.4 : 1,
-        flexShrink: 0,
-      }}
-    >
-      {isRunning ? (
-        <svg
-          fill="none"
-          height="9"
-          stroke={ss.accentBlue}
-          strokeWidth="2.5"
-          style={{ animation: "ss-spin .8s linear infinite" }}
-          viewBox="0 0 24 24"
-          width="9"
-        >
-          <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
-          <polyline points="21 3 21 9 15 9" />
-        </svg>
-      ) : isDone ? (
-        <svg
-          fill="none"
-          height="9"
-          stroke={ss.badgeOk}
-          strokeWidth="2.5"
-          viewBox="0 0 24 24"
-          width="9"
-        >
-          <polyline points="20 6 9 17 4 12" />
-        </svg>
-      ) : isError ? (
-        <svg
-          fill="none"
-          height="9"
-          stroke={ss.badgeErr}
-          strokeWidth="2.5"
-          viewBox="0 0 24 24"
-          width="9"
-        >
-          <line x1="18" x2="6" y1="6" y2="18" />
-          <line x1="6" x2="18" y1="6" y2="18" />
-        </svg>
-      ) : null}
-      {label}
-    </button>
-  );
-}
+import type { ADUser, ActionState } from "./ad-users-types";
+import { AD_USERS, filterUsers, mapADSearchResults } from "./ad-users-utils";
+import { AdSearchBar } from "./components/AdSearchBar";
+import { UserTable } from "./components/UserTable";
 
 export default function ADUsers() {
   const { env, addLog } = useEnvironment();
@@ -282,21 +27,12 @@ export default function ADUsers() {
   const [adSearch, setAdSearch] = useState("");
   const [searching, setSearching] = useState(false);
 
+  const filtered = useMemo(
+    () => filterUsers(users, search),
+    [users, search],
+  );
 
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase();
-    return q
-      ? users.filter(
-          (u) =>
-            u.samAccount.toLowerCase().includes(q) ||
-            u.displayName.toLowerCase().includes(q) ||
-            u.department.toLowerCase().includes(q) ||
-            u.email.toLowerCase().includes(q)
-        )
-      : users;
-  }, [users, search]);
-
-  const { sorted, sortBy, sortDir: _sortDir, toggleSort, indicator } = useSortable(
+  const { sorted, sortBy, toggleSort, indicator } = useSortable(
     filtered,
     "samAccount",
     "asc",
@@ -309,40 +45,41 @@ export default function ADUsers() {
         [sam]: { ...(p[sam] ?? {}), [action]: state },
       }));
     },
-    []
+    [],
   );
 
   const runAction = useCallback(
     async (user: ADUser, action: string) => {
       setAction(user.samAccount, action, "running");
-      addLog(
-        "log-info",
-        `[AD] ${action} ${user.samAccount}â€¦`
-      );
+      addLog("log-info", `[AD] ${action} ${user.samAccount}...`);
       try {
         switch (action) {
           case "unlock":
             await adUnlockUser(user.samAccount);
             setUsers((p) =>
               p.map((u) =>
-                u.samAccount === user.samAccount ? { ...u, locked: false } : u
-              )
+                u.samAccount === user.samAccount ? { ...u, locked: false } : u,
+              ),
             );
             break;
           case "enable":
             await adEnableUser(user.samAccount);
             setUsers((p) =>
               p.map((u) =>
-                u.samAccount === user.samAccount ? { ...u, enabled: true } : u
-              )
+                u.samAccount === user.samAccount
+                  ? { ...u, enabled: true }
+                  : u,
+              ),
             );
             break;
           case "disable":
             await adDisableUser(user.samAccount);
             setUsers((p) =>
               p.map((u) =>
-                u.samAccount === user.samAccount ? { ...u, enabled: false } : u
-              )
+                u.samAccount === user.samAccount
+                  ? { ...u, enabled: false }
+                  : u,
+              ),
             );
             break;
           case "resetpwd":
@@ -350,19 +87,22 @@ export default function ADUsers() {
             break;
           case "props": {
             const props = await adGetUserProperties(user.samAccount);
-            addLog("log-info", `[AD] Properties for ${user.samAccount}:\n${props}`);
+            addLog(
+              "log-info",
+              `[AD] Properties for ${user.samAccount}:\n${props}`,
+            );
             break;
           }
         }
         setAction(user.samAccount, action, "done");
-        addLog("log-ok", `[OK] AD: ${user.samAccount} â€” ${action} completed`);
+        addLog("log-ok", `[OK] AD: ${user.samAccount} — ${action} completed`);
       } catch (e) {
         setAction(user.samAccount, action, "error");
         addLog("log-err", `[ERR] AD ${action} failed: ${String(e)}`);
       }
       setTimeout(() => setAction(user.samAccount, action, "idle"), 4000);
     },
-    [addLog, setAction]
+    [addLog, setAction],
   );
 
   async function handleADSearch() {
@@ -370,26 +110,14 @@ export default function ADUsers() {
       return;
     }
     setSearching(true);
-    addLog("log-info", `[AD] Searching Active Directory for: ${adSearch}â€¦`);
+    addLog("log-info", `[AD] Searching Active Directory for: ${adSearch}...`);
     try {
       const results = await adSearchUsers(adSearch.trim(), 50);
-      const parsed: ADUser[] = results.map((u) => ({
-        samAccount: u.sam_account,
-        displayName: u.display_name,
-        email: u.email,
-        department: u.department,
-        title: u.title,
-        enabled: u.enabled,
-        locked: u.locked,
-        passwordExpired: u.password_expired,
-        lastLogon: u.last_logon,
-        groups: u.groups,
-        ou: u.ou,
-      }));
+      const parsed = mapADSearchResults(results as unknown as Array<Record<string, unknown>>);
       setUsers(parsed);
       addLog(
         "log-ok",
-        `[OK] AD search: ${parsed.length} user(s) found for "${adSearch}"`
+        `[OK] AD search: ${parsed.length} user(s) found for "${adSearch}"`,
       );
     } catch (e) {
       addLog("log-err", `[ERR] AD search failed: ${String(e)}`);
@@ -397,10 +125,11 @@ export default function ADUsers() {
     setSearching(false);
   }
 
-
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
-      <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
+      <style>
+        {"@keyframes ss-spin { to { transform: rotate(360deg) } }"}
+      </style>
 
       <div
         style={{
@@ -432,7 +161,7 @@ export default function ADUsers() {
               <circle cx="12" cy="7" r="4" />
               <path d="M16 3.13a4 4 0 010 7.75" />
             </svg>
-            AD Users â€” {env.domainName}
+            AD Users — {env.domainName}
             <span
               style={{
                 fontSize: 10,
@@ -448,118 +177,26 @@ export default function ADUsers() {
             </span>
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            Active Directory user management â€” unlock, disable, reset passwords,
+            Active Directory user management — unlock, disable, reset passwords,
             group membership
           </div>
         </div>
       </div>
 
-      {/* AD Search bar */}
+      <AdSearchBar
+        adSearch={adSearch}
+        searching={searching}
+        onAdSearchChange={setAdSearch}
+        onSearch={handleADSearch}
+      />
+
       <div
         style={{
           display: "flex",
+          justifyContent: "flex-end",
+          marginBottom: 8,
           gap: 8,
-          marginBottom: 14,
-          background: ss.bgSurface,
-          border: `1px solid ${ss.border}`,
-          borderRadius: 8,
-          padding: 12,
         }}
-      >
-        <div style={{ flex: 1 }}>
-          <div
-            style={{
-              fontSize: 10,
-              color: ss.textMuted,
-              marginBottom: 4,
-              fontWeight: 600,
-              textTransform: "uppercase",
-              letterSpacing: ".06em",
-            }}
-          >
-            Search Active Directory
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <div
-              style={{
-                flex: 1,
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                background: ss.bgRaised,
-                border: `1px solid ${ss.border}`,
-                borderRadius: 6,
-                padding: "0 10px",
-                height: 32,
-              }}
-            >
-              <svg
-                fill="none"
-                height="12"
-                stroke={ss.textMuted}
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="12"
-              >
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" x2="16.65" y1="21" y2="16.65" />
-              </svg>
-              <input
-                onChange={(e) => setAdSearch(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleADSearch()}
-                placeholder="Search by name, SAM, email, departmentâ€¦"
-                style={{
-                  flex: 1,
-                  background: "none",
-                  border: "none",
-                  outline: "none",
-                  fontFamily: ss.fontUI,
-                  fontSize: 11,
-                  color: ss.textPrimary,
-                }}
-                value={adSearch}
-              />
-            </div>
-            <button
-              disabled={searching}
-              onClick={handleADSearch}
-              style={{
-                padding: "0 16px",
-                borderRadius: 6,
-                background: ss.accentBlueBg,
-                border: `1px solid ${ss.accentBlueBorder}`,
-                color: ss.accentBlue,
-                fontSize: 11,
-                cursor: searching ? "wait" : "pointer",
-                fontFamily: ss.fontUI,
-                display: "flex",
-                alignItems: "center",
-                gap: 5,
-              }}
-            >
-              {searching && (
-                <svg
-                  fill="none"
-                  height="11"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  style={{ animation: "ss-spin .8s linear infinite" }}
-                  viewBox="0 0 24 24"
-                  width="11"
-                >
-                  <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
-                  <polyline points="21 3 21 9 15 9" />
-                </svg>
-              )}
-              Search AD
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Filter/search */}
-      <div
-        style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8, gap: 8 }}
       >
         <div
           style={{
@@ -586,7 +223,7 @@ export default function ADUsers() {
           </svg>
           <input
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter tableâ€¦"
+            placeholder="Filter table..."
             style={{
               background: "none",
               border: "none",
@@ -634,321 +271,16 @@ export default function ADUsers() {
         </button>
       </div>
 
-      {/* Users table */}
-      <div
-        style={{
-          background: ss.bgSurface,
-          border: `1px solid ${ss.border}`,
-          borderRadius: 8,
-          overflow: "hidden",
-        }}
-      >
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr style={{ background: ss.bgRaised }}>
-              <th style={{ width: 28 }} />
-              {([
-                ["Account", "samAccount"],
-                ["Display Name", "displayName"],
-                ["Department", "department"],
-                ["Status", "enabled"],
-                ["Last Logon", "lastLogon"],
-                ["Actions", ""],
-              ] as [string, string][]).map(([label, field]) => (
-                <th
-                  key={field || label}
-                  onClick={field ? () => toggleSort(field) : undefined}
-                  style={{
-                    padding: "7px 10px",
-                    textAlign: "left",
-                    fontSize: 10,
-                    fontWeight: 600,
-                    color: field && sortBy === field ? ss.accentBlue : ss.textMuted,
-                    textTransform: "uppercase",
-                    letterSpacing: ".06em",
-                    borderBottom: `1px solid ${ss.border}`,
-                    cursor: field ? "pointer" : "default",
-                    userSelect: field ? "none" : undefined,
-                  }}
-                >
-                  {label}{field ? indicator(field) : ""}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((user) => {
-              const acts = actionMap[user.samAccount] ?? {};
-              return (
-                <Fragment key={user.samAccount}>
-                  <tr
-                    onClick={() =>
-                      setExpanded(
-                        expanded === user.samAccount ? null : user.samAccount
-                      )
-                    }
-                    style={{ cursor: "pointer" }}
-                  >
-                    <td
-                      style={{
-                        width: 28,
-                        padding: "7px 6px 7px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <svg
-                        fill="none"
-                        height="10"
-                        stroke={ss.textMuted}
-                        strokeWidth="2"
-                        style={{
-                          transform:
-                            expanded === user.samAccount
-                              ? "rotate(90deg)"
-                              : "rotate(0)",
-                          transition: "transform .15s",
-                        }}
-                        viewBox="0 0 24 24"
-                        width="10"
-                      >
-                        <polyline points="9 18 15 12 9 6" />
-                      </svg>
-                    </td>
-                    <td
-                      style={{
-                        padding: "7px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontFamily: ss.fontMono,
-                          fontSize: 12,
-                          color: ss.textPrimary,
-                        }}
-                      >
-                        {user.samAccount}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "7px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <span style={{ fontSize: 11, color: ss.textSecondary }}>
-                        {user.displayName}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "7px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <span style={{ fontSize: 11, color: ss.textMuted }}>
-                        {user.department}
-                      </span>
-                    </td>
-                    <td
-                      style={{
-                        padding: "7px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <div>
-                        {!user.enabled && (
-                          <StatusChip
-                            bg={ss.bgRaised}
-                            color={ss.textMuted}
-                            label="DISABLED"
-                          />
-                        )}
-                        {user.locked && (
-                          <StatusChip
-                            bg={ss.badgeErrBg}
-                            color={ss.badgeErr}
-                            label="LOCKED"
-                          />
-                        )}
-                        {user.passwordExpired && (
-                          <StatusChip
-                            bg={ss.badgeWarnBg}
-                            color={ss.badgeWarn}
-                            label="PWD EXP"
-                          />
-                        )}
-                        {user.enabled &&
-                          !user.locked &&
-                          !user.passwordExpired && (
-                            <StatusChip
-                              bg={ss.badgeOkBg}
-                              color={ss.badgeOk}
-                              label="ACTIVE"
-                            />
-                          )}
-                      </div>
-                    </td>
-                    <td
-                      style={{
-                        padding: "7px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontFamily: ss.fontMono,
-                          fontSize: 10,
-                          color: ss.textMuted,
-                        }}
-                      >
-                        {user.lastLogon}
-                      </span>
-                    </td>
-                    <td
-                      onClick={(e) => e.stopPropagation()}
-                      style={{
-                        padding: "7px 10px",
-                        borderBottom: `1px solid ${ss.borderSubtle}`,
-                      }}
-                    >
-                      <div
-                        style={{ display: "flex", gap: 4, flexWrap: "wrap" }}
-                      >
-                        {user.locked && (
-                          <ActionBtn
-                            label="Unlock"
-                            onClick={() => runAction(user, "unlock")}
-                            status={acts["unlock"] ?? "idle"}
-                            variant="success"
-                          />
-                        )}
-                        {!user.enabled && (
-                          <ActionBtn
-                            label="Enable"
-                            onClick={() => runAction(user, "enable")}
-                            status={acts["enable"] ?? "idle"}
-                            variant="success"
-                          />
-                        )}
-                        {user.enabled && (
-                          <ActionBtn
-                            label="Disable"
-                            onClick={() => runAction(user, "disable")}
-                            status={acts["disable"] ?? "idle"}
-                            variant="danger"
-                          />
-                        )}
-                        <ActionBtn
-                          label="Reset PWD"
-                          onClick={() => runAction(user, "resetpwd")}
-                          status={acts["resetpwd"] ?? "idle"}
-                          variant="warning"
-                        />
-                        <ActionBtn
-                          label="Properties"
-                          onClick={() => runAction(user, "props")}
-                          status={acts["props"] ?? "idle"}
-                          variant="default"
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                  {expanded === user.samAccount && (
-                    <tr key={`${user.samAccount}-exp`}>
-                      <td />
-                      <td
-                        colSpan={6}
-                        style={{
-                          padding: "0 10px 10px",
-                          background: ss.bgRaised,
-                        }}
-                      >
-                        <div
-                          style={{
-                            background: ss.bgBase,
-                            border: `1px solid ${ss.border}`,
-                            borderRadius: 6,
-                            padding: "10px 12px",
-                            display: "grid",
-                            gridTemplateColumns: "1fr 1fr",
-                            gap: 10,
-                          }}
-                        >
-                          <div>
-                            <div
-                              style={{
-                                fontSize: 10,
-                                color: ss.textMuted,
-                                marginBottom: 4,
-                                textTransform: "uppercase",
-                                letterSpacing: ".06em",
-                              }}
-                            >
-                              Account Details
-                            </div>
-                            <div
-                              style={{
-                                fontSize: 11,
-                                color: ss.textSecondary,
-                                marginBottom: 2,
-                              }}
-                            >
-                              <span style={{ color: ss.textMuted }}>
-                                Email:{" "}
-                              </span>
-                              {user.email}
-                            </div>
-                            <div
-                              style={{
-                                fontSize: 11,
-                                color: ss.textSecondary,
-                                marginBottom: 2,
-                              }}
-                            >
-                              <span style={{ color: ss.textMuted }}>
-                                Title:{" "}
-                              </span>
-                              {user.title}
-                            </div>
-                            <div
-                              style={{
-                                fontSize: 11,
-                                color: ss.textSecondary,
-                                marginBottom: 2,
-                              }}
-                            >
-                              <span style={{ color: ss.textMuted }}>
-                                Groups:{" "}
-                              </span>
-                              {user.groups.join(", ")}
-                            </div>
-                            <div
-                              style={{ fontSize: 11, color: ss.textSecondary }}
-                            >
-                              <span style={{ color: ss.textMuted }}>OU: </span>
-                              <span
-                                style={{
-                                  fontFamily: ss.fontMono,
-                                  fontSize: 10,
-                                }}
-                              >
-                                {user.ou}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <UserTable
+        users={sorted}
+        actionMap={actionMap}
+        expanded={expanded}
+        sortBy={sortBy}
+        toggleSort={toggleSort}
+        indicator={indicator}
+        onExpand={setExpanded}
+        onRunAction={runAction}
+      />
     </div>
   );
 }
-
-
