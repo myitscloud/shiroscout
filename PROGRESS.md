@@ -67,6 +67,35 @@
 
 ---
 
+## Session Log
+
+| Date | Work Done | Next Priority |
+|------|-----------|---------------|
+| 2026-06-17 | **Full site refactoring session**: Pages 1-3 of 20 completed. Extracted 8 sub-components across 3 feature modules. Created 3 module docs. Updated .clinerules with compliance standards, framework URLs, MCP server mapping. Installed 2 MCP servers (lighthouse, playwright). | Page 4: dashboard.tsx |
+
+## Current State — 2026-06-17
+- **Pages refactored**: 3/20 (ai-diagnostics, users, services)
+- **Components extracted**: 8 (PsPreview, ConfidenceBar, ChatBubble, TypingIndicator, StatusBadge, ActionBtn, ServiceStatusBadge, StartupBadge)
+- **Module docs created**: 3 (ai-diagnostics, users, services)
+- **New shared modules**: `types.ts` for ai-diagnostics
+- **`.clinerules`**: 566 lines with compliance standards, framework URLs, MCP server docs, sub-agent compliance
+- **MCP servers active**: 5 (fetch-mcp, server-github, server-filesystem, lighthouse-mcp, mcp-playwright)
+- **Build**: TypeScript clean (tsc --noEmit passes)
+- **Git**: 25 files committed across 3 commits
+- **Tech debt known**: services.tsx has inline StatusBadge/StartupBadge duplicates (Unicode characters prevent SEARCH matching — extracted components ready in `components/`)
+
+## Next Session Start — Page 4: dashboard.tsx
+
+`dashboard.tsx` (1,225 lines) — the most visible page. Already has 11 sub-components extracted but still needs:
+- Verify all 11 sub-components use `ss.*` tokens
+- Check for `as any` casts, raw invoke calls
+- Add aria-labels to icon-only buttons
+- Check hardcoded colors
+- Create `docs/modules/dashboard.md`
+- Module file map: frontend (`dashboard.tsx`, 11 gauge components, theme.ts, system.ts hooks), backend (`main.rs` dashboard commands, `commands.rs`, `system.rs`), PS scripts for CPU/memory/disk/network/uptime/defender queries
+
+---
+
 ## Next Session Start Checklist
 
 - [ ] Read this file
