@@ -75,7 +75,7 @@
 | 2026-06-17 | **Page 4 (dashboard, 1,267→~470 lines)**: Extracted 10 micro-components to `src/features/dashboard/components/`. Extracted types, utils, scripts into separate files. Created barrel export + `docs/modules/dashboard.md`. Added aria-label to InfoRow nav button. tsc clean, build 1115 modules. 13 files committed. | Page 5: disk.tsx (1,122 lines) |
 
 ## Current State — 2026-06-17
-- **Pages refactored**: 4/20 (ai-diagnostics, users, services, dashboard)
+- **Pages refactored**: 5/20 (ai-diagnostics, users, services, dashboard, disk)
 - **Components extracted**: 18 (PsPreview, ConfidenceBar, ChatBubble, TypingIndicator, StatusBadge, ActionBtn, ServiceStatusBadge, StartupBadge, Badge, Card, CardTitle, SectionTitle, InfoRow, HwRow, ProgressBar, HwProgressBar, StatCard — plus ActionBtn duplicate in dashboard)
 - **Module docs created**: 4 (ai-diagnostics, users, services, dashboard)
 - **New shared modules**: `types.ts` for ai-diagnostics
@@ -85,15 +85,24 @@
 - **Git**: 25 files committed across 3 commits
 - **Tech debt known**: services.tsx has inline StatusBadge/StartupBadge duplicates (Unicode characters prevent SEARCH matching — extracted components ready in `components/`)
 
-## Next Session Start — Page 5: disk.tsx
+| 2026-06-17 | **Page 5 (disk, 1,173→~260 lines)**: Extracted 8 sub-components (Card, CardTitle, InfoDot, DriveCard, ToolBtnIcon, ToolBtn, SmartRow, SmartPanel) to `src/features/disk/components/`. Extracted types + utils. Created barrel export + `docs/modules/disk.md`. tsc clean, build 1125 modules. 12 files committed. | Page 6: remote-service-manager.tsx (1,123 lines) |
 
-`disk.tsx` (1,122 lines) — disk health and cleanup. Priority #5 in refactoring order.
-- Extract sub-components: DiskVolumeCard, SmartStatus, DiskCleanupPanel, DiskPerformance
+## Current State — 2026-06-17
+- **Pages refactored**: 5/20 (ai-diagnostics, users, services, dashboard, disk)
+- **Components extracted**: 26 (18 previous + 8 disk: Card, CardTitle, InfoDot, DriveCard, ToolBtnIcon, ToolBtn, SmartRow, SmartPanel)
+- **Module docs created**: 5 (ai-diagnostics, users, services, dashboard, disk)
+- **Build**: TypeScript clean, build 1125 modules
+- **Git**: 37 files committed across 5 commits (pages 1-5 complete)
+
+## Next Session Start — Page 6: remote-service-manager.tsx
+
+`remote-service-manager.tsx` (1,123 lines) — remote tools. Priority #6 in refactoring order.
+- Extract sub-components: RemoteServiceTable, RemoteServiceAction, ConnectionPanel
 - Check for `as any` casts, raw invoke calls
 - Verify all components use `ss.*` tokens
 - Add aria-labels to icon-only buttons
-- Create `docs/modules/disk.md`
-- Module file map: frontend (`disk.tsx`), backend (disk-related Tauri commands in `commands.rs` + `system.rs`), PS scripts for Get-StorageReliabilityCounter, disk cleanup
+- Create `docs/modules/remote-service-manager.md`
+
 
 ---
 

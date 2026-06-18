@@ -1,1 +1,1 @@
-export { default } from "./disk";
+export { default as Disk } from "./disk";
