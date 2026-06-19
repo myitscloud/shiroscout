@@ -1271,12 +1271,11 @@ cmdlets over legacy commands.
         } else {
             events.iter().filter(|line| !(line.starts_with("VM_DETECTION:") || line.starts_with("VM_FILTERED:"))).cloned().collect()
         };
-        let block = if filtered.is_empty() {
+        if filtered.is_empty() {
             "(no recent events supplied)".to_string()
         } else {
             filtered.join("\n")
-        };
-        block
+        }
     };
 
     let user_message = format!(
@@ -1302,7 +1301,7 @@ cmdlets over legacy commands.
         ]
     };
     let system_field: Option<String> = if is_ollama { None } else { Some(system_prompt.to_string()) };
-    let max_tokens: Option<u32> = if is_ollama { Some(4096) } else { Some(4096) };
+    let max_tokens: Option<u32> = Some(4096);
 
     let req = llm::LlmRequest {
         messages,

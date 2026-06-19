@@ -208,6 +208,7 @@ impl SessionRecorder {
     }
 
     /// Start a new session. Call this once on app launch.
+    #[allow(clippy::too_many_arguments)]
     pub fn start_session(
         &self,
         computer_name: &str,

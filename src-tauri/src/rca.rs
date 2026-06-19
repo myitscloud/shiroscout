@@ -262,7 +262,7 @@ fn get_fix_ids_for_event(event_id: u32) -> Vec<String> {
 /// For each fixCommand in the LLM output:
 /// - If the fixId is in the valid set → resolve the actual PS command from the catalog
 ///   (ignore whatever the LLM put in `command` — it sometimes echoes catalog names
-///    like `create_restore_point` instead of the actual PowerShell script)
+///   like `create_restore_point` instead of the actual PowerShell script)
 /// - If the fixId is empty or not in the valid set → strip it and try to look up
 ///   a safe fix from the event-fix-map.json based on the finding's relatedEventIds
 ///
