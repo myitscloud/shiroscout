@@ -19,6 +19,38 @@ export default defineConfig({
       ignored: ["**/src-tauri/**"],
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id: string) {
+          // React + react-router
+          if (
+            id.includes("node_modules/react/") ||
+            id.includes("node_modules/react-dom/") ||
+            id.includes("node_modules/react-router") ||
+            id.includes("node_modules/scheduler/")
+          ) {
+            return "vendor-react";
+          }
+          // MUI — the heaviest dependency (~400 kB+ minified)
+          if (id.includes("node_modules/@mui/")) {
+            return "vendor-mui";
+          }
+          // Other large deps: emotion, tauri APIs, etc.
+          if (
+            id.includes("node_modules/@emotion/") ||
+            id.includes("node_modules/@tauri-apps/") ||
+            id.includes("node_modules/@popperjs/")
+          ) {
+            return "vendor-core";
+          }
+          // Everything else — will be split by route via React.lazy()
+          return undefined;
+        },
+      },
+    },
+    chunkSizeWarningLimit: 200,
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

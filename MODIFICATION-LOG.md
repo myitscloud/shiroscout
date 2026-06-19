@@ -141,7 +141,7 @@
 | File | Lines | Description |
 |------|-------|-------------|
 | `src-tauri/src/health_snapshot.rs` | 1125 | **P0 FIX**: `current_value=$np` → `current_value="$($np)"` — `$np` is integer enum, emitted number instead of string, breaking `serde_json` parsing |
-| `src-tauri/src/health_snapshot.rs` | 1107-1108 | **Unicode fix**: `'≥ 1 point'` → `'>= 1 point'` — PowerShell OEM code page mangled `≥` to `` |
+| `src-tauri/src/health_snapshot.rs` | 1107-1108 | **Unicode fix**: `'>'''= 1 point'` → `'>= 1 point'` — PowerShell OEM code page mangled `>=` to `` |
 | `src/features/desktop-health/desktop-health.tsx` | All | **Full rewrite**: Dashboard-aligned colors (`ss.bgSurface` cards, white text, no yellow, no left accent bars). Added 25s timeout + error display + Retry button. Severity pills: SAFE/INFO/REVIEW. |
 | `src/features/desktop-health/desktop-health.tsx` | 160 | **Timeout fix**: 25s → 40s to handle CIM/WMI cold-start on first scan |
 | `src/features/desktop-health/DesktopHealthSimple.tsx` | All | **Updated**: Full 14-check PS script, two-column grid, type checking diagnostics |
@@ -162,3 +162,26 @@
 | Rust | `cargo check` | ✅ Zero warnings (was 14 dead_code warnings) |
 | TypeScript | no changes needed | ✅ N/A (no frontend changes) |
 | Line count | Before: 1259 lines → After: 252 lines | ✅ -80% (1,007 lines removed) |
+
+## 2026-06-19 — P2: Main Chunk Code Splitting
+
+### Chunk Splitting Strategy
+| File | Lines | Change |
+|------|-------|--------|
+| `src/app/router.tsx` | 14-136 | **REPLACED**: 38 eager static imports → 38 `React.lazy(() => import(...))` with `({ default: m.Component })` pattern |
+| `vite.config.ts` | 16-46 | **ADDED**: `build.rollupOptions.output.manualChunks` — `vendor-react`, `vendor-mui`, `vendor-core` + `chunkSizeWarningLimit: 200` |
+
+### Build Results
+| Metric | Before | After | Change |
+|--------|--------|-------|--------|
+| Main JS chunk | 1,141.83 kB | 180.39 kB | **-84%** |
+| vendor-react | — | 235.02 kB | New (shared) |
+| vendor-mui | — | 153.75 kB | New (shared) |
+| vendor-core | — | 28.25 kB | New (shared) |
+| Route chunks | 0 (all in main) | 38 chunks (0.2-44 kB each) | New (lazy-loaded) |
+| TypeScript check | ✅ | ✅ | Pass |
+| Vite build | ✅ | ✅ | Pass (0 errors) |
+
+### Files Modified
+1. `src/app/router.tsx` — converted all 38 route imports from eager to `React.lazy()` dynamic imports
+2. `vite.config.ts` — added `manualChunks` vendor splitting + reduced chunk size warning limit
