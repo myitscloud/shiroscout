@@ -123,6 +123,7 @@ These are non-negotiable standing orders. They override default behavior.
 ### Versions — STRICT
 - **Tauri: v2 ONLY.** Never use v1 APIs or patterns (no `tauri::api::*` v1-style calls). Core APIs from 1.0 are now isolated plugins (`@tauri-apps/plugin-fs`, `@tauri-apps/plugin-shell`).
 - **PowerShell: 7.x ONLY.** No Windows PowerShell 5.x cmdlets or syntax.
+- **ABSOLUTELY NO `Import-Module`.** Never use `Import-Module` in any PowerShell script. ShiroScout uses only Windows 11 native PowerShell 7.x modules available without explicit import. Default behavior: try PowerShell 7.x first, fall back to native Windows PowerShell 5.1 if PS7 unavailable — but NEVER via `Import-Module`.
 - Do not use deprecated, removed, or "commonly seen online but outdated" commands.
 - If you are unsure whether an API/command is current, **say so — do not guess with an older one.** A flagged uncertainty is useful; a silent stale API wastes hours.
 
