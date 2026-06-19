@@ -440,9 +440,10 @@ export default function FixLibrary() {
   const [runMap, setRunMap] = useState<RunMap>({});
 
   useEffect(() => { setRunMap({}); }, [pcName]);
-  // Default 90s timeout — accommodates longer commands like powercfg /energy (~60s),
-  // CHKDSK, SFC, DISM RestoreHealth. Most quick commands finish in 1-3s.
-  const trackPs = useTrackPs({ page: "fix-library", timeoutSecs: 90 });
+  // Default 600s timeout — accommodates .NET 3.5 install (~5 min downloading from WU),
+  // DISM RestoreHealth (10-30 min), SFC /scannow (~15 min), powercfg /energy (~60s).
+  // Most quick commands finish in 1-3s.
+  const trackPs = useTrackPs({ page: "fix-library", timeoutSecs: 600 });
 
   // Session recorder — may be null if SessionProvider not mounted
   let sessionCtx: ReturnType<typeof useSessionContext> | null = null;
