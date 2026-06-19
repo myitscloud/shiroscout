@@ -24,9 +24,17 @@
 - `PROGRESS.md` — This file
 - Next: `npm run new-task` for automated commit + push + handoff
 
+### What was done (follow-up, same session)
+- **P2: Dependabot vulnerabilities — COMPLETE**
+- Analyzed 19 GitHub Dependabot alerts via `gh api` — only **1 was actionable**
+- Actionable fix: `eslint@9.14.0` → `eslint@9.39.4` (transitive `@eslint/plugin-kit` ReDoS)
+- 18 other alerts were for different package versions not installed (Vite 5.x, Vite 8.x) or already at patched versions (vite@6.4.3, undici@7.28.0, esbuild@0.25.12, js-yaml@4.2.0)
+- **`npm audit`: 0 vulnerabilities** (was 2 low before upgrade)
+- **`use base64` import verification**: Already clean — `cargo check` zero warnings, only `screenshot.rs` uses base64 (actively consumed)
+
 ### Next priority
-- P2: 19 dependabot vulnerabilities (3 high) on GitHub
-- P3: Remove unused `use base64` import in `ps.rs`
+- P2: Dynamic import for `html2canvas` (202 kB — already auto-split but still loaded upfront)
+- P3: Remove test page `/test-health`
 
 ### Context used
-- ~5% (9:16–9:23 AM, ~7 minutes)
+- ~9% (9:25–9:30 AM, ~5 minutes)

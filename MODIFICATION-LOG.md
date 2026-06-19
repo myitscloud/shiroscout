@@ -185,3 +185,35 @@
 ### Files Modified
 1. `src/app/router.tsx` — converted all 38 route imports from eager to `React.lazy()` dynamic imports
 2. `vite.config.ts` — added `manualChunks` vendor splitting + reduced chunk size warning limit
+
+## 2026-06-19 — P2: Dependabot Vulnerabilities Fix + `use base64` Verification
+
+### Dependabot Fix
+| File | Lines | Change |
+|------|-------|--------|
+| `package.json` | 62 | **UPDATED**: `eslint` from `9.14.0` → `9.39.4` (fixed transitive `@eslint/plugin-kit` ReDoS) |
+| `package-lock.json` | (auto) | `npm install` updated lockfile + removed 2 packages |
+
+### Vulnerability Analysis
+| Package | Severity | Alert GHSA | Status |
+|---------|----------|------------|--------|
+| `@eslint/plugin-kit` (via eslint) | low | GHSA-xffm-g5w8-qvg7 | **FIXED** — eslint 9.14.0 → 9.39.4 |
+| Vite 5.x alerts (9 alerts) | med/low | Various GHSA | **N/A** — Vite 6.4.3 installed |
+| Vite 8.x alerts (2 alerts) | high/med | GHSA-fx2h-pf6j-xcff, GHSA-v6wh-96g9-6wx3 | **N/A** — Vite 6.4.3 installed |
+| undici (2 alerts) | high/med | GHSA-vmh5-mc38-953g, GHSA-pr7r-676h-xcf6 | **Already fixed** — undici@7.28.0 |
+| esbuild | medium | GHSA-67mh-4wv8-2f99 | **Already fixed** — esbuild@0.25.12 |
+| js-yaml | medium | GHSA-h67p-54hq-rp68 | **Already fixed** — js-yaml@4.2.0 |
+
+### `use base64` Verification
+| File | Line(s) | Finding |
+|------|---------|---------|
+| `src-tauri/src/ps.rs` | All | **No `use base64` import** — already cleaned. Only a comment on line 67 (`// Base64-encoded blobs...`). |
+| `src-tauri/src/screenshot.rs` | 13-14 | **Active usage** — `use base64::Engine;` + `base64::engine::general_purpose::STANDARD.decode(...)` |
+| All other `.rs` files | — | No `base64` references |
+| `cargo check` | — | ✅ **Zero warnings** |
+
+### Build Verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| npm | `npm audit` | ✅ **0 vulnerabilities** (was 2 low) |
+| Rust | `cargo check` | ✅ **Zero warnings** (use base64 already clean) |

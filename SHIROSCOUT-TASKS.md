@@ -18,20 +18,20 @@
 | 2026-06-18 | **Extended Desktop Health debugging session**: Tried ForEach-Object -Parallel (scope isolation broke results), -EncodedCommand (same issue), Start-Job timeouts (hung), simple inline scripts. Ultimately reverted to working HEAD batched sequential version. Key finding: `safeInvoke("run_health_snapshot")` returns empty array `[]` every time — confirmed by test page at `/test-health`. PS script never produces terminal output. Root cause TBD — likely the batched script exceeding -Command arg limit or silent PS failure. **Gemini MCP Router tested and working** with gemini-2.5-pro model. Added test page `/test-health` with simple ✅/❌ list. | **NEXT**: Debug why `run_health_snapshot` returns empty results — start by reading `health_snapshot.rs` and checking that the PS script actually executes | 57% |
 | 2026-06-18 | **P0 ROOT CAUSE FOUND & FIXED**: `health_snapshot.rs` line 1125 had `current_value=$np` where `$np` is an integer enum → number instead of string → `serde_json::from_str` failed silently → `unwrap_or_default()` returned `[]`. Fixed with `"$($np)"`. Also fixed Unicode `≥` encoding issue. Restyled Desktop Health page to match Dashboard colors (no yellow, no left accent bars, `ss.bgSurface` cards, white text). Added 25s timeout + visible error + Retry button. Test page now has two-column grid. | **NEXT**: P1 dead code cleanup (14 unused `check_*()` in `health_snapshot.rs`) | 28% |
 | 2026-06-19 | **P1 COMPLETE**: Removed 14 unused `check_*()` functions from `health_snapshot.rs` (1,007 lines removed, -80%). Also removed unused `use crate::rca;` import. `cargo check` now passes with zero warnings (was 14 dead_code warnings). | **NEXT**: P2 — Main chunk code splitting | 12% |
-| 2026-06-19 | **P2 COMPLETE**: Main chunk code splitting — converted 38 eager route imports to `React.lazy()` + added vendor chunk splitting in `vite.config.ts` (vendor-react, vendor-mui, vendor-core). Main JS chunk dropped from **1,141 kB → 180 kB** (-84%). 38 per-route chunks (0.2–44 kB each) loaded on demand. `index-I9evmMFH.js` at 180 kB now contains only app shell + layout + navbar. | **NEXT**: P2 — 19 dependabot vulnerabilities (3 high) or P2 unused `use base64` import in `ps.rs` | 5% |
-| --- | --- | --- | --- |
+| 2026-06-19 | **P2 COMPLETE**: Main chunk code splitting — converted 38 eager route imports to `React.lazy()` + added vendor chunk splitting in `vite.config.ts` (vendor-react, vendor-mui, vendor-core). Main JS chunk dropped from **1,141 kB → 180 kB** (-84%). 38 per-route chunks (0.2–44 kB each) loaded on demand. `index-I9evmMFH.js` at 180 kB now contains only app shell + layout + navbar. | **NEXT**: P2 — 19 dependabot vulnerabilities | 5% |
+| 2026-06-19 | **P2: Dependabot vulnerabilities resolved** — Upgraded `eslint` from `9.14.0` → `9.39.4`. Only 1 of 19 alerts was actionable (transitive `@eslint/plugin-kit` ReDoS). The other 18 alerts were for different package versions not installed (Vite 5.x, Vite 8.x, etc.) or already at fixed versions (vite@6.4.3, undici@7.28.0, esbuild@0.25.12, js-yaml@4.2.0). `npm audit` now shows **0 vulnerabilities**. Also verified `use base64` import already removed from `ps.rs` (`cargo check` zero warnings). | **NEXT**: P2 — Add dynamic import for heavy dep `html2canvas` (202 kB) | 9% |
 
 ## 🔄 Active Issues / Next Session
 
 | Priority | Issue | Detail |
 |----------|-------|--------|
-| | ~~🟡 **P1**~~ | **Dead code cleanup — COMPLETE** | 14 unused `check_*()` functions removed from `health_snapshot.rs` (1,007 lines, -80%). `cargo check` now zero warnings. |
-| | ~~🟢 **P2**~~ | **Main chunk code splitting — COMPLETE** | ~1,120 kB main JS bundle → segmented into vendor chunks (vendor-react 235 kB, vendor-mui 154 kB) + 38 lazy-loaded route chunks (0.2–44 kB each). Main app shell chunk now 180 kB (-84%). |
-| | 🟢 **P2** | Desktop Health auto-scan toggle UX | Auto-scan toggle added with localStorage persistence. User-reported concern addressed — no background scans on app launch; Desktop Health only runs on page visit and respects auto-scan setting. |
-| | 🟢 **P2** | 19 dependabot vulnerabilities | 3 high, 13 moderate, 3 low on GitHub |
-| | ~~🔴 **P0**~~ | **Desktop Health page empty results — FIXED** | Root cause: `current_value=$np` (int enum → `1` not `"Private"`) broke `serde_json` parsing. Fixed: `current_value="$($np)"`. Also fixed Unicode `≥` encoding issue and restyled to match Dashboard palette. |
-| | 🟢 **P3** | Remove test page `/test-health` | Created for debugging — remove nav link + route file + test component when Desktop Health is fixed |
-| | 🟢 **P3** | Remove unused `use base64` import in `ps.rs` | Added during -EncodedCommand experiment, then reverted — base64 import remains but unused |
+| | ~~🟡 **P1**~~ | **Dead code cleanup — COMPLETE** |
+| | ~~🟢 **P2**~~ | **Main chunk code splitting — COMPLETE** |
+| | ~~🟢 **P2**~~ | **Dependabot vulnerabilities — COMPLETE** | eslint 9.14.0 → 9.39.4. Only 1 actionable fix. `npm audit`: 0 vulns. |
+| | 🟢 **P2** | Dynamic import for `html2canvas` (202 kB) | Already auto-split by Vite, but still loads upfront. Consider lazy import in the ticket/report feature that uses it. |
+| | 🟢 **P2** | Desktop Health auto-scan toggle UX | Auto-scan toggle added with localStorage persistence. |
+| | 🟢 **P3** | Remove test page `/test-health` | Created for debugging — remove nav link + route file + test component when Desktop Health is stable |
+| | 🟢 **P3** | Verify unused `use base64` in `ps.rs` | **Already clean** — `cargo check` zero warnings, no `use base64` import exists in any Rust file except `screenshot.rs` (actively used) |
 
 ---
 
@@ -57,12 +57,6 @@
 | 16 | scheduled-tasks | 933 | ~250 | -73% | 5 (StatusBadge, ActionBtn, StatBox, DetailField, TaskRow) + types + utils |
 | 17 | file-explorer | 944 | ~400 | -58% | 6 (SectionTitle, Card, ActionBtn, InputField, DetailRow, FileIcon) + types + utils |
 | 18 | integrations | 1045 | ~200 | -81% | 3 (StateBadge, IntegrationCard, ConfigModal) + types + utils |
-
-## 📄 Docs Created
-- `docs/performance-optimization-rules.md` — 5 PS rules + 3 Rust rules for agents
-- `docs/performance-audit-results.md` — Full PS script audit (9 pass, 5 fixed)
-
----
 
 ## Session Lifecycle Rules
 
