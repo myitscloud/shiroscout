@@ -115,14 +115,16 @@ export default function Dashboard() {
     return merged;
   }
 
-  // Load issues on PC change
+  // Load issues on PC change — also re-fetches when Desktop Health
+  // scan completes so System Pulse always reflects latest findings.
   useEffect(() => {
     if (!pcName) return;
+    let cancelled = false;
     setIssuesLoading(true);
     async function loadIssues() {
       try {
         const r = await runPs(ISSUES_PS, undefined, 20);
-        if (r.success && r.stdout) {
+        if (r.success && r.stdout && !cancelled) {
           const raw = JSON.parse(r.stdout.trim());
           const psIssues = (Array.isArray(raw) ? raw : [raw]) as Issue[];
           // Merge with Desktop Health findings
@@ -131,19 +133,20 @@ export default function Dashboard() {
       } catch {
         /* keep empty */
       }
-      setIssuesLoading(false);
+      if (!cancelled) setIssuesLoading(false);
     }
     loadIssues();
     // Load attestation status on mount
     getAttestationStatus()
       .then(setAttest)
       .catch(() => setAttest(null));
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pcName]);
+  }, [pcName, healthCtx.findings]);
 
-  // Re-merge when Desktop Health findings update (no guards — always merge)
-  // This runs instantly whenever Desktop Health completes a scan,
-  // even while the Dashboard is already visible.
+  // Re-merge when Desktop Health findings update — the main loadIssues
+  // useEffect above also triggers on healthCtx.findings changes, so this
+  // catch-all ensures even if the PS call fails we still merge health data.
   useEffect(() => {
     if (!pcName) return;
     setIssues((prev) => mergeIssues(prev, healthCtx.findings));
