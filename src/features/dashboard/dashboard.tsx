@@ -133,12 +133,14 @@ export default function Dashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pcName]);
 
-  // Re-merge when Desktop Health findings update (but don't re-run PS)
+  // Re-merge when Desktop Health findings update (no guards — always merge)
+  // This runs instantly whenever Desktop Health completes a scan,
+  // even while the Dashboard is already visible.
   useEffect(() => {
-    if (!healthCtx.hasData || issuesLoading || !pcName) return;
+    if (!pcName) return;
     setIssues((prev) => mergeIssues(prev, healthCtx.findings));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [healthCtx.findings]);
+  }, [healthCtx.findings, pcName]);
 
   function handleAnalyzeAI() {
     addLog("log-ai", "[AI] Initiating log collection and analysis…");
