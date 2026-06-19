@@ -176,7 +176,6 @@ const FIX_GROUPS: FixGroup[] = [
       { label: "Set High Performance", cmd: "powercfg -setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", variant: "warning", info: "Activates the High Performance power plan, disabling CPU throttling and core parking." },
       { label: "Power Diagnostics", cmd: "powercfg /energy /output C:\\PowerReport.html; Start-Process C:\\PowerReport.html", variant: "success", duration: "~60 sec", info: "Runs a 60-second power trace and generates an HTML report." },
       { label: "Disable Visual Effects", cmd: "reg add 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' /v VisualFXSetting /t REG_DWORD /d 2 /f", variant: "warning", info: "Sets Windows visual effects to 'Adjust for best performance'." },
-      { label: "Adjust for Performance", cmd: "Start-Process SystemPropertiesPerformance.exe", variant: "success", info: "Opens the Performance Options dialog to manually choose visual effects." },
       { label: "Clear Standby Memory", cmd: "Start-Process RamMap.exe -ArgumentList '-Ew'", variant: "success", info: "Runs Sysinternals RAMMap to empty the standby memory list. Requires RAMMap.exe on PATH." },
       { label: "Resource Monitor", cmd: "Start-Process resmon", variant: "success", info: "Opens Resource Monitor showing real-time CPU, memory, disk, and network usage per process." },
     ],
