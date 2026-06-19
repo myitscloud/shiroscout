@@ -35,6 +35,7 @@ export default function Dashboard() {
   const [issuesLoading, setIssuesLoading] = useState(true);
   const [attest, setAttest] = useState<AttestResult | null>(null);
   const [hw, setHw] = useState<SysHardware | null>(null);
+  const [hwLoading, setHwLoading] = useState(true);
   const healthCtx = useHealthContext();
 
   /**
@@ -92,9 +93,13 @@ export default function Dashboard() {
   // Load full system info (hardware details)
   useEffect(() => {
     if (!pcName) return;
+    setHwLoading(true);
     getSystemInfo()
-      .then((r) => setHw(r as unknown as SysHardware))
-      .catch(() => {});
+      .then((r) => {
+        setHw(r as unknown as SysHardware);
+        setHwLoading(false);
+      })
+      .catch(() => setHwLoading(false));
   }, [pcName]);
 
   // Load raw PS issues on PC change.
@@ -423,16 +428,43 @@ export default function Dashboard() {
       >
         <div
           style={{
-            fontSize: 12,
-            fontWeight: 600,
-            color: ss.textSecondary,
-            textTransform: "uppercase",
-            letterSpacing: ".05em",
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
             marginBottom: 10,
-            fontFamily: ss.fontUI,
           }}
         >
-          Hardware Details
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              color: ss.textSecondary,
+              textTransform: "uppercase",
+              letterSpacing: ".05em",
+              fontFamily: ss.fontUI,
+            }}
+          >
+            Hardware Details
+          </span>
+          {hwLoading && (
+            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              <svg
+                fill="none"
+                height="11"
+                stroke={ss.accentBlue}
+                strokeWidth="2"
+                style={{ animation: "ss-spin .8s linear infinite" }}
+                viewBox="0 0 24 24"
+                width="11"
+              >
+                <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
+                <polyline points="21 3 21 9 15 9" />
+              </svg>
+              <span style={{ fontSize: 10, color: ss.textMuted }}>
+                Detecting…
+              </span>
+            </div>
+          )}
         </div>
         <div
           style={{
