@@ -2606,6 +2606,31 @@ fn main() {
                 eprintln!("Warning: Could not initialize cmdlet_reference: {}", e);
             }
             app.manage(Mutex::new(conn));
+
+            // ── PS provider warm-up ───────────────────────────────────
+            // Fire a trivial CIM query in the background at startup to
+            // pre-heat WMI/CIM providers. The very first powershell.exe
+            // call after app launch pays a ~15-20s cold-start penalty.
+            // Warming up here makes subsequent health scans run at full
+            // speed immediately.
+            tauri::async_runtime::spawn(async {
+                let warmup_cmd = r#"$ErrorActionPreference = 'Stop'
+$r = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop
+Write-Output "PS_WARMUP_OK""#;
+                let opts = PsOptions { target: None, timeout_secs: Some(30) };
+                match ps::run_ps(warmup_cmd, opts).await {
+                    Ok(r) if r.success => {
+                        eprintln!("PS warm-up completed successfully ({})", r.stdout.trim());
+                    }
+                    Ok(r) => {
+                        eprintln!("PS warm-up ran but did not succeed: stderr={}", r.stderr.trim());
+                    }
+                    Err(e) => {
+                        eprintln!("PS warm-up failed: {}", e.message);
+                    }
+                }
+            });
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
