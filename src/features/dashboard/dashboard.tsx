@@ -42,11 +42,19 @@ export default function Dashboard() {
    * Non-passing findings become warnings/errors based on severity.
    */
   function healthFindingToIssue(f: import("@/lib/tauri-commands").HealthFinding): Issue {
-    const isErr = f.severity === "L3" || !f.passed;
+    if (f.severity === "L3") {
+      // L3 = needs review → purple badge
+      return {
+        label: `${f.title} — ${f.description.substring(0, 60)}`,
+        badge: "Review",
+        variant: "purple",
+      };
+    }
+    // L1/L2 non-passing → info/blue badge (advisory, not alarming)
     return {
-      label: `${f.title}${f.passed ? "" : ` — ${f.description.substring(0, 60)}`}`,
-      badge: isErr ? (f.severity === "L3" ? "Critical" : "Warning") : "OK",
-      variant: isErr ? "err" : "ok",
+      label: `${f.title} — ${f.description.substring(0, 60)}`,
+      badge: "Note",
+      variant: "info",
     };
   }
 
