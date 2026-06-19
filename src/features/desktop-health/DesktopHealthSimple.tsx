@@ -223,7 +223,7 @@ try { $tpm = Get-Tpm -ErrorAction Stop
 
 # ── 11. Network profile ──
 try { $np = (Get-NetConnectionProfile | Select-Object -First 1).NetworkCategory
-    if ($np -eq 'Private' -or $np -eq 'DomainAuthenticated') { $results.Add(@{ category='SECURITY'; title='Network: Private'; description="Profile: $np"; severity='L1'; fix_id=''; current_value=$np; recommended_value='Private'; passed=$true }) }
+    if ($np -eq 'Private' -or $np -eq 'DomainAuthenticated') { $results.Add(@{ category='SECURITY'; title='Network: Private'; description="Profile: $np"; severity='L1'; fix_id=''; current_value="$($np)"; recommended_value='Private'; passed=$true }) }
     elseif ($np -eq 'Public') { $results.Add(@{ category='SECURITY'; title='Network: Public'; description='Strict firewall'; severity='L1'; fix_id=''; current_value='Public'; recommended_value='Public or Private'; passed=$true }) }
     else { $results.Add(@{ category='SECURITY'; title='Network: Unknown'; description='Could not determine'; severity='L2'; fix_id=''; current_value='Unknown'; recommended_value='Private'; passed=$false }) }
 } catch { $results.Add(@{ category='SECURITY'; title='Network unknown'; description='Could not query'; severity='L2'; fix_id=''; current_value='Unknown'; recommended_value='Private'; passed=$false }) }
