@@ -135,3 +135,12 @@
 - ForEach-Object -Parallel creates isolated runspaces → no parent scope access (known PS 7.x limitation)
 - `$host.ui.WriteErrorLine()` doesn't work in non-interactive PS (no console host)
 - Gemini MCP Router tested and working with gemini-2.5-pro model
+
+## 2026-06-18 — Fix Round 2: Desktop Health P0 Root Cause + Restyle
+
+| File | Lines | Description |
+|------|-------|-------------|
+| `src-tauri/src/health_snapshot.rs` | 1125 | **P0 FIX**: `current_value=$np` → `current_value="$($np)"` — `$np` is integer enum, emitted number instead of string, breaking `serde_json` parsing |
+| `src-tauri/src/health_snapshot.rs` | 1107-1108 | **Unicode fix**: `'≥ 1 point'` → `'>= 1 point'` — PowerShell OEM code page mangled `≥` to `` |
+| `src/features/desktop-health/desktop-health.tsx` | All | **Full rewrite**: Dashboard-aligned colors (`ss.bgSurface` cards, white text, no yellow, no left accent bars). Added 25s timeout + error display + Retry button. Severity pills: SAFE/INFO/REVIEW. |
+| `src/features/desktop-health/DesktopHealthSimple.tsx` | All | **Updated**: Full 14-check PS script, two-column grid, type checking diagnostics |

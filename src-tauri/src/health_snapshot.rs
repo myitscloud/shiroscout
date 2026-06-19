@@ -1104,8 +1104,8 @@ try { $svc = Get-Service wuauserv -ErrorAction Stop; $days = try { $last = (Get-
 # ── 8. System Restore ──
 try { $rp = (Get-ComputerRestorePoint -ErrorAction Stop).Count
     if ($rp -lt 0) { $results.Add(@{ category='MAINTENANCE'; title='System Restore disabled'; description='No restore points'; severity='L2'; fix_id=''; current_value='Disabled'; recommended_value='Enabled'; passed=$false }) }
-    elseif ($rp -eq 0) { $results.Add(@{ category='MAINTENANCE'; title='No restore points'; description='Enabled but empty'; severity='L2'; fix_id='create_restore_point'; current_value='0 points'; recommended_value='≥ 1 point'; passed=$false }) }
-    else { $results.Add(@{ category='MAINTENANCE'; title='System Restore active'; description="$rp point(s)"; severity='L2'; fix_id=''; current_value="$rp point(s)"; recommended_value='≥ 1 point'; passed=$true }) }
+    elseif ($rp -eq 0) { $results.Add(@{ category='MAINTENANCE'; title='No restore points'; description='Enabled but empty'; severity='L2'; fix_id='create_restore_point'; current_value='0 points'; recommended_value='>= 1 point'; passed=$false }) }
+    else { $results.Add(@{ category='MAINTENANCE'; title='System Restore active'; description="$rp point(s)"; severity='L2'; fix_id=''; current_value="$rp point(s)"; recommended_value='>= 1 point'; passed=$true }) }
 } catch { $results.Add(@{ category='MAINTENANCE'; title='System Restore unknown'; description='Could not query'; severity='L2'; fix_id=''; current_value='Unknown'; recommended_value='Enabled'; passed=$false }) }
 
 # ── 9. Secure Boot ──
@@ -1122,7 +1122,7 @@ try { $tpm = Get-Tpm -ErrorAction Stop
 
 # ── 11. Network profile ──
 try { $np = (Get-NetConnectionProfile | Select-Object -First 1).NetworkCategory
-    if ($np -eq 'Private' -or $np -eq 'DomainAuthenticated') { $results.Add(@{ category='SECURITY'; title='Network: Private'; description="Profile: $np"; severity='L1'; fix_id=''; current_value=$np; recommended_value='Private'; passed=$true }) }
+    if ($np -eq 'Private' -or $np -eq 'DomainAuthenticated') { $results.Add(@{ category='SECURITY'; title='Network: Private'; description="Profile: $np"; severity='L1'; fix_id=''; current_value="$($np)"; recommended_value='Private'; passed=$true }) }
     elseif ($np -eq 'Public') { $results.Add(@{ category='SECURITY'; title='Network: Public'; description='Strict firewall'; severity='L1'; fix_id=''; current_value='Public'; recommended_value='Public or Private'; passed=$true }) }
     else { $results.Add(@{ category='SECURITY'; title='Network: Unknown'; description='Could not determine'; severity='L2'; fix_id=''; current_value='Unknown'; recommended_value='Private'; passed=$false }) }
 } catch { $results.Add(@{ category='SECURITY'; title='Network unknown'; description='Could not query'; severity='L2'; fix_id=''; current_value='Unknown'; recommended_value='Private'; passed=$false }) }

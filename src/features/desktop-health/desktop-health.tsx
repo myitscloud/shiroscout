@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
-import { ss } from "@/features/shell/theme";
+import { useSs } from "@/features/shell/theme";
 import { useSessionContext } from "@/components/session/SessionContext";
 import {
   runHealthSnapshot,
@@ -36,11 +36,11 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   ),
 };
 
-// ─── Severity colors ──────────────────────────────────────────
+// ─── Severity colors — Dashboard-aligned palette ──────────────
 const SEVERITY_STYLES: Record<string, { bg: string; color: string; label: string }> = {
-  L1: { bg: "rgba(63,185,80,.15)", color: ss.ledGreen, label: "L1" },
-  L2: { bg: "rgba(210,153,34,.15)", color: ss.badgeWarn, label: "L2" },
-  L3: { bg: "rgba(139,148,158,.15)", color: ss.textMuted, label: "L3" },
+  L1: { bg: "rgba(63,185,80,.15)", color: "#3fb950", label: "SAFE" },
+  L2: { bg: "rgba(88,166,255,.12)", color: "#58a6ff", label: "INFO" },
+  L3: { bg: "rgba(168,113,247,.12)", color: "#a371f7", label: "REVIEW" },
 };
 
 // ─── Micro-components ──────────────────────────────────────────
@@ -54,6 +54,7 @@ function ActionBtn({
   onClick?: () => void;
   variant?: "primary" | "ghost" | "checking";
 }) {
+  const ss = useSs();
   const [hov, setHov] = useState(false);
   const isPrimary = variant === "primary";
   const isChecking = variant === "checking";
@@ -93,14 +94,12 @@ function ActionBtn({
   );
 }
 
-// (no category emoji — the passing count is sufficient)
-
 // ─── Category colors ──────────────────────────────────────────
-function categoryColor(cat: string): string {
+function categoryColor(cat: string, ss: ReturnType<typeof useSs>): string {
   switch (cat) {
-    case "SECURITY": return ss.ledRed;
-    case "MAINTENANCE": return ss.accentBlue;
-    case "STORAGE": return ss.badgePurple;
+    case "SECURITY": return ss.accentBlue;
+    case "MAINTENANCE": return ss.badgePurple;
+    case "STORAGE": return ss.ledRed;
     case "SYSTEM": return ss.textSecondary;
     default: return ss.textMuted;
   }
@@ -108,10 +107,12 @@ function categoryColor(cat: string): string {
 
 // ─── Main Page ──────────────────────────────────────────────────
 export default function DesktopHealth() {
+  const ss = useSs();
   const { pcName, addLog } = useEnvironment();
   const navigate = useNavigate();
   const [findings, setFindings] = useState<HealthFinding[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [fixing, setFixing] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [autoScan, setAutoScan] = useState<boolean>(() => {
@@ -124,12 +125,9 @@ export default function DesktopHealth() {
   });
 
   // Session recorder — may be null if SessionProvider not mounted.
-  // Wrapped in try/catch because DesktopHealth may render outside the session tree.
   let sessionCtx: ReturnType<typeof useSessionContext> | null = null;
   try { sessionCtx = useSessionContext(); } catch { /* session not available */ }
 
-  // Hardcoded card order so the grid renders immediately with
-  // placeholder cards — LEDs update in-place as results stream back.
   const PLACEHOLDER_ORDER = [
     "firewall", "bitlocker", "defender", "disk_space", "smart",
     "uac", "windows_update", "system_restore", "secure_boot",
@@ -137,7 +135,6 @@ export default function DesktopHealth() {
   ];
 
   useEffect(() => {
-    // Build placeholder map keyed by fixId category
     const placeholders: HealthFinding[] = PLACEHOLDER_ORDER.map((key, i) => ({
       category:
         key === "disk_space" || key === "smart" ? "STORAGE" :
@@ -157,10 +154,18 @@ export default function DesktopHealth() {
 
   async function load() {
     setLoading(true);
+    setError(null);
+
+    // Timeout: if scan takes >25s, show an error with retry option
+    const timeoutId = setTimeout(() => {
+      setLoading(false);
+      setError("Scan timed out after 25 seconds. The health checks may be running slowly. Try again.");
+    }, 25000);
+
     try {
       const f = await runHealthSnapshot();
+      clearTimeout(timeoutId);
       setFindings(f);
-      // Record health snapshot to session
       if (sessionCtx?.started && f.length > 0) {
         const passed = f.filter((x) => x.passed).length;
         const failed = f.length - passed;
@@ -179,9 +184,12 @@ export default function DesktopHealth() {
           })),
         }).catch(() => { /* non-blocking */ });
       }
-    } catch {
-      // keep placeholders on error
+    } catch (e) {
+      clearTimeout(timeoutId);
+      const msg = String(e);
+      setError(msg.length > 200 ? msg.substring(0, 200) + "…" : msg);
     } finally {
+      clearTimeout(timeoutId);
       setLoading(false);
     }
   }
@@ -209,7 +217,6 @@ export default function DesktopHealth() {
       addLog("log-err", `[Health] Fix failed: ${fixId} — ${e}`);
     } finally {
       setFixing(null);
-      // Record fix to session
       if (sessionCtx?.started) {
         const durationMs = Date.now() - startedAt;
         const finding = findings.find((f) => f.fixId === fixId);
@@ -225,12 +232,11 @@ export default function DesktopHealth() {
     }
   }
 
-  // Group findings by category, then sort failures first within each group
+  // Group findings by category, failures first
   const grouped: Record<string, HealthFinding[]> = {};
   for (const f of findings) {
     (grouped[f.category] ||= []).push(f);
   }
-  // Sort each category: non-passing first, then passing
   for (const cat of Object.keys(grouped)) {
     grouped[cat].sort((a, b) => {
       if (a.passed !== b.passed) return a.passed ? 1 : -1;
@@ -282,12 +288,14 @@ export default function DesktopHealth() {
             Desktop Health
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            {pcName} — {loading ? "Running checks…" : `${passed}/${total} passing`}
-            {needsAttention > 0 && <span style={{ color: ss.ledRed }}> — {needsAttention} need attention</span>}
+            {pcName} — {loading ? "Running checks…" : error ? "Scan failed" : `${passed}/${total} passing`}
+            {!loading && !error && needsAttention > 0 && (
+              <span style={{ color: ss.accentBlue }}> — {needsAttention} need review</span>
+            )}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 2 }}>
             <div style={{ fontSize: 10, color: ss.textMuted }}>
-              🟢 SAFE = Read-only / no changes &nbsp;|&nbsp; 🟡 CAUTION = Modifies system &nbsp;|&nbsp; 🔴 HIGH RISK = Destructive / irreversible
+              🟢 SAFE = Read-only / no changes &nbsp;|&nbsp; 🔵 INFO = Needs review &nbsp;|&nbsp; 🟣 REVIEW = Requires attention
             </div>
             {/* Auto-scan toggle */}
             <label
@@ -354,27 +362,27 @@ export default function DesktopHealth() {
         </ActionBtn>
       </div>
 
-      {/* Risk level badges row (matching Fix Library pattern) */}
+      {/* Risk level badges row — Dashboard-matching */}
       <div style={{ display: "flex", gap: 14, marginBottom: 12, paddingLeft: 2, alignItems: "center" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: ss.textMuted }}>
           <span style={{ width: 3, height: 14, borderRadius: 2, background: ss.ledGreen, flexShrink: 0 }} />
           <span style={{ color: ss.ledGreen, fontWeight: 600 }}>SAFE</span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: ss.textMuted }}>
-          <span style={{ width: 3, height: 14, borderRadius: 2, background: ss.ledYellow, flexShrink: 0 }} />
-          <span style={{ color: ss.ledYellow, fontWeight: 600 }}>CAUTION</span>
+          <span style={{ width: 3, height: 14, borderRadius: 2, background: ss.accentBlue, flexShrink: 0 }} />
+          <span style={{ color: ss.accentBlue, fontWeight: 600 }}>INFO</span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: ss.textMuted }}>
-          <span style={{ width: 3, height: 14, borderRadius: 2, background: ss.ledRed, flexShrink: 0 }} />
-          <span style={{ color: ss.ledRed, fontWeight: 600 }}>HIGH RISK</span>
+          <span style={{ width: 3, height: 14, borderRadius: 2, background: ss.badgePurple, flexShrink: 0 }} />
+          <span style={{ color: ss.badgePurple, fontWeight: 600 }}>REVIEW</span>
         </div>
       </div>
 
-      {/* Summary banner */}
-      {total > 0 && (
+      {/* Error state */}
+      {error && (
         <div style={{
-          background: needsAttention > 0 ? ss.bgBase : "rgba(40,167,69,.12)",
-          border: `1px solid ${needsAttention > 0 ? "rgba(210,153,34,.3)" : "rgba(40,167,69,.25)"}`,
+          background: ss.bgSurface,
+          border: `1px solid ${ss.accentBlueBorder}`,
           borderRadius: 8,
           padding: "10px 14px",
           marginBottom: 14,
@@ -382,11 +390,36 @@ export default function DesktopHealth() {
           alignItems: "center",
           gap: 10,
         }}>
-          <span style={{ fontSize: 20 }}>{needsAttention > 0 ? "⚠️" : "✅"}</span>
+          <span style={{ fontSize: 16, color: ss.accentBlue }}>ℹ️</span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: ss.accentBlue }}>
+              Scan failed — {error}
+            </div>
+            <div style={{ fontSize: 10, color: ss.textMuted, marginTop: 1 }}>
+              Click Retry to run the health scan again.
+            </div>
+          </div>
+          <ActionBtn onClick={load} variant="primary">Retry</ActionBtn>
+        </div>
+      )}
+
+      {/* Summary banner — uses blue instead of yellow */}
+      {!error && total > 0 && (
+        <div style={{
+          background: needsAttention > 0 ? ss.bgSurface : "rgba(40,167,69,.12)",
+          border: `1px solid ${needsAttention > 0 ? ss.accentBlueBorder : "rgba(40,167,69,.25)"}`,
+          borderRadius: 8,
+          padding: "10px 14px",
+          marginBottom: 14,
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+        }}>
+          <span style={{ fontSize: 20 }}>{needsAttention > 0 ? "ℹ️" : "✅"}</span>
           <div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: needsAttention > 0 ? ss.ledYellow : ss.ledGreen }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: needsAttention > 0 ? ss.accentBlue : ss.ledGreen }}>
               {needsAttention > 0
-                ? `${needsAttention} item(s) need attention`
+                ? `${needsAttention} item(s) need review`
                 : "All health checks passed"}
             </div>
             <div style={{ fontSize: 10, color: ss.textMuted, marginTop: 1 }}>
@@ -406,7 +439,7 @@ export default function DesktopHealth() {
       )}
 
       {/* Category sections */}
-      {Object.entries(grouped).map(([cat, items]) => {
+      {!error && Object.entries(grouped).map(([cat, items]) => {
         const catPassed = items.filter((f) => f.passed).length;
         return (
           <div key={cat} style={{ marginBottom: 14 }}>
@@ -420,7 +453,7 @@ export default function DesktopHealth() {
               <div style={{
                 fontSize: 12,
                 fontWeight: 600,
-                color: categoryColor(cat),
+                color: categoryColor(cat, ss),
                 textTransform: "uppercase",
                 letterSpacing: ".05em",
                 fontFamily: ss.fontUI,
@@ -436,24 +469,22 @@ export default function DesktopHealth() {
               </span>
             </div>
 
-            {/* Card grid */}
+            {/* Card grid — Dashboard card style (no left accent bar) */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 8 }}>
               {items.map((f, i) => {
                 const isExpanded = expanded === `${cat}-${i}`;
                 const sevStyle = SEVERITY_STYLES[f.severity] || SEVERITY_STYLES.L3;
-                const accentColor = f.passed ? "rgba(63,185,80,.3)" : f.fixId ? "rgba(248,81,73,.5)" : "rgba(210,153,34,.5)";
-                const bgTint = f.passed ? "transparent" : f.fixId ? "rgba(248,81,73,.04)" : "rgba(210,153,34,.04)";
+                const accentColor = f.passed ? ss.ledGreen : f.fixId ? ss.accentBlue : ss.badgePurple;
 
                 return (
                   <div
                     key={i}
                     onClick={() => setExpanded(isExpanded ? null : `${cat}-${i}`)}
                     style={{
-                      background: bgTint,
-                      border: `1px solid ${f.passed ? "rgba(63,185,80,.2)" : f.fixId ? "rgba(248,81,73,.3)" : "rgba(210,153,34,.3)"}`,
-                      borderLeft: `3px solid ${accentColor}`,
+                      background: ss.bgSurface,
+                      border: `1px solid ${ss.border}`,
                       borderRadius: 8,
-                      padding: "10px 14px",
+                      padding: "12px 14px",
                       cursor: "pointer",
                       transition: "border-color .2s, background .2s",
                     }}
@@ -462,15 +493,15 @@ export default function DesktopHealth() {
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                       {/* Status icon */}
                       <span style={{ fontSize: 14, flexShrink: 0 }}>
-                        {f.passed ? "🟢" : f.fixId ? "🔴" : "🟡"}
+                        {f.passed ? "🟢" : f.fixId ? "🔵" : "🟣"}
                       </span>
 
-                      {/* Title */}
+                      {/* Title - white text like Dashboard */}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{
                           fontSize: 11,
                           fontWeight: 600,
-                          color: f.passed ? ss.ledGreen : f.fixId ? ss.badgeErr : ss.ledYellow,
+                          color: ss.textPrimary,
                         }}>
                           {f.title}
                         </div>
@@ -490,7 +521,7 @@ export default function DesktopHealth() {
                         {sevStyle.label}
                       </span>
 
-                      {/* Fix button */}
+                      {/* Fix button — blue like Dashboard ActionBtn */}
                       {f.fixId && !f.passed && (
                         <button
                           disabled={fixing === f.fixId}
