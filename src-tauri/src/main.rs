@@ -2425,6 +2425,7 @@ async fn sccm_check_health() -> Result<sccm::SccmHealthStatus, String> {
 
 /// Start a new session recording. Call this once on app launch.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn session_start(
     state: tauri::State<'_, AppState>,
     computer_name: String,
