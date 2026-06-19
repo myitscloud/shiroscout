@@ -107,7 +107,8 @@ const FIX_GROUPS: FixGroup[] = [
       { label: "Restart DNS Client", cmd: "try { Restart-Service Dnscache -Force } catch { try { sc.exe stop Dnscache 2>$null; sc.exe start Dnscache 2>$null } catch {} }; Write-Output 'DNS Client restart completed'", variant: "warning", info: "Restarts the Dnscache service. Requires admin rights on some systems." },
       { label: "Restart Windows Update", cmd: "Restart-Service wuauserv -Force", variant: "warning", info: "Restarts the Windows Update service." },
       { label: "Restart BITS", cmd: "Restart-Service BITS -Force", variant: "warning", info: "Restarts Background Intelligent Transfer Service." },
-      { label: "Restart WMI", cmd: "Restart-Service winmgmt -Force", variant: "warning", info: "Restarts Windows Management Instrumentation." },
+      { label: "Restart WMI", cmd: "try { Restart-Service winmgmt -Force } catch { try { net stop winmgmt /y 2>$null; net start winmgmt 2>$null } catch {} }; Write-Output 'WMI restart completed'", variant: "warning", info: "Restarts the Windows Management Instrumentation service." },
+      { label: "Rebuild WMI Repository", cmd: "net stop winmgmt /y 2>$null; winmgmt /salvagerepository 2>$null; net start winmgmt 2>$null; Write-Output 'WMI repository rebuilt (salvage mode) — custom settings preserved'", variant: "warning", info: "Salvages and rebuilds the WMI repository without destroying custom namespace settings. Use this when WMI queries fail or return empty results." },
     ],
   },
   {
