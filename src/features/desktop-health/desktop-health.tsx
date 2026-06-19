@@ -156,11 +156,11 @@ export default function DesktopHealth() {
     setLoading(true);
     setError(null);
 
-    // Timeout: if scan takes >25s, show an error with retry option
+    // Timeout: first-run cold-start (CIM/WMI warmup) can take 30-40s
     const timeoutId = setTimeout(() => {
       setLoading(false);
-      setError("Scan timed out after 25 seconds. The health checks may be running slowly. Try again.");
-    }, 25000);
+      setError("Scan timed out after 40 seconds. The health checks may be running slowly. Try again.");
+    }, 40000);
 
     try {
       const f = await runHealthSnapshot();
