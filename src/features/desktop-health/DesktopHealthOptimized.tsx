@@ -137,10 +137,10 @@ $r | ConvertTo-Json -Compress -Depth 4`;
 const SCRIPT_GROUP_C = `$ErrorActionPreference = 'Continue'
 $r = [System.Collections.Generic.List[object]]::new()
 
-# ── Windows Update ──
+# ── Windows Update (fast registry-based check, no Get-HotFix) ──
 try {
     $svc = Get-Service wuauserv -ErrorAction Stop
-    $days = try { $last = (Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 1).InstalledOn; if ($last) { [int]((Get-Date) - $last).TotalDays } else { -1 } } catch { -1 }
+    $days = try { $lastDate = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update' -Name LastInstallationDate -ErrorAction Stop).LastInstallationDate; if ($lastDate) { [int]((Get-Date) - $lastDate).TotalDays } else { -1 } } catch { -1 }
     if ($svc.Status -eq 'Running') {
         if ($days -gt 60) { $r.Add(@{category='MAINTENANCE';title='Windows Update stale';description="$days days since last update";severity='L2';fix_id='reset_windows_update';current_value="$days days old";recommended_value='< 60 days';passed=$false}) }
         else { $r.Add(@{category='MAINTENANCE';title='Windows Update OK';description="$days days since last update";severity='L2';fix_id='';current_value='Running';recommended_value='Running';passed=$true}) }
