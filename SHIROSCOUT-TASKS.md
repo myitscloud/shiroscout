@@ -15,6 +15,7 @@
 | 2026-06-17 | **Desktop Health batching**: Converted 14 individual PS processes → single batched invocation. Investigated timeouts/Unknowns — changed $ErrorActionPreference to 'Continue'. | **NEXT**: Test Desktop Health in `npm run tauri dev`, fix any remaining "Unknown" results | 62% |
 | 2026-06-17 | **P0: Desktop Health "Unknown" results FIXED**: Wrapped Firewall + Pending Reboot PS checks in try/catch (were the only 2 of 14 without error handling). Added auto-scan toggle (localStorage-persisted) to Desktop Health page — user can disable auto-scan and use manual Refresh button. | **NEXT**: P1 — dead code cleanup (14 unused `check_*()` in `health_snapshot.rs`) | 11% |
 | 2026-06-17 | **P0: Cards disappearing after 30s FIXED**: Added `-Depth 4` to `ConvertTo-Json` in batched PS script. Default `-Depth 2` truncated nested hashtable objects to `System.Collections.Hashtable` strings → broken JSON → `serde_json::unwrap_or_default()` returned `[]` → UI cleared all cards. Gemini confirmed diagnosis. | **NEXT**: Test Desktop Health page in dev, then P1 dead code cleanup | 15% |
+| 2026-06-18 | **Extended Desktop Health debugging session**: Tried ForEach-Object -Parallel (scope isolation broke results), -EncodedCommand (same issue), Start-Job timeouts (hung), simple inline scripts. Ultimately reverted to working HEAD batched sequential version. Key finding: `safeInvoke("run_health_snapshot")` returns empty array `[]` every time — confirmed by test page at `/test-health`. PS script never produces terminal output. Root cause TBD — likely the batched script exceeding -Command arg limit or silent PS failure. **Gemini MCP Router tested and working** with gemini-2.5-pro model. Added test page `/test-health` with simple ✅/❌ list. | **NEXT**: Debug why `run_health_snapshot` returns empty results — start by reading `health_snapshot.rs` and checking that the PS script actually executes | 57% |
 ---
 
 ## 🔄 Active Issues / Next Session
@@ -25,6 +26,9 @@
 | 🟢 **P2** | Desktop Health auto-scan toggle UX | Auto-scan toggle added with localStorage persistence. User-reported concern addressed — no background scans on app launch; Desktop Health only runs on page visit and respects auto-scan setting. |
 | 🟢 **P2** | Main chunk code splitting | ~1,120 kB main JS bundle — needs dynamic imports |
 | 🟢 **P2** | 19 dependabot vulnerabilities | 3 high, 13 moderate, 3 low on GitHub |
+| 🔴 **P0** | Desktop Health page returns empty results | `safeInvoke("run_health_snapshot")` returns `[]` every time. PS script never logs to terminal. Test page `/test-health` confirms 0/0 results. Root cause unknown — suspect PS script exceeding -Command arg limit or silent failure. **NOTE FOR NEXT SESSION: Write `src/features/desktop-health/desktop-health.tsx` from scratch.** Starting point files: `src/features/desktop-health/desktop-health.tsx` (current route), `src-tauri/src/health_snapshot.rs` (working HEAD with batched PS), `src/app/router.tsx` (route `/fix/desktop-health`), `src/app/sidenav-config.tsx` (nav link). Also created test page at `src/features/desktop-health/DesktopHealthSimple.tsx` with route `/test-health`. |
+| 🟢 **P3** | Remove test page `/test-health` | Created for debugging — remove nav link + route file + test component when Desktop Health is fixed |
+| 🟢 **P3** | Remove unused `use base64` import in `ps.rs` | Added during -EncodedCommand experiment, then reverted — base64 import remains but unused |
 
 ---
 

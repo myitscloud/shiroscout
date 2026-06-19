@@ -107,3 +107,31 @@
 - 14 health checks in batched PS script, 12 had try/catch, 2 (Firewall + Pending Reboot) did not
 - When `Get-NetFirewallProfile` failed on some systems, the firewall check silently contributed nothing to `$results`
 - Rust parser received <14 entries, `unwrap_or_default()` quietly truncates, UI displayed blanks
+
+## 2026-06-18 — Extended Desktop Health Debugging Session
+
+### Frontend — Desktop Health Page
+| `src/features/desktop-health/desktop-health.tsx` | 127-128 | Fixed: wrapped `useSessionContext()` in try/catch (component outside SessionProvider) |
+| `src/features/desktop-health/DesktopHealthSimple.tsx` | All | Created — minimal test page with ✅/❌ list, console.table, raw JSON dump |
+| `src/app/routes/test-health.tsx` | All | Created — route wrapper for test page |
+| `src/app/router.tsx` | 20,322 | Added TestHealthRoute import + `/test-health` route |
+| `src/app/sidenav-config.tsx` | 46 | Added "🧪 Health Test" nav link under Overview |
+
+### Rust Backend — Health Snapshot (multiple iterations, reverted to HEAD)
+| `src-tauri/src/health_snapshot.rs` | All | Multi-iteration: forEach-Parallel, -EncodedCommand, Start-Job timeouts, inline scripts. **REVERTED to working HEAD** (commit 253e961). 14 dead-code warnings remain. |
+| `src-tauri/src/ps.rs` | 13, 241-260 | Added `use base64` import + `-EncodedCommand` switch, **REVERTED** to `-Command`. base64 import still present (P3 cleanup). |
+| `src-tauri/src/ps.rs` | 26 | Increased `MAX_CONCURRENT_PS` 4→8 (kept, no issues) |
+
+### Session Artifacts
+| `SHIROSCOUT-TASKS.md` | 17-19, 28 | Added 2026-06-18 session log entry, P0 task for Desktop Health rewrite, P3 cleanup tasks |
+| `PROGRESS.md` | 7,32-39,43-49 | Updated to 2026-06-18 end of session, added debug session stats + next session checklist |
+| `MODIFICATION-LOG.md` | 111+ | This section |
+| `FEATURES.json` | — | No changes (all features still pass:true) |
+
+### Key Findings
+- `safeInvoke("run_health_snapshot")` returns `[]` every time — confirmed by test page
+- PS script never produces terminal output (silent failure)
+- All other PS commands in app work (system_info, environment, dashboard_issues)
+- ForEach-Object -Parallel creates isolated runspaces → no parent scope access (known PS 7.x limitation)
+- `$host.ui.WriteErrorLine()` doesn't work in non-interactive PS (no console host)
+- Gemini MCP Router tested and working with gemini-2.5-pro model

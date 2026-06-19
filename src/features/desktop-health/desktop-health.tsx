@@ -123,7 +123,8 @@ export default function DesktopHealth() {
     }
   });
 
-  // Session recorder — may be null if SessionProvider not mounted
+  // Session recorder — may be null if SessionProvider not mounted.
+  // Wrapped in try/catch because DesktopHealth may render outside the session tree.
   let sessionCtx: ReturnType<typeof useSessionContext> | null = null;
   try { sessionCtx = useSessionContext(); } catch { /* session not available */ }
 

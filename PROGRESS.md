@@ -4,7 +4,7 @@
 
 ---
 
-## Current State — 2026-06-17 (End of Session)
+## Current State — 2026-06-18 (End of Session)
 
 ### What's Working
 - Project builds and runs (Tauri v2 + React 18 + Vite)
@@ -29,14 +29,14 @@
 - **P2**: Main bundle code splitting (dynamic imports)
 - **P2**: 19 GitHub dependabot vulnerabilities (3 high)
 
-### Session Stats (2026-06-17 — Full Session)
-- **Pages refactored**: 18/18 complete
-- **New files created**: ~100+ (components, types, utils, index files)
-- **Git commits pushed**: ~10
-- **Lines reorganized**: ~23,000 → ~6,600 (-71%)
-- **PS scripts optimized**: 5 (dashboard stats + issues, event logs, process/services, health snapshot)
-- **Performance docs**: 2 (optimization-rules.md, audit-results.md)
-- **Gemini MCP**: Installed and configured
+### Session Stats (2026-06-18 — Extended Debugging)
+- **Debugging focus**: Desktop Health page empty results
+- **Approaches tried**: ForEach-Object -Parallel, -EncodedCommand, Start-Job timeouts, inline sequential scripts
+- **Final state**: Reverted to working HEAD batched sequential version
+- **Key finding**: `safeInvoke("run_health_snapshot")` returns `[]` every time
+- **Test page created**: `/test-health` with simple pass/fail display
+- **Gemini MCP Router**: Configured and working with gemini-2.5-pro
+- **Files modified**: health_snapshot.rs, ps.rs, desktop-health.tsx (multiple iterations)
 
 ---
 
@@ -45,5 +45,7 @@
 - [ ] Read SHIROSCOUT-TASKS.md
 - [ ] Check `git log --oneline -5`
 - [ ] Start dev server (`npm run tauri dev`)
-- [ ] **P0**: Navigate to Desktop Health page and verify results
-- [ ] Debug any "Unknown" check results
+- [ ] **P0**: Write `src/features/desktop-health/desktop-health.tsx` from scratch
+- [ ] Reference `src-tauri/src/health_snapshot.rs` for PS script (working HEAD version)
+- [ ] Verify results appear on page (not empty `[]`)
+- [ ] Clean up test page `/test-health` when done
