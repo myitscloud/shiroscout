@@ -63,7 +63,7 @@ try {
   $age = [math]::Round(((Get-Date) - $def.AntivirusSignatureLastUpdated).TotalDays)
   if ($age -gt 7) { $issues += [PSCustomObject]@{ label="Defender signatures $age days old"; badge='Outdated'; variant='err' } }
   elseif ($age -gt 3) { $issues += [PSCustomObject]@{ label="Defender signatures $age days old"; badge='Stale'; variant='warn' } }
-  else { $issues += [PSCustomObject]@{ label='Defender definitions'; badge='Current'; variant='ok' } }
+  else { /* Defender is current — no issue to report */ }
 } catch { $issues += [PSCustomObject]@{ label='Defender status unknown'; badge='Unknown'; variant='info' } }
 try {
   $evts = Get-WinEvent -FilterHashtable @{ LogName='Application','System'; Level=1,2; StartTime=(Get-Date).AddHours(-4) } -MaxEvents 100 -EA 0

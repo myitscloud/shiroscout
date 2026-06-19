@@ -83,19 +83,20 @@ export default function Dashboard() {
 
   /**
    * Merge PS-based issues with Desktop Health findings.
-   * Dedup by label — non-passing Desktop Health findings become warning/error issues.
-   * If both sources are empty, shows "No active issues detected — All Clear".
+   * Dedup by label — only non-passing Desktop Health findings are included.
+   * Passing findings ("OK") are excluded since they mean "no issue".
    */
   function mergeIssues(
     psIssues: Issue[],
     healthFindings: import("@/lib/tauri-commands").HealthFinding[],
   ): Issue[] {
-    // Start with PS issues (remove the "All Clear" if we have health findings to show)
+    // Start with PS issues
     const merged = [...psIssues];
 
-    // Map non-passing health findings to issues, dedup by label
+    // Only include NON-passing Desktop Health findings (skip passing ones)
     const psLabels = new Set(psIssues.map((i) => i.label));
     for (const f of healthFindings) {
+      if (f.passed) continue; // skip — not an active issue
       const issue = healthFindingToIssue(f);
       if (!psLabels.has(issue.label)) {
         merged.push(issue);
