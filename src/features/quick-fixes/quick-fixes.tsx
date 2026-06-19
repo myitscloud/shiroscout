@@ -57,7 +57,7 @@ const FIX_GROUPS: FixGroup[] = [
       { label: "Flush DNS Cache", cmd: "Clear-DnsClientCache; ipconfig /flushdns", variant: "warning", info: "Clears the local DNS resolver cache, forcing fresh lookups." },
       { label: "Clear Temp Files", cmd: "try { Remove-Item $env:TEMP\\* -Recurse -Force -ErrorAction SilentlyContinue } catch {}; try { Remove-Item $env:WINDIR\\Temp\\* -Recurse -Force -ErrorAction SilentlyContinue } catch {}; Write-Output 'Temp cleanup completed'", variant: "warning", info: "Deletes all files in %TEMP% and Windows\\Temp. Locked files are skipped silently." },
       { label: "Empty Recycle Bin", cmd: "Clear-RecycleBin -Force -ErrorAction SilentlyContinue", variant: "warning", info: "Permanently deletes all items in the Recycle Bin." },
-      { label: "Clear Prefetch", cmd: "Remove-Item $env:WINDIR\\Prefetch\\* -Force -ErrorAction SilentlyContinue", variant: "warning", info: "Removes Windows Prefetch launch-cache data." },
+      { label: "Clear Prefetch", cmd: "try { Remove-Item $env:WINDIR\\Prefetch\\* -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue } catch {}; Write-Output 'Prefetch cleanup completed'", variant: "warning", info: "Removes Windows Prefetch launch-cache data." },
       { label: "Disk Cleanup (C:)", cmd: "cleanmgr /d C: /sageset:65535 | Out-Null; cleanmgr /d C: /sagerun:65535", variant: "success", duration: "varies", info: "Launches the built-in Windows Disk Cleanup tool on C:" },
     ],
   },
