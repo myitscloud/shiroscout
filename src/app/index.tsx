@@ -5,6 +5,7 @@ import AppProvider from "@/app/provider";
 import AppRouter from "@/app/router";
 import { IdleLockOverlay } from "@/features/shell/IdleLockOverlay";
 import { useIdleTimeout } from "@/hooks/useIdleTimeout";
+import { HealthProvider } from "@/features/health-context/HealthContext";
 
 function AppShell() {
   const [locked, setLocked] = useState(false);
@@ -22,7 +23,9 @@ function AppShell() {
   return (
     <>
       <AppProvider>
-        <AppRouter />
+        <HealthProvider>
+          <AppRouter />
+        </HealthProvider>
       </AppProvider>
       <IdleLockOverlay locked={locked} onUnlock={handleUnlock} />
     </>

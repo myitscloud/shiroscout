@@ -17,6 +17,7 @@ import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { useSs } from "@/features/shell/theme";
 import { useSessionContext } from "@/components/session/SessionContext";
+import { useHealthContext } from "@/features/health-context/HealthContext";
 import {
   runPs,
   executeFix,
@@ -180,11 +181,12 @@ function categoryColor(cat: string, ss: ReturnType<typeof useSs>): string {
   }
 }
 
-// ─── Main Page ──────────────────────────────────────────────────
+  // ─── Main Page ──────────────────────────────────────────────────
 export default function DesktopHealth() {
   const ss = useSs();
   const { pcName, addLog } = useEnvironment();
   const navigate = useNavigate();
+  const healthCtx = useHealthContext();
   const [findings, setFindings] = useState<HealthFinding[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -237,6 +239,9 @@ export default function DesktopHealth() {
 
       if (mountedRef.current) {
         setFindings(allFindings);
+
+        // Share findings with Dashboard via HealthContext
+        healthCtx.updateFindings(allFindings);
 
         // Session recording
         if (sessionCtx?.started && allFindings.length > 0) {

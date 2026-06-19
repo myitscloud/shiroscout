@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { useHealthContext } from "@/features/health-context/HealthContext";
 import { useSs } from "@/features/shell/theme";
 import {
   runPs,
@@ -34,6 +35,20 @@ export default function Dashboard() {
   const [issuesLoading, setIssuesLoading] = useState(true);
   const [attest, setAttest] = useState<AttestResult | null>(null);
   const [hw, setHw] = useState<SysHardware | null>(null);
+  const healthCtx = useHealthContext();
+
+  /**
+   * Map a Desktop Health finding to an Issue for the Active Issues card.
+   * Non-passing findings become warnings/errors based on severity.
+   */
+  function healthFindingToIssue(f: import("@/lib/tauri-commands").HealthFinding): Issue {
+    const isErr = f.severity === "L3" || !f.passed;
+    return {
+      label: `${f.title}${f.passed ? "" : ` — ${f.description.substring(0, 60)}`}`,
+      badge: isErr ? (f.severity === "L3" ? "Critical" : "Warning") : "OK",
+      variant: isErr ? "err" : "ok",
+    };
+  }
 
   // Load + poll stats every 30s
   useEffect(() => {
@@ -66,6 +81,31 @@ export default function Dashboard() {
       .catch(() => {});
   }, [pcName]);
 
+  /**
+   * Merge PS-based issues with Desktop Health findings.
+   * Dedup by label — non-passing Desktop Health findings become warning/error issues.
+   * If both sources are empty, shows "No active issues detected — All Clear".
+   */
+  function mergeIssues(
+    psIssues: Issue[],
+    healthFindings: import("@/lib/tauri-commands").HealthFinding[],
+  ): Issue[] {
+    // Start with PS issues (remove the "All Clear" if we have health findings to show)
+    const merged = [...psIssues];
+
+    // Map non-passing health findings to issues, dedup by label
+    const psLabels = new Set(psIssues.map((i) => i.label));
+    for (const f of healthFindings) {
+      const issue = healthFindingToIssue(f);
+      if (!psLabels.has(issue.label)) {
+        merged.push(issue);
+        psLabels.add(issue.label);
+      }
+    }
+
+    return merged;
+  }
+
   // Load issues on PC change
   useEffect(() => {
     if (!pcName) return;
@@ -75,7 +115,9 @@ export default function Dashboard() {
         const r = await runPs(ISSUES_PS, undefined, 20);
         if (r.success && r.stdout) {
           const raw = JSON.parse(r.stdout.trim());
-          setIssues((Array.isArray(raw) ? raw : [raw]) as Issue[]);
+          const psIssues = (Array.isArray(raw) ? raw : [raw]) as Issue[];
+          // Merge with Desktop Health findings
+          setIssues(mergeIssues(psIssues, healthCtx.findings));
         }
       } catch {
         /* keep empty */
@@ -87,7 +129,15 @@ export default function Dashboard() {
     getAttestationStatus()
       .then(setAttest)
       .catch(() => setAttest(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pcName]);
+
+  // Re-merge when Desktop Health findings update (but don't re-run PS)
+  useEffect(() => {
+    if (!healthCtx.hasData || issuesLoading || !pcName) return;
+    setIssues((prev) => mergeIssues(prev, healthCtx.findings));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [healthCtx.findings]);
 
   function handleAnalyzeAI() {
     addLog("log-ai", "[AI] Initiating log collection and analysis…");
