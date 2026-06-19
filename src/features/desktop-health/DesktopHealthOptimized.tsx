@@ -61,10 +61,10 @@ interface GroupResult {
 // Group D: Security hardware checks (Secure Boot, TPM, Network, RDP, Pending Reboot)
 
 const GROUPS = {
-  A: { name: "Security (Firewall, BitLocker, Defender, UAC)", timeout: 25 },
-  B: { name: "Storage (Disk Space, SMART)", timeout: 25 },
-  C: { name: "System (Windows Update, System Restore, Activation)", timeout: 35 },
-  D: { name: "Hardware (Secure Boot, TPM, Network, RDP, Reboot)", timeout: 20 },
+  A: { name: "Security (Firewall, BitLocker, Defender, UAC)", timeout: 60 },
+  B: { name: "Storage (Disk Space, SMART)", timeout: 60 },
+  C: { name: "System (Windows Update, System Restore, Activation)", timeout: 60 },
+  D: { name: "Hardware (Secure Boot, TPM, Network, RDP, Reboot)", timeout: 60 },
 };
 
 const SCRIPT_GROUP_A = `$ErrorActionPreference = 'Continue'
