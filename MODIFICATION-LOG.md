@@ -259,6 +259,18 @@ Both pending tasks were verified as already complete — **no code changes were 
 | `src/app/sidenav-config.tsx` | Verified no "Health Test" nav link | ✅ No reference exists |
 | `tsc --noEmit` | TypeScript build verification | ✅ Passed with zero errors |
 
+### Files modified
+| File | Lines | Change |
+|------|-------|--------|
+| `src/features/dashboard/dashboard.tsx` | 76, 85-86 | **ADDED**: `addLog` calls for stats auto-poll — `[DASH] Loading machine stats…` / `[DASH] Stats loaded` / `[DASH] Failed to load stats` |
+| `src/features/dashboard/dashboard.tsx` | 114, 119, 122 | **ADDED**: `addLog` calls for issues auto-load — `[DASH] Loading system issues…` / issues count / `[DASH] Failed to load issues` |
+| `src/app/navbar/FindPcPopover.tsx` | 3, 12, 51, 55, 66, 69 | **ADDED**: `useEnvironment` import + `addLog` calls for PC search — `[FIND] Searching for…` / `[FIND] No results` / result count / `[FIND] Search failed` |
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| TypeScript | `tsc --noEmit` | ✅ Passed, zero errors |
+
 ### Session artifacts updated
 | File | Change |
 |------|--------|

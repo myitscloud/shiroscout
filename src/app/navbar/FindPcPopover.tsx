@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ss } from "@/features/shell/theme";
+import { useEnvironment } from "@/features/environment/use-environment";
 import { runPs } from "@/lib/tauri-commands";
 
 // ─── FindPcPopover Component ──────────────────────────────────
@@ -10,6 +11,7 @@ interface FindPcPopoverProps {
 }
 
 export function FindPcPopover({ onClose, onSelect, envType }: FindPcPopoverProps) {
+  const { addLog } = useEnvironment();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -48,10 +50,12 @@ export function FindPcPopover({ onClose, onSelect, envType }: FindPcPopoverProps
            try { arp -a 2>$null | Where-Object { $_ -match '^s+d' } | ForEach-Object { $ip=($_ -split 's+' | Where-Object { $_ })[0]; if ($ip -like '*${clean}*') { $r += $ip } } } catch {}
            ($r | Select-Object -Unique -First 15) | ConvertTo-Json -Compress`;
 
+      addLog("log-info", `[FIND] Searching for "${clean}" via ${isDomain ? "AD" : "local network"}…`);
       const res = await runPs(ps);
       const raw = res.stdout?.trim();
       if (!raw || raw === "null") {
         setResults([]);
+        addLog("log-warn", `[FIND] No results for "${clean}"`);
         return;
       }
       const parsed = JSON.parse(raw);
@@ -62,7 +66,9 @@ export function FindPcPopover({ onClose, onSelect, envType }: FindPcPopoverProps
             ? [parsed]
             : [],
       );
+      addLog("log-ok", `[FIND] ${(Array.isArray(parsed) ? parsed : [parsed]).length} result(s) for "${clean}"`);
     } catch {
+      addLog("log-err", `[FIND] Search failed for "${clean}"`);
       setResults([]);
     } finally {
       setLoading(false);

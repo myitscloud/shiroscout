@@ -73,12 +73,15 @@ export default function Dashboard() {
     let cancelled = false;
     async function load() {
       try {
+        addLog("log-info", "[DASH] Loading machine stats…");
         const r = await runPs(STATS_PS, undefined, 25);
         if (r.success && r.stdout && !cancelled) {
           setStats(JSON.parse(r.stdout.trim()));
           setLastRefreshed(new Date());
+          addLog("log-ok", "[DASH] Stats loaded");
         }
       } catch {
+        addLog("log-err", "[DASH] Failed to load stats");
         /* keep null */
       }
     }
@@ -111,12 +114,15 @@ export default function Dashboard() {
     setIssuesLoading(true);
     async function loadIssues() {
       try {
+        addLog("log-info", "[DASH] Loading system issues…");
         const r = await runPs(ISSUES_PS, undefined, 20);
         if (r.success && r.stdout && !cancelled) {
           const raw = JSON.parse(r.stdout.trim());
           setRawPsIssues((Array.isArray(raw) ? raw : [raw]) as Issue[]);
+          addLog("log-ok", `[DASH] ${(Array.isArray(raw) ? raw : [raw]).length} issues loaded`);
         }
       } catch {
+        addLog("log-err", "[DASH] Failed to load issues");
         /* keep empty */
       }
       if (!cancelled) setIssuesLoading(false);
