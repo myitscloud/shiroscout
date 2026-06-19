@@ -37,6 +37,7 @@ export default function Dashboard() {
 
   // Load + poll stats every 30s
   useEffect(() => {
+    if (!pcName) return;
     let cancelled = false;
     async function load() {
       try {
@@ -67,6 +68,7 @@ export default function Dashboard() {
 
   // Load issues on PC change
   useEffect(() => {
+    if (!pcName) return;
     setIssuesLoading(true);
     async function loadIssues() {
       try {

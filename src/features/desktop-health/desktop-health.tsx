@@ -474,8 +474,6 @@ export default function DesktopHealth() {
               {items.map((f, i) => {
                 const isExpanded = expanded === `${cat}-${i}`;
                 const sevStyle = SEVERITY_STYLES[f.severity] || SEVERITY_STYLES.L3;
-                const accentColor = f.passed ? ss.ledGreen : f.fixId ? ss.accentBlue : ss.badgePurple;
-
                 return (
                   <div
                     key={i}
