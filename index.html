@@ -14,8 +14,32 @@
     </script>
   </head>
 
-  <body>
-    <div id="root"></div>
+  <body style="margin:0;background:#000000">
+    <div id="root">
+      <div id="ss-splash" style="
+        position:fixed;inset:0;
+        display:flex;flex-direction:column;
+        align-items:center;justify-content:center;
+      ">
+        <img src="/splash.png" alt="ShiroScout" style="
+          width:auto;height:auto;
+          max-width:320px;max-height:320px;
+          image-rendering:auto;
+        " />
+        <div style="
+          margin-top:20px;
+          font-family:system-ui,-apple-system,sans-serif;
+          font-size:14px;font-weight:600;
+          color:#e5e5e6;letter-spacing:.3px;
+        ">ShiroScout</div>
+        <div style="
+          margin-top:6px;
+          font-family:system-ui,-apple-system,sans-serif;
+          font-size:11px;
+          color:#888888;
+        ">Initializing…</div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,5 +1,32 @@
 # ShiroScout — Modification Log
 
+## 2026-06-19 (Session 3) — PS Console Bug Fix + Splash Screen
+
+### PS Console React.lazy() Double-Wrap Fix
+| File | Lines | Change |
+|------|-------|--------|
+| `src/app/routes/terminal-console.tsx` | 1-2 | **FIX**: Removed `lazy(() => import(...))` — route file was double-wrapping `React.lazy()` (router.tsx already wraps with `React.lazy()`). Changed to standard `export function Component()` pattern. |
+
+### Splash Screen Configuration
+| File | Lines | Change |
+|------|-------|--------|
+| `public/splash.png` | All | **ADDED**: `shiroscout-logo.png` copied as splash image (580×386, pure black background) |
+| `src-tauri/tauri.conf.json` | 48 | **ADDED**: `"backgroundColor": "#000000"` — window opens black instantly, no white flash |
+| `index.html` | 17-36 | **ADDED**: Inline splash with logo + "ShiroScout" / "Initializing…" text on black background. React auto-replaces on mount. |
+
+### Build Verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| TypeScript | `tsc` | ✅ Passed |
+| Vite | `vite build` | ✅ Passed (1187 modules) |
+
+### Session Artifacts
+| `SHIROSCOUT-TASKS.md` | All | Updated — session log + active issues |
+| `PROGRESS.md` | All | Updated — new session entry |
+| `MODIFICATION-LOG.md` | All | This entry |
+
+---
+
 ## 2026-06-17 — Full Session Summary (Pages 13–18 + PS Performance)
 
 ### Page 13 — AD Users

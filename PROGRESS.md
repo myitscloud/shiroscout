@@ -38,3 +38,51 @@
 
 ### Context used
 - ~9% (9:25–9:30 AM, ~5 minutes)
+
+---
+
+## Session 2026-06-19 (Session 3) — PS Console Fix + Splash Screen
+
+### What was done
+- **P2: PS Console React.lazy() double-wrap bug — FIXED**
+  - `src/app/routes/terminal-console.tsx` was exporting `Component` as `lazy(() => import(...))`
+  - `src/app/router.tsx` then wrapped that in `React.lazy()` again → React error: "Did you wrap a component in React.lazy() more than once?"
+  - Changed route file to standard pattern: `export function Component() { return <TerminalConsole />; }`
+  - Build passes clean
+
+- **Splash screen — configured**
+  - Copyied `shiroscout-logo.png` → `public/splash.png` (580×386, pure black background)
+  - Set window `backgroundColor: "#000000"` in `tauri.conf.json` — no white flash on launch
+  - Added inline splash in `index.html` with logo + "ShiroScout" + "Initializing…" text
+  - React auto-replaces the splash when it renders (no cleanup code needed)
+  - Works identically in dev and packaged .msi/.exe — zero extra dependencies
+
+### Files modified
+1. `src/app/routes/terminal-console.tsx` — removed double lazy() wrapping
+2. `src-tauri/tauri.conf.json` — added `backgroundColor: "#000000"`
+3. `index.html` — added inline splash with black background, logo, light text
+4. `public/splash.png` — new splash image
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| TypeScript | `tsc` | ✅ Passed |
+| Vite | `vite build` | ✅ Passed (1187 modules) |
+| Chunks | Code splitting | ✅ 50 output chunks (unchanged) |
+
+### Next priority
+- P2: Dynamic import for `html2canvas` (202 kB)
+- P3: Remove test page `/test-health`
+
+### Context used
+- ~11% (11:18 AM–1:24 PM, ~2 hours)
+</file>
+<task_progress>
+- [x] Session ritual complete
+- [x] PS Console React.lazy() double-wrap fix
+- [x] Splash screen configured
+- [x] SHIROSCOUT-TASKS.md updated
+- [ ] PROGRESS.md updated
+- [ ] MODIFICATION-LOG.md updated
+- [ ] Commit and push
+</task_progress>
