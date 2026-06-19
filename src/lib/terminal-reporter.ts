@@ -45,28 +45,27 @@ export async function runWithTerminalReporting(
 }
 
 /** Build the styled [RUN]/[OUT]/[OK]/[ERR]/[WARN] formatted PsResult
- *  that the TerminalPanel color-codes per line. */
+ *  that the TerminalPanel color-codes per line.
+ *  PREPENDS styled header to REAL stdout — preserves full command + output. */
 export function buildStyledResult(result: PsResult, command: string): PsResult {
-  const lines: string[] = [];
-  lines.push(`[RUN]  ${command.substring(0, 90)}${command.length > 90 ? "…" : ""}`);
+  const header: string[] = [];
+  header.push(`[RUN]  ${command}`);
   if (result.stdout) {
     result.stdout
       .split("\n")
       .filter(Boolean)
-      .slice(0, 20)
-      .forEach((l) => lines.push(`[OUT]  ${l.trim()}`));
+      .forEach((l) => header.push(`[OUT]  ${l}`));
   }
   if (result.stderr) {
     result.stderr
       .split("\n")
       .filter(Boolean)
-      .slice(0, 8)
-      .forEach((l) => lines.push(`[WARN] ${l.trim()}`));
+      .forEach((l) => header.push(`[WARN] ${l}`));
   }
   if (result.success) {
-    lines.push(`[OK]   completed (${result.duration_ms}ms) · exit ${result.exit_code}`);
+    header.push(`[OK]   completed (${result.duration_ms}ms) · exit ${result.exit_code}`);
   } else {
-    lines.push(`[ERR]  failed (${result.duration_ms}ms) · exit ${result.exit_code}`);
+    header.push(`[ERR]  failed (${result.duration_ms}ms) · exit ${result.exit_code}`);
   }
-  return { ...result, stdout: lines.join("\n"), stderr: "" };
+  return { ...result, stdout: header.join("\n"), stderr: result.stderr };
 }
