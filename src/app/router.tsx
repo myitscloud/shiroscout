@@ -17,8 +17,6 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 // Each route file exports a named Component — import them eagerly here.
 import { Component as HomeRoute } from "@/app/routes/home";
 import { Component as DesktopHealthRoute } from "@/app/routes/desktop-health";
-import { Component as TestHealthRoute } from "@/app/routes/test-health";
-import { Component as TestHealthOptimizedRoute } from "@/app/routes/test-health-optimized";
 import { Component as QuickFixesRoute } from "@/app/routes/quick-fixes";
 import { Component as ServicesRoute } from "@/app/routes/services";
 import { Component as NetworkRoute } from "@/app/routes/network";
@@ -280,7 +278,6 @@ const routeTitles: Record<string, string> = {
   "/integrations/tickets": "Tickets",
   "/integrations/custom-webhooks": "Custom Webhooks",
   "/settings": "Settings",
-  "/test-health-optimized": "Health Test ⚡ Optimized",
 };
 
 // ─── Wrapper that sets page title ─────────────────────────────────────────
@@ -323,8 +320,6 @@ const createAppRouter = () =>
 
         // ── Fix It ────────────────────────────────────────
         route("/fix/desktop-health", DesktopHealthRoute),
-        route("/test-health", TestHealthRoute),
-        route("/test-health-optimized", TestHealthOptimizedRoute),
         route("/fix/quick-fixes", QuickFixesRoute),
         route("/fix/services", ServicesRoute),
         route("/fix/network", NetworkRoute),

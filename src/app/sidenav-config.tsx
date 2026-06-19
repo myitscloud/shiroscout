@@ -43,8 +43,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       item("Dashboard", "/dashboard", DashboardIcon),
       item("Desktop Health", "/fix/desktop-health", QuickFixesIcon),
-      item("🧪 Health Test", "/test-health", QuickFixesIcon, { text: "TEST", variant: "warn" }),
-      item("⚡ Health Opt", "/test-health-optimized", QuickFixesIcon, { text: "OPT", variant: "info" }),
     ],
   },
   {
