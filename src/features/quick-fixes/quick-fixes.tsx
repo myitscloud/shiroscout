@@ -209,7 +209,6 @@ const FIX_GROUPS: FixGroup[] = [
     buttons: [
       { label: "List Optional Features", cmd: "Get-WindowsOptionalFeature -Online | Where State -eq 'Enabled' | Select FeatureName | Sort FeatureName", variant: "success", info: "Lists all currently enabled Windows Optional Features. Read-only." },
       { label: "Enable .NET 3.5", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'NetFx3' -All", variant: "warning", info: "Installs the .NET Framework 3.5 (includes 2.0 and 3.0). May prompt for Windows installation media." },
-      { label: "Enable Telnet Client", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'TelnetClient'", variant: "warning", info: "Installs the Telnet client for testing raw TCP port connectivity." },
       { label: "Enable Hyper-V", cmd: "Enable-WindowsOptionalFeature -Online -FeatureName 'Microsoft-Hyper-V-All' -All", variant: "warning", info: "Enables Hyper-V hypervisor and management tools. Requires a reboot." },
       { label: "Enable WSL", cmd: "Start-Process wsl -ArgumentList '--install' -Verb RunAs", variant: "warning", info: "Installs Windows Subsystem for Linux with the default Ubuntu distribution." },
       { label: "Open Features Wizard", cmd: "Start-Process optionalfeatures.exe", variant: "success", info: "Opens the Turn Windows Features On or Off wizard." },
