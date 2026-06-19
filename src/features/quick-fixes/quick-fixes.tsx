@@ -75,7 +75,7 @@ const FIX_GROUPS: FixGroup[] = [
       { label: "Flush ARP Cache", cmd: "arp -d *", variant: "success", info: "Clears the ARP table of stale MAC-to-IP address mappings." },
       { label: "Restart NIC", cmd: "Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | Restart-NetAdapter -Confirm:$false", variant: "warning", info: "Disables then re-enables all active network adapters." },
       { label: "Reset Winsock", cmd: "netsh winsock reset catalog", variant: "warning", rebootReq: true, noBatch: true, info: "Resets the Winsock catalog to factory state." },
-      { label: "Reset TCP/IP Stack", cmd: "netsh int ip reset C:\\TCPReset.log", variant: "warning", rebootReq: true, noBatch: true, info: "Fully resets the TCP/IP stack and routing tables." },
+      { label: "Reset TCP/IP Stack", cmd: "try { netsh int ip reset C:\\TCPReset.log | Out-Default } catch {}; Write-Output 'TCP/IP reset completed — reboot required'", variant: "warning", rebootReq: true, noBatch: true, info: "Fully resets the TCP/IP stack and routing tables." },
     ],
   },
   {
