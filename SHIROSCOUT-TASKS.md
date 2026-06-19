@@ -17,13 +17,14 @@
 | 2026-06-17 | **P0: Cards disappearing after 30s FIXED**: Added `-Depth 4` to `ConvertTo-Json` in batched PS script. Default `-Depth 2` truncated nested hashtable objects to `System.Collections.Hashtable` strings → broken JSON → `serde_json::unwrap_or_default()` returned `[]` → UI cleared all cards. Gemini confirmed diagnosis. | **NEXT**: Test Desktop Health page in dev, then P1 dead code cleanup | 15% |
 | 2026-06-18 | **Extended Desktop Health debugging session**: Tried ForEach-Object -Parallel (scope isolation broke results), -EncodedCommand (same issue), Start-Job timeouts (hung), simple inline scripts. Ultimately reverted to working HEAD batched sequential version. Key finding: `safeInvoke("run_health_snapshot")` returns empty array `[]` every time — confirmed by test page at `/test-health`. PS script never produces terminal output. Root cause TBD — likely the batched script exceeding -Command arg limit or silent PS failure. **Gemini MCP Router tested and working** with gemini-2.5-pro model. Added test page `/test-health` with simple ✅/❌ list. | **NEXT**: Debug why `run_health_snapshot` returns empty results — start by reading `health_snapshot.rs` and checking that the PS script actually executes | 57% |
 | 2026-06-18 | **P0 ROOT CAUSE FOUND & FIXED**: `health_snapshot.rs` line 1125 had `current_value=$np` where `$np` is an integer enum → number instead of string → `serde_json::from_str` failed silently → `unwrap_or_default()` returned `[]`. Fixed with `"$($np)"`. Also fixed Unicode `≥` encoding issue. Restyled Desktop Health page to match Dashboard colors (no yellow, no left accent bars, `ss.bgSurface` cards, white text). Added 25s timeout + visible error + Retry button. Test page now has two-column grid. | **NEXT**: P1 dead code cleanup (14 unused `check_*()` in `health_snapshot.rs`) | 28% |
+| 2026-06-19 | **P1 COMPLETE**: Removed 14 unused `check_*()` functions from `health_snapshot.rs` (1,007 lines removed, -80%). Also removed unused `use crate::rca;` import. `cargo check` now passes with zero warnings (was 14 dead_code warnings). | **NEXT**: P2 — Main chunk code splitting or fix unused `use base64` import in `ps.rs` | 12% |
 ---
 
 ## 🔄 Active Issues / Next Session
 
 | Priority | Issue | Detail |
 |----------|-------|--------|
-| 🟡 **P1** | Dead code cleanup | 14 individual `check_*()` functions in `health_snapshot.rs` are unused after batching — mark `#[allow(dead_code)]` or remove. |
+| ~~🟡 **P1**~~ | **Dead code cleanup — COMPLETE** | 14 unused `check_*()` functions removed from `health_snapshot.rs` (1,007 lines, -80%). `cargo check` now zero warnings. |
 | 🟢 **P2** | Desktop Health auto-scan toggle UX | Auto-scan toggle added with localStorage persistence. User-reported concern addressed — no background scans on app launch; Desktop Health only runs on page visit and respects auto-scan setting. |
 | 🟢 **P2** | Main chunk code splitting | ~1,120 kB main JS bundle — needs dynamic imports |
 | 🟢 **P2** | 19 dependabot vulnerabilities | 3 high, 13 moderate, 3 low on GitHub |

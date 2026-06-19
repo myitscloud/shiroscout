@@ -146,3 +146,19 @@
 | `src/features/desktop-health/desktop-health.tsx` | 160 | **Timeout fix**: 25s → 40s to handle CIM/WMI cold-start on first scan |
 | `src/features/desktop-health/DesktopHealthSimple.tsx` | All | **Updated**: Full 14-check PS script, two-column grid, type checking diagnostics |
 | `docs/desktop-health-empty-results-gotcha.md` | All | **Created**: Root cause documentation (~15 hour debug saga) |
+
+---
+
+## 2026-06-19 — P1: Dead Code Cleanup — Removed 14 Unused `check_*()` Functions from `health_snapshot.rs`
+
+| File | Lines | Description |
+|------|-------|-------------|
+| `src-tauri/src/health_snapshot.rs` | 52-1008 | **REMOVED**: 14 individual `check_*()` functions (check_firewall, check_bitlocker, check_defender, check_disk_space, check_smart, check_uac, check_windows_update, check_system_restore, check_secure_boot, check_tpm, check_network_profile, check_rdp, check_pending_reboot, check_activation) — all dead code after batched PS invocation replaced them. |
+| `src-tauri/src/health_snapshot.rs` | 25 | **REMOVED**: `use crate::rca;` import (no longer needed after removing individual check functions) |
+
+### Build Verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | `cargo check` | ✅ Zero warnings (was 14 dead_code warnings) |
+| TypeScript | no changes needed | ✅ N/A (no frontend changes) |
+| Line count | Before: 1259 lines → After: 252 lines | ✅ -80% (1,007 lines removed) |

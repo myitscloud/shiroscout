@@ -4,7 +4,7 @@
 
 ---
 
-## Current State — 2026-06-18 (End of Session - Fix Round 2)
+## Current State — 2026-06-19 (P1: Dead Code Cleanup Complete)
 
 ### What's Working
 - Project builds and runs (Tauri v2 + React 18 + Vite)
@@ -21,19 +21,27 @@
 - **Gemini MCP server installed** in Cline settings
 - **Test page** at `/test-health` with 3-button diagnostic (Scan, Simple PS, Health PS Script)
 - **Desktop Health restyled** to match Dashboard palette (`ss.bgSurface` cards, white text, no yellow, no accent bars)
+- **P1 COMPLETE**: 14 unused `check_*()` functions removed (1,007 lines, `health_snapshot.rs` now 252 lines, -80%)
+- **Zero Rust warnings**: `cargo check` passes clean
 
 ### Build Health
-- Rust: `cargo check` passes (14 dead-code warnings from unused `check_*()` — P1 task)
+- Rust: `cargo check` passes with **zero warnings** (previously 14 dead-code warnings)
 - TypeScript: `tsc --noEmit` passes
-- Vite: 1186 modules, builds clean
+- Vite: modules build clean
 - Main chunk: ~1,145 kB (needs code splitting — P2)
 
 ### What Needs Attention Next Session
-- **P1**: 14 dead-code `check_*()` functions in `health_snapshot.rs` — mark `#[allow(dead_code)]` or remove
 - **P2**: Main bundle code splitting (dynamic imports)
 - **P2**: 19 GitHub dependabot vulnerabilities (3 high)
 - **P3**: Remove test page `/test-health` (keep for now for reference)
 - **P3**: Remove unused `use base64` import in `ps.rs`
+
+### Session Stats (2026-06-19 — P1 Dead Code Cleanup)
+- **14 unused `check_*()` functions removed** from `health_snapshot.rs`
+- **1,007 lines removed** (1259 → 252 lines, -80%)
+- **`use crate::rca;` removed** — no longer needed after removing individual check functions
+- **`cargo check`** now zero warnings (was 14 dead_code warnings)
+- **No TypeScript/frontend changes** needed — this was Rust-only cleanup
 
 ### Session Stats (2026-06-18 — Fix Round 2)
 - **P0 Root cause found**: `current_value=$np` in batched PS script (line 1125) — `$np` returns integer enum, not string → `serde_json` silent failure
@@ -51,4 +59,4 @@
 - [ ] Read SHIROSCOUT-TASKS.md
 - [ ] Check `git log --oneline -5`
 - [ ] Start dev server (`npm run tauri dev`)
-- [ ] **P1**: Mark 14 unused `check_*()` functions or remove them
+- [ ] **P2**: Main chunk code splitting or fix unused `use base64` import in `ps.rs`
