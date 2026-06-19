@@ -442,7 +442,9 @@ export default function FixLibrary() {
   const [runMap, setRunMap] = useState<RunMap>({});
 
   useEffect(() => { setRunMap({}); }, [pcName]);
-  const trackPs = useTrackPs({ page: "fix-library", timeoutSecs: 30 });
+  // Default 90s timeout — accommodates longer commands like powercfg /energy (~60s),
+  // CHKDSK, SFC, DISM RestoreHealth. Most quick commands finish in 1-3s.
+  const trackPs = useTrackPs({ page: "fix-library", timeoutSecs: 90 });
 
   // Session recorder — may be null if SessionProvider not mounted
   let sessionCtx: ReturnType<typeof useSessionContext> | null = null;
