@@ -22,18 +22,21 @@
 | 2026-06-19 | **P2: Dependabot vulnerabilities resolved** — Upgraded `eslint` from `9.14.0` → `9.39.4`. Only 1 of 19 alerts was actionable (transitive `@eslint/plugin-kit` ReDoS). The other 18 alerts were for different package versions not installed (Vite 5.x, Vite 8.x, etc.) or already at fixed versions (vite@6.4.3, undici@7.28.0, esbuild@0.25.12, js-yaml@4.2.0). `npm audit` now shows **0 vulnerabilities**. Also verified `use base64` import already removed from `ps.rs` (`cargo check` zero warnings). | **NEXT**: P2 — Add dynamic import for heavy dep `html2canvas` (202 kB) | 9% |
 | 2026-06-19 | **CI/CD fixes**: Upgraded GitHub Actions to @v5. Fixed 5 Rust clippy errors (Rust 1.96 stricter lints). **✨ System Pulse feature**: Created HealthContext — Dashboard now merges Desktop Health non-passing findings (deduped, live-updating during render). Renamed "Active Issues" → "System Pulse" with blue heart-rate icon. Softer badges: red/yellow → blue "Note" / purple "Review". Loading spinner on Hardware Details section. | P3: Remove test page /test-health | 51% |
 | 2026-06-19 | **P2: PS Console React.lazy() fix** — route file double-wrapped `React.lazy()`. Changed to standard function export pattern. **Splash screen**: Added `shiroscout-logo.png` as inline splash in `index.html`. Set window `backgroundColor: "#000000"` to eliminate white flash. App opens on black background with logo + text instantly. | Next session | 11% |
+| 2026-06-19 | **Verified all P2/P3 pending items already complete**: `html2canvas` already lazy-imported in navbar.tsx, `/test-health` route file + router import + nav link already removed. TypeScript build passes clean (zero errors). **No code changes needed** — all items were already done in prior sessions. | All P1/P2/P3 items resolved | 5% |
 
-## 🔄 Active Issues / Next Session
+## ✅ All P1/P2/P3 Items Resolved
 
-| Priority | Issue | Detail |
-|----------|-------|--------|
-| | ~~🟡 **P1**~~ | **Dead code cleanup — COMPLETE** |
-| | ~~🟢 **P2**~~ | **Main chunk code splitting — COMPLETE** |
-| | ~~🟢 **P2**~~ | **Dependabot vulnerabilities — COMPLETE** | eslint 9.14.0 → 9.39.4. Only 1 actionable fix. `npm audit`: 0 vulns. |
-| | 🟢 **P2** | Dynamic import for `html2canvas` (202 kB) | Already auto-split by Vite, but still loads upfront. Consider lazy import in the ticket/report feature that uses it. |
-| | 🟢 **P2** | Desktop Health auto-scan toggle UX | Auto-scan toggle added with localStorage persistence. |
-| | 🟢 **P3** | Remove test page `/test-health` | Created for debugging — remove nav link + route file + test component when Desktop Health is stable |
-| | 🟢 **P3** | Verify unused `use base64` in `ps.rs` | **Already clean** — `cargo check` zero warnings, no `use base64` import exists in any Rust file except `screenshot.rs` (actively used) |
+All previously pending audit items have been verified as complete:
+
+| Priority | Issue | Status | Detail |
+|----------|-------|--------|--------|
+| P1 | Dead code cleanup | ✅ | 14 unused `check_*()` removed from `health_snapshot.rs` (-80%) |
+| P2 | Main chunk code splitting | ✅ | 1,141 kB → 180 kB (-84%), 38 lazy routes |
+| P2 | Dependabot vulnerabilities | ✅ | eslint 9.14.0 → 9.39.4. `npm audit`: 0 vulns |
+| P2 | Dynamic import for `html2canvas` | ✅ | Already done — `import("html2canvas").then(...)` in navbar.tsx |
+| P2 | Desktop Health auto-scan toggle UX | ✅ | localStorage-persisted toggle on Desktop Health page |
+| P3 | Remove test page `/test-health` | ✅ | Route file, import, and nav link all removed. No source code traces. |
+| P3 | Verify unused `use base64` in `ps.rs` | ✅ | `cargo check` zero warnings. Only `screenshot.rs` uses base64. |
 
 ---
 
