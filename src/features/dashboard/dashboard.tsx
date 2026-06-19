@@ -31,32 +31,40 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [stats, setStats] = useState<MachineStats | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
-  const [issues, setIssues] = useState<Issue[]>([]);
+  const [rawPsIssues, setRawPsIssues] = useState<Issue[]>([]);
   const [issuesLoading, setIssuesLoading] = useState(true);
   const [attest, setAttest] = useState<AttestResult | null>(null);
   const [hw, setHw] = useState<SysHardware | null>(null);
   const healthCtx = useHealthContext();
 
   /**
-   * Map a Desktop Health finding to an Issue for the Active Issues card.
-   * Non-passing findings become warnings/errors based on severity.
+   * Compute the final merged issues list during render.
+   * Merges raw PS issues with non-passing Desktop Health findings.
+   * React re-runs this on every render, so it always reflects latest data
+   * from BOTH sources — no timing issues with effects.
    */
-  function healthFindingToIssue(f: import("@/lib/tauri-commands").HealthFinding): Issue {
-    if (f.severity === "L3") {
-      // L3 = needs review → purple badge
-      return {
-        label: `${f.title} — ${f.description.substring(0, 60)}`,
-        badge: "Review",
-        variant: "purple",
-      };
+  const issues: Issue[] = (() => {
+    // Start with raw PS issues
+    const merged = [...rawPsIssues];
+
+    // Dedup by label, then append non-passing Desktop Health findings
+    const psLabels = new Set(merged.map((i) => i.label));
+    for (const f of healthCtx.findings) {
+      if (f.passed) continue; // only non-passing findings
+      const label = `${f.title} — ${f.description.substring(0, 60)}`;
+      if (!psLabels.has(label)) {
+        const isReview = f.severity === "L3";
+        merged.push({
+          label,
+          badge: isReview ? "Review" : "Note",
+          variant: isReview ? "purple" : "info",
+        });
+        psLabels.add(label);
+      }
     }
-    // L1/L2 non-passing → info/blue badge (advisory, not alarming)
-    return {
-      label: `${f.title} — ${f.description.substring(0, 60)}`,
-      badge: "Note",
-      variant: "info",
-    };
-  }
+
+    return merged;
+  })();
 
   // Load + poll stats every 30s
   useEffect(() => {
@@ -89,34 +97,9 @@ export default function Dashboard() {
       .catch(() => {});
   }, [pcName]);
 
-  /**
-   * Merge PS-based issues with Desktop Health findings.
-   * Dedup by label — only non-passing Desktop Health findings are included.
-   * Passing findings ("OK") are excluded since they mean "no issue".
-   */
-  function mergeIssues(
-    psIssues: Issue[],
-    healthFindings: import("@/lib/tauri-commands").HealthFinding[],
-  ): Issue[] {
-    // Start with PS issues
-    const merged = [...psIssues];
-
-    // Only include NON-passing Desktop Health findings (skip passing ones)
-    const psLabels = new Set(psIssues.map((i) => i.label));
-    for (const f of healthFindings) {
-      if (f.passed) continue; // skip — not an active issue
-      const issue = healthFindingToIssue(f);
-      if (!psLabels.has(issue.label)) {
-        merged.push(issue);
-        psLabels.add(issue.label);
-      }
-    }
-
-    return merged;
-  }
-
-  // Load issues on PC change — also re-fetches when Desktop Health
-  // scan completes so System Pulse always reflects latest findings.
+  // Load raw PS issues on PC change.
+  // The `issues` variable is computed during render (see above), merging
+  // rawPsIssues with healthCtx.findings — no effect-based merge needed.
   useEffect(() => {
     if (!pcName) return;
     let cancelled = false;
@@ -126,9 +109,7 @@ export default function Dashboard() {
         const r = await runPs(ISSUES_PS, undefined, 20);
         if (r.success && r.stdout && !cancelled) {
           const raw = JSON.parse(r.stdout.trim());
-          const psIssues = (Array.isArray(raw) ? raw : [raw]) as Issue[];
-          // Merge with Desktop Health findings
-          setIssues(mergeIssues(psIssues, healthCtx.findings));
+          setRawPsIssues((Array.isArray(raw) ? raw : [raw]) as Issue[]);
         }
       } catch {
         /* keep empty */
@@ -141,17 +122,7 @@ export default function Dashboard() {
       .then(setAttest)
       .catch(() => setAttest(null));
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pcName, healthCtx.findings]);
-
-  // Re-merge when Desktop Health findings update — the main loadIssues
-  // useEffect above also triggers on healthCtx.findings changes, so this
-  // catch-all ensures even if the PS call fails we still merge health data.
-  useEffect(() => {
-    if (!pcName) return;
-    setIssues((prev) => mergeIssues(prev, healthCtx.findings));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [healthCtx.findings, pcName]);
+  }, [pcName]);
 
   function handleAnalyzeAI() {
     addLog("log-ai", "[AI] Initiating log collection and analysis…");
