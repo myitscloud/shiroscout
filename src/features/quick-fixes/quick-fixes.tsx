@@ -107,7 +107,6 @@ const FIX_GROUPS: FixGroup[] = [
       { label: "Restart DNS Client", cmd: "try { Restart-Service Dnscache -Force } catch { try { sc.exe stop Dnscache 2>$null; sc.exe start Dnscache 2>$null } catch {} }; Write-Output 'DNS Client restart completed'", variant: "warning", info: "Restarts the Dnscache service. Requires admin rights on some systems." },
       { label: "Restart Windows Update", cmd: "Restart-Service wuauserv -Force", variant: "warning", info: "Restarts the Windows Update service." },
       { label: "Restart BITS", cmd: "Restart-Service BITS -Force", variant: "warning", info: "Restarts Background Intelligent Transfer Service." },
-      { label: "Restart RPC", cmd: "Restart-Service RpcSs -Force", variant: "warning", noBatch: true, info: "Restarts Remote Procedure Call." },
       { label: "Restart WMI", cmd: "Restart-Service winmgmt -Force", variant: "warning", info: "Restarts Windows Management Instrumentation." },
     ],
   },
