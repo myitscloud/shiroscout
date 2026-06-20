@@ -3,6 +3,8 @@ import { ActivityLogBar } from "./activity-log-bar";
 import { ShiroNavbar } from "./navbar";
 import { ShiroSidenav } from "./sidenav";
 import { TerminalPanel } from "./terminal-panel";
+import { TargetProvider } from "@/features/host-management/TargetContext";
+import { TargetBar } from "@/features/host-management/TargetBar";
 
 interface ShiroLayoutProps {
   children: ReactNode;
@@ -13,9 +15,13 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
   const [termExpanded, setTermExpanded] = useState(false);
 
   return (
+    <TargetProvider>
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-background">
       {/* Top Navbar */}
       <ShiroNavbar />
+
+      {/* Target Bar — persistent hostname/discovery bar */}
+      <TargetBar />
 
       {/* Main Content Area */}
       <div className="flex flex-1 overflow-hidden">
@@ -40,5 +46,6 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
         onToggle={() => setLogExpanded(!logExpanded)}
       />
     </div>
+    </TargetProvider>
   );
 }

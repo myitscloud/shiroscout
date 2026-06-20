@@ -24,7 +24,6 @@ import type { LedColor } from "./navbar-types";
 import { Led, LedSep } from "./navbar/Led";
 import { NavBtn } from "./navbar/NavBtn";
 import { NetworkPopover } from "./navbar/NetworkPopover";
-import { FindPcPopover } from "./navbar/FindPcPopover";
 
 // ─── Main navbar ──────────────────────────────────────────────
 export function ShiroNavbar() {
@@ -35,7 +34,6 @@ export function ShiroNavbar() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [localPcName, setLocalPcName] = useState(pcName);
   const [showNetPopover, setShowNetPopover] = useState(false);
-  const [showFindPc, setShowFindPc] = useState(false);
   const [wsFeatures, setWsFeatures] = useState<WorkstationFeatures | null>(null);
 
   useEffect(() => {
@@ -98,43 +96,43 @@ export function ShiroNavbar() {
   // ── LED tooltips ────────────────────────────────────────────
   const onlineTip =
     env.online === "checking"
-      ? "Checking connection…"
+      ? "Checking connection..."
       : env.online === "offline"
-        ? `✖ Unreachable\nTarget: ${pcName}`
-        : `● ${env.online === "slow" ? "Slow" : "Online"} — ${networkInfo.ping_ms || env.latency}ms\nTarget: ${pcName}${networkInfo.ipv4 ? `\nIP: ${networkInfo.ipv4}` : ""}`;
+        ? `X Unreachable\nTarget: ${pcName}`
+        : `O ${env.online === "slow" ? "Slow" : "Online"} \u2014 ${networkInfo.ping_ms || env.latency}ms\nTarget: ${pcName}${networkInfo.ipv4 ? `\nIP: ${networkInfo.ipv4}` : ""}`;
 
   const domainTip =
     env.envType === "checking"
-      ? "Detecting environment…"
+      ? "Detecting environment..."
       : env.envType === "workgroup"
-        ? "● Not domain joined (workgroup)\nAD/SCCM tools locked"
+        ? "O Not domain joined (workgroup)\nAD/SCCM tools locked"
         : env.envType === "azure"
-          ? `● Azure AD / Entra ID\nTenant: ${env.domainName}`
-          : `● AD Domain joined\nDomain: ${env.domainName}${networkInfo.fqdn ? `\nFQDN: ${networkInfo.fqdn}` : ""}`;
+          ? `O Azure AD / Entra ID\nTenant: ${env.domainName}`
+          : `O AD Domain joined\nDomain: ${env.domainName}${networkInfo.fqdn ? `\nFQDN: ${networkInfo.fqdn}` : ""}`;
 
   const sccmTip = wsFeatures
     ? wsFeatures.sccmInstalled
-      ? "● SCCM/ConfigMgr client detected\nCcmExec directory or service found"
-      : "● SCCM client not installed\nCcmExec not found"
-    : "Checking SCCM status…";
+      ? "O SCCM/ConfigMgr client detected\nCcmExec directory or service found"
+      : "O SCCM client not installed\nCcmExec not found"
+    : "Checking SCCM status...";
 
   const wsTip = wsFeatures
     ? wsFeatures.workstation === "workgroup"
-      ? "● Workgroup PC — standalone machine"
-      : "● Domain-joined workstation"
-    : "Checking workstation…";
+      ? "O Workgroup PC \u2014 standalone machine"
+      : "O Domain-joined workstation"
+    : "Checking workstation...";
 
   const rdpTip = wsFeatures
     ? wsFeatures.rdpEnabled
-      ? "● Remote Desktop enabled\nPort 3389 accessible"
-      : "● Remote Desktop disabled\nEnable via System Properties → Remote"
-    : "Checking RDP status…";
+      ? "O Remote Desktop enabled\nPort 3389 accessible"
+      : "O Remote Desktop disabled\nEnable via System Properties -> Remote"
+    : "Checking RDP status...";
 
   const psRemTip = wsFeatures
     ? wsFeatures.psRemotingEnabled
-      ? "● PowerShell Remoting enabled\nWinRM running"
-      : "● PSRemoting disabled\nRun: Enable-PSRemoting -Force"
-    : "Checking PSRemoting status…";
+      ? "O PowerShell Remoting enabled\nWinRM running"
+      : "O PSRemoting disabled\nRun: Enable-PSRemoting -Force"
+    : "Checking PSRemoting status...";
 
   // ── Input handlers ──────────────────────────────────────────
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -162,22 +160,13 @@ export function ShiroNavbar() {
   const ss_ = String(secs % 60).padStart(2, "0");
 
   const toggleNetPopover = useCallback(() => setShowNetPopover((p) => !p), []);
-  const toggleFindPc = useCallback(() => setShowFindPc((p) => !p), []);
-
-  function handleFindPcSelect(name: string) {
-    setLocalPcName(name);
-    setPcName(name);
-    addLog("log-info", `[TARGET] Switching to: ${name}`);
-    recheck();
-    setShowFindPc(false);
-  }
 
   // ── Session recorder context ──────────────────────────────────
   let sessionCtx: { exportHtml: () => Promise<string>; exportJson: () => Promise<string>; started: boolean } | null = null;
   try {
     sessionCtx = useSessionContext();
   } catch {
-    // SessionProvider not mounted — export button will be disabled
+    // SessionProvider not mounted \u2014 export button will be disabled
   }
 
   const updater = useUpdateChecker();
@@ -273,7 +262,7 @@ export function ShiroNavbar() {
             <input
               onChange={(e) => setLocalPcName(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={checking ? "Detecting…" : "PC Name or IP"}
+              placeholder={checking ? "Detecting..." : "PC Name or IP"}
               ref={inputRef}
               style={{
                 background: "none", border: "none", outline: "none",
@@ -281,16 +270,6 @@ export function ShiroNavbar() {
               }}
               value={localPcName}
             />
-            <button onClick={toggleFindPc} style={{
-              background: showFindPc ? ss.bgActive : "none",
-              border: `1px solid ${showFindPc ? ss.border : "transparent"}`, borderRadius: 4,
-              width: 20, height: 20, display: "flex", alignItems: "center", justifyContent: "center",
-              cursor: "pointer", flexShrink: 0, color: showFindPc ? ss.accentBlue : ss.textMuted, transition: "all .15s",
-            }} title="Find PC on network">
-              <svg fill="none" height="11" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="11">
-                <circle cx="11" cy="11" r="8" /><line x1="21" x2="16.65" y1="21" y2="16.65" />
-              </svg>
-            </button>
             <button onClick={toggleNetPopover} style={{
               background: showNetPopover ? ss.bgActive : "none",
               border: `1px solid ${showNetPopover ? ss.border : "transparent"}`, borderRadius: 4,
@@ -302,7 +281,6 @@ export function ShiroNavbar() {
               </svg>
             </button>
           </div>
-          {showFindPc && <FindPcPopover envType={env.envType} onClose={() => setShowFindPc(false)} onSelect={handleFindPcSelect} />}
           {showNetPopover && <NetworkPopover onClose={() => setShowNetPopover(false)} />}
         </div>
 
@@ -349,7 +327,7 @@ export function ShiroNavbar() {
             <polyline points="21 3 21 9 15 9" />
             <polyline points="3 21 3 15 9 15" />
           </svg>
-          {checking ? "Checking…" : "Re-check"}
+          {checking ? "Checking..." : "Re-check"}
         </button>
 
         <div style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }} />
@@ -357,7 +335,7 @@ export function ShiroNavbar() {
         {/* RDP Launch */}
         <NavBtn
           onClick={() => {
-            addLog("log-info", "[RDP] Launching Remote Desktop client…");
+            addLog("log-info", "[RDP] Launching Remote Desktop client...");
             launchRdp().catch((err) => addLog("log-err", `[RDP] Failed to launch: ${err}`));
           }}
           variant="blue"
@@ -378,7 +356,7 @@ export function ShiroNavbar() {
               addLog("log-err", "[Screenshot] Main content area not found");
               return;
             }
-            addLog("log-info", "[Screenshot] Capturing full page…");
+            addLog("log-info", "[Screenshot] Capturing full page...");
             import("html2canvas").then(({ default: html2canvas }) => {
               html2canvas(main, {
                 scrollY: 0,

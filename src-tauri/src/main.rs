@@ -23,6 +23,9 @@ mod cmd_catalog;
 mod health_snapshot;
 mod screenshot;
 mod session_recorder;
+mod discovery;
+mod credentials;
+mod scan;
 
 
 use ps::{PsOptions, PsResult};
@@ -2596,6 +2599,8 @@ fn main() {
                 std::path::PathBuf::from("C:\\ShiroScout_Logs"),
             ),
         })
+        .manage(credentials::CredentialStore::new())
+        .manage(discovery::HostHistory::new())
 
         .setup(|app| {
             let db_path = std::path::PathBuf::from("C:\\ShiroScout_Logs\\db\\shiroscout.db");
@@ -2794,6 +2799,19 @@ Write-Output "PS_WARMUP_OK""#;
             session_query_events,
             session_export_html,
             session_export_json,
+            // â”€â”€ Discovery / Hostname / Credentials â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            discovery::discover_target,
+            discovery::check_readiness,
+            discovery::get_host_history,
+            discovery::add_host_to_history,
+            discovery::clear_host_history,
+            credentials::store_credential,
+            credentials::get_credential_username,
+            credentials::clear_credential,
+            credentials::has_credential,
+            credentials::list_credential_targets,
+            scan::run_scan,
+            scan::bootstrap_target,
         ])
 
 

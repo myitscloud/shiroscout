@@ -78,14 +78,39 @@
 - **P3: `/test-health` route removal** — Already removed. No route file, router import, or nav link exists in source code. TypeScript build passes with zero errors.
 
 ### Context used
-- ~11% (11:18 AM–1:24 PM, ~2 hours) + ~5% (5:05 PM, verification)
-</file_content>
-<task_progress>
-- [x] Session ritual complete
-- [x] PS Console React.lazy() double-wrap fix
-- [x] Splash screen configured
-- [x] SHIROSCOUT-TASKS.md updated
-- [ ] PROGRESS.md updated
-- [ ] MODIFICATION-LOG.md updated
-- [ ] Commit and push
-</task_progress>
+- ~11% (11:18 AM-1:24 PM, ~2 hours) + ~5% (5:05 PM, verification)
+
+---
+
+## Session 2026-06-20 (Session 4) — TargetBar + Discovery System
+
+### What was done
+- **Phase 1: TargetBar + Discovery System — COMPLETE**
+- Created 6 new Rust backend files:
+  - `discovery.rs` — triage/discovery engine (WinRM first, DCOM fallback, port probing, host history)
+  - `credentials.rs` — secure in-memory credential store (per-target)
+  - `scan.rs` — hardware/software scanning + bootstrap via -EncodedCommand
+- Created 3 PowerShell scripts:
+  - `discover.ps1` — triage: ping, port 445 fallback, port probing (135/445/5985/5986/3389), WinRM→DCOM, domain/workgroup detection
+  - `scan.ps1` — hardware/software inventory (manufacturer, CPU, RAM, disks, OS, network, software)
+  - `bootstrap.ps1` — remote WinRM + registry + network config
+  - `readiness.ps1` — comprehensive remote connectivity check (DNS, ICMP, ports, WSMan, CIM, DCOM)
+- Created 3 React frontend files:
+  - `TargetContext.tsx` — React context for target state
+  - `TargetBar.tsx` — persistent target bar (autocomplete, status dots, credential prompt, scan results, remediation helper with copy-to-clipboard)
+- Modified:
+  - `layout.tsx` — integrated TargetBar + TargetProvider
+  - `navbar.tsx` — removed FindPcPopover
+  - `tauri-commands.ts` — added 15 new invoke wrappers
+  - `main.rs` — registered all new modules and commands
+  - `Capabilities` — verified correct
+
+### Files fixed
+- `scan.rs` — fixed temp file locking bug (used -EncodedCommand instead of -File/-Command)
+- Verified `cargo check` passes with 0 warnings, `tsc --noEmit` passes with 0 errors
+
+### Known issues
+- Dashboard still has 30-second auto-refresh timer (to be disabled)
+
+### Context used
+- ~48% (9:01 AM-11:47 AM, ~2.75 hours)

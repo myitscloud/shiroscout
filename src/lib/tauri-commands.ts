@@ -1031,4 +1031,91 @@ export async function sessionExportJson(): Promise<string> {
   return safeInvoke<string>("session_export_json");
 }
 
+// ── Discovery / Hostname / Credentials ─────────────────────────
+
+export interface DiscoveryResult {
+  TargetType: string;
+  Status: string;
+  RequiresCreds: boolean;
+  Message: string;
+  DomainName?: string;
+  OpenPorts: number[];
+}
+
+export interface ScanResult {
+  success: boolean;
+  output: string;
+  error?: string;
+}
+
+/** Run triage discovery on a target hostname/IP. */
+export async function discoverTarget(
+  target: string,
+): Promise<DiscoveryResult> {
+  return safeInvoke<DiscoveryResult>("discover_target", { target });
+}
+
+/** Run comprehensive remote readiness checks (DNS, ICMP, ports, WSMan, CIM, DCOM). */
+export async function checkReadiness(
+  target: string,
+): Promise<Record<string, unknown>> {
+  return safeInvoke<Record<string, unknown>>("check_readiness", { target });
+}
+
+/** Get hostname search history. */
+export async function getHostHistory(): Promise<string[]> {
+  return safeInvoke<string[]>("get_host_history");
+}
+
+/** Add a hostname to search history. */
+export async function addHostToHistory(target: string): Promise<void> {
+  return safeInvoke<void>("add_host_to_history", { target });
+}
+
+/** Clear all hostname history. */
+export async function clearHostHistory(): Promise<void> {
+  return safeInvoke<void>("clear_host_history");
+}
+
+/** Store credentials for a target. */
+export async function storeCredential(
+  target: string,
+  username: string,
+  password: string,
+): Promise<void> {
+  return safeInvoke<void>("store_credential", { target, username, password });
+}
+
+/** Get stored credential username for a target. */
+export async function getCredentialUsername(
+  target: string,
+): Promise<string | null> {
+  return safeInvoke<string | null>("get_credential_username", { target });
+}
+
+/** Clear stored credentials for a target. */
+export async function clearCredential(target: string): Promise<void> {
+  return safeInvoke<void>("clear_credential", { target });
+}
+
+/** Check if credentials exist for a target. */
+export async function hasCredential(target: string): Promise<boolean> {
+  return safeInvoke<boolean>("has_credential", { target });
+}
+
+/** List all targets with stored credentials. */
+export async function listCredentialTargets(): Promise<string[]> {
+  return safeInvoke<string[]>("list_credential_targets");
+}
+
+/** Run hardware/software scan on a target. */
+export async function runScan(target: string): Promise<ScanResult> {
+  return safeInvoke<ScanResult>("run_scan", { target });
+}
+
+/** Bootstrap a target (enable WinRM, set registry, set private network). */
+export async function bootstrapTarget(target: string): Promise<ScanResult> {
+  return safeInvoke<ScanResult>("bootstrap_target", { target });
+}
+
 

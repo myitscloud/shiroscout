@@ -277,3 +277,41 @@ Both pending tasks were verified as already complete — **no code changes were 
 | `SHIROSCOUT-TASKS.md` | Added session log entry, replaced Active Issues with ✅ All Resolved table |
 | `PROGRESS.md` | Added verification results to Session 3 section |
 | `MODIFICATION-LOG.md` | This entry |
+
+## 2026-06-20 (Session 4) — TargetBar + Discovery System (Phase 1)
+
+### New Rust Backend Files
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/src/discovery.rs` | ~120 | **ADDED**: Triage/discovery engine with WinRM→DCOM fallback, port probing, host history management |
+| `src-tauri/src/credentials.rs` | ~100 | **ADDED**: Secure in-memory credential store per target hostname |
+| `src-tauri/src/scan.rs` | ~120 | **ADDED**: Hardware/software scanning + bootstrap via -EncodedCommand (no temp files) |
+
+### New PowerShell Scripts
+| File | Change |
+|------|--------|
+| `src-tauri/assets/discover.ps1` | **ADDED**: Triage — ping, port 445 fallback, port probing (135/445/5985/5986/3389), WinRM→DCOM, domain/workgroup detection |
+| `src-tauri/assets/scan.ps1` | **ADDED**: Hardware/software inventory (manufacturer, CPU, RAM, disks, OS, network, software) |
+| `src-tauri/assets/bootstrap.ps1` | **ADDED**: Remote WinRM + registry + network profile setup |
+| `src-tauri/assets/readiness.ps1` | **ADDED**: Comprehensive remote connectivity check (DNS, ICMP, ports, WSMan, CIM, DCOM) |
+
+### New React Frontend Files
+| File | Change |
+|------|--------|
+| `src/features/host-management/TargetContext.tsx` | **ADDED**: React context for target state management |
+| `src/features/host-management/TargetBar.tsx` | **ADDED**: Persistent target bar with autocomplete, status dots, credential prompt, scan results, remediation helper, remote readiness checks |
+
+### Modified Files
+| File | Change |
+|------|--------|
+| `src-tauri/src/main.rs` | **ADDED**: 3 new modules + 11 new Tauri commands + 2 managed states |
+| `src/app/layout.tsx` | **ADDED**: TargetProvider wrapper + TargetBar below navbar |
+| `src/app/navbar.tsx` | **REMOVED**: FindPcPopover import, state, toggle, button, and handler |
+| `src/lib/tauri-commands.ts` | **ADDED**: 15 new safeInvoke wrappers |
+| `src/features/host-management/TargetBar.tsx` | **FIXED**: Temp file locking → -EncodedCommand. **ADDED**: Collapsible scan results panel, remediation helper, copy-to-clipboard |
+
+### Build Verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | `cargo check` | ✅ Passed, 0 warnings |
+| TypeScript | `tsc --noEmit` | ✅ Passed, 0 errors |
