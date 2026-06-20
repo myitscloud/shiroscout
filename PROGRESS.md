@@ -114,3 +114,43 @@
 
 ### Context used
 - ~48% (9:01 AM-11:47 AM, ~2.75 hours)
+
+---
+
+## Session 2026-06-20 (Session 5) — TargetBar LED Cluster + Dashboard Fixes
+
+### What was done
+- **Dashboard 30s auto-polling DISABLED** — removed `setInterval(load, 30_000)`. Stats only load on mount + manual Refresh button.
+- **"Start New Session" button** added to dashboard — clears all state (stats, hardware, issues, attestation, target context, environment PC name, health findings).
+- **`clearFindings()` method** added to `HealthContext.tsx` — resets health scan data.
+- **TargetBar transformed** with READINESS LED cluster below the hostname row:
+  - 9 checks: DNS, ICMP, SMB, RDP, WinRM, DCOM, WSMan, CIM-WinRM, CIM-DCOM
+  - Per-check green (pass), orange (warn), red (fail) LEDs with glow effects
+  - Click-to-toggle info panels for orange/red LEDs (stays open — doesn't close on mouse leave)
+  - Pure PowerShell fix commands + Copy Command button + "Run on App Host/Remote Host" label
+  - ↻ re-check button to re-run readiness without full rediscovery
+- **WinRM-S (5986) port check removed** — always false on normal machines (requires certificates).
+- **CIM-WinRM and CIM-DCOM fixed for localhost** — added localhost detection (dot, localhost, ::1, hostname, local IPs). On localhost, uses direct CIM instead of remote WinRM/DCOM.
+- **`readiness.ps1` Fix fields cleaned** — all fix commands are now pure PowerShell only (no explanatory text).
+- **`ActionBtn.tsx`** — added `title` prop support.
+- **TargetBar.tsx unused import** — removed `DiscoveryResult`.
+
+### Files modified
+1. `src/features/dashboard/dashboard.tsx` — removed 30s auto-poll, added Start New Session button
+2. `src/features/dashboard/components/ActionBtn.tsx` — added `title` prop
+3. `src/features/health-context/HealthContext.tsx` — added `clearFindings()`
+4. `src/features/host-management/TargetBar.tsx` — LED cluster, click-to-toggle panels, pure fix commands
+5. `src-tauri/assets/readiness.ps1` — localhost detection, removed WinRM-S, cleaned fix commands
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| TypeScript | `tsc --noEmit` | ✅ Passed (0 errors) |
+| Vite | `npm run build` | ✅ Passed (1188 modules) |
+
+### Next priority
+- LED info panels UX improvements, test with remote target PC
+- CIM-WinRM/CIM-DCOM red LEDs on remote target — user needs to run Enable-PSRemoting on target
+
+### Context used
+- ~20% (11:55 AM-4:30 PM, ~4.5 hours)

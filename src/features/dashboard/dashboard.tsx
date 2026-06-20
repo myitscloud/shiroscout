@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { useHealthContext } from "@/features/health-context/HealthContext";
 import { useSs } from "@/features/shell/theme";
+import { useTarget } from "@/features/host-management/TargetContext";
 import {
   runPs,
   getAttestationStatus,
@@ -26,9 +27,10 @@ import { StatCard } from "./components/StatCard";
 // ─── Main Dashboard ───────────────────────────────────────────
 export default function Dashboard() {
   const ss = useSs();
-  const { env, pcName, recheck, checking, addLog, networkInfo } =
+  const { env, pcName, recheck, checking, addLog, networkInfo, setPcName } =
     useEnvironment();
   const navigate = useNavigate();
+  const { reset: resetTarget } = useTarget();
   const [stats, setStats] = useState<MachineStats | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
   const [rawPsIssues, setRawPsIssues] = useState<Issue[]>([]);
@@ -105,7 +107,7 @@ Ensure the username and password you are using in this app belong to a local Adm
     setHwLoading(true);
   }, [pcName]);
 
-  // Load + poll stats every 30s
+  // Load stats on mount + PC change (manual only — no auto-polling)
   useEffect(() => {
     if (!pcName) return;
     if (!isOnline && isOffline) return; // skip loading if target is offline
@@ -125,11 +127,7 @@ Ensure the username and password you are using in this app belong to a local Adm
       }
     }
     load();
-    const t = setInterval(load, 30_000);
-    return () => {
-      cancelled = true;
-      clearInterval(t);
-    };
+    return () => { cancelled = true; };
   }, [pcName, isOnline, isOffline, connectTarget, addLog]);
 
   // Load full system info (hardware details)
@@ -179,6 +177,24 @@ Ensure the username and password you are using in this app belong to a local Adm
   function handleAnalyzeAI() {
     addLog("log-ai", "[AI] Initiating log collection and analysis…");
     navigate("/ai/diagnostics");
+  }
+
+  function handleStartNewSession() {
+    addLog("log-info", "[DASH] Starting new session — clearing all data");
+    // Clear dashboard state
+    setStats(null);
+    setLastRefreshed(null);
+    setHw(null);
+    setRawPsIssues([]);
+    setIssuesLoading(true);
+    setHwLoading(true);
+    setAttest(null);
+    // Clear target context (hostname, discovery, creds, scan)
+    resetTarget();
+    // Clear environment (pcName, networkInfo)
+    setPcName("");
+    // Clear health context findings
+    healthCtx.clearFindings();
   }
 
   const ramPct = stats ? Math.round((stats.usedRAM / stats.totalRAM) * 100) : 0;
@@ -252,33 +268,55 @@ Ensure the username and password you are using in this app belong to a local Adm
             Dashboard
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            {pcName} —{" "}
-            {lastRefreshed
-              ? `Refreshed ${lastRefreshed.toLocaleTimeString("en-US", { hour12: false })} · auto-updates every 30s`
-              : "Loading…"}
+            {pcName
+              ? `${pcName} — ${
+                  lastRefreshed
+                    ? `Refreshed ${lastRefreshed.toLocaleTimeString("en-US", { hour12: false })}`
+                    : "Click Refresh to load"
+                }`
+              : "No target selected — enter a hostname in the bar above"}
           </div>
         </div>
-        <ActionBtn
-          onClick={checking ? undefined : () => recheck()}
-          variant={checking ? "checking" : "ghost"}
-        >
-          <svg
-            fill="none"
-            height="12"
-            stroke="currentColor"
-            strokeWidth="2"
-            style={{
-              animation: checking ? "ss-spin .8s linear infinite" : "none",
-            }}
-            viewBox="0 0 24 24"
-            width="12"
+        <div style={{ display: "flex", gap: 8 }}>
+          <ActionBtn
+            onClick={handleStartNewSession}
+            variant="ghost"
+            title="Clear all dashboard data and start fresh"
           >
-            <polyline points="23 4 23 10 17 10" />
-            <polyline points="1 20 1 14 7 14" />
-            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
-          </svg>
-          {checking ? "Checking…" : "Refresh"}
-        </ActionBtn>
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="12"
+            >
+              <path d="M3 12a9 9 0 119 9M3 3v6h6" />
+            </svg>
+            Start New Session
+          </ActionBtn>
+          <ActionBtn
+            onClick={checking ? undefined : () => recheck()}
+            variant={checking ? "checking" : "ghost"}
+          >
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                animation: checking ? "ss-spin .8s linear infinite" : "none",
+              }}
+              viewBox="0 0 24 24"
+              width="12"
+            >
+              <polyline points="23 4 23 10 17 10" />
+              <polyline points="1 20 1 14 7 14" />
+              <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+            </svg>
+            {checking ? "Checking…" : "Refresh"}
+          </ActionBtn>
+        </div>
       </div>
 
       {/* Connecting banner — shown during initial environment detection after target switch */}

@@ -1,5 +1,36 @@
 # ShiroScout — Modification Log
 
+## 2026-06-20 (Session 5) — TargetBar LED Cluster + Dashboard Fixes
+
+### Dashboard — Disable Auto-Polling + Start New Session
+| File | Lines | Change |
+|------|-------|--------|
+| `src/features/dashboard/dashboard.tsx` | 108-133 | **REMOVED**: `setInterval(load, 30_000)` and `clearInterval(t)` — dashboard no longer auto-polls every 30s. Stats only load on mount and manual Refresh. |
+| `src/features/dashboard/dashboard.tsx` | 258 | **CHANGED**: Subtitle text from "auto-updates every 30s" to "Click Refresh to load" |
+| `src/features/dashboard/dashboard.tsx` | 282-296 | **ADDED**: "Start New Session" button — clears stats, hw, issues, attestation, target context, environment pcName, and health findings |
+| `src/features/dashboard/components/ActionBtn.tsx` | 4-5, 16, 26 | **ADDED**: `title` prop to interface and `<button>` element |
+
+### HealthContext — clearFindings()
+| File | Lines | Change |
+|------|-------|--------|
+| `src/features/health-context/HealthContext.tsx` | 32-33, 55-59, 82 | **ADDED**: `clearFindings()` method and interface declaration — resets findings, lastScannedAt, hasData |
+
+### TargetBar — LED Readiness Cluster
+| File | Lines | Change |
+|------|-------|--------|
+| `src/features/host-management/TargetBar.tsx` | 1-969 | **REWRITTEN**: Added READINESS LED cluster with 9 checks (DNS, ICMP, SMB, RDP, WinRM, DCOM, WSMan, CIM-WinRM, CIM-DCOM). Each check shows green/orange/red LED. Orange/red LEDs are click-to-toggle with info panel showing exact PowerShell fix command + Copy Command button. Green LEDs show hover tooltip. Added ↻ re-check button. |
+| `src/features/host-management/TargetBar.tsx` | 331-362 | **FIXED**: Orange/red LEDs now click-to-toggle only (no auto-close on mouse leave) — user can freely move mouse to Copy Command button |
+
+### Readiness Script — Localhost Detection + Clean Fix Commands
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/assets/readiness.ps1` | 8-22 | **ADDED**: Localhost detection block — checks for ".", "localhost", "::1", "127.0.0.1", hostname, and matching local IPs |
+| `src-tauri/assets/readiness.ps1` | 67 | **REMOVED**: WinRM-S (Port 5986) check — always fails on normal machines without HTTPS certificate |
+| `src-tauri/assets/readiness.ps1` | 93-130 | **FIXED**: CIM-WinRM and CIM-DCOM now use direct `Get-CimInstance` (no `-ComputerName`) when target is localhost |
+| `src-tauri/assets/readiness.ps1` | 54, 64-68, 87, 99-103, 111, 122-125 | **CLEANED**: All Fix fields now contain only pure PowerShell commands (no explanatory text) |
+
+---
+
 ## 2026-06-19 (Session 3) — PS Console Bug Fix + Splash Screen
 
 ### PS Console React.lazy() Double-Wrap Fix

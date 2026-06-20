@@ -32,6 +32,8 @@ export interface HealthContextValue {
   updateFindings: (findings: HealthFinding[]) => void;
   /** Set scanning state. Called by Desktop Health page. */
   setScanning: (v: boolean) => void;
+  /** Clear all findings (called on Start New Session). */
+  clearFindings: () => void;
   /** Whether the context has ever been populated. */
   hasData: boolean;
 }
@@ -51,6 +53,12 @@ export function HealthProvider({ children }: { children: ReactNode }) {
     setFindings(newFindings);
     setLastScannedAt(new Date());
     setHasData(true);
+  }
+
+  function clearFindings() {
+    setFindings([]);
+    setLastScannedAt(null);
+    setHasData(false);
   }
 
   // Auto-clear stale findings after 5 minutes without an update
@@ -75,6 +83,7 @@ export function HealthProvider({ children }: { children: ReactNode }) {
         scanning,
         updateFindings,
         setScanning,
+        clearFindings,
         hasData,
       }}
     >

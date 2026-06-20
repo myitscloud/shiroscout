@@ -4,6 +4,7 @@ import { useSs } from "@/features/shell/theme";
 // ─── ActionBtn Component ──────────────────────────────────────
 interface ActionBtnProps {
   children: React.ReactNode;
+  title?: string;
   onClick?: () => void;
   variant?: "primary" | "ghost" | "checking";
 }
@@ -11,6 +12,7 @@ interface ActionBtnProps {
 export function ActionBtn({
   children,
   onClick,
+  title,
   variant = "ghost",
 }: ActionBtnProps) {
   const ss = useSs();
@@ -22,6 +24,7 @@ export function ActionBtn({
     <button
       disabled={isChecking}
       onClick={onClick}
+      title={title}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{

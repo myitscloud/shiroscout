@@ -7,6 +7,24 @@ $ErrorActionPreference = "Continue"
 
 $checks = @()
 
+# ── Localhost Detection ──────────────────────────────────────────
+# Determine if target is the local machine
+$IsLocal = $false
+try {
+    $localName = [System.Net.Dns]::GetHostName()
+    if ($TargetHost -eq "." -or $TargetHost -eq "localhost" -or $TargetHost -eq "::1" -or $TargetHost -eq "127.0.0.1" -or $TargetHost -eq $localName) {
+        $IsLocal = $true
+    }
+    # Also check if it resolves to a local IP
+    $localIPs = [System.Net.Dns]::GetHostAddresses($localName) | ForEach-Object { $_.IPAddressToString }
+    try {
+        $targetIPs = [System.Net.Dns]::GetHostAddresses($TargetHost) | ForEach-Object { $_.IPAddressToString }
+        foreach ($tip in $targetIPs) {
+            if ($localIPs -contains $tip) { $IsLocal = $true; break }
+        }
+    } catch {}
+} catch {}
+
 # ── Helper Functions ─────────────────────────────────────────────
 
 function Add-Check {
@@ -39,7 +57,7 @@ try {
     $ipList = ($ips | ForEach-Object { $_.IPAddressToString }) -join ", "
     Add-Check -Name "DNS" -Status "pass" -Detail "Resolved to $ipList" -Fix ""
 } catch {
-    Add-Check -Name "DNS" -Status "fail" -Detail "Cannot resolve hostname" -Fix "Check hostname spelling or use IP address directly"
+    Add-Check -Name "DNS" -Status "fail" -Detail "Cannot resolve hostname" -Fix ""
 }
 
 # ═══════════════════════════════════════════════════════════════
@@ -51,21 +69,21 @@ try {
         $pingMs = (Test-Connection -ComputerName $TargetHost -Count 1 -ErrorAction SilentlyContinue).ResponseTime
         Add-Check -Name "ICMP" -Status "pass" -Detail "${pingMs}ms response" -Fix ""
     } else {
-        Add-Check -Name "ICMP" -Status "warn" -Detail "No ping response (may be blocked by firewall)" -Fix "Check firewall: netsh advfirewall firewall add rule name=ICMP protocol=icmpv4 dir=in action=allow on target"
+        Add-Check -Name "ICMP" -Status "warn" -Detail "No ping response (may be blocked by firewall)" -Fix "netsh advfirewall firewall add rule name=ICMP protocol=icmpv4 dir=in action=allow"
     }
 } catch {
-    Add-Check -Name "ICMP" -Status "warn" -Detail "Ping failed" -Fix "Ping may be blocked; other checks may still work"
+    Add-Check -Name "ICMP" -Status "warn" -Detail "Ping failed" -Fix ""
 }
 
 # ═══════════════════════════════════════════════════════════════
 # 3-7. Port Checks
 # ═══════════════════════════════════════════════════════════════
 $portChecks = @(
-    @{Name="SMB";     Port=445;  Desc="File sharing";      Fix="Ensure target is powered on and network reachable"},
-    @{Name="RDP";     Port=3389; Desc="Remote Desktop";    Fix="Enable Remote Desktop on target: System Properties > Remote > Allow remote connections"},
-    @{Name="WinRM";   Port=5985; Desc="WinRM HTTP";        Fix="Run on target as Admin: Enable-PSRemoting -Force"},
-    @{Name="WinRM-S"; Port=5986; Desc="WinRM HTTPS";      Fix="Configure WinRM HTTPS listener on target"},
-    @{Name="DCOM";    Port=135;  Desc="RPC Endpoint Mapper"; Fix="Allow DCOM through firewall on target: netsh advfirewall firewall add rule name=DCOM dir=in action=allow protocol=TCP localport=135"}
+    @{Name="SMB";     Port=445;  Desc="File sharing";      Fix=""},
+    @{Name="RDP";     Port=3389; Desc="Remote Desktop";    Fix="Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 0 -Force"},
+    @{Name="WinRM";   Port=5985; Desc="WinRM HTTP";        Fix="Enable-PSRemoting -Force -SkipNetworkProfileCheck"},
+    # Port 5986 (WinRM HTTPS) intentionally omitted — requires certificates, almost never used
+    @{Name="DCOM";    Port=135;  Desc="RPC Endpoint Mapper"; Fix="netsh advfirewall firewall add rule name=DCOM dir=in action=allow protocol=TCP localport=135"}
 )
 
 foreach ($p in $portChecks) {
@@ -84,23 +102,33 @@ try {
     $wsman = Test-WSMan -ComputerName $TargetHost -ErrorAction Stop
     Add-Check -Name "WSMan" -Status "pass" -Detail "WinRM service responding" -Fix ""
 } catch {
-    Add-Check -Name "WSMan" -Status "fail" -Detail "WinRM not responding on port 5985" -Fix "Run on target as Admin: Enable-PSRemoting -Force -SkipNetworkProfileCheck"
+    Add-Check -Name "WSMan" -Status "fail" -Detail "WinRM not responding on port 5985" -Fix "Enable-PSRemoting -Force -SkipNetworkProfileCheck"
 }
 
 # ═══════════════════════════════════════════════════════════════
 # 9. CIM/WMI Test (Get-CimInstance via WinRM)
 # ═══════════════════════════════════════════════════════════════
-try {
-    $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ComputerName $TargetHost -ErrorAction Stop
-    Add-Check -Name "CIM-WinRM" -Status "pass" -Detail "WMI accessible over WinRM" -Fix ""
-} catch {
-    $errMsg = $_.Exception.Message
-    if ($errMsg -match "Access is denied|0x80070005") {
-        Add-Check -Name "CIM-WinRM" -Status "fail" -Detail "WinRM connected but access denied" -Fix "Run on target as Admin: New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force"
-    } elseif ($errMsg -match "cannot find|0x800706ba") {
-        Add-Check -Name "CIM-WinRM" -Status "fail" -Detail "WinRM not reachable" -Fix "Check WinRM service on target and firewall rules"
-    } else {
-        Add-Check -Name "CIM-WinRM" -Status "fail" -Detail $errMsg -Fix "Enable WinRM on target and verify connectivity"
+if ($IsLocal) {
+    # Local machine — use direct CIM (no WinRM needed)
+    try {
+        $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
+        Add-Check -Name "CIM-WinRM" -Status "pass" -Detail "WMI accessible (local)" -Fix ""
+    } catch {
+        Add-Check -Name "CIM-WinRM" -Status "fail" -Detail "WMI query failed: $($_.Exception.Message)" -Fix ""
+    }
+} else {
+    try {
+        $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ComputerName $TargetHost -ErrorAction Stop
+        Add-Check -Name "CIM-WinRM" -Status "pass" -Detail "WMI accessible over WinRM" -Fix ""
+    } catch {
+        $errMsg = $_.Exception.Message
+        if ($errMsg -match "Access is denied|0x80070005") {
+            Add-Check -Name "CIM-WinRM" -Status "fail" -Detail "WinRM connected but access denied" -Fix "New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force"
+        } elseif ($errMsg -match "cannot find|0x800706ba") {
+            Add-Check -Name "CIM-WinRM" -Status "fail" -Detail "WinRM not reachable" -Fix "Enable-PSRemoting -Force -SkipNetworkProfileCheck"
+        } else {
+            Add-Check -Name "CIM-WinRM" -Status "fail" -Detail $errMsg -Fix "Enable-PSRemoting -Force -SkipNetworkProfileCheck"
+        }
     }
 }
 
@@ -108,20 +136,30 @@ try {
 # 10. DCOM Fallback Test
 # ═══════════════════════════════════════════════════════════════
 if (-not (Test-TcpPort -Hostname $TargetHost -Port 135)) {
-    Add-Check -Name "CIM-DCOM" -Status "fail" -Detail "DCOM port 135 closed" -Fix "Allow DCOM through firewall on target: netsh advfirewall firewall add rule name=DCOM dir=in action=allow protocol=TCP localport=135"
+    Add-Check -Name "CIM-DCOM" -Status "fail" -Detail "DCOM port 135 closed" -Fix "netsh advfirewall firewall add rule name=DCOM dir=in action=allow protocol=TCP localport=135"
 } else {
-    try {
-        $option = New-CimSessionOption -Protocol Dcom
-        $session = New-CimSession -ComputerName $TargetHost -SessionOption $option -ErrorAction Stop
-        $cs = Get-CimInstance -ClassName Win32_ComputerSystem -CimSession $session -ErrorAction Stop
-        Remove-CimSession $session
-        Add-Check -Name "CIM-DCOM" -Status "pass" -Detail "WMI accessible over DCOM" -Fix ""
-    } catch {
-        $errMsg = $_.Exception.Message
-        if ($errMsg -match "Access is denied|0x80070005") {
-            Add-Check -Name "CIM-DCOM" -Status "fail" -Detail "DCOM connected but access denied" -Fix "Run on target as Admin: New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force"
-        } else {
-            Add-Check -Name "CIM-DCOM" -Status "fail" -Detail "DCOM connection failed: $errMsg" -Fix "Verify target has DCOM enabled and firewall allows port 135"
+    if ($IsLocal) {
+        # Local machine — use direct CIM (no DCOM remote needed)
+        try {
+            $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
+            Add-Check -Name "CIM-DCOM" -Status "pass" -Detail "WMI accessible (local)" -Fix ""
+        } catch {
+            Add-Check -Name "CIM-DCOM" -Status "fail" -Detail "WMI query failed: $($_.Exception.Message)" -Fix ""
+        }
+    } else {
+        try {
+            $option = New-CimSessionOption -Protocol Dcom
+            $session = New-CimSession -ComputerName $TargetHost -SessionOption $option -ErrorAction Stop
+            $cs = Get-CimInstance -ClassName Win32_ComputerSystem -CimSession $session -ErrorAction Stop
+            Remove-CimSession $session
+            Add-Check -Name "CIM-DCOM" -Status "pass" -Detail "WMI accessible over DCOM" -Fix ""
+        } catch {
+            $errMsg = $_.Exception.Message
+            if ($errMsg -match "Access is denied|0x80070005") {
+                Add-Check -Name "CIM-DCOM" -Status "fail" -Detail "DCOM connected but access denied" -Fix "New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force"
+            } else {
+                Add-Check -Name "CIM-DCOM" -Status "fail" -Detail "DCOM connection failed: $errMsg" -Fix "Enable-PSRemoting -Force -SkipNetworkProfileCheck"
+            }
         }
     }
 }
