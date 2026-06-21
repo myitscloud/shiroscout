@@ -294,7 +294,7 @@ export default function RegistryBrowserPage() {
   }, [history, historyIdx]);
 
   const goUp = useCallback(() => {
-    const parts = currentPath.split("\\");
+    const parts = (currentPath ?? "").split("\\");
     if (parts.length > 1) {
       parts.pop();
       navigateTo(parts.join("\\"));

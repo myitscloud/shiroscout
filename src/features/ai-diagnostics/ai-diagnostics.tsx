@@ -1261,7 +1261,7 @@ export default function AiDiagnostics() {
       return;
     }
     Array.from(files).forEach((file) => {
-      const ext = file.name.split(".").pop()?.toLowerCase() || "";
+      const ext = (file.name ?? "").split(".").pop()?.toLowerCase() || "";
       if (!["evtx", "log", "txt", "csv"].includes(ext)) {
         return;
       }

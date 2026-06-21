@@ -20,7 +20,7 @@ export function FileIcon({ entry }: FileIconProps) {
       </svg>
     );
   }
-  const ext = entry.name.split(".").pop()?.toLowerCase() ?? "";
+  const ext = (entry.name ?? "").split(".").pop()?.toLowerCase() ?? "";
   const isImage = ["png", "jpg", "jpeg", "gif", "bmp", "svg", "ico"].includes(
     ext
   );

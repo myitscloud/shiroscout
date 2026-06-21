@@ -164,21 +164,33 @@ export default function Dashboard() {
               sub={dashData ? `${ramPct}% used of ${dashData.ramTotalGb} GB total` : "Loading…"}
               value={dashData ? `${dashData.ramInUseGb} GB` : "…"} />
             <StatCard alert={false} color={ss.textSecondary} label="Disk C:" progress={0}
-              sub={dashData ? dashData.diskCText : "Loading…"}
-              value={dashData ? dashData.diskCText.split(" ")[0] : "…"} />
+              sub={dashData?.diskCText ?? "Loading…"}
+              value={(dashData?.diskCText ?? "").split(" ")[0] || "…"} />
             <StatCard color={ss.textSecondary} label="Uptime" progress={0}
               sub={dashData ? dashData.uptimeText : "Loading…"}
               value={dashData ? dashData.uptimeText : "…"} />
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "2fr 2fr 2.5fr", gap: 12 }}>
+            {/* Motherboard / BIOS */}
             <Card>
-              <CardTitle color={ss.accentBlue}>Machine Info</CardTitle>
+              <CardTitle color={ss.badgeWarn}>Motherboard / BIOS</CardTitle>
+              <InfoRow label="Manufacturer" value={dashData?.mbManufacturer || "—"} />
+              <InfoRow label="Model" value={dashData?.mbModel || "—"} />
+              <InfoRow label="BIOS Version" value={dashData?.biosVersion || "—"} />
+              <InfoRow label="BIOS Date" value={dashData?.biosDate || "—"} />
+              <InfoRow label="Serial" value={dashData?.machineSerial || "—"} />
+            </Card>
+
+            {/* Machine Info */}
+            <Card>
+              <CardTitle>Machine Info</CardTitle>
               <InfoRow label="Hostname" value={dashData?.hostname || pcName || "—"} />
+              <InfoRow label="Hardware" value={dashData?.hardwareSummary || "—"} />
+              <InfoRow label="Serial No." value={dashData?.machineSerial || "—"} />
               <InfoRow label="OS" value={dashData?.osFriendlyName || "—"} />
-              <InfoRow label="CPU" value={dashData?.cpuModel || "—"} />
-              <InfoRow label="Cores" value={dashData ? String(dashData.cpuCores) : "—"} />
-              <InfoRow label="Threads" value={dashData ? String(dashData.cpuThreads) : "—"} />
+              <InfoRow label="Logged-in User" value={dashData?.loggedInUser || "—"} />
+              <InfoRow label="Last Logon" value={dashData?.lastLogon || "—"} />
               <InfoRow label="IP Address" value={dashData?.ipAddress || networkInfo.ipv4 || "—"} />
               <InfoRow label="Domain" value={dashData?.domainOrWorkgroup || env.domainName || "—"} />
               <div style={{ padding: "5px 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -187,16 +199,7 @@ export default function Dashboard() {
               </div>
             </Card>
 
-            <Card>
-              <CardTitle>System Resources</CardTitle>
-              <HwRow label="CPU Usage" value={dashData ? `${dashData.cpuUsagePercent.toFixed(1)}%` : "…"} />
-              <HwProgressBar color={ss.accentBlue} label="CPU" value={dashData ? Math.round(dashData.cpuUsagePercent) : 0} />
-              <HwRow label="RAM Total" value={dashData ? `${dashData.ramTotalGb} GB` : "…"} />
-              <HwRow label="RAM In Use" value={dashData ? `${dashData.ramInUseGb} GB` : "…"} />
-              <HwRow label="RAM Available" value={dashData ? `${dashData.ramAvailableGb} GB` : "…"} />
-              <HwProgressBar color={ss.ledGreen} label="Memory" value={ramPct} />
-            </Card>
-
+            {/* System Pulse */}
             <Card>
               <CardTitle color={ss.accentBlue}>System Pulse</CardTitle>
               {loading ? (
@@ -218,6 +221,55 @@ export default function Dashboard() {
               </div>
             </Card>
           </div>
+
+          {/* Hardware Details — OS, CPU, RAM, GPU */}
+          <div style={{ marginTop: 14 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: ss.textSecondary, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 10, fontFamily: ss.fontUI }}>
+              Hardware Details
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12 }}>
+              {/* Operating System */}
+              <Card>
+                <CardTitle color={ss.accentBlue}>Operating System</CardTitle>
+                <InfoRow label="OS Name" value={dashData?.osFriendlyName || "—"} />
+                <InfoRow label="Version" value={dashData?.osVersion || "—"} />
+                <InfoRow label="Architecture" value={dashData?.osArchitecture || "—"} />
+                <InfoRow label="Install Date" value={dashData?.osInstallDate || "—"} />
+                <InfoRow label="Last Boot" value={dashData?.lastBootText || "—"} />
+                <InfoRow label="Uptime" value={dashData?.uptimeText || "—"} />
+                <InfoRow label="License" value={dashData?.osLicense || "—"} />
+              </Card>
+
+              {/* Processor (CPU) */}
+              <Card>
+                <CardTitle color={ss.accentBlue}>Processor (CPU)</CardTitle>
+                <HwRow label="Model" value={dashData?.cpuModel || "—"} />
+                <HwRow label="Cores" value={dashData ? String(dashData.cpuCores) : "—"} />
+                <HwRow label="Threads" value={dashData ? String(dashData.cpuThreads) : "—"} />
+                <HwRow label="Base Speed" value={dashData?.cpuBaseSpeedGhz ? `${dashData.cpuBaseSpeedGhz.toFixed(2)} GHz` : "—"} />
+                <HwProgressBar color={ss.accentBlue} label="Current Usage" value={dashData?.cpuUsagePercent != null ? Math.round(dashData.cpuUsagePercent) : 0} />
+              </Card>
+
+              {/* Memory (RAM) */}
+              <Card>
+                <CardTitle color={ss.ledGreen}>Memory (RAM)</CardTitle>
+                <HwRow label="Total RAM" value={dashData ? `${dashData.ramTotalGb} GB` : "—"} />
+                <HwRow label="In Use" value={dashData ? `${dashData.ramInUseGb} GB` : "—"} />
+                <HwRow label="Available" value={dashData ? `${dashData.ramAvailableGb} GB` : "—"} />
+                <HwRow label="Speed" value={dashData?.ramSpeedMhz ? `${dashData.ramSpeedMhz} MHz DDR` : "—"} />
+                <HwRow label="Slots Used" value={dashData ? String(dashData.ramSlotsUsed || 0) : "—"} />
+                <HwProgressBar color={ss.ledGreen} label="Memory Usage" value={ramPct} />
+              </Card>
+
+              {/* Graphics (GPU) */}
+              <Card>
+                <CardTitle color={ss.badgePurple}>Graphics (GPU)</CardTitle>
+                <InfoRow label="GPU Model" value={dashData?.gpuName || "—"} />
+                <InfoRow label="VRAM" value={dashData?.gpuVramMb ? `${(dashData.gpuVramMb / 1024 / 1024 / 1024).toFixed(1)} GB` : "—"} />
+                <InfoRow label="Driver" value={dashData?.gpuDriver || "—"} />
+              </Card>
+            </div>
+          </div>
         </>
       )}
 
@@ -233,6 +285,45 @@ export default function Dashboard() {
             </div>
             <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>{attest.reason}</div>
           </div>
+          {!attest.authorized && (
+            <ActionBtn
+              onClick={async () => {
+                try {
+                  const { runAttestation } = await import("@/lib/tauri-commands");
+                  const r = await runAttestation();
+                  setAttest(r);
+                } catch {
+                  /* keep current */
+                }
+              }}
+              variant="ghost"
+            >
+              Re-check
+            </ActionBtn>
+          )}
+        </div>
+      )}
+
+      {/* Workgroup warning banner */}
+      {env.envType === "workgroup" && (
+        <div style={{ marginTop: 14, background: ss.badgeWarnBg, border: "1px solid rgba(210,153,34,.25)", borderRadius: 8, padding: "12px 14px", display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ width: 10, height: 10, borderRadius: "50%", background: ss.ledYellow, boxShadow: `0 0 6px ${ss.ledYellowGlow}`, flexShrink: 0 }} />
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}>Workgroup detected — domain-only tools are locked</div>
+            <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>Group Policy, AD Users, and SCCM features require an Active Directory or Azure AD environment.</div>
+          </div>
+        </div>
+      )}
+
+      {/* SCCM degraded banner */}
+      {env.sccm === "stopped" && env.envType !== "workgroup" && (
+        <div style={{ marginTop: 14, background: ss.badgeWarnBg, border: "1px solid rgba(210,153,34,.25)", borderRadius: 8, padding: "12px 14px", display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ width: 10, height: 10, borderRadius: "50%", background: ss.ledYellow, boxShadow: `0 0 6px ${ss.ledYellowGlow}`, flexShrink: 0 }} />
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}>CcmExec service installed but not running — SCCM tools degraded</div>
+            <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>Start the service to restore full ConfigMgr access.</div>
+          </div>
+          <ActionBtn onClick={() => navigate("/fix/services")} variant="ghost">Fix Now</ActionBtn>
         </div>
       )}
     </div>

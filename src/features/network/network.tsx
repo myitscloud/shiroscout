@@ -466,7 +466,7 @@ export default function Network() {
             ipv4: a.ipv4 || "—",
             subnet: a.subnet || "—",
             gateway: a.gateway || "—",
-            dns: a.dns ? a.dns.split(",").filter(Boolean) : [],
+            dns: a.dns ? (a.dns ?? "").split(",").filter(Boolean) : [],
             mac: a.mac || "—",
             speed: a.speed || "—",
             dhcp: false,

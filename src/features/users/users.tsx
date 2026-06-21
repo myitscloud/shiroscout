@@ -136,7 +136,7 @@ function UserRow({
                 color: user.isAdmin ? ss.accentBlue : ss.textSecondary,
               }}
             >
-              {user.fullName
+              {(user.fullName ?? "")
                 .split(" ")
                 .map((n) => n[0])
                 .join("")

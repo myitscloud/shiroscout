@@ -490,6 +490,26 @@ export interface DashboardData {
   ramTotalGb: number;
   ramInUseGb: number;
   ramAvailableGb: number;
+
+  // OS Extended
+  osVersion: string;
+  osArchitecture: string;
+  osInstallDate: string;
+  osLastBoot: string;
+  osLicense: string;
+  lastBootText: string;
+
+  // CPU Extended
+  cpuBaseSpeedGhz: number;
+
+  // RAM Extended
+  ramSpeedMhz: number;
+  ramSlotsUsed: number;
+
+  // GPU
+  gpuName: string;
+  gpuVramMb: number;
+  gpuDriver: string;
 }
 export async function fetchLocalDashboard(): Promise<DashboardData> {
   return safeInvoke<DashboardData>("fetch_local_dashboard", undefined, {
