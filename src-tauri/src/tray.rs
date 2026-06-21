@@ -1,58 +1,191 @@
 // src-tauri/src/tray.rs
 //
 // System tray + minimize-to-tray support.
-// Minimize-to-tray on close, right-click menu with quick actions.
+// Right-click menu with quick actions, left-click restores window.
+// Minimize-to-tray on close instead of exiting.
+//
+// Tray emits "notification" events that the frontend listens for
+// via @tauri-apps/api/event listen() — displayed as toast messages.
 
 use tauri::{
     AppHandle, Emitter, Manager, Runtime,
-    menu::{MenuBuilder, MenuItemBuilder},
+    menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     WindowEvent,
 };
 
 const APP_NAME: &str = "ShiroScout";
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Build and register the system tray with a simple menu.
+/// Build and register the system tray with full menu.
 pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    // ── Main menu items ──────────────────────────────────────
     let show = MenuItemBuilder::with_id("show", "Show ShiroScout").build(app)?;
-    let sep = tauri::menu::PredefinedMenuItem::separator(app)?;
-    let flush_dns = MenuItemBuilder::with_id("flush_dns", "Flush DNS").build(app)?;
+
+    let sep1 = tauri::menu::PredefinedMenuItem::separator(app)?;
+
+    // ── Quick Actions submenu ────────────────────────────────
+    let clear_dns = MenuItemBuilder::with_id("clear_dns", "Clear DNS Cache").build(app)?;
+    let clear_temp = MenuItemBuilder::with_id("clear_temp", "Clear Temp Files").build(app)?;
+    let restart_spooler = MenuItemBuilder::with_id("restart_spooler", "Restart Print Spooler").build(app)?;
+    let health_scan = MenuItemBuilder::with_id("health_scan", "Run Health Scan").build(app)?;
+    let open_settings = MenuItemBuilder::with_id("open_settings", "Open Settings").build(app)?;
+
+    let quick_actions = SubmenuBuilder::new(app, "Quick Actions")
+        .item(&clear_dns)
+        .item(&clear_temp)
+        .item(&restart_spooler)
+        .item(&health_scan)
+        .item(&open_settings)
+        .build()?;
+
     let sep2 = tauri::menu::PredefinedMenuItem::separator(app)?;
+
+    let about = MenuItemBuilder::with_id("about", "About ShiroScout").build(app)?;
+
+    let sep3 = tauri::menu::PredefinedMenuItem::separator(app)?;
+
     let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
 
+    // ── Build top-level menu ─────────────────────────────────
     let menu = MenuBuilder::new(app)
         .item(&show)
-        .item(&sep)
-        .item(&flush_dns)
+        .item(&sep1)
+        .item(&quick_actions)
         .item(&sep2)
+        .item(&about)
+        .item(&sep3)
         .item(&quit)
         .build()?;
 
-    let _tray = TrayIconBuilder::new()
+    // ── Set tray icon from app's default window icon ────────
+    let mut tray_builder = TrayIconBuilder::new()
         .icon_as_template(false)
         .tooltip(APP_NAME)
-        .menu(&menu)
+        .menu(&menu);
+
+    // Attach the default window icon if available
+    if let Some(icon) = app.default_window_icon().cloned() {
+        tray_builder = tray_builder.icon(icon);
+    }
+
+    tray_builder
         .on_menu_event(move |app, event| match event.id.as_ref() {
+            // ── Show / restore window ──────────────────────────
             "show" => {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.show();
                     let _ = window.set_focus();
                 }
             }
-            "flush_dns" => {
-                let app_clone = app.clone();
+
+            // ── Quick Actions ──────────────────────────────────
+
+            // Clear DNS Cache: runs Clear-DnsClientCache via PS
+            "clear_dns" => {
+                let app = app.clone();
                 tauri::async_runtime::spawn(async move {
-                    let opts = crate::PsOptions { target: None, timeout_secs: Some(10) };
-                    let _ = crate::ps::run_ps("Clear-DnsClientCache -EA Stop", opts).await;
-                    let _ = app_clone.emit("notification", "DNS cache flushed");
+                    let opts = crate::PsOptions {
+                        target: None,
+                        timeout_secs: Some(10),
+                    };
+                    match crate::ps::run_ps("Clear-DnsClientCache -EA Stop", opts).await {
+                        Ok(_) => {
+                            let _ = app.emit("notification", "DNS cache flushed successfully");
+                        }
+                        Err(e) => {
+                            let _ = app.emit("notification", &format!("DNS flush failed: {}", e.message));
+                        }
+                    }
                 });
             }
+
+            // Clear Temp Files: triggers cleanup via PS
+            "clear_temp" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let opts = crate::PsOptions {
+                        target: None,
+                        timeout_secs: Some(30),
+                    };
+                    let cmd = r#"
+                        $ErrorActionPreference = 'Stop'
+                        $paths = @(
+                            "$env:TEMP\*",
+                            "$env:WINDIR\Temp\*",
+                            "$env:WINDIR\Prefetch\*"
+                        )
+                        foreach ($p in $paths) {
+                            if (Test-Path $p) { Remove-Item $p -Recurse -Force -EA SilentlyContinue }
+                        }
+                        Write-Output "Temp cleanup complete"
+                    "#;
+                    match crate::ps::run_ps(cmd, opts).await {
+                        Ok(_) => {
+                            let _ = app.emit("notification", "Temp file cleanup triggered from tray");
+                        }
+                        Err(e) => {
+                            let _ = app.emit("notification", &format!("Temp cleanup failed: {}", e.message));
+                        }
+                    }
+                });
+            }
+
+            // Restart Print Spooler: stops, waits, starts
+            "restart_spooler" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let opts = crate::PsOptions {
+                        target: None,
+                        timeout_secs: Some(20),
+                    };
+                    let cmd = r#"
+                        $ErrorActionPreference = 'Stop'
+                        Restart-Service -Name Spooler -Force
+                        Write-Output "Print Spooler restarted"
+                    "#;
+                    match crate::ps::run_ps(cmd, opts).await {
+                        Ok(_) => {
+                            let _ = app.emit("notification", "Print Spooler restart triggered from tray");
+                        }
+                        Err(e) => {
+                            let _ = app.emit("notification", &format!("Spooler restart failed: {}", e.message));
+                        }
+                    }
+                });
+            }
+
+            // Run Health Scan: navigates to Desktop Health page
+            "health_scan" => {
+                let _ = app.emit("ss:navigate", "/fix/desktop-health");
+                let _ = app.emit("notification", "Health scan triggered from tray");
+            }
+
+            // Open Settings: navigates to Settings page
+            "open_settings" => {
+                let _ = app.emit("ss:navigate", "/settings");
+                let _ = app.emit("notification", "Opening settings");
+            }
+
+            // ── About ──────────────────────────────────────────
+            "about" => {
+                // Show window first
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+                let _ = app.emit("notification", &format!("ShiroScout v{} — Modern Desktop Technician Tool", APP_VERSION));
+            }
+
+            // ── Quit ───────────────────────────────────────────
             "quit" => {
                 app.exit(0);
             }
+
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
+            // Left-click restores the window
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,

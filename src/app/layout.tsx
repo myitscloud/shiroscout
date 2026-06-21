@@ -1,5 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+import { listen } from "@tauri-apps/api/event";
+import { useToast } from "@/components/notifications/useToast";
 import { CommandPalette } from "@/features/command-palette/CommandPalette";
 import { QuickActionsToolbar } from "@/features/quick-actions/QuickActionsToolbar";
 import { TargetBar } from "@/features/host-management/TargetBar";
@@ -28,6 +30,33 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
 
   // Initialize centralized keyboard shortcuts
   useShortcuts();
+
+  // Toast notifications for tray events
+  const toast = useToast();
+
+  // Listen for Tauri events (tray → frontend bridge)
+  useEffect(() => {
+    let unlistenNotification: (() => void) | undefined;
+    let unlistenNavigate: (() => void) | undefined;
+
+    const setupListeners = async () => {
+      unlistenNotification = await listen<string>("notification", (event) => {
+        toast.info(event.payload);
+      });
+      unlistenNavigate = await listen<string>("ss:navigate", (event) => {
+        const path = event.payload;
+        if (typeof path === "string") {
+          navigate(path);
+        }
+      });
+    };
+    setupListeners();
+
+    return () => {
+      unlistenNotification?.();
+      unlistenNavigate?.();
+    };
+  }, [toast, navigate]);
 
   // Listen for custom events
   useEffect(() => {
