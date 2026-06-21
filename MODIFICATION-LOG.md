@@ -366,3 +366,32 @@ Both pending tasks were verified as already complete — **no code changes were 
 |-------|-------|--------|
 | Rust | `cargo check` | ✅ Passed, 0 warnings |
 | TypeScript | `tsc --noEmit` | ✅ Passed, 0 errors |
+
+---
+
+## 2026-06-21 (Session 8) — Dashboard Fix + Crate Stack + System Tray
+
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/Cargo.toml` | 20-30 | **ADDED**: 6 crates (zeroize, secrecy, ring, ldap3, aes-gcm, rand), `tray-icon` feature, expanded windows features (Security, NetworkManagement, SystemInformation) |
+| `src-tauri/src/dashboard_native.rs` | 1-350 | **REWRITTEN**: `#[serde(rename_all = "camelCase")]`, native winreg for BIOS/GPU/OS, 30+ new fields, 3-tier serial pipeline, Asset Tag reading |
+| `src/lib/tauri-commands.ts` | 459-518 | **REWRITTEN**: DashboardData interface with all new fields (memorySubtext, memoryPercentage, diskCSubtext, osCaption, cpuBaseSpeed, cpuCurrentUsage, ramTotalRaw, ramSpeed, gpuModel, etc.) |
+| `src/features/dashboard/dashboard.tsx` | 175-181 | **MODIFIED**: Added Asset Tag InfoRow to Motherboard/BIOS card, reordered fields |
+| `src-tauri/src/tray.rs` | 1-95 | **NEW**: System tray module — right-click Show/Flush DNS/Quit menu, minimize-to-tray on close, left-click restores window |
+| `src-tauri/src/main.rs` | 30, 2607-2615 | **MODIFIED**: Registered `mod tray`, `mod backend`, wired `on_window_event` + tray builder in setup |
+| `src-tauri/src/backend/mod.rs` | 1-6 | **NEW**: Backend module registry |
+| `src-tauri/src/backend/crypto.rs` | 1-125 | **NEW**: AES-256-GCM vault with SHA-256 KDF, VaultEntry struct, tests |
+| `src-tauri/src/backend/ad_ldap.rs` | 1-50 | **NEW**: ldap3 AD stubs (Phase 4 stubs) |
+| `src-tauri/src/backend/win_wmi.rs` | 1-75 | **NEW**: Native registry queries (MachineGuid, BIOS, OS info) |
+| `src-tauri/src/backend/environment.rs` | 1-55 | **NEW**: Native domain detection + OS info via winreg |
+| `INSPIRATIONAL-IDEAS.md` | 523-594 | **APPENDED**: 6-Phase Native Rust Transition Plan with crate recommendations and module layout |
+| `SHIROSCOUT-TASKS.md` | 32 | **UPDATED**: Added Session 8 log entry |
+| `PROGRESS.md` | 237-285 | **ADDED**: Session 8 progress entry |
+| `MODIFICATION-LOG.md` | 370+ | **UPDATED**: This entry |
+
+### Build Verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | `cargo check` | ✅ 0 errors, 0 warnings |
+| TypeScript | `tsc` | ✅ 0 errors |
+| Vite | `npm run build` | ✅ 1189 modules |

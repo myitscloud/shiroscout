@@ -459,8 +459,13 @@ export async function getDashboardIssues(): Promise<DashboardIssue[]> {
 export interface DashboardData {
   // Top Bar Metric Row
   memoryText: string;
+  memorySubtext: string;
+  memoryPercentage: number;
   diskCText: string;
+  diskCSubtext: string;
+  diskCPercentage: number;
   uptimeText: string;
+  uptimeSubtext: string;
 
   // Motherboard / BIOS
   mbManufacturer: string;
@@ -468,48 +473,61 @@ export interface DashboardData {
   biosVersion: string;
   biosDate: string;
   mbSerial: string;
+  assetTag: string;
 
   // Machine Info Card
   hostname: string;
   hardwareSummary: string;
   machineSerial: string;
+  osCaption: string;
   osFriendlyName: string;
   loggedInUser: string;
   lastLogon: string;
   ipAddress: string;
+  domainName: string;
   domainOrWorkgroup: string;
   isDomain: boolean;
+  environmentType: string;
+
+  // OS Extended
+  osName: string;
+  osVersion: string;
+  osArchitecture: string;
+  osInstallDate: string;
+  osLastBoot: string;
+  lastBootText: string;
+  osUptimeDetailed: string;
+  osLicense: string;
 
   // CPU Metrics
   cpuModel: string;
   cpuCores: number;
   cpuThreads: number;
+  cpuBaseSpeed: string;
+  cpuBaseSpeedGhz: number;
+  cpuMaxSpeed: string;
+  cpuCurrentUsage: number;
   cpuUsagePercent: number;
 
   // RAM Metrics
+  ramTotalRaw: string;
   ramTotalGb: number;
+  ramInUseRaw: string;
   ramInUseGb: number;
+  ramAvailableRaw: string;
   ramAvailableGb: number;
-
-  // OS Extended
-  osVersion: string;
-  osArchitecture: string;
-  osInstallDate: string;
-  osLastBoot: string;
-  osLicense: string;
-  lastBootText: string;
-
-  // CPU Extended
-  cpuBaseSpeedGhz: number;
-
-  // RAM Extended
+  ramSpeed: string;
   ramSpeedMhz: number;
   ramSlotsUsed: number;
+  ramUsagePercentage: number;
 
   // GPU
   gpuName: string;
   gpuVramMb: number;
   gpuDriver: string;
+  gpuModel: string;
+  gpuVram: string;
+  gpuDriverVersion: string;
 }
 export async function fetchLocalDashboard(): Promise<DashboardData> {
   return safeInvoke<DashboardData>("fetch_local_dashboard", undefined, {

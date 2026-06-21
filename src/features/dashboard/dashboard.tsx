@@ -177,9 +177,10 @@ export default function Dashboard() {
               <CardTitle color={ss.badgeWarn}>Motherboard / BIOS</CardTitle>
               <InfoRow label="Manufacturer" value={dashData?.mbManufacturer || "—"} />
               <InfoRow label="Model" value={dashData?.mbModel || "—"} />
+              <InfoRow label="Asset Tag" value={dashData?.assetTag || "—"} />
+              <InfoRow label="Serial" value={dashData?.machineSerial || "—"} />
               <InfoRow label="BIOS Version" value={dashData?.biosVersion || "—"} />
               <InfoRow label="BIOS Date" value={dashData?.biosDate || "—"} />
-              <InfoRow label="Serial" value={dashData?.machineSerial || "—"} />
             </Card>
 
             {/* Machine Info */}

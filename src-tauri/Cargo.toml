@@ -10,7 +10,7 @@ tauri-build = { version = "2", features = [] }
 # ── Runtime dependencies ─────────────────────────────────────
 [dependencies]
 # Tauri core
-tauri               = { version = "2", features = [] }
+tauri               = { version = "2", features = ["tray-icon"] }
 tauri-plugin-shell  = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-updater = "2"
@@ -30,6 +30,9 @@ keyring       = "2"
 
 # Local fix history database
 rusqlite      = { version = "0.31", features = ["bundled"] }
+
+# CSPRNG (os random bytes for salts/nonces)
+rand          = "0.8"
 
 # Async trait support for LLM provider trait
 async-trait   = "0.1"
@@ -58,6 +61,16 @@ windows       = { version = "0.58", features = [
     "Win32_Foundation",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Credentials",
+    "Win32_NetworkManagement",
+    "Win32_NetworkManagement_Dhcp",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_NetManagement",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_RemoteDesktop",
 ] }
 
 # Windows Registry access (native)
@@ -71,6 +84,21 @@ sysinfo       = "0.33"
 
 # Network interface listing (replaces Get-NetIPAddress)
 network-interface = "1.1"
+
+# Secure credential memory management (zeroize on drop)
+zeroize       = "1.8"
+
+# Zero-knowledge credential wrapper (prevents debug/log leaks)
+secrecy       = "0.10"
+
+# Cryptographic primitives (Ed25519 license verification, hashing)
+ring          = "0.17"
+
+# Direct LDAP/LDAPS Active Directory integration (no RSAT needed)
+ldap3         = "0.11"
+
+# AES-256-GCM vault encryption for Application Master Password
+aes-gcm       = "0.10"
 
 # Lazy initialization for global statics
 once_cell     = "1"

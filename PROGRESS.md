@@ -233,3 +233,47 @@
 
 ### Context used
 - ~12% (7:41 PM-8:42 PM, ~1 hour)
+
+---
+
+## Session 2026-06-21 (Session 8) — Dashboard Fix + Crate Stack + System Tray
+
+### What was done
+- **Dashboard undefined/NaN fix** — Added `#[serde(rename_all = "camelCase")]` to DashboardData struct, fixing key mismatch between Rust (snake_case) and React (camelCase)
+- **Removed PowerShell fallback** — Replaced `populate_hardware_info()` (Get-CimInstance) with native `winreg` calls for BIOS, GPU, OS InstallDate
+- **Expanded DashboardData** — Added 30+ new fields matching full data contract (memorySubtext, memoryPercentage, diskCSubtext, uptimeSubtext, osCaption, cpuBaseSpeed, cpuCurrentUsage, ramTotalRaw, ramSpeed, gpuModel, gpuDriverVersion, etc.)
+- **Serial detection pipeline** — 3-tier: SystemSerialNumber → SerialNumber (Dell ST) → SMBIOSAssetTag → "—"
+- **Asset Tag row** — Added to Motherboard/BIOS card, reads SystemAssetTag/BaseBoardAssetTag from registry
+- **Crate stack installed**: `zeroize` (1.8), `secrecy` (0.10), `ring` (0.17), `ldap3` (0.11), `aes-gcm` (0.10), `rand` (0.8)
+- **Backend module scaffold created**: `backend/{crypto,ad_ldap,win_wmi,environment}.rs`
+- **6-Phase Native Rust Transition Plan** appended to INSPIRATIONAL-IDEAS.md
+- **System Tray + Minimize-to-Tray**: tray.rs with right-click menu (Show, Flush DNS, Quit), minimize-to-tray on close
+
+### Files modified
+1. `src-tauri/Cargo.toml` — added 6 crates, `tray-icon` feature, expanded windows features
+2. `src-tauri/src/dashboard_native.rs` — `rename_all = "camelCase"`, native winreg, 30+ new fields, serial pipeline, asset tag
+3. `src/lib/tauri-commands.ts` — updated DashboardData interface with all new fields
+4. `src/features/dashboard/dashboard.tsx` — added Asset Tag row to Motherboard/BIOS card
+5. `src-tauri/src/tray.rs` — new file: system tray module
+6. `src-tauri/src/main.rs` — registered `mod tray`, `mod backend`, wired tray builder + window events
+7. `src-tauri/src/backend/mod.rs` — new file: backend module registry
+8. `src-tauri/src/backend/crypto.rs` — new file: AES-256-GCM vault
+9. `src-tauri/src/backend/ad_ldap.rs` — new file: ldap3 AD stubs (Phase 4)
+10. `src-tauri/src/backend/win_wmi.rs` — new file: native registry queries
+11. `src-tauri/src/backend/environment.rs` — new file: native domain detection
+12. `INSPIRATIONAL-IDEAS.md` — appended 6-Phase Native Rust Transition Plan
+13. `SHIROSCOUT-TASKS.md` — updated session log
+14. `PROGRESS.md` — this session log
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | `cargo check` | ✅ 0 errors, 0 warnings |
+| TypeScript | `tsc` | ✅ 0 errors |
+| Vite | `npm run build` | ✅ 1189 modules |
+
+### Next priority
+- Quick Actions Toolbar (React), Keyboard Shortcuts Manager, Theme Studio
+
+### Context used
+- ~51% (12:38 PM-3:40 PM, ~3 hours)

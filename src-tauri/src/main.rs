@@ -27,6 +27,8 @@ mod discovery;
 mod credentials;
 mod scan;
 mod dashboard_native;
+mod backend;
+mod tray;
 
 
 use ps::{PsOptions, PsResult};
@@ -2603,7 +2605,13 @@ fn main() {
         .manage(credentials::CredentialStore::new())
         .manage(discovery::HostHistory::new())
 
+        .on_window_event(|window, event| {
+            tray::handle_window_event(&window, &event);
+        })
         .setup(|app| {
+            // Build the system tray (need to convert &mut App → AppHandle)
+            let _ = tray::build_tray(&app.handle());
+
             let db_path = std::path::PathBuf::from("C:\\ShiroScout_Logs\\db\\shiroscout.db");
             std::fs::create_dir_all(db_path.parent().unwrap()).ok();
             let conn = rusqlite::Connection::open(&db_path)

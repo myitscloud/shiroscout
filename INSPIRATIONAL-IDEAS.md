@@ -520,4 +520,75 @@ These are the highest-ROI features to build first — quick wins that deliver ma
 
 ---
 
+## 🦀 6-Phase Native Rust Transition Plan (PS → Crate Migration)
+
+> Strategic roadmap to replace PowerShell subprocess spawns with native Rust crates. Dramatically reduces CPU/memory overhead, eliminates execution policy bypass roadblocks, narrows security surface area.
+
+### Architecture: PS vs Native Rust
+
+| Feature | PowerShell (Current) | Native Rust (Target) | Benefit |
+|---------|--------------------|--------------------|---------|
+| Local Metrics | `Get-CimInstance`, sysinfo | `windows` crate (WMI/COM, Win32 APIs) | No process spawn, bypassed exec policies |
+| Remote Querying | `Get-CimInstance -ComputerName` | WSMan/WinRM crates or raw RPC over SMB | No WinRM config nightmare |
+| Active Directory | `Get-ADUser` (RSAT tools required) | `ldap3` crate (direct DC connection) | Works without RSAT installed |
+| Credential Encryption | DPAPI via CLI/PowerShell | `ms_data_protection`, `windows::Win32::Security::Cryptography` | Passwords never in shell arg logs |
+
+### Phase 1 — Remote Dashboard & Metrics
+- **Shift:** Replace `Get-CimInstance` splatting with `windows` crate COM co-initializer → query WMI via `IWbemServices`
+- **Fallback Logic:** Structured error fallback — WMI (RPC/DCOM) → WinRM → port-level diagnostics ("Port 135/445 blocked")
+- **Data Minimization:** Collect only what the dashboard needs (enterprise audit compliance)
+
+### Phase 2 — Secure Credential Vault & Profile Picker
+- **Shift:** `windows::Win32::Security::Cryptography` (CryptProtectData) for local machine safety
+- **Headless/Shared Workstation Fix:** Premium tier — **Application Master Password** (Argon2id key derivation + AES-256-GCM), credentials isolated from Windows user profile
+- **Zero-Knowledge Memory:** `secrecy` / `zeroize` crates — plaintext passwords scrubbed from RAM on drop
+- **Storage Migration:** DPAPI (local) ↔ Master Password (isolated) ↔ TBD (team shared)
+
+### Phase 3 — Environment Detection & Dev Mode
+- **Shift:** `NetGetJoinInformation` Win32 API (instant, safe domain join detection) instead of env string parsing
+- **Dev Mode Hardening:** `#[cfg(debug_assertions)]` only; `cargo build --release` strips all backdoor logic
+- **Tamper Resistance:** No `.env` or `config.json` to override prod restrictions without cryptographic signature
+
+### Phase 4 — Active Directory Lookup
+- **Shift:** `ldap3` crate — direct LDAP/LDAPS (389/636) to DC; no RSAT dependency on technician endpoint
+- **LDAPS Enforcement:** Force encrypted LDAP or flag it in audit; unencrypted port 389 fails enterprise audits
+- **Audit Logging:** Every AD action (unlock, password reset) logged to native Windows Event Tracing API + local rolling file
+
+### Phase 5 — MFA Handling & Connection Diagnostics
+- **Shift:** Native Win32 error code handling (raw 0x80070005, 1326) instead of PS error parsing
+- **Smart Error Enum:** Map raw hex codes → crystal-clear remediation steps in React (e.g., "Error 0x80070005: Local Administrator rights missing")
+- **MFA-Aware Workflows:** Support for TOTP, WebAuthn, or DUO push before destructive operations
+
+### Phase 6 — Licensing & Monetization
+- **Shift:** Asymmetric Ed25519 signatures (cryptographic license) instead of symmetric AES
+- **Ed25519 Flow:** Sign license with private key (your company) → verify with public key (shipped in binary); no key extraction possible via reverse-engineering
+- **Air-Gapped Ready:** Signed license file with expiration + feature string; no constant phone-home required for Pro tier
+
+### Recommended Crate Stack
+
+| Crate | Purpose |
+|-------|---------|
+| `windows` / `windows-sys` | Win32 API, WMI, local machine state |
+| `ldap3` | Direct AD integration (no RSAT) |
+| `zeroize` | Securely clear admin credentials from RAM |
+| `secrecy` | Zero-knowledge credential memory management |
+| `ring` / `signatory` | Ed25519 license key verification |
+| `ms_data_protection` | DPAPI-encrypted credential storage |
+| `aes-gcm` | Application Master Password vault encryption |
+
+### Recommended Module Layout
+
+```
+src-tauri/src/
+├── main.rs
+├── backend/
+│   ├── ad_ldap.rs       ← ldap3 crate (user lookup, unlock, reset)
+│   ├── win_wmi.rs       ← windows crate (local/remote metrics)
+│   ├── crypto.rs        ← ms_data_protection / aes-gcm (vault)
+│   └── environment.rs   ← Native Win32 domain + context checking
+└── commands/            ← Tauri command routers → React
+```
+
+---
+
 *End of INSPIRATIONAL-IDEAS.md*
