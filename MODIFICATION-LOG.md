@@ -395,3 +395,32 @@ Both pending tasks were verified as already complete — **no code changes were 
 | Rust | `cargo check` | ✅ 0 errors, 0 warnings |
 | TypeScript | `tsc` | ✅ 0 errors |
 | Vite | `npm run build` | ✅ 1189 modules |
+
+---
+
+## 2026-06-21 (Session 9) — Quick Actions Toolbar, Keyboard Shortcuts Manager, Theme Studio
+
+### Files Created
+| File | Description |
+|------|-------------|
+| `src/features/quick-actions/QuickActionsToolbar.tsx` | Floating bottom-right FAB with 8 animated action buttons, auto-hide after 8s, Shift+Q toggle, z-index 9998 |
+| `src/hooks/shortcutsRegistry.ts` | Centralized registry with 12 default shortcuts, localStorage overrides, useShortcuts() + useShortcutList() hooks |
+| `src/features/settings/ShortcutsManager.tsx` | Settings UI panel with inline key capture, duplicate validation, reset-all |
+| `src/features/shell/ThemeProvider.tsx` | Dynamic theme context provider with preset/override system |
+| `src/features/shell/themePresets.ts` | 5 presets: ShiroScout Dark/Light, GitHub Dark, Nord, Dracula |
+| `src/features/shell/ThemeContext_shim.ts` | Circular dependency breaker between theme.ts and ThemeProvider.tsx |
+| `src/features/shell/ThemeStudio.tsx` | Visual theme editor: preset picker, color editors, live preview, JSON import/export |
+
+### Files Modified
+| File | Description |
+|------|-------------|
+| `src/features/shell/theme.ts` | Dynamic `useSs()` via ThemeContext; exported DARK as named export |
+| `src/app/provider.tsx` | Wrapped with `<ThemeProvider>` |
+| `src/app/layout.tsx` | Added `<QuickActionsToolbar />`, `useShortcuts()`, custom event listeners |
+| `src/features/settings/settings.tsx` | Added ShortcutsManager and ThemeStudio panels |
+
+### Build Verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| TypeScript | `tsc` | ✅ 0 errors |
+| Vite | `npm run build` | ✅ 1196 modules, 50 chunks |

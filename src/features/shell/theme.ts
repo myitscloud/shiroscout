@@ -10,6 +10,9 @@
 //     return <div style={{ background: ss.bgSurface }}>...</div>;
 //   }
 
+import { useContext } from "react";
+import { ThemeContext } from "./ThemeContext_shim";
+
 // ─── Theme tokens interface ────────────────────────────────────
 export interface ThemeTokens {
   accentBlue: string;
@@ -90,15 +93,23 @@ const DARK: ThemeTokens = {
   fontMono: "'JetBrains Mono', monospace",
 };
 
+// Named exports for theme files
+export { DARK };
+
 // ─── Static export for files that cannot use hooks ─────────────
 // Defaults to dark. Components should use useSs() for reactivity.
 export const ss: ThemeTokens = DARK;
 
-// ─── React hook — returns tokens for the current theme mode ────
-// NOTE: Currently locked to dark mode. Light/system mode was disabled
-// because the light theme needs significant color tuning across all
-// 37 feature components. Re-enable when light theme is fully polished.
+// ─── React hook — returns tokens from ThemeProvider or DARK ────
 export function useSs(): ThemeTokens {
+  try {
+    const ctx = useContext(ThemeContext);
+    if (ctx) {
+      return ctx.tokens;
+    }
+  } catch {
+    // Fallback if context not available
+  }
   return DARK;
 }
 

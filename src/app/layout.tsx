@@ -1,8 +1,11 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 import { CommandPalette } from "@/features/command-palette/CommandPalette";
+import { QuickActionsToolbar } from "@/features/quick-actions/QuickActionsToolbar";
 import { TargetBar } from "@/features/host-management/TargetBar";
 import { TargetProvider } from "@/features/host-management/TargetContext";
 import { useCommandPalette } from "@/hooks/useCommandPalette";
+import { useShortcuts } from "@/hooks/shortcutsRegistry";
 import { ActivityLogBar } from "./activity-log-bar";
 import { ShiroNavbar } from "./navbar";
 import { ShiroSidenav } from "./sidenav";
@@ -13,6 +16,7 @@ interface ShiroLayoutProps {
 }
 
 export default function ShiroLayout({ children }: ShiroLayoutProps) {
+  const navigate = useNavigate();
   const [logExpanded, setLogExpanded] = useState(false);
   const [termExpanded, setTermExpanded] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -22,12 +26,55 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
   // Register Ctrl+K / Cmd+K global shortcut
   useCommandPalette(togglePalette);
 
-  // Listen for custom event from Navbar palette button
+  // Initialize centralized keyboard shortcuts
+  useShortcuts();
+
+  // Listen for custom events
   useEffect(() => {
-    const handler = () => togglePalette();
-    document.addEventListener("ss:toggle-palette", handler);
-    return () => document.removeEventListener("ss:toggle-palette", handler);
-  }, [togglePalette]);
+    const togglePaletteHandler = () => togglePalette();
+    const navigateHandler = (e: Event) => {
+      const path = (e as CustomEvent).detail;
+      if (typeof path === "string") {
+        navigate(path);
+      }
+    };
+    const screenshotHandler = () => {
+      document.dispatchEvent(new CustomEvent("ss:take-screenshot"));
+    };
+    const recheckHandler = () => {
+      document.dispatchEvent(new CustomEvent("ss:trigger-recheck"));
+    };
+    const scrollTopHandler = () => {
+      const main = document.getElementById("shiroscout-main");
+      if (main) {
+        main.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    };
+    const clearLogHandler = () => {
+      document.dispatchEvent(new CustomEvent("ss:trigger-clear-log"));
+    };
+    const closeOverlayHandler = () => {
+      setPaletteOpen(false);
+    };
+
+    document.addEventListener("ss:toggle-palette", togglePaletteHandler);
+    document.addEventListener("ss:navigate", navigateHandler);
+    document.addEventListener("ss:screenshot", screenshotHandler);
+    document.addEventListener("ss:recheck", recheckHandler);
+    document.addEventListener("ss:scroll-top", scrollTopHandler);
+    document.addEventListener("ss:clear-log", clearLogHandler);
+    document.addEventListener("ss:close-overlay", closeOverlayHandler);
+
+    return () => {
+      document.removeEventListener("ss:toggle-palette", togglePaletteHandler);
+      document.removeEventListener("ss:navigate", navigateHandler);
+      document.removeEventListener("ss:screenshot", screenshotHandler);
+      document.removeEventListener("ss:recheck", recheckHandler);
+      document.removeEventListener("ss:scroll-top", scrollTopHandler);
+      document.removeEventListener("ss:clear-log", clearLogHandler);
+      document.removeEventListener("ss:close-overlay", closeOverlayHandler);
+    };
+  }, [togglePalette, navigate]);
 
   return (
     <TargetProvider>
@@ -37,6 +84,9 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
           onClose={() => setPaletteOpen(false)}
           open={paletteOpen}
         />
+
+        {/* Quick Actions Toolbar (Shift+Q) */}
+        <QuickActionsToolbar />
 
         {/* Top Navbar */}
         <ShiroNavbar />

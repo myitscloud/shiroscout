@@ -239,6 +239,41 @@
 ## Session 2026-06-21 (Session 8) — Dashboard Fix + Crate Stack + System Tray
 
 ### What was done
+- **Quick Actions Toolbar** — Floating bottom-right FAB with 8 quick action buttons (Clear Dashboard, Re-check, RDP, Screenshot, Command Palette, Settings, Scroll to Top, Kill Switch). Animated expand/collapse with staggered fade-in, auto-hide after 8s inactivity, Shift+Q toggle. z-index 9998. Theme-aware using `useSs()`.
+- **Keyboard Shortcuts Manager** — Centralized `shortcutsRegistry.ts` with 12 default shortcuts across Navigation/Actions/Global categories. `useShortcuts()` hook for app initialization, `useShortcutList()` hook for settings UI. localStorage-persisted overrides via `shiroduck-shortcuts` key. Duplicate key detection. Inline key capture mode in the settings UI.
+- **Theme Studio / Custom Branding** — Dynamic `ThemeProvider` wrapping the app with React Context. `ThemeContext` provides live token overrides. `useSs()` reads from context (fallback to DARK). 5 presets (ShiroScout Dark/Light, GitHub Dark, Nord, Dracula) with color swatches. Live preview panel with toolbar, text samples, cards, and LEDs. Color editor sections (Backgrounds, Text, Borders, Accents, Status LEDs) with native `<input type="color">` + hex text. JSON export/import. Reset to defaults.
+- **Integrations** — layout.tsx gets QuickActionsToolbar + useShortcuts(), provider.tsx gets ThemeProvider wrapper, settings.tsx gets ShortcutsManager + ThemeStudio panels.
+
+### Files created
+1. `src/features/quick-actions/QuickActionsToolbar.tsx` — New
+2. `src/hooks/shortcutsRegistry.ts` — New
+3. `src/features/settings/ShortcutsManager.tsx` — New
+4. `src/features/shell/ThemeProvider.tsx` — New
+5. `src/features/shell/themePresets.ts` — New
+6. `src/features/shell/ThemeContext_shim.ts` — New
+7. `src/features/shell/ThemeStudio.tsx` — New
+
+### Files modified
+1. `src/features/shell/theme.ts` — Dynamic `useSs()` via ThemeContext
+2. `src/app/provider.tsx` — Wrapped with `<ThemeProvider>`
+3. `src/app/layout.tsx` — Added QuickActionsToolbar + useShortcuts()
+4. `src/features/settings/settings.tsx` — Added ShortcutsManager + ThemeStudio panels
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| TypeScript | `tsc` | ✅ Passed (0 errors) |
+| Vite | `npm run build` | ✅ Passed (1196 modules, 50 chunks) |
+
+### Next priority
+- Test features in dev mode, Rust tray integration
+
+### Context used
+- ~19% (3:55 PM-4:30 PM, ~35 minutes)
+
+---
+
+### What was done (prior session)
 - **Dashboard undefined/NaN fix** — Added `#[serde(rename_all = "camelCase")]` to DashboardData struct, fixing key mismatch between Rust (snake_case) and React (camelCase)
 - **Removed PowerShell fallback** — Replaced `populate_hardware_info()` (Get-CimInstance) with native `winreg` calls for BIOS, GPU, OS InstallDate
 - **Expanded DashboardData** — Added 30+ new fields matching full data contract (memorySubtext, memoryPercentage, diskCSubtext, uptimeSubtext, osCaption, cpuBaseSpeed, cpuCurrentUsage, ramTotalRaw, ramSpeed, gpuModel, gpuDriverVersion, etc.)

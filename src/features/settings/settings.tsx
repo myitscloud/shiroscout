@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import LlmProvidersPanel from "@/features/settings/llm-providers";
+import { ShortcutsManager } from "@/features/settings/ShortcutsManager";
+import { ThemeStudio } from "@/features/shell/ThemeStudio";
 import { ss } from "@/features/shell/theme";
 import { loadConfig, saveConfig } from "@/lib/tauri-commands";
 
@@ -471,6 +473,61 @@ export default function Settings() {
       </div>
 
       <LlmProvidersPanel />
+
+      {/* ── Keyboard Shortcuts Manager ──────────────────────────── */}
+      <div
+        style={{
+          background: ss.bgSurface,
+          border: `1px solid ${ss.border}`,
+          borderRadius: 8,
+          padding: 16,
+          marginBottom: 14,
+        }}
+      >
+        <ShortcutsManager />
+      </div>
+
+      {/* ── Theme Studio ────────────────────────────────────────── */}
+      <div
+        style={{
+          background: ss.bgSurface,
+          border: `1px solid ${ss.border}`,
+          borderRadius: 8,
+          padding: 16,
+          marginBottom: 14,
+        }}
+      >
+        <div
+          style={{
+            fontSize: 11,
+            fontWeight: 600,
+            color: ss.textSecondary,
+            marginBottom: 14,
+            textTransform: "uppercase",
+            letterSpacing: ".06em",
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            paddingBottom: 10,
+            borderBottom: `1px solid ${ss.border}`,
+          }}
+        >
+          <svg
+            fill="none"
+            height="12"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="12"
+          >
+            <title>Theme Studio</title>
+            <circle cx="12" cy="12" r="5" />
+            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+          </svg>
+          Theme Studio / Custom Branding
+        </div>
+        <ThemeStudio />
+      </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
         <Card>
