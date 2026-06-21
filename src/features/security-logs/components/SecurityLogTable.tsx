@@ -1,17 +1,17 @@
 import { Fragment } from "react";
 import { ss } from "@/features/shell/theme";
-import type { SecurityEvent, AccessState } from "../security-logs-types";
+import type { AccessState, SecurityEvent } from "../security-logs-types";
 import { CategoryBadge } from "./CategoryBadge";
 import { OutcomeBadge } from "./OutcomeBadge";
 
 interface SecurityLogTableProps {
-  events: SecurityEvent[];
   accessState: AccessState;
+  events: SecurityEvent[];
   expanded: number | null;
-  sortBy: string;
-  toggleSort: (field: string) => void;
   indicator: (field: string) => string;
   onExpand: (id: number | null) => void;
+  sortBy: string;
+  toggleSort: (field: string) => void;
 }
 
 export function SecurityLogTable({
@@ -118,9 +118,7 @@ export function SecurityLogTable({
             events.map((evt) => (
               <Fragment key={evt.id}>
                 <tr
-                  onClick={() =>
-                    onExpand(expanded === evt.id ? null : evt.id)
-                  }
+                  onClick={() => onExpand(expanded === evt.id ? null : evt.id)}
                   style={{ cursor: "pointer" }}
                 >
                   <td

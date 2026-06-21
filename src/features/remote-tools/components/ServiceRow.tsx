@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { ss } from "@/features/shell/theme";
-import type { RemoteServiceDef } from "../remote-service-manager-types";
-import type { ActionStatus } from "../remote-service-manager-types";
-import { StatusBadge } from "./StatusBadge";
+import type {
+  ActionStatus,
+  RemoteServiceDef,
+} from "../remote-service-manager-types";
 import { StartupBadge } from "./StartupBadge";
+import { StatusBadge } from "./StatusBadge";
 import { SvcBtn } from "./SvcBtn";
 
 // ─── ServiceRow Component ─────────────────────────────────────
@@ -29,10 +31,7 @@ export function ServiceRow({
 
   return (
     <>
-      <tr
-        onClick={() => setExpanded((p) => !p)}
-        style={{ cursor: "pointer" }}
-      >
+      <tr onClick={() => setExpanded((p) => !p)} style={{ cursor: "pointer" }}>
         {/* Expand arrow */}
         <td style={{ width: 28, paddingRight: 0 }}>
           <svg

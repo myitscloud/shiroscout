@@ -3,9 +3,9 @@ import "./global.css";
 import { useCallback, useState } from "react";
 import AppProvider from "@/app/provider";
 import AppRouter from "@/app/router";
+import { HealthProvider } from "@/features/health-context/HealthContext";
 import { IdleLockOverlay } from "@/features/shell/IdleLockOverlay";
 import { useIdleTimeout } from "@/hooks/useIdleTimeout";
-import { HealthProvider } from "@/features/health-context/HealthContext";
 
 function AppShell() {
   const [locked, setLocked] = useState(false);

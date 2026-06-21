@@ -9,24 +9,24 @@ import { useCallback, useMemo, useState } from "react";
 export type SortDir = "asc" | "desc";
 
 export interface SortableResult<T> {
-  /** The sorted copy of the data array */
-  sorted: T[];
-  /** The currently active sort key */
-  sortBy: string;
-  /** The current sort direction */
-  sortDir: SortDir;
-  /**
-   * Toggle sorting by the given key.
-   * If the key is already active, the direction is reversed.
-   * If a different key is clicked, direction resets to "asc".
-   */
-  toggleSort: (key: string) => void;
   /**
    * Returns the appropriate sort indicator for a column header.
    * Returns " ▲" if this column is sorted ascending,
    * " ▼" if descending, or "" if not the active sort column.
    */
   indicator: (key: string) => string;
+  /** The currently active sort key */
+  sortBy: string;
+  /** The current sort direction */
+  sortDir: SortDir;
+  /** The sorted copy of the data array */
+  sorted: T[];
+  /**
+   * Toggle sorting by the given key.
+   * If the key is already active, the direction is reversed.
+   * If a different key is clicked, direction resets to "asc".
+   */
+  toggleSort: (key: string) => void;
 }
 
 /**
@@ -42,7 +42,7 @@ export function useSortable<T extends object>(
   data: T[],
   defaultSortBy = "",
   defaultSortDir: SortDir = "asc",
-  compareFn?: (a: T, b: T, key: string, dir: SortDir) => number,
+  compareFn?: (a: T, b: T, key: string, dir: SortDir) => number
 ): SortableResult<T> {
   const [sortBy, setSortBy] = useState<string>(defaultSortBy);
   const [sortDir, setSortDir] = useState<SortDir>(defaultSortDir);
@@ -59,20 +59,32 @@ export function useSortable<T extends object>(
   }, []);
 
   const sorted = useMemo(() => {
-    if (!sortBy) return data;
+    if (!sortBy) {
+      return data;
+    }
 
     return [...data].sort((a, b) => {
       if (compareFn) {
         return compareFn(a, b, sortBy, sortDir);
       }
 
-      const aVal = (a as Record<string, string | number | boolean | null | undefined>)[sortBy];
-      const bVal = (b as Record<string, string | number | boolean | null | undefined>)[sortBy];
+      const aVal = (
+        a as Record<string, string | number | boolean | null | undefined>
+      )[sortBy];
+      const bVal = (
+        b as Record<string, string | number | boolean | null | undefined>
+      )[sortBy];
 
       // Handle null/undefined — push to end regardless of direction
-      if (aVal == null && bVal == null) return 0;
-      if (aVal == null) return 1;
-      if (bVal == null) return -1;
+      if (aVal == null && bVal == null) {
+        return 0;
+      }
+      if (aVal == null) {
+        return 1;
+      }
+      if (bVal == null) {
+        return -1;
+      }
 
       let cmp = 0;
 
@@ -92,12 +104,13 @@ export function useSortable<T extends object>(
 
   const indicator = useCallback(
     (key: string): string => {
-      if (sortBy !== key) return "";
+      if (sortBy !== key) {
+        return "";
+      }
       return sortDir === "asc" ? " ▲" : " ▼";
     },
-    [sortBy, sortDir],
+    [sortBy, sortDir]
   );
 
   return { sorted, sortBy, sortDir, toggleSort, indicator };
 }
-

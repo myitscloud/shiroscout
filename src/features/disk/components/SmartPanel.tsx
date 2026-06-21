@@ -1,6 +1,6 @@
 import { ss } from "@/features/shell/theme";
+import { fmt, smartErrStatus, smartStatus } from "../disk-utils";
 import type { SmartData } from "../types";
-import { fmt, smartStatus, smartErrStatus } from "../disk-utils";
 import { SmartRow } from "./SmartRow";
 
 // ─── SmartPanel Component ─────────────────────────────────────

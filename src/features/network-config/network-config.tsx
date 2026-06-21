@@ -7,11 +7,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
+  type AdapterInfo,
   getNetworkAdapters,
+  type PortResult,
   pingHost,
   testPortConnectivity,
-  type AdapterInfo,
-  type PortResult,
 } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -193,7 +193,9 @@ export default function NetworkConfigPage() {
 
   const handlePing = useCallback(async () => {
     const host = pingHostname.trim();
-    if (!host) return;
+    if (!host) {
+      return;
+    }
     setPingRunning(true);
     setPingResult(null);
     try {
@@ -212,12 +214,16 @@ export default function NetworkConfigPage() {
 
   const handlePortTest = useCallback(async () => {
     const host = portHostname.trim();
-    if (!host) return;
+    if (!host) {
+      return;
+    }
     const ports = portList
       .split(/[,\s]+/)
-      .map((s) => parseInt(s))
-      .filter((n) => !isNaN(n) && n > 0 && n < 65536);
-    if (ports.length === 0) return;
+      .map((s) => Number.parseInt(s))
+      .filter((n) => !isNaN(n) && n > 0 && n < 65_536);
+    if (ports.length === 0) {
+      return;
+    }
 
     setPortRunning(true);
     setPortResults([]);
@@ -225,7 +231,10 @@ export default function NetworkConfigPage() {
       const results = await testPortConnectivity(host, ports);
       setPortResults(results);
       const open = results.filter((r) => r.Open).length;
-      addLog("log-info", `Port scan ${host}: ${open}/${ports.length} ports open`);
+      addLog(
+        "log-info",
+        `Port scan ${host}: ${open}/${ports.length} ports open`
+      );
     } catch (err) {
       addLog("log-err", `Port scan ${host} failed: ${err}`);
     } finally {
@@ -244,7 +253,7 @@ export default function NetworkConfigPage() {
             a.status.toLowerCase().includes(q) ||
             (a.ipv4 || "").toLowerCase().includes(q) ||
             (a.mac || "").toLowerCase().includes(q) ||
-            (a.speed || "").toLowerCase().includes(q),
+            (a.speed || "").toLowerCase().includes(q)
         )
       : adapters;
   }, [adapters, search]);
@@ -252,7 +261,9 @@ export default function NetworkConfigPage() {
   // ── Stats ──────────────────────────────────────────────────
 
   const stats = useMemo(() => {
-    const up = adapters.filter((a) => a.status === "Up" || a.status === "Operational").length;
+    const up = adapters.filter(
+      (a) => a.status === "Up" || a.status === "Operational"
+    ).length;
     return { total: adapters.length, up };
   }, [adapters]);
 
@@ -312,8 +323,8 @@ export default function NetworkConfigPage() {
           flexWrap: "wrap",
         }}
       >
-        <StatBox label="Adapters" value={stats.total} color={ss.textPrimary} />
-        <StatBox label="Connected" value={stats.up} color={ss.badgeOk} />
+        <StatBox color={ss.textPrimary} label="Adapters" value={stats.total} />
+        <StatBox color={ss.badgeOk} label="Connected" value={stats.up} />
       </div>
 
       {/* Tab bar */}
@@ -337,7 +348,10 @@ export default function NetworkConfigPage() {
               fontWeight: tab === t.key ? 600 : 400,
               background: "transparent",
               border: "none",
-              borderBottom: tab === t.key ? `2px solid ${ss.accentBlue}` : "2px solid transparent",
+              borderBottom:
+                tab === t.key
+                  ? `2px solid ${ss.accentBlue}`
+                  : "2px solid transparent",
               color: tab === t.key ? ss.accentBlue : ss.textSecondary,
               cursor: "pointer",
               transition: "all .12s",
@@ -357,7 +371,13 @@ export default function NetworkConfigPage() {
             height="12"
             stroke={ss.textMuted}
             strokeWidth="2"
-            style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}
+            style={{
+              position: "absolute",
+              left: 8,
+              top: "50%",
+              transform: "translateY(-50%)",
+              pointerEvents: "none",
+            }}
             viewBox="0 0 24 24"
             width="12"
           >
@@ -365,7 +385,6 @@ export default function NetworkConfigPage() {
             <line x1="21" x2="16.65" y1="21" y2="16.65" />
           </svg>
           <input
-            value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search adapters…"
             style={{
@@ -380,6 +399,7 @@ export default function NetworkConfigPage() {
               outline: "none",
               boxSizing: "border-box",
             }}
+            value={search}
           />
         </div>
       )}
@@ -406,20 +426,42 @@ export default function NetworkConfigPage() {
       {tab === "adapters" && (
         <div>
           {loading ? (
-            <div style={{ textAlign: "center", padding: "40px 0", fontSize: 11, color: ss.textMuted }}>
+            <div
+              style={{
+                textAlign: "center",
+                padding: "40px 0",
+                fontSize: 11,
+                color: ss.textMuted,
+              }}
+            >
               Loading network adapters...
             </div>
           ) : filteredAdapters.length === 0 ? (
             <Card>
-              <div style={{ fontSize: 11, color: ss.textMuted, textAlign: "center", padding: "20px 0" }}>
-                {search ? "No adapters match your search." : "No network adapters found."}
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textMuted,
+                  textAlign: "center",
+                  padding: "20px 0",
+                }}
+              >
+                {search
+                  ? "No adapters match your search."
+                  : "No network adapters found."}
               </div>
             </Card>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {filteredAdapters.map((adapter, i) => (
                 <Card key={i} style={{ padding: 12 }}>
-                  <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: 10,
+                    }}
+                  >
                     <div
                       style={{
                         width: 32,
@@ -435,7 +477,9 @@ export default function NetworkConfigPage() {
                       <svg
                         fill="none"
                         height="14"
-                        stroke={adapter.status === "Up" ? ss.badgeOk : ss.textMuted}
+                        stroke={
+                          adapter.status === "Up" ? ss.badgeOk : ss.textMuted
+                        }
                         strokeWidth="2"
                         viewBox="0 0 24 24"
                         width="14"
@@ -445,19 +489,49 @@ export default function NetworkConfigPage() {
                       </svg>
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: ss.textPrimary, fontFamily: ss.fontMono }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                          marginBottom: 4,
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: ss.textPrimary,
+                            fontFamily: ss.fontMono,
+                          }}
+                        >
                           {adapter.name}
                         </span>
                         <StatusBadge status={adapter.status} />
                       </div>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "2px 16px", fontSize: 10 }}>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "1fr 1fr",
+                          gap: "2px 16px",
+                          fontSize: 10,
+                        }}
+                      >
                         <DetailField label="IPv4" value={adapter.ipv4 || "—"} />
-                        <DetailField label="Subnet" value={adapter.subnet || "—"} />
-                        <DetailField label="Gateway" value={adapter.gateway || "—"} />
+                        <DetailField
+                          label="Subnet"
+                          value={adapter.subnet || "—"}
+                        />
+                        <DetailField
+                          label="Gateway"
+                          value={adapter.gateway || "—"}
+                        />
                         <DetailField label="DNS" value={adapter.dns || "—"} />
                         <DetailField label="MAC" value={adapter.mac || "—"} />
-                        <DetailField label="Speed" value={adapter.speed || "—"} />
+                        <DetailField
+                          label="Speed"
+                          value={adapter.speed || "—"}
+                        />
                       </div>
                     </div>
                   </div>
@@ -472,16 +546,31 @@ export default function NetworkConfigPage() {
       {tab === "ping" && (
         <Card>
           <SectionTitle>Ping a Host</SectionTitle>
-          <div style={{ display: "flex", gap: 8, alignItems: "flex-end", marginBottom: 12 }}>
+          <div
+            style={{
+              display: "flex",
+              gap: 8,
+              alignItems: "flex-end",
+              marginBottom: 12,
+            }}
+          >
             <div style={{ flex: 1 }}>
-              <label style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontUI, fontWeight: 500, display: "block", marginBottom: 3 }}>
+              <label
+                style={{
+                  fontSize: 10,
+                  color: ss.textMuted,
+                  fontFamily: ss.fontUI,
+                  fontWeight: 500,
+                  display: "block",
+                  marginBottom: 3,
+                }}
+              >
                 Hostname or IP
               </label>
               <input
-                value={pingHostname}
                 onChange={(e) => setPingHostname(e.target.value)}
-                placeholder="e.g. google.com or 8.8.8.8"
                 onKeyDown={(e) => e.key === "Enter" && handlePing()}
+                placeholder="e.g. google.com or 8.8.8.8"
                 style={{
                   padding: "5px 8px",
                   fontSize: 11,
@@ -494,9 +583,15 @@ export default function NetworkConfigPage() {
                   width: "100%",
                   boxSizing: "border-box",
                 }}
+                value={pingHostname}
               />
             </div>
-            <ActionBtn label="Ping" onClick={handlePing} running={pingRunning} disabled={!pingHostname.trim()} />
+            <ActionBtn
+              disabled={!pingHostname.trim()}
+              label="Ping"
+              onClick={handlePing}
+              running={pingRunning}
+            />
           </div>
 
           {pingResult !== null && (
@@ -523,13 +618,28 @@ export default function NetworkConfigPage() {
       {tab === "ports" && (
         <Card>
           <SectionTitle>Port Scanner</SectionTitle>
-          <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: 8,
+              marginBottom: 12,
+              flexWrap: "wrap",
+            }}
+          >
             <div style={{ flex: 1, minWidth: 180 }}>
-              <label style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontUI, fontWeight: 500, display: "block", marginBottom: 3 }}>
+              <label
+                style={{
+                  fontSize: 10,
+                  color: ss.textMuted,
+                  fontFamily: ss.fontUI,
+                  fontWeight: 500,
+                  display: "block",
+                  marginBottom: 3,
+                }}
+              >
                 Hostname or IP
               </label>
               <input
-                value={portHostname}
                 onChange={(e) => setPortHostname(e.target.value)}
                 placeholder="e.g. server01.corp.local"
                 style={{
@@ -544,14 +654,23 @@ export default function NetworkConfigPage() {
                   width: "100%",
                   boxSizing: "border-box",
                 }}
+                value={portHostname}
               />
             </div>
             <div style={{ flex: 1, minWidth: 180 }}>
-              <label style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontUI, fontWeight: 500, display: "block", marginBottom: 3 }}>
+              <label
+                style={{
+                  fontSize: 10,
+                  color: ss.textMuted,
+                  fontFamily: ss.fontUI,
+                  fontWeight: 500,
+                  display: "block",
+                  marginBottom: 3,
+                }}
+              >
                 Ports (comma-separated)
               </label>
               <input
-                value={portList}
                 onChange={(e) => setPortList(e.target.value)}
                 placeholder="e.g. 3389, 443, 80, 22"
                 style={{
@@ -566,10 +685,16 @@ export default function NetworkConfigPage() {
                   width: "100%",
                   boxSizing: "border-box",
                 }}
+                value={portList}
               />
             </div>
             <div style={{ alignSelf: "flex-end" }}>
-              <ActionBtn label="Scan" onClick={handlePortTest} running={portRunning} disabled={!portHostname.trim()} />
+              <ActionBtn
+                disabled={!portHostname.trim()}
+                label="Scan"
+                onClick={handlePortTest}
+                running={portRunning}
+              />
             </div>
           </div>
 
@@ -608,7 +733,14 @@ export default function NetworkConfigPage() {
                   >
                     {r.Open ? "Open" : "Closed"}
                   </span>
-                  <span style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontMono, marginLeft: "auto" }}>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      color: ss.textMuted,
+                      fontFamily: ss.fontMono,
+                      marginLeft: "auto",
+                    }}
+                  >
                     {r.Latency}ms
                   </span>
                 </div>
@@ -644,8 +776,21 @@ function StatBox({
         gap: 8,
       }}
     >
-      <span style={{ fontSize: 16, fontWeight: 700, fontFamily: ss.fontMono, color }}>{value}</span>
-      <span style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontUI }}>{label}</span>
+      <span
+        style={{
+          fontSize: 16,
+          fontWeight: 700,
+          fontFamily: ss.fontMono,
+          color,
+        }}
+      >
+        {value}
+      </span>
+      <span
+        style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontUI }}
+      >
+        {label}
+      </span>
     </div>
   );
 }
@@ -653,10 +798,19 @@ function StatBox({
 function DetailField({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <span style={{ color: ss.textMuted, fontSize: 9, textTransform: "uppercase", letterSpacing: ".05em" }}>{label}</span>
-      {" "}
-      <span style={{ color: ss.textPrimary, fontFamily: ss.fontMono }}>{value}</span>
+      <span
+        style={{
+          color: ss.textMuted,
+          fontSize: 9,
+          textTransform: "uppercase",
+          letterSpacing: ".05em",
+        }}
+      >
+        {label}
+      </span>{" "}
+      <span style={{ color: ss.textPrimary, fontFamily: ss.fontMono }}>
+        {value}
+      </span>
     </div>
   );
 }
-

@@ -1,9 +1,12 @@
-import type { RdpProfile, RdpHistoryEntry } from "./rdm-types";
+import type { RdpHistoryEntry, RdpProfile } from "./rdm-types";
 
 export const STORAGE_KEY_PROFILES = "shiroscout_rdp_profiles";
 export const STORAGE_KEY_HISTORY = "shiroscout_rdp_history";
 
-export const DEFAULT_PROFILE: Omit<RdpProfile, "id" | "createdAt" | "lastUsed"> = {
+export const DEFAULT_PROFILE: Omit<
+  RdpProfile,
+  "id" | "createdAt" | "lastUsed"
+> = {
   name: "",
   hostname: "",
   port: 3389,

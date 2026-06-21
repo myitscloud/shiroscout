@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs, getNetworkAdapters } from "@/lib/tauri-commands";
+import { getNetworkAdapters, runPs } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 type ToolStatus = "idle" | "running" | "done" | "error";
@@ -292,7 +292,10 @@ function ToolBtn({
   const isDone = status === "done";
   const isDisabled = disabledProp || isRunning;
 
-  const hoverMap: Record<ToolVariant, { bg: string; color: string; border: string }> = {
+  const hoverMap: Record<
+    ToolVariant,
+    { bg: string; color: string; border: string }
+  > = {
     success: {
       bg: ss.badgeOkBg,
       color: ss.badgeOk,
@@ -458,7 +461,8 @@ export default function Network() {
         setAdapters(
           raw.map((a) => ({
             name: a.name,
-            status: (a.status as "Up" | "Down" | "Disconnected") || "Disconnected",
+            status:
+              (a.status as "Up" | "Down" | "Disconnected") || "Disconnected",
             ipv4: a.ipv4 || "—",
             subnet: a.subnet || "—",
             gateway: a.gateway || "—",
@@ -563,14 +567,31 @@ export default function Network() {
       </div>
 
       {error && (
-        <div style={{ padding: "10px 14px", background: ss.badgeErrBg, border: "1px solid rgba(248,81,73,.3)", borderRadius: 6, fontSize: 11, color: ss.badgeErr, fontFamily: ss.fontMono, marginBottom: 12 }}>
+        <div
+          style={{
+            padding: "10px 14px",
+            background: ss.badgeErrBg,
+            border: "1px solid rgba(248,81,73,.3)",
+            borderRadius: 6,
+            fontSize: 11,
+            color: ss.badgeErr,
+            fontFamily: ss.fontMono,
+            marginBottom: 12,
+          }}
+        >
           <strong>Error loading adapters:</strong> {error}
         </div>
       )}
 
       {/* Risk legend */}
       <div
-        style={{ display: "flex", gap: 14, marginBottom: 12, paddingLeft: 2, alignItems: "center" }}
+        style={{
+          display: "flex",
+          gap: 14,
+          marginBottom: 12,
+          paddingLeft: 2,
+          alignItems: "center",
+        }}
       >
         {(["success", "warning", "danger"] as ToolVariant[]).map((v) => (
           <div
@@ -605,18 +626,31 @@ export default function Network() {
             alignItems: "center",
             gap: 4,
             background: ss.bgRaised,
-            border: `1px solid ${Object.values(tools).some(t => t.status === "done") ? ss.accentBlueBorder : ss.border}`,
+            border: `1px solid ${Object.values(tools).some((t) => t.status === "done") ? ss.accentBlueBorder : ss.border}`,
             borderRadius: 5,
             padding: "4px 10px",
             fontSize: 10,
-            color: Object.values(tools).some(t => t.status === "done") ? ss.accentBlue : ss.textMuted,
-            cursor: Object.values(tools).some(t => t.status === "done") ? "pointer" : "default",
+            color: Object.values(tools).some((t) => t.status === "done")
+              ? ss.accentBlue
+              : ss.textMuted,
+            cursor: Object.values(tools).some((t) => t.status === "done")
+              ? "pointer"
+              : "default",
             fontFamily: ss.fontUI,
             whiteSpace: "nowrap",
-            opacity: Object.values(tools).some(t => t.status === "done") ? 1 : 0.5,
+            opacity: Object.values(tools).some((t) => t.status === "done")
+              ? 1
+              : 0.5,
           }}
         >
-          <svg fill="none" height="10" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="10">
+          <svg
+            fill="none"
+            height="10"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            viewBox="0 0 24 24"
+            width="10"
+          >
             <polyline points="23 4 23 10 17 10" />
             <path d="M20.49 15a9 9 0 11-2.12-9.36L23 10" />
           </svg>
@@ -696,11 +730,11 @@ export default function Network() {
               activeGateway ? `Test-Connection ${activeGateway} -Count 4` : ""
             }
             disabled={activeGateway === null}
+            info="Sends 4 ICMP echo requests to your active gateway. Verifies local network connectivity. Safe read-only test — no changes made."
             label="Ping Gateway"
             onRun={runTool}
             status={tools["Ping Gateway"]?.status ?? "idle"}
             variant="success"
-            info="Sends 4 ICMP echo requests to your active gateway. Verifies local network connectivity. Safe read-only test — no changes made."
           />
           <div style={{ display: "flex", gap: 6, marginBottom: 5 }}>
             <input
@@ -722,25 +756,25 @@ export default function Network() {
           </div>
           <ToolBtn
             cmd={`Test-Connection ${pingTarget} -Count 4`}
+            info={`Sends 4 ICMP echo requests to ${pingTarget}. Safe read-only — verifies connectivity to a specific IP or hostname.`}
             label="Ping Target"
             onRun={runTool}
             status={tools["Ping Target"]?.status ?? "idle"}
             variant="success"
-            info={`Sends 4 ICMP echo requests to ${pingTarget}. Safe read-only — verifies connectivity to a specific IP or hostname.`}
           />
           <ToolBtn
             cmd={"Test-NetConnection google.com -TraceRoute"}
+            info="Traces the network path to google.com, showing each hop. Useful for identifying where latency or packet loss occurs along the route. Read-only."
             label="Traceroute"
             onRun={runTool}
             status={tools.Traceroute?.status ?? "idle"}
-            info="Traces the network path to google.com, showing each hop. Useful for identifying where latency or packet loss occurs along the route. Read-only."
           />
           <ToolBtn
             cmd={"netstat -ano | Select-Object -First 20"}
+            info="Shows active TCP connections and listening ports with owning process IDs. Read-only diagnostic. Use to identify unexpected network activity."
             label="Netstat"
             onRun={runTool}
             status={tools.Netstat?.status ?? "idle"}
-            info="Shows active TCP connections and listening ports with owning process IDs. Read-only diagnostic. Use to identify unexpected network activity."
           />
           <ToolOutput result={tools["Ping Gateway"]} />
           <ToolOutput result={tools["Ping Target"]} />
@@ -785,19 +819,19 @@ export default function Network() {
           </div>
           <ToolBtn
             cmd={`Resolve-DnsName ${dnsTarget}`}
+            info={`Resolves ${dnsTarget} to an IP address via DNS. Read-only. Use to verify DNS resolution is functioning correctly.`}
             label="DNS Lookup"
             onRun={runTool}
             status={tools["DNS Lookup"]?.status ?? "idle"}
             variant="success"
-            info={`Resolves ${dnsTarget} to an IP address via DNS. Read-only. Use to verify DNS resolution is functioning correctly.`}
           />
           <ToolBtn
             cmd={"Clear-DnsClientCache; ipconfig /flushdns"}
+            info="Clears the local DNS resolver cache. Forces Windows to re-query DNS servers for fresh name resolutions. Safe, instant, no connectivity drop."
             label="Flush DNS"
             onRun={runTool}
             status={tools["Flush DNS"]?.status ?? "idle"}
             variant="success"
-            info="Clears the local DNS resolver cache. Forces Windows to re-query DNS servers for fresh name resolutions. Safe, instant, no connectivity drop."
           />
           <ToolOutput result={tools["DNS Lookup"]} />
           <ToolOutput result={tools["Flush DNS"]} />
@@ -821,42 +855,42 @@ export default function Network() {
           </CardTitle>
           <ToolBtn
             cmd="netsh int ip reset"
+            info="Resets the TCP/IP stack to factory defaults. Fixes deep network stack corruption. Brief connectivity loss during reset. No reboot required."
             label="Reset TCP/IP"
             onRun={runTool}
             status={tools["Reset TCP/IP"]?.status ?? "idle"}
             variant="warning"
-            info="Resets the TCP/IP stack to factory defaults. Fixes deep network stack corruption. Brief connectivity loss during reset. No reboot required."
           />
           <ToolBtn
             cmd="netsh winsock reset catalog"
+            info="Resets Windows Sockets catalog. Fixes socket-level network issues. All programs using Winsock must restart after. No reboot required but recommended."
             label="Reset Winsock"
             onRun={runTool}
             status={tools["Reset Winsock"]?.status ?? "idle"}
             variant="warning"
-            info="Resets Windows Sockets catalog. Fixes socket-level network issues. All programs using Winsock must restart after. No reboot required but recommended."
           />
           <ToolBtn
             cmd="ipconfig /release"
+            info="Releases the current DHCP lease, dropping the IP address. Causes temporary connectivity loss until Renew IP is run. First step in DHCP troubleshooting."
             label="Release IP"
             onRun={runTool}
             status={tools["Release IP"]?.status ?? "idle"}
-            info="Releases the current DHCP lease, dropping the IP address. Causes temporary connectivity loss until Renew IP is run. First step in DHCP troubleshooting."
           />
           <ToolBtn
             cmd="ipconfig /renew"
+            info="Requests a fresh IP lease from the DHCP server. Restores connectivity after Release IP. New IP may differ from the previous lease."
             label="Renew IP"
             onRun={runTool}
             status={tools["Renew IP"]?.status ?? "idle"}
             variant="success"
-            info="Requests a fresh IP lease from the DHCP server. Restores connectivity after Release IP. New IP may differ from the previous lease."
           />
           <ToolBtn
             cmd="Get-NetAdapter | Where Status -eq 'Up' | Restart-NetAdapter -Confirm:$false"
+            info="Disables then re-enables all active network adapters. 2-5 second connectivity drop. Resolves driver-level NIC hangs. Equivalent to unplug/replug cable."
             label="Restart NIC"
             onRun={runTool}
             status={tools["Restart NIC"]?.status ?? "idle"}
             variant="warning"
-            info="Disables then re-enables all active network adapters. 2-5 second connectivity drop. Resolves driver-level NIC hangs. Equivalent to unplug/replug cable."
           />
           <ToolOutput result={tools["Reset TCP/IP"]} />
           <ToolOutput result={tools["Reset Winsock"]} />

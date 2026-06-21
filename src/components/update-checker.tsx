@@ -2,17 +2,17 @@
 // Tauri v2 updater — checks for updates on startup and periodically.
 // Shows a notification badge in the navbar when an update is available.
 
-import { useEffect, useState, useCallback } from "react";
-import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { check } from "@tauri-apps/plugin-updater";
+import { useCallback, useEffect, useState } from "react";
 import { useSs } from "@/features/shell/theme";
 
 // ─── Types ────────────────────────────────────────────────────
 interface UpdateInfo {
   available: boolean;
-  version?: string;
   body?: string;
   date?: string;
+  version?: string;
 }
 
 // ─── Hook ──────────────────────────────────────────────────────
@@ -23,7 +23,9 @@ export function useUpdateChecker() {
   const [progress, setProgress] = useState(0);
 
   const doCheck = useCallback(async () => {
-    if (checking) return;
+    if (checking) {
+      return;
+    }
     setChecking(true);
     try {
       const result = await check();
@@ -46,7 +48,9 @@ export function useUpdateChecker() {
   }, [checking]);
 
   const doInstall = useCallback(async () => {
-    if (downloading || !update.available) return;
+    if (downloading || !update.available) {
+      return;
+    }
     setDownloading(true);
     setProgress(0);
     try {
@@ -62,7 +66,10 @@ export function useUpdateChecker() {
         if (event.event === "Progress") {
           downloaded += event.data.chunkLength;
           // Show indeterminate progress (capped at 95% until install completes)
-          const pct = Math.min(95, Math.round((downloaded / (downloaded + 1)) * 100));
+          const pct = Math.min(
+            95,
+            Math.round((downloaded / (downloaded + 1)) * 100)
+          );
           setProgress(pct);
         }
       });
@@ -88,12 +95,12 @@ export function useUpdateChecker() {
 
 // ─── Update notification button ────────────────────────────────
 interface UpdateBadgeProps {
-  update: UpdateInfo;
   checking: boolean;
   downloading: boolean;
-  progress: number;
-  onInstall: () => void;
   onDismiss: () => void;
+  onInstall: () => void;
+  progress: number;
+  update: UpdateInfo;
 }
 
 export function UpdateBadge({
@@ -107,18 +114,15 @@ export function UpdateBadge({
   const ss = useSs();
   const [showPanel, setShowPanel] = useState(false);
 
-  if (!update.available && !checking) return null;
+  if (!(update.available || checking)) {
+    return null;
+  }
 
   return (
     <div style={{ position: "relative", flexShrink: 0 }}>
       {/* Badge button */}
       <button
         onClick={() => setShowPanel((p) => !p)}
-        title={
-          checking
-            ? "Checking for updates…"
-            : `Update v${update.version} available`
-        }
         style={{
           display: "flex",
           alignItems: "center",
@@ -126,9 +130,7 @@ export function UpdateBadge({
           height: 28,
           padding: "0 10px",
           background: showPanel ? ss.bgActive : ss.bgRaised,
-          border: `1px solid ${
-            showPanel ? ss.accentBlueBorder : ss.border
-          }`,
+          border: `1px solid ${showPanel ? ss.accentBlueBorder : ss.border}`,
           borderRadius: 6,
           color: ss.accentBlue,
           fontSize: 12,
@@ -136,8 +138,15 @@ export function UpdateBadge({
           transition: "all .15s",
           fontFamily: ss.fontUI,
           flexShrink: 0,
-          animation: checking ? "recheck-pulse 1s ease-in-out infinite" : "none",
+          animation: checking
+            ? "recheck-pulse 1s ease-in-out infinite"
+            : "none",
         }}
+        title={
+          checking
+            ? "Checking for updates…"
+            : `Update v${update.version} available`
+        }
       >
         {/* Download icon */}
         <svg

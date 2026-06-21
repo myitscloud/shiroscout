@@ -102,12 +102,14 @@ export function filterUsers(users: ADUser[], search: string): ADUser[] {
           u.samAccount.toLowerCase().includes(q) ||
           u.displayName.toLowerCase().includes(q) ||
           u.department.toLowerCase().includes(q) ||
-          u.email.toLowerCase().includes(q),
+          u.email.toLowerCase().includes(q)
       )
     : users;
 }
 
-export function mapADSearchResults(results: Array<Record<string, unknown>>): ADUser[] {
+export function mapADSearchResults(
+  results: Array<Record<string, unknown>>
+): ADUser[] {
   return results.map((u) => ({
     samAccount: String(u.sam_account ?? ""),
     displayName: String(u.display_name ?? ""),

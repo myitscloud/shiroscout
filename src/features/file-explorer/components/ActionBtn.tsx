@@ -1,11 +1,11 @@
 import { ss } from "@/features/shell/theme";
 
 interface ActionBtnProps {
+  disabled?: boolean;
   label: string;
   onClick: () => void;
-  variant?: "default" | "danger" | "primary";
-  disabled?: boolean;
   title?: string;
+  variant?: "default" | "danger" | "primary";
 }
 
 export function ActionBtn({
@@ -34,7 +34,6 @@ export function ActionBtn({
     <button
       disabled={disabled}
       onClick={onClick}
-      title={title}
       style={{
         padding: "5px 12px",
         borderRadius: 5,
@@ -47,6 +46,7 @@ export function ActionBtn({
         opacity: disabled ? 0.5 : 1,
         whiteSpace: "nowrap",
       }}
+      title={title}
     >
       {label}
     </button>

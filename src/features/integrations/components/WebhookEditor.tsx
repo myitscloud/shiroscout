@@ -5,8 +5,8 @@ import type { CustomWebhookConfig } from "../webhook-types";
 // ─── WebhookEditor Component ──────────────────────────────────
 interface WebhookEditorProps {
   config: CustomWebhookConfig;
-  onSave: (config: CustomWebhookConfig) => void;
   onClose: () => void;
+  onSave: (config: CustomWebhookConfig) => void;
 }
 
 export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
@@ -16,7 +16,7 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
   const [contentType, setContentType] = useState(config.contentType);
   const [timeoutSecs, setTimeoutSecs] = useState(config.timeoutSecs);
   const [headers, setHeaders] = useState<{ key: string; value: string }[]>(
-    config.headers.length > 0 ? config.headers : [{ key: "", value: "" }],
+    config.headers.length > 0 ? config.headers : [{ key: "", value: "" }]
   );
   const [bodyTemplate, setBodyTemplate] = useState(config.bodyTemplate);
 
@@ -25,7 +25,9 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
   }
 
   function updateHeader(idx: number, field: "key" | "value", val: string) {
-    setHeaders((p) => p.map((h, i) => (i === idx ? { ...h, [field]: val } : h)));
+    setHeaders((p) =>
+      p.map((h, i) => (i === idx ? { ...h, [field]: val } : h))
+    );
   }
 
   function removeHeader(idx: number) {
@@ -80,7 +82,9 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
           }}
         >
           <div>
-            <div style={{ fontSize: 14, fontWeight: 600, color: ss.textPrimary }}>
+            <div
+              style={{ fontSize: 14, fontWeight: 600, color: ss.textPrimary }}
+            >
               Edit Webhook
             </div>
             <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
@@ -112,7 +116,9 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
         >
           {/* Name */}
           <div>
-            <div style={{ fontSize: 11, color: ss.textSecondary, marginBottom: 4 }}>
+            <div
+              style={{ fontSize: 11, color: ss.textSecondary, marginBottom: 4 }}
+            >
               Webhook Name <span style={{ color: ss.badgeErr }}>*</span>
             </div>
             <input
@@ -135,9 +141,21 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
           </div>
 
           {/* URL + Method row */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 100px", gap: 10 }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 100px",
+              gap: 10,
+            }}
+          >
             <div>
-              <div style={{ fontSize: 11, color: ss.textSecondary, marginBottom: 4 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textSecondary,
+                  marginBottom: 4,
+                }}
+              >
                 Webhook URL <span style={{ color: ss.badgeErr }}>*</span>
               </div>
               <input
@@ -159,7 +177,13 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
               />
             </div>
             <div>
-              <div style={{ fontSize: 11, color: ss.textSecondary, marginBottom: 4 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textSecondary,
+                  marginBottom: 4,
+                }}
+              >
                 Method
               </div>
               <select
@@ -187,9 +211,21 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
           </div>
 
           {/* Content Type + Timeout */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 100px", gap: 10 }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 100px",
+              gap: 10,
+            }}
+          >
             <div>
-              <div style={{ fontSize: 11, color: ss.textSecondary, marginBottom: 4 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textSecondary,
+                  marginBottom: 4,
+                }}
+              >
                 Content-Type
               </div>
               <input
@@ -211,7 +247,13 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
               />
             </div>
             <div>
-              <div style={{ fontSize: 11, color: ss.textSecondary, marginBottom: 4 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textSecondary,
+                  marginBottom: 4,
+                }}
+              >
                 Timeout (s)
               </div>
               <input
@@ -244,7 +286,9 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
                 marginBottom: 6,
               }}
             >
-              <span style={{ fontSize: 11, color: ss.textSecondary }}>Headers</span>
+              <span style={{ fontSize: 11, color: ss.textSecondary }}>
+                Headers
+              </span>
               <button
                 onClick={addHeader}
                 style={{
@@ -263,7 +307,10 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {headers.map((h, i) => (
-                <div key={i} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <div
+                  key={i}
+                  style={{ display: "flex", gap: 6, alignItems: "center" }}
+                >
                   <input
                     onChange={(e) => updateHeader(i, "key", e.target.value)}
                     placeholder="Header name"
@@ -328,7 +375,13 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
               <span style={{ fontSize: 11, color: ss.textSecondary }}>
                 Body Template
               </span>
-              <span style={{ fontSize: 9, color: ss.textMuted, fontFamily: ss.fontMono }}>
+              <span
+                style={{
+                  fontSize: 9,
+                  color: ss.textMuted,
+                  fontFamily: ss.fontMono,
+                }}
+              >
                 {"{{pcName}} {{timestamp}} {{message}}"}
               </span>
             </div>

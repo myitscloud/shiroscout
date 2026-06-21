@@ -4,8 +4,8 @@ import { useSs } from "@/features/shell/theme";
 // ─── ActionBtn Component ──────────────────────────────────────
 interface ActionBtnProps {
   children: React.ReactNode;
-  title?: string;
   onClick?: () => void;
+  title?: string;
   variant?: "primary" | "ghost" | "checking";
 }
 
@@ -24,7 +24,6 @@ export function ActionBtn({
     <button
       disabled={isChecking}
       onClick={onClick}
-      title={title}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
@@ -58,6 +57,7 @@ export function ActionBtn({
           ? "recheck-pulse 1s ease-in-out infinite"
           : "none",
       }}
+      title={title}
     >
       {children}
     </button>

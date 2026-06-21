@@ -50,7 +50,7 @@ export function NetworkPopover({ onClose }: NetworkPopoverProps) {
     return () => document.removeEventListener("mousedown", handler);
   }, [onClose]);
 
-  const isLoading = checking || (!networkInfo.ipv4 && !networkInfo.hostname);
+  const isLoading = checking || !(networkInfo.ipv4 || networkInfo.hostname);
 
   const pingColor =
     env.online === "online"

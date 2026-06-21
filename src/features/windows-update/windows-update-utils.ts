@@ -94,7 +94,7 @@ export const INITIAL_WU_SETTINGS: WuSettings = {
 
 export function filterUpdates(
   updates: WindowsUpdate[],
-  search: string,
+  search: string
 ): WindowsUpdate[] {
   const q = search.toLowerCase();
   return q
@@ -104,7 +104,7 @@ export function filterUpdates(
           u.title.toLowerCase().includes(q) ||
           u.category.toLowerCase().includes(q) ||
           u.severity.toLowerCase().includes(q) ||
-          u.status.toLowerCase().includes(q),
+          u.status.toLowerCase().includes(q)
       )
     : updates;
 }

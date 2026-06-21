@@ -17,7 +17,7 @@ const BASE_TITLE = "ShiroScout";
  */
 export function usePageTitle(
   title: string,
-  options?: { baseTitle?: string },
+  options?: { baseTitle?: string }
 ): void {
   useEffect(() => {
     const base = options?.baseTitle ?? BASE_TITLE;

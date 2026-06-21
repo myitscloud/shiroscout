@@ -3,10 +3,10 @@ import type { FilterType } from "../remote-service-manager-types";
 
 // ─── FilterTab Component ─────────────────────────────────────
 interface FilterTabProps {
-  label: string;
-  value: FilterType;
   active: boolean;
+  label: string;
   onClick: () => void;
+  value: FilterType;
 }
 
 export function FilterTab({ label, active, onClick }: FilterTabProps) {

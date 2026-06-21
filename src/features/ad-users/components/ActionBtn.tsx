@@ -3,11 +3,11 @@ import { ss } from "@/features/shell/theme";
 import type { ActionState } from "../ad-users-types";
 
 interface ActionBtnProps {
+  disabled?: boolean;
   label: string;
   onClick: () => void;
   status: ActionState;
   variant?: "default" | "success" | "danger" | "warning";
-  disabled?: boolean;
 }
 
 export function ActionBtn({

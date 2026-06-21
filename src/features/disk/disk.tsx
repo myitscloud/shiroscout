@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import type { DriveInfo, SmartData, ToolStatus, HoverVariant } from "./types";
-import { NO_DRIVES } from "./types";
-import { loadDrives, execRunTool, execSmartCheck, RISK_DOT, RISK_LABEL } from "./disk-utils";
 import { Card } from "./components/Card";
 import { CardTitle } from "./components/CardTitle";
-import { InfoDot } from "./components/InfoDot";
 import { DriveCard } from "./components/DriveCard";
-import { ToolBtn } from "./components/ToolBtn";
+import { InfoDot } from "./components/InfoDot";
 import { SmartPanel } from "./components/SmartPanel";
+import { ToolBtn } from "./components/ToolBtn";
+import {
+  execRunTool,
+  execSmartCheck,
+  loadDrives,
+  RISK_DOT,
+  RISK_LABEL,
+} from "./disk-utils";
+import type { DriveInfo, HoverVariant, SmartData, ToolStatus } from "./types";
+import { NO_DRIVES } from "./types";
 
 // ─── Main Disk page ───────────────────────────────────────────
 export default function Disk() {
@@ -36,19 +42,18 @@ export default function Disk() {
     async (label: string, cmd: string) => {
       await execRunTool(label, cmd, setStatus, addLog);
     },
-    [addLog, setStatus],
+    [addLog, setStatus]
   );
 
   const handleResetTools = useCallback(() => {
     setTools({});
   }, []);
 
-  const handleSmartClick = useCallback(
-    () => {
-      execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog).catch(() => {});
-    },
-    [addLog, setStatus],
-  );
+  const handleSmartClick = useCallback(() => {
+    execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog).catch(
+      () => {}
+    );
+  }, [addLog, setStatus]);
 
   // ── Search filtering ──────────────────────────────────────
 
@@ -61,13 +66,13 @@ export default function Disk() {
             d.label.toLowerCase().includes(q) ||
             d.type.toLowerCase().includes(q) ||
             d.filesystem.toLowerCase().includes(q) ||
-            d.health.toLowerCase().includes(q),
+            d.health.toLowerCase().includes(q)
         )
       : drives;
   }, [drives, search]);
 
   const hasDoneOrError = Object.values(tools).some(
-    (s) => s === "done" || s === "error",
+    (s) => s === "done" || s === "error"
   );
 
   return (
@@ -177,9 +182,36 @@ export default function Disk() {
       </div>
 
       {error && (
-        <div style={{ padding: "10px 14px", background: ss.badgeErrBg, border: "1px solid rgba(248,81,73,.3)", borderRadius: 6, fontSize: 11, color: ss.badgeErr, fontFamily: ss.fontMono, marginBottom: 12 }}>
+        <div
+          style={{
+            padding: "10px 14px",
+            background: ss.badgeErrBg,
+            border: "1px solid rgba(248,81,73,.3)",
+            borderRadius: 6,
+            fontSize: 11,
+            color: ss.badgeErr,
+            fontFamily: ss.fontMono,
+            marginBottom: 12,
+          }}
+        >
           <strong>Error:</strong> {error}
-          <button onClick={() => loadDrives(setDrives, setDrivesLoading, setError, addLog)} style={{ marginLeft: 12, padding: "2px 8px", borderRadius: 4, background: ss.bgRaised, border: `1px solid ${ss.border}`, color: ss.textSecondary, cursor: "pointer", fontSize: 10 }}>Retry</button>
+          <button
+            onClick={() =>
+              loadDrives(setDrives, setDrivesLoading, setError, addLog)
+            }
+            style={{
+              marginLeft: 12,
+              padding: "2px 8px",
+              borderRadius: 4,
+              background: ss.bgRaised,
+              border: `1px solid ${ss.border}`,
+              color: ss.textSecondary,
+              cursor: "pointer",
+              fontSize: 10,
+            }}
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -190,7 +222,13 @@ export default function Disk() {
           height="12"
           stroke={ss.textMuted}
           strokeWidth="2"
-          style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}
+          style={{
+            position: "absolute",
+            left: 8,
+            top: "50%",
+            transform: "translateY(-50%)",
+            pointerEvents: "none",
+          }}
           viewBox="0 0 24 24"
           width="12"
         >
@@ -198,7 +236,6 @@ export default function Disk() {
           <line x1="21" x2="16.65" y1="21" y2="16.65" />
         </svg>
         <input
-          value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search drives…"
           style={{
@@ -213,6 +250,7 @@ export default function Disk() {
             outline: "none",
             boxSizing: "border-box",
           }}
+          value={search}
         />
       </div>
 
@@ -228,15 +266,24 @@ export default function Disk() {
         {filteredDrives.length === 0 ? (
           <div style={{ gridColumn: "1 / -1" }}>
             <Card>
-              <div style={{ fontSize: 11, color: ss.textMuted, textAlign: "center", padding: "20px 0" }}>
-                {search ? "No drives match your search." : drivesLoading ? "Scanning for drives…" : "No drives found."}
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textMuted,
+                  textAlign: "center",
+                  padding: "20px 0",
+                }}
+              >
+                {search
+                  ? "No drives match your search."
+                  : drivesLoading
+                    ? "Scanning for drives…"
+                    : "No drives found."}
               </div>
             </Card>
           </div>
         ) : (
-          filteredDrives.map((d) => (
-            <DriveCard drive={d} key={d.letter} />
-          ))
+          filteredDrives.map((d) => <DriveCard drive={d} key={d.letter} />)
         )}
       </div>
 

@@ -2,8 +2,8 @@ import { ss } from "@/features/shell/theme";
 import { TASK_STATE, taskStateLabel } from "../scheduled-tasks-utils";
 
 interface StatusBadgeProps {
-  state: number;
   enabled: boolean | null;
+  state: number;
 }
 
 export function StatusBadge({ state, enabled }: StatusBadgeProps) {

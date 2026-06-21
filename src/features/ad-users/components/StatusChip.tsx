@@ -1,9 +1,9 @@
 import { ss } from "@/features/shell/theme";
 
 interface StatusChipProps {
-  label: string;
-  color: string;
   bg: string;
+  color: string;
+  label: string;
 }
 
 export function StatusChip({ label, color, bg }: StatusChipProps) {

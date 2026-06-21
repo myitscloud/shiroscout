@@ -8,7 +8,11 @@ interface StateBadgeProps {
 export function StateBadge({ state }: StateBadgeProps) {
   const map = {
     connected: { bg: ss.badgeOkBg, color: ss.badgeOk, label: "Connected" },
-    disconnected: { bg: ss.bgRaised, color: ss.textMuted, label: "Not Connected" },
+    disconnected: {
+      bg: ss.bgRaised,
+      color: ss.textMuted,
+      label: "Not Connected",
+    },
     testing: { bg: ss.badgeInfoBg, color: ss.badgeInfo, label: "Testing…" },
     error: { bg: ss.badgeErrBg, color: ss.badgeErr, label: "Error" },
   };
@@ -28,7 +32,9 @@ export function StateBadge({ state }: StateBadgeProps) {
         color,
       }}
     >
-      <div style={{ width: 5, height: 5, borderRadius: "50%", background: color }} />
+      <div
+        style={{ width: 5, height: 5, borderRadius: "50%", background: color }}
+      />
       {label}
     </span>
   );

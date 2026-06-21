@@ -1,21 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/common";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import { exportToCsv } from "@/lib/export-utils";
 import {
+  disableScheduledTask as disableTask,
+  enableScheduledTask as enableTask,
   getScheduledTasks,
+  type ScheduledTaskInfo,
   startScheduledTask as startTask,
   stopScheduledTask as stopTask,
-  enableScheduledTask as enableTask,
-  disableScheduledTask as disableTask,
-  type ScheduledTaskInfo,
 } from "@/lib/tauri-commands";
-import { TableSkeleton } from "@/components/common";
-import { exportToCsv } from "@/lib/export-utils";
-import type { ActionStatus, FilterType, TaskActionMap } from "./scheduled-tasks-types";
-import { filterTasks, computeStats, taskStateLabel } from "./scheduled-tasks-utils";
-import { StatBox } from "./components/StatBox";
 import { ActionBtn } from "./components/ActionBtn";
+import { StatBox } from "./components/StatBox";
 import { TaskRow } from "./components/TaskRow";
+import type {
+  ActionStatus,
+  FilterType,
+  TaskActionMap,
+} from "./scheduled-tasks-types";
+import {
+  computeStats,
+  filterTasks,
+  taskStateLabel,
+} from "./scheduled-tasks-utils";
 
 export default function ScheduledTasksPage() {
   const { addLog } = useEnvironment();
@@ -39,7 +47,7 @@ export default function ScheduledTasksPage() {
       setTasks(result);
       addLog(
         "log-info",
-        `Scheduled tasks loaded: ${result.length} tasks${target ? ` from ${target}` : " (local)"}`,
+        `Scheduled tasks loaded: ${result.length} tasks${target ? ` from ${target}` : " (local)"}`
       );
     } catch (err) {
       const msg = String(err);
@@ -59,14 +67,18 @@ export default function ScheduledTasksPage() {
   }, []);
 
   const setActionStatus = useCallback(
-    (task: ScheduledTaskInfo, action: keyof TaskActionMap[string], status: ActionStatus) => {
+    (
+      task: ScheduledTaskInfo,
+      action: keyof TaskActionMap[string],
+      status: ActionStatus
+    ) => {
       const key = getActionKey(task);
       setActions((prev) => ({
         ...prev,
         [key]: { ...prev[key], [action]: status },
       }));
     },
-    [getActionKey],
+    [getActionKey]
   );
 
   const performAction = useCallback(
@@ -74,27 +86,33 @@ export default function ScheduledTasksPage() {
       task: ScheduledTaskInfo,
       action: "start" | "stop" | "enable" | "disable",
       fn: (name: string, path: string, target?: string) => Promise<void>,
-      actionLabel: string,
+      actionLabel: string
     ) => {
       setActionStatus(task, action, "running");
       try {
         const target = remoteTarget.trim() || undefined;
         await fn(task.name, task.path, target);
         setActionStatus(task, action, "done");
-        addLog("log-info", `Scheduled task '${task.name}': ${actionLabel} succeeded`);
+        addLog(
+          "log-info",
+          `Scheduled task '${task.name}': ${actionLabel} succeeded`
+        );
         setTimeout(() => setRefreshKey((k) => k + 1), 500);
       } catch (err) {
         setActionStatus(task, action, "error");
-        addLog("log-err", `Scheduled task '${task.name}': ${actionLabel} failed — ${err}`);
+        addLog(
+          "log-err",
+          `Scheduled task '${task.name}': ${actionLabel} failed — ${err}`
+        );
         setTimeout(() => setActionStatus(task, action, "idle"), 3000);
       }
     },
-    [remoteTarget, addLog, setActionStatus],
+    [remoteTarget, addLog, setActionStatus]
   );
 
   const filteredTasks = useMemo(
     () => filterTasks(tasks, filter, search),
-    [tasks, filter, search],
+    [tasks, filter, search]
   );
 
   const stats = useMemo(() => computeStats(tasks), [tasks]);
@@ -156,7 +174,6 @@ export default function ScheduledTasksPage() {
             Remote PC (optional)
           </label>
           <input
-            value={remoteTarget}
             onChange={(e) => setRemoteTarget(e.target.value)}
             placeholder="e.g. pc-01.corp.local"
             style={{
@@ -171,11 +188,10 @@ export default function ScheduledTasksPage() {
               width: "100%",
               boxSizing: "border-box",
             }}
+            value={remoteTarget}
           />
         </div>
         <ActionBtn
-          label="Refresh"
-          onClick={() => setRefreshKey((k) => k + 1)}
           icon={
             <svg
               fill="none"
@@ -190,6 +206,8 @@ export default function ScheduledTasksPage() {
               <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
             </svg>
           }
+          label="Refresh"
+          onClick={() => setRefreshKey((k) => k + 1)}
         />
       </div>
 
@@ -201,10 +219,10 @@ export default function ScheduledTasksPage() {
           flexWrap: "wrap",
         }}
       >
-        <StatBox label="Total" value={stats.total} color={ss.textPrimary} />
-        <StatBox label="Running" value={stats.running} color={ss.badgeOk} />
-        <StatBox label="Ready" value={stats.ready} color={ss.badgeInfo} />
-        <StatBox label="Disabled" value={stats.disabled} color={ss.badgeErr} />
+        <StatBox color={ss.textPrimary} label="Total" value={stats.total} />
+        <StatBox color={ss.badgeOk} label="Running" value={stats.running} />
+        <StatBox color={ss.badgeInfo} label="Ready" value={stats.ready} />
+        <StatBox color={ss.badgeErr} label="Disabled" value={stats.disabled} />
       </div>
 
       <div
@@ -217,34 +235,39 @@ export default function ScheduledTasksPage() {
         }}
       >
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-          {(["All", "Ready", "Running", "Disabled", "Not Enabled"] as FilterType[]).map(
-            (f) => (
-              <button
-                key={f}
-                onClick={() => setFilter(f)}
-                style={{
-                  padding: "3px 10px",
-                  fontSize: 10,
-                  fontFamily: ss.fontMono,
-                  background: filter === f ? ss.accentBlueBg : ss.bgRaised,
-                  border: `1px solid ${filter === f ? ss.accentBlueBorder : ss.border}`,
-                  borderRadius: 12,
-                  color: filter === f ? ss.accentBlue : ss.textSecondary,
-                  cursor: "pointer",
-                  transition: "all .12s",
-                }}
-              >
-                {f}
-              </button>
-            ),
-          )}
+          {(
+            [
+              "All",
+              "Ready",
+              "Running",
+              "Disabled",
+              "Not Enabled",
+            ] as FilterType[]
+          ).map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              style={{
+                padding: "3px 10px",
+                fontSize: 10,
+                fontFamily: ss.fontMono,
+                background: filter === f ? ss.accentBlueBg : ss.bgRaised,
+                border: `1px solid ${filter === f ? ss.accentBlueBorder : ss.border}`,
+                borderRadius: 12,
+                color: filter === f ? ss.accentBlue : ss.textSecondary,
+                cursor: "pointer",
+                transition: "all .12s",
+              }}
+            >
+              {f}
+            </button>
+          ))}
         </div>
         <div style={{ flex: 1, minWidth: 150 }}>
           <input
-            value={search}
+            maxLength={200}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search tasks..."
-            maxLength={200}
             style={{
               padding: "4px 8px",
               fontSize: 11,
@@ -257,6 +280,7 @@ export default function ScheduledTasksPage() {
               width: "100%",
               boxSizing: "border-box",
             }}
+            value={search}
           />
         </div>
         <button
@@ -266,13 +290,14 @@ export default function ScheduledTasksPage() {
                 Name: t.name,
                 Path: t.path,
                 State: taskStateLabel(t.state),
-                Enabled: t.enabled === null ? "Unknown" : t.enabled ? "Yes" : "No",
+                Enabled:
+                  t.enabled === null ? "Unknown" : t.enabled ? "Yes" : "No",
                 "Last Run": t.last_run ?? "",
                 "Next Run": t.next_run ?? "",
                 Author: t.author ?? "",
                 Description: t.description ?? "",
               })),
-              "scheduled-tasks.csv",
+              "scheduled-tasks.csv"
             )
           }
           style={{
@@ -310,11 +335,11 @@ export default function ScheduledTasksPage() {
 
       {loading && (
         <div style={{ padding: "20px 0" }}>
-          <TableSkeleton rows={8} columns={4} />
+          <TableSkeleton columns={4} rows={8} />
         </div>
       )}
 
-      {!loading && !error && filteredTasks.length === 0 && (
+      {!(loading || error) && filteredTasks.length === 0 && (
         <div
           style={{
             textAlign: "center",
@@ -343,15 +368,19 @@ export default function ScheduledTasksPage() {
 
             return (
               <TaskRow
-                key={key}
-                task={task}
-                isExpanded={isExpanded}
                 actionStatuses={acts}
-                onToggle={() => setExpandedTask(isExpanded ? null : key)}
+                isExpanded={isExpanded}
+                key={key}
+                onDisable={() =>
+                  performAction(task, "disable", disableTask, "disable")
+                }
+                onEnable={() =>
+                  performAction(task, "enable", enableTask, "enable")
+                }
                 onStart={() => performAction(task, "start", startTask, "start")}
                 onStop={() => performAction(task, "stop", stopTask, "stop")}
-                onEnable={() => performAction(task, "enable", enableTask, "enable")}
-                onDisable={() => performAction(task, "disable", disableTask, "disable")}
+                onToggle={() => setExpandedTask(isExpanded ? null : key)}
+                task={task}
               />
             );
           })}

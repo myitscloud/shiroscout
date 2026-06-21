@@ -3,7 +3,7 @@
 // Tests for safeInvoke, isRetryable, sleep, clampU32, and retry logic.
 // Mocks @tauri-apps/api/core to avoid Tauri runtime dependency.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock the Tauri invoke function before importing the module
 const mockInvoke = vi.fn();
@@ -12,12 +12,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 // Now import after mocking
-import {
-  isRetryable,
-  sleep,
-  safeInvoke,
-  clampU32,
-} from "./tauri-commands";
+import { clampU32, isRetryable, safeInvoke, sleep } from "./tauri-commands";
 
 // ─── isRetryable ───────────────────────────────────────────────
 
@@ -82,12 +77,12 @@ describe("clampU32()", () => {
   });
 
   it("returns undefined for NaN", () => {
-    expect(clampU32(NaN)).toBeUndefined();
+    expect(clampU32(Number.NaN)).toBeUndefined();
   });
 
   it("returns undefined for Infinity", () => {
-    expect(clampU32(Infinity)).toBeUndefined();
-    expect(clampU32(-Infinity)).toBeUndefined();
+    expect(clampU32(Number.POSITIVE_INFINITY)).toBeUndefined();
+    expect(clampU32(Number.NEGATIVE_INFINITY)).toBeUndefined();
   });
 
   // valid range
@@ -182,7 +177,11 @@ describe("safeInvoke()", () => {
       .mockRejectedValueOnce(new Error("timeout"))
       .mockResolvedValueOnce("success");
 
-    const result = await safeInvoke<string>("retry_cmd", {}, { maxRetries: 2, retryDelayMs: 10 });
+    const result = await safeInvoke<string>(
+      "retry_cmd",
+      {},
+      { maxRetries: 2, retryDelayMs: 10 }
+    );
     expect(result).toBe("success");
     expect(mockInvoke).toHaveBeenCalledTimes(3);
   });
@@ -193,7 +192,7 @@ describe("safeInvoke()", () => {
       .mockResolvedValueOnce("should not reach");
 
     await expect(
-      safeInvoke<string>("no_retry", {}, { maxRetries: 2, retryDelayMs: 10 }),
+      safeInvoke<string>("no_retry", {}, { maxRetries: 2, retryDelayMs: 10 })
     ).rejects.toThrow("not found");
 
     expect(mockInvoke).toHaveBeenCalledTimes(1);
@@ -206,7 +205,11 @@ describe("safeInvoke()", () => {
       .mockRejectedValueOnce(new Error("timeout attempt 2"))
       .mockResolvedValueOnce("ok");
 
-    await safeInvoke<string>("exp_backoff", {}, { maxRetries: 2, retryDelayMs: 100 });
+    await safeInvoke<string>(
+      "exp_backoff",
+      {},
+      { maxRetries: 2, retryDelayMs: 100 }
+    );
 
     // First retry after 100ms * 2^0 = 100ms, second after 100ms * 2^1 = 200ms
     expect(sleepSpy).toHaveBeenCalledTimes(2);
@@ -223,8 +226,9 @@ describe("safeInvoke()", () => {
       .mockRejectedValueOnce(new Error("timeout"))
       .mockResolvedValueOnce("should not reach");
 
-    await expect(safeInvoke<string>("default_retry", {}))
-      .rejects.toThrow("timeout");
+    await expect(safeInvoke<string>("default_retry", {})).rejects.toThrow(
+      "timeout"
+    );
 
     // Default maxRetries = 2, so 3 attempts total
     expect(mockInvoke).toHaveBeenCalledTimes(3);
@@ -237,7 +241,7 @@ describe("safeInvoke()", () => {
       .mockRejectedValueOnce(new Error("last error"));
 
     await expect(
-      safeInvoke<string>("exhausted", {}, { maxRetries: 2, retryDelayMs: 10 }),
+      safeInvoke<string>("exhausted", {}, { maxRetries: 2, retryDelayMs: 10 })
     ).rejects.toThrow("last error");
 
     expect(mockInvoke).toHaveBeenCalledTimes(3);

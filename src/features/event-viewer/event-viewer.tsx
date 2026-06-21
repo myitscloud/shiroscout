@@ -239,17 +239,15 @@ export default function EventViewer() {
 
   const loadEvents = useCallback(async () => {
     const entries = await getEvents();
-    const arr: EventEntry[] = entries.map(
-      (e) => ({
-        id: e.id,
-        eventId: e.eventId,
-        level: e.level as LogLevel,
-        source: e.source as LogSource,
-        provider: e.provider,
-        message: e.message,
-        time: e.time,
-      })
-    );
+    const arr: EventEntry[] = entries.map((e) => ({
+      id: e.id,
+      eventId: e.eventId,
+      level: e.level as LogLevel,
+      source: e.source as LogSource,
+      provider: e.provider,
+      message: e.message,
+      time: e.time,
+    }));
     setEvents(arr);
     return arr.length;
   }, []);
@@ -803,7 +801,8 @@ export default function EventViewer() {
                             }}
                           >
                             PS&gt; Get-WinEvent -LogName {evt.source}{" "}
-                            -FilterXPath "*[System/EventID={evt.eventId}]" -MaxEvents 10 | Format-List
+                            -FilterXPath "*[System/EventID={evt.eventId}]"
+                            -MaxEvents 10 | Format-List
                           </div>
                         </div>
                       </td>
@@ -818,4 +817,3 @@ export default function EventViewer() {
     </div>
   );
 }
-

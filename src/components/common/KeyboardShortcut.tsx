@@ -1,10 +1,10 @@
-import React from "react";
 import { Chip, Tooltip } from "@mui/material";
+import type React from "react";
 
 interface KeyboardShortcutProps {
-  keys: string[];
-  description: string;
   action?: string;
+  description: string;
+  keys: string[];
 }
 
 export function KeyboardShortcut({
@@ -15,12 +15,12 @@ export function KeyboardShortcut({
   const shortcutLabel = keys.join(" + ");
 
   return (
-    <Tooltip title={description} arrow>
+    <Tooltip arrow title={description}>
       <Chip
+        aria-label={`Keyboard shortcut: ${shortcutLabel} - ${description}`}
+        color="default"
         label={shortcutLabel}
         size="small"
-        variant="outlined"
-        color="default"
         sx={{
           fontFamily: "monospace",
           fontSize: "0.75rem",
@@ -29,11 +29,10 @@ export function KeyboardShortcut({
             backgroundColor: "action.hover",
           },
         }}
-        aria-label={`Keyboard shortcut: ${shortcutLabel} - ${description}`}
+        variant="outlined"
       />
     </Tooltip>
   );
 }
 
 export default KeyboardShortcut;
-

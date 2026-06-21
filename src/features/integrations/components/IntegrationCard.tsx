@@ -1,5 +1,5 @@
 import { ss } from "@/features/shell/theme";
-import type { IntegrationId, IntegrationConfig } from "../integrations-types";
+import type { IntegrationConfig, IntegrationId } from "../integrations-types";
 import { WORKING_IDS } from "../integrations-utils";
 import { StateBadge } from "./StateBadge";
 
@@ -8,7 +8,10 @@ interface IntegrationCardProps {
   onConfigure: (id: IntegrationId) => void;
 }
 
-export function IntegrationCard({ integration, onConfigure }: IntegrationCardProps) {
+export function IntegrationCard({
+  integration,
+  onConfigure,
+}: IntegrationCardProps) {
   return (
     <div
       style={{
@@ -27,7 +30,8 @@ export function IntegrationCard({ integration, onConfigure }: IntegrationCardPro
             width: 42,
             height: 42,
             borderRadius: 8,
-            background: integration.state === "connected" ? ss.badgeOkBg : ss.bgRaised,
+            background:
+              integration.state === "connected" ? ss.badgeOkBg : ss.bgRaised,
             border: `1px solid ${integration.state === "connected" ? "rgba(63,185,80,.2)" : ss.border}`,
             display: "flex",
             alignItems: "center",
@@ -39,7 +43,14 @@ export function IntegrationCard({ integration, onConfigure }: IntegrationCardPro
           {integration.icon}
         </div>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: ss.textPrimary, marginBottom: 2 }}>
+          <div
+            style={{
+              fontSize: 13,
+              fontWeight: 600,
+              color: ss.textPrimary,
+              marginBottom: 2,
+            }}
+          >
             {integration.name}
             {!WORKING_IDS.has(integration.id) && integration.id !== "llm" && (
               <span
@@ -58,7 +69,9 @@ export function IntegrationCard({ integration, onConfigure }: IntegrationCardPro
               </span>
             )}
           </div>
-          <div style={{ fontSize: 11, color: ss.textMuted }}>{integration.description}</div>
+          <div style={{ fontSize: 11, color: ss.textMuted }}>
+            {integration.description}
+          </div>
         </div>
         <StateBadge state={integration.state} />
       </div>
@@ -67,9 +80,13 @@ export function IntegrationCard({ integration, onConfigure }: IntegrationCardPro
         style={{
           padding: "7px",
           borderRadius: 6,
-          background: integration.state === "connected" ? ss.bgRaised : ss.accentBlueBg,
+          background:
+            integration.state === "connected" ? ss.bgRaised : ss.accentBlueBg,
           border: `1px solid ${integration.state === "connected" ? ss.border : ss.accentBlueBorder}`,
-          color: integration.state === "connected" ? ss.textSecondary : ss.accentBlue,
+          color:
+            integration.state === "connected"
+              ? ss.textSecondary
+              : ss.accentBlue,
           fontSize: 11,
           cursor: "pointer",
           fontFamily: ss.fontUI,
@@ -77,7 +94,9 @@ export function IntegrationCard({ integration, onConfigure }: IntegrationCardPro
           width: "100%",
         }}
       >
-        {integration.state === "connected" ? "⚙ Edit Configuration" : "Configure"}
+        {integration.state === "connected"
+          ? "⚙ Edit Configuration"
+          : "Configure"}
       </button>
     </div>
   );

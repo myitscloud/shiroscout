@@ -1,33 +1,33 @@
 import React, {
   createContext,
+  type ReactNode,
+  useCallback,
   useContext,
   useState,
-  useCallback,
-  type ReactNode,
 } from "react";
 import { ToastContainer } from "./ToastContainer";
 
 export type ToastSeverity = "success" | "error" | "warning" | "info";
 
 export interface Toast {
-  id: string;
-  message: string;
-  severity: ToastSeverity;
-  duration?: number;
   action?: {
     label: string;
     onClick: () => void;
   };
+  duration?: number;
+  id: string;
+  message: string;
+  severity: ToastSeverity;
 }
 
 interface ToastContextValue {
-  toasts: Toast[];
   addToast: (toast: Omit<Toast, "id">) => string;
+  error: (message: string, duration?: number) => string;
+  info: (message: string, duration?: number) => string;
   removeToast: (id: string) => void;
   success: (message: string, duration?: number) => string;
-  error: (message: string, duration?: number) => string;
+  toasts: Toast[];
   warning: (message: string, duration?: number) => string;
-  info: (message: string, duration?: number) => string;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -68,31 +68,31 @@ export function ToastProvider({
       });
       return id;
     },
-    [maxToasts],
+    [maxToasts]
   );
 
   const success = useCallback(
     (message: string, duration = 4000): string =>
       addToast({ message, severity: "success", duration }),
-    [addToast],
+    [addToast]
   );
 
   const error = useCallback(
     (message: string, duration = 6000): string =>
       addToast({ message, severity: "error", duration }),
-    [addToast],
+    [addToast]
   );
 
   const warning = useCallback(
     (message: string, duration = 5000): string =>
       addToast({ message, severity: "warning", duration }),
-    [addToast],
+    [addToast]
   );
 
   const info = useCallback(
     (message: string, duration = 4000): string =>
       addToast({ message, severity: "info", duration }),
-    [addToast],
+    [addToast]
   );
 
   return (
@@ -100,7 +100,7 @@ export function ToastProvider({
       value={{ toasts, addToast, removeToast, success, error, warning, info }}
     >
       {children}
-      <ToastContainer toasts={toasts} onRemove={removeToast} />
+      <ToastContainer onRemove={removeToast} toasts={toasts} />
     </ToastContext.Provider>
   );
 }

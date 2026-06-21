@@ -3,12 +3,12 @@ import { ProgressBar } from "./ProgressBar";
 
 // ─── StatCard Component ───────────────────────────────────────
 interface StatCardProps {
-  label: string;
-  value: string;
-  sub: string;
-  color: string;
-  progress: number;
   alert?: boolean;
+  color: string;
+  label: string;
+  progress: number;
+  sub: string;
+  value: string;
 }
 
 export function StatCard({

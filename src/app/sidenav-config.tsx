@@ -3,16 +3,35 @@
 // Declarative navigation config for ShiroSidenav.
 // Icons are imported from sidenav-icons.tsx — no inline SVG boilerplate here.
 
-import React from "react";
+import type React from "react";
 import {
-  DashboardIcon, DiskIcon, NetworkIcon, QuickFixesIcon,
-  UsersIcon, ServicesIcon, AiDiagnosticsIcon, FixHistoryIcon,
-  RemoteToolsIcon, RdmIcon, ScheduledTasksIcon,
-  InstalledSoftwareIcon, PerformanceIcon,
-  FileExplorerIcon, PsConsoleIcon, StartupIcon,
-  GroupPolicyIcon, AdUsersIcon, SccmUpdatesIcon, SccmActionsIcon,
-  SoftwareCenterIcon, EventViewerIcon, SecurityLogsIcon,
-  IntegrationsIcon, WebhooksIcon, TicketsIcon, SettingsIcon,
+  AdUsersIcon,
+  AiDiagnosticsIcon,
+  DashboardIcon,
+  DiskIcon,
+  EventViewerIcon,
+  FileExplorerIcon,
+  FixHistoryIcon,
+  GroupPolicyIcon,
+  InstalledSoftwareIcon,
+  IntegrationsIcon,
+  NetworkIcon,
+  PerformanceIcon,
+  PsConsoleIcon,
+  QuickFixesIcon,
+  RdmIcon,
+  RemoteToolsIcon,
+  SccmActionsIcon,
+  SccmUpdatesIcon,
+  ScheduledTasksIcon,
+  SecurityLogsIcon,
+  ServicesIcon,
+  SettingsIcon,
+  SoftwareCenterIcon,
+  StartupIcon,
+  TicketsIcon,
+  UsersIcon,
+  WebhooksIcon,
 } from "./sidenav-icons";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -32,7 +51,12 @@ export interface NavSectionDef {
 }
 
 // ─── Helper — build a nav item with an icon component ─────────
-function item(label: string, path: string, Icon: React.FC, badge?: NavItemDef["badge"]): NavItemDef {
+function item(
+  label: string,
+  path: string,
+  Icon: React.FC,
+  badge?: NavItemDef["badge"]
+): NavItemDef {
   return { label, path, icon: <Icon />, ...(badge ? { badge } : {}) };
 }
 
@@ -51,13 +75,19 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       item("Fix Library", "/fix/quick-fixes", QuickFixesIcon),
       item("Disk", "/fix/disk", DiskIcon),
       item("Network", "/fix/network", NetworkIcon),
-      item("PS Console", "/tools/terminal-console", PsConsoleIcon, { text: "New", variant: "new" }),
+      item("PS Console", "/tools/terminal-console", PsConsoleIcon, {
+        text: "New",
+        variant: "new",
+      }),
     ],
   },
   {
     title: "AI Assistant",
     items: [
-      item("AI Diagnostics", "/ai/diagnostics", AiDiagnosticsIcon, { text: "LLM", variant: "ai" }),
+      item("AI Diagnostics", "/ai/diagnostics", AiDiagnosticsIcon, {
+        text: "LLM",
+        variant: "ai",
+      }),
       item("Fix History", "/ai/fix-history", FixHistoryIcon),
     ],
   },
@@ -66,14 +96,20 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       item("Remote Tools", "/tools/remote", RemoteToolsIcon),
       item("RDM", "/tools/rdm", RdmIcon, { text: "New", variant: "new" }),
-      item("File Explorer", "/tools/file-explorer", FileExplorerIcon, { text: "New", variant: "new" }),
+      item("File Explorer", "/tools/file-explorer", FileExplorerIcon, {
+        text: "New",
+        variant: "new",
+      }),
     ],
   },
   {
     title: "System",
     items: [
       item("Users", "/fix/users", UsersIcon),
-      item("Services", "/fix/services", ServicesIcon, { text: "1", variant: "err" }),
+      item("Services", "/fix/services", ServicesIcon, {
+        text: "1",
+        variant: "err",
+      }),
       item("Processes", "/tools/processes", PerformanceIcon),
       item("Software", "/tools/software", InstalledSoftwareIcon),
       item("Startup", "/tools/startup", StartupIcon),
@@ -83,9 +119,18 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   {
     title: "DOMAIN TOOLS",
     items: [
-      item("Group Policy", "/tools/gp", GroupPolicyIcon, { text: "AD", variant: "ad" }),
-      item("AD Users", "/tools/ad-users", AdUsersIcon, { text: "AD", variant: "ad" }),
-      item("SCCM Updates", "/sccm/updates", SccmUpdatesIcon, { text: "!", variant: "warn" }),
+      item("Group Policy", "/tools/gp", GroupPolicyIcon, {
+        text: "AD",
+        variant: "ad",
+      }),
+      item("AD Users", "/tools/ad-users", AdUsersIcon, {
+        text: "AD",
+        variant: "ad",
+      }),
+      item("SCCM Updates", "/sccm/updates", SccmUpdatesIcon, {
+        text: "!",
+        variant: "warn",
+      }),
       item("Action Items", "/sccm/actions", SccmActionsIcon),
       item("Software Center", "/sccm/software-center", SoftwareCenterIcon),
     ],
@@ -94,7 +139,10 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     title: "Logs",
     items: [
       item("Event Viewer", "/logs/event-logs", EventViewerIcon),
-      item("Security", "/logs/security", SecurityLogsIcon, { text: "2", variant: "err" }),
+      item("Security", "/logs/security", SecurityLogsIcon, {
+        text: "2",
+        variant: "err",
+      }),
       item("Application", "/logs/application", InstalledSoftwareIcon),
       item("Network Logs", "/logs/network", NetworkIcon),
     ],
@@ -109,8 +157,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   },
   {
     title: "Settings",
-    items: [
-      item("Settings", "/settings", SettingsIcon),
-    ],
+    items: [item("Settings", "/settings", SettingsIcon)],
   },
 ];

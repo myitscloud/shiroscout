@@ -1,9 +1,9 @@
 import { ss } from "@/features/shell/theme";
 
 interface StatBoxProps {
+  color: string;
   label: string;
   value: number;
-  color: string;
 }
 
 export function StatBox({ label, value, color }: StatBoxProps) {

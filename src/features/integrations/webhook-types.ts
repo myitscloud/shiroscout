@@ -1,21 +1,21 @@
 // ─── Webhook Types ────────────────────────────────────────────
 
 export interface CustomWebhookConfig {
-  id: string;
-  name: string;
-  url: string;
-  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  headers: { key: string; value: string }[];
   bodyTemplate: string;
   contentType: string;
-  timeoutSecs: number;
   enabled: boolean;
+  headers: { key: string; value: string }[];
+  id: string;
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  name: string;
+  timeoutSecs: number;
+  url: string;
 }
 
 export interface WebhookResult {
-  success: boolean;
-  statusCode: number;
-  responseBody: string;
   durationMs: number;
   error?: string;
+  responseBody: string;
+  statusCode: number;
+  success: boolean;
 }

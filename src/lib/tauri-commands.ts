@@ -4,8 +4,13 @@
 // Import these instead of calling invoke() directly.
 
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
-import type { AiAnalysisResult, DiagnosticResult, SmartDataRaw, SystemInfo } from "@/types/tauri-types";
 import { runWithTerminalReporting } from "@/lib/terminal-reporter";
+import type {
+  AiAnalysisResult,
+  DiagnosticResult,
+  SmartDataRaw,
+  SystemInfo,
+} from "@/types/tauri-types";
 
 // ─── Retry options ──────────────────────────────────────────────
 export interface RetryOptions {
@@ -40,13 +45,13 @@ export function sleep(ms: number): Promise<void> {
 export async function safeInvoke<T>(
   cmd: string,
   args?: Record<string, unknown>,
-  retryOpts?: RetryOptions,
+  retryOpts?: RetryOptions
 ): Promise<T> {
   if (typeof tauriInvoke !== "function") {
     throw new Error(
-      `[ShiroScout] Tauri invoke() is not available. ` +
-      `The command "${cmd}" can only run inside the Tauri desktop app. ` +
-      `Run \`npm run tauri dev\` instead of \`npm run dev\`.`
+      "[ShiroScout] Tauri invoke() is not available. " +
+        `The command "${cmd}" can only run inside the Tauri desktop app. ` +
+        "Run `npm run tauri dev` instead of `npm run dev`."
     );
   }
 
@@ -60,9 +65,9 @@ export async function safeInvoke<T>(
     } catch (err) {
       lastError = err;
       if (attempt < maxRetries && isRetryable(err)) {
-        const delay = retryDelayMs * Math.pow(2, attempt);
+        const delay = retryDelayMs * 2 ** attempt;
         console.warn(
-          `[safeInvoke] Retrying "${cmd}" after ${delay}ms (attempt ${attempt + 1}/${maxRetries})`,
+          `[safeInvoke] Retrying "${cmd}" after ${delay}ms (attempt ${attempt + 1}/${maxRetries})`
         );
         await sleep(delay);
       } else {
@@ -85,47 +90,102 @@ export interface PsResult {
 }
 
 export interface NetworkInfo {
-  adapter: string; dns1: string; dns2: string; fqdn: string; gateway: string;
-  hostname: string; ipv4: string; is_localhost: boolean; mac: string;
-  ping_ms: number; subnet: string;
+  adapter: string;
+  dns1: string;
+  dns2: string;
+  fqdn: string;
+  gateway: string;
+  hostname: string;
+  ipv4: string;
+  is_localhost: boolean;
+  mac: string;
+  ping_ms: number;
+  subnet: string;
 }
 
 export interface EnvironmentResult {
-  domain_name: string; env_type: "checking" | "domain" | "workgroup" | "azure";
-  latency_ms: number; network: NetworkInfo;
+  domain_name: string;
+  env_type: "checking" | "domain" | "workgroup" | "azure";
+  latency_ms: number;
+  network: NetworkInfo;
   online: "checking" | "online" | "slow" | "offline";
   sccm: "checking" | "running" | "stopped" | "missing";
 }
 
 export interface FixRecord {
-  command: string; confidence: number; created_at: string; event_ids: string;
-  id?: number; issue: string; level: string; machine: string;
-  result: string; source: string; technician: string;
+  command: string;
+  confidence: number;
+  created_at: string;
+  event_ids: string;
+  id?: number;
+  issue: string;
+  level: string;
+  machine: string;
+  result: string;
+  source: string;
+  technician: string;
 }
 
-export interface LlmMessage { content: string; role: "user" | "assistant" | "system"; }
-export interface LlmRequest { max_tokens?: number; messages: LlmMessage[]; system?: string; temperature?: number; }
-export interface LlmResponse { content: string; model: string; provider: string; }
-export interface ProviderConfig { api_key: string; base_url?: string; enabled: boolean; id: string; model: string; }
+export interface LlmMessage {
+  content: string;
+  role: "user" | "assistant" | "system";
+}
+export interface LlmRequest {
+  max_tokens?: number;
+  messages: LlmMessage[];
+  system?: string;
+  temperature?: number;
+}
+export interface LlmResponse {
+  content: string;
+  model: string;
+  provider: string;
+}
+export interface ProviderConfig {
+  api_key: string;
+  base_url?: string;
+  enabled: boolean;
+  id: string;
+  model: string;
+}
 
 export interface LlmProviderEntry {
-  id: string; displayName: string; providerType: string; model?: string;
-  baseUrl?: string; enabled: boolean; apiKeySet: boolean;
-  category: string; isFallback: boolean; sortOrder: number;
+  apiKeySet: boolean;
+  baseUrl?: string;
+  category: string;
+  displayName: string;
+  enabled: boolean;
+  id: string;
+  isFallback: boolean;
+  model?: string;
+  providerType: string;
+  sortOrder: number;
 }
 
-export interface DetectedLocalProvider { id: string; name: string; url: string; reachable: boolean; models: string[]; }
-export interface LlmConnectionTest { providerId: string; reachable: boolean; latencyMs: number; error?: string; models?: string[]; }
+export interface DetectedLocalProvider {
+  id: string;
+  models: string[];
+  name: string;
+  reachable: boolean;
+  url: string;
+}
+export interface LlmConnectionTest {
+  error?: string;
+  latencyMs: number;
+  models?: string[];
+  providerId: string;
+  reachable: boolean;
+}
 
 // ─── Command Catalog ──────────────────────────────────────────
 
 export interface CatalogCommandEntry {
+  category: string;
+  description: string;
   name: string;
   script: string;
-  description: string;
-  category: string;
-  timeout_secs: number;
   supports_remote: boolean;
+  timeout_secs: number;
 }
 
 /** List all approved commands in the ShiroScout command catalog. */
@@ -138,31 +198,66 @@ export async function listCatalogCommands(): Promise<CatalogCommandEntry[]> {
 /** Run arbitrary PowerShell via the Tauri PS bridge.
  *  Every call is auto-reported to the central TerminalPanel (bottom of screen)
  *  with styled [RUN]/[OUT]/[ERR]/[OK] lines. */
-export async function runPs(cmd: string, target?: string, timeoutSecs?: number): Promise<PsResult> {
+export async function runPs(
+  cmd: string,
+  target?: string,
+  timeoutSecs?: number
+): Promise<PsResult> {
   return runWithTerminalReporting(cmd, () =>
     safeInvoke<PsResult>("run_ps", { cmd, target, timeoutSecs })
   );
 }
 
-export async function getLocalHostname(): Promise<string> { return safeInvoke<string>("get_local_hostname"); }
-export async function pingHost(host: string): Promise<number> { return safeInvoke<number>("ping_host", { host }); }
-export async function checkPs7(): Promise<boolean> { return safeInvoke<boolean>("check_ps7"); }
-
-export async function detectEnvironment(target?: string, isLocalhost?: boolean): Promise<EnvironmentResult> {
-  return safeInvoke<EnvironmentResult>("run_environment_detection", { target, isLocalhost: isLocalhost ?? true });
+export async function getLocalHostname(): Promise<string> {
+  return safeInvoke<string>("get_local_hostname");
+}
+export async function pingHost(host: string): Promise<number> {
+  return safeInvoke<number>("ping_host", { host });
+}
+export async function checkPs7(): Promise<boolean> {
+  return safeInvoke<boolean>("check_ps7");
 }
 
-export async function saveFixRecord(record: Omit<FixRecord, "id" | "created_at">): Promise<number> {
-  return safeInvoke<number>("save_fix_record", { record: { ...record, created_at: new Date().toISOString() } });
+export async function detectEnvironment(
+  target?: string,
+  isLocalhost?: boolean
+): Promise<EnvironmentResult> {
+  return safeInvoke<EnvironmentResult>("run_environment_detection", {
+    target,
+    isLocalhost: isLocalhost ?? true,
+  });
 }
-export async function getFixHistory(limit = 100): Promise<FixRecord[]> { return safeInvoke<FixRecord[]>("get_fix_history", { limit }); }
-export async function getMachineFixHistory(machine: string, limit = 50): Promise<FixRecord[]> {
+
+export async function saveFixRecord(
+  record: Omit<FixRecord, "id" | "created_at">
+): Promise<number> {
+  return safeInvoke<number>("save_fix_record", {
+    record: { ...record, created_at: new Date().toISOString() },
+  });
+}
+export async function getFixHistory(limit = 100): Promise<FixRecord[]> {
+  return safeInvoke<FixRecord[]>("get_fix_history", { limit });
+}
+export async function getMachineFixHistory(
+  machine: string,
+  limit = 50
+): Promise<FixRecord[]> {
   return safeInvoke<FixRecord[]>("get_machine_fix_history", { machine, limit });
 }
-export async function getSimilarFixContext(issueKeywords: string, eventIds: number[], limit = 10): Promise<string> {
-  return safeInvoke<string>("get_similar_fix_context", { issueKeywords, eventIds, limit });
+export async function getSimilarFixContext(
+  issueKeywords: string,
+  eventIds: number[],
+  limit = 10
+): Promise<string> {
+  return safeInvoke<string>("get_similar_fix_context", {
+    issueKeywords,
+    eventIds,
+    limit,
+  });
 }
-export async function clearFixHistory(): Promise<number> { return safeInvoke<number>("clear_fix_history"); }
+export async function clearFixHistory(): Promise<number> {
+  return safeInvoke<number>("clear_fix_history");
+}
 
 export interface AiChatResponse {
   content: string;
@@ -172,28 +267,53 @@ export interface AiChatResponse {
 export interface AiFixCommand {
   command: string;
   description: string;
-  isKnownFix: boolean;
   fixId: string;
+  isKnownFix: boolean;
 }
 
-export async function aiChat(systemPrompt: string, userMessage: string): Promise<AiChatResponse> {
+export async function aiChat(
+  systemPrompt: string,
+  userMessage: string
+): Promise<AiChatResponse> {
   return safeInvoke<AiChatResponse>("ai_chat", { systemPrompt, userMessage });
 }
-export async function aiAnalyzeSession(computerName: string, osVersion: string, events: string[]): Promise<AiAnalysisResult> {
-  return safeInvoke<AiAnalysisResult>("ai_analyze_session", { computerName, osVersion, events });
+export async function aiAnalyzeSession(
+  computerName: string,
+  osVersion: string,
+  events: string[]
+): Promise<AiAnalysisResult> {
+  return safeInvoke<AiAnalysisResult>("ai_analyze_session", {
+    computerName,
+    osVersion,
+    events,
+  });
 }
-export async function getApiKeyStatus(): Promise<boolean> { return safeInvoke<boolean>("get_api_key_status"); }
+export async function getApiKeyStatus(): Promise<boolean> {
+  return safeInvoke<boolean>("get_api_key_status");
+}
 
 export type SmtpEncryption = "none" | "starttls" | "ssl_tls";
 export async function testSmtpConnection(
-  server: string, port: number, fromAddr: string, toAddr: string,
-  encryption: SmtpEncryption, username?: string, password?: string,
-  subject?: string, body?: string
+  server: string,
+  port: number,
+  fromAddr: string,
+  toAddr: string,
+  encryption: SmtpEncryption,
+  username?: string,
+  password?: string,
+  subject?: string,
+  body?: string
 ): Promise<string> {
   return safeInvoke<string>("test_smtp_connection", {
-    server, port, fromAddr, toAddr, encryption,
-    username: username ?? null, password: password ?? null,
-    subject: subject ?? null, body: body ?? null,
+    server,
+    port,
+    fromAddr,
+    toAddr,
+    encryption,
+    username: username ?? null,
+    password: password ?? null,
+    subject: subject ?? null,
+    body: body ?? null,
   });
 }
 
@@ -203,9 +323,13 @@ export async function testSmtpConnection(
 export async function testServicenowConnection(
   instance: string,
   username: string,
-  password: string,
+  password: string
 ): Promise<string> {
-  return safeInvoke<string>("test_servicenow_connection", { instance, username, password });
+  return safeInvoke<string>("test_servicenow_connection", {
+    instance,
+    username,
+    password,
+  });
 }
 
 /** Create an incident in ServiceNow. */
@@ -216,11 +340,16 @@ export async function sendToServicenow(
   shortDescription: string,
   description: string,
   category?: string,
-  callerId?: string,
+  callerId?: string
 ): Promise<string> {
   return safeInvoke<string>("send_to_servicenow", {
-    instance, username, password, shortDescription, description,
-    category: category ?? null, callerId: callerId ?? null,
+    instance,
+    username,
+    password,
+    shortDescription,
+    description,
+    category: category ?? null,
+    callerId: callerId ?? null,
   });
 }
 
@@ -228,7 +357,7 @@ export async function sendToServicenow(
 export async function testJiraConnection(
   jiraUrl: string,
   email: string,
-  token: string,
+  token: string
 ): Promise<string> {
   return safeInvoke<string>("test_jira_connection", { jiraUrl, email, token });
 }
@@ -242,99 +371,334 @@ export async function sendToJira(
   summary: string,
   description: string,
   priority?: string,
-  issueType?: string,
+  issueType?: string
 ): Promise<string> {
   return safeInvoke<string>("send_to_jira", {
-    jiraUrl, email, token, projectKey, summary, description,
-    priority: priority ?? null, issueType: issueType ?? null,
+    jiraUrl,
+    email,
+    token,
+    projectKey,
+    summary,
+    description,
+    priority: priority ?? null,
+    issueType: issueType ?? null,
   });
 }
 
-export interface WuStatus { Error?: string; LastChecked: string; LastInstalled: string | null; PendingCount: number; RebootRequired: boolean; }
-export async function getWuStatus(): Promise<WuStatus> { return safeInvoke<WuStatus>("get_wu_status"); }
-export async function getPendingReboot(): Promise<boolean> { return safeInvoke<boolean>("get_pending_reboot"); }
+export interface WuStatus {
+  Error?: string;
+  LastChecked: string;
+  LastInstalled: string | null;
+  PendingCount: number;
+  RebootRequired: boolean;
+}
+export async function getWuStatus(): Promise<WuStatus> {
+  return safeInvoke<WuStatus>("get_wu_status");
+}
+export async function getPendingReboot(): Promise<boolean> {
+  return safeInvoke<boolean>("get_pending_reboot");
+}
 
-export async function launchRdp(hostname?: string): Promise<string> { return safeInvoke<string>("launch_rdp", { hostname: hostname ?? "" }); }
-export async function sendWol(macAddress: string): Promise<string> { return safeInvoke<string>("send_wol", { macAddress }); }
+export async function launchRdp(hostname?: string): Promise<string> {
+  return safeInvoke<string>("launch_rdp", { hostname: hostname ?? "" });
+}
+export async function sendWol(macAddress: string): Promise<string> {
+  return safeInvoke<string>("send_wol", { macAddress });
+}
 
-export interface PortResult { Latency: number; Open: boolean; Port: number; }
-export async function testPortConnectivity(hostname: string, ports: number[]): Promise<PortResult[]> {
-  return safeInvoke<PortResult[]>("test_port_connectivity", { hostname, ports });
+export interface PortResult {
+  Latency: number;
+  Open: boolean;
+  Port: number;
+}
+export async function testPortConnectivity(
+  hostname: string,
+  ports: number[]
+): Promise<PortResult[]> {
+  return safeInvoke<PortResult[]>("test_port_connectivity", {
+    hostname,
+    ports,
+  });
 }
 
 export interface DashboardStats {
-  totalRAM: number; usedRAM: number; diskTotalGB: number; diskUsedGB: number;
-  uptimeDays: number; uptimeHours: number; lastBoot: string; osCaption: string;
-  loggedUser: string; lastLogon: string; ipAddress: string; serialNum: string;
-  manufacturer: string; model: string; biosVer: string; biosDate: string;
+  biosDate: string;
+  biosVer: string;
+  diskTotalGB: number;
+  diskUsedGB: number;
+  ipAddress: string;
+  lastBoot: string;
+  lastLogon: string;
+  loggedUser: string;
+  manufacturer: string;
+  model: string;
+  osCaption: string;
+  serialNum: string;
+  totalRAM: number;
+  uptimeDays: number;
+  uptimeHours: number;
+  usedRAM: number;
 }
-export interface DashboardIssue { label: string; badge: string; variant: string; }
-export async function getDashboardStats(): Promise<DashboardStats> { return safeInvoke<DashboardStats>("get_dashboard_stats", undefined, { maxRetries: 2 }); }
-export async function getDashboardIssues(): Promise<DashboardIssue[]> { return safeInvoke<DashboardIssue[]>("get_dashboard_issues", undefined, { maxRetries: 2 }); }
+export interface DashboardIssue {
+  badge: string;
+  label: string;
+  variant: string;
+}
+export async function getDashboardStats(): Promise<DashboardStats> {
+  return safeInvoke<DashboardStats>("get_dashboard_stats", undefined, {
+    maxRetries: 2,
+  });
+}
+export async function getDashboardIssues(): Promise<DashboardIssue[]> {
+  return safeInvoke<DashboardIssue[]>("get_dashboard_issues", undefined, {
+    maxRetries: 2,
+  });
+}
 
-export interface DriveInfo { letter: string; label: string; type: string; totalGB: number; usedGB: number; filesystem: string; health: string; }
-export async function getDrives(): Promise<DriveInfo[]> { return safeInvoke<DriveInfo[]>("get_drives", undefined, { maxRetries: 2 }); }
-export async function getSmartData(): Promise<SmartDataRaw> { return safeInvoke<SmartDataRaw>("get_smart_data", undefined, { maxRetries: 2 }); }
-export interface DiskPartition { DriveLetter: string; IsBoot: boolean; IsHidden: boolean; IsSystem: boolean; SizeGB: number; Type: string; }
-export async function getDiskPartitions(): Promise<DiskPartition[]> { return safeInvoke<DiskPartition[]>("get_disk_partitions", undefined, { maxRetries: 2 }); }
-export interface BitlockerVolume { EncryptionMethod: string; EncryptionPercentage: number; MountPoint: string; ProtectionStatus: number; }
-export async function getBitlockerStatus(): Promise<BitlockerVolume[]> { return safeInvoke<BitlockerVolume[]>("get_bitlocker_status", undefined, { maxRetries: 2 }); }
+// ─── Native Dashboard Metrics (fast, no PowerShell) ────────────
+export interface DashboardData {
+  // Top Bar Metric Row
+  memoryText: string;
+  diskCText: string;
+  uptimeText: string;
 
-export interface ProcessInfo { pid: number; name: string; cpu: number; ramMB: number; status: string; user: string; path: string; }
-export async function getProcesses(): Promise<ProcessInfo[]> { return safeInvoke<ProcessInfo[]>("get_processes", undefined, { maxRetries: 2 }); }
-export async function killProcess(pid: number): Promise<void> { return safeInvoke<void>("kill_process", { pid }); }
+  // Motherboard / BIOS
+  mbManufacturer: string;
+  mbModel: string;
+  biosVersion: string;
+  biosDate: string;
+  mbSerial: string;
 
-export interface ServiceInfo { name: string; display: string; status: string; startup: string; }
-export async function getServices(target?: string): Promise<ServiceInfo[]> { return safeInvoke<ServiceInfo[]>("get_services", { target: target ?? null }, { maxRetries: 2 }); }
-export async function startService(name: string, target?: string): Promise<void> { return safeInvoke<void>("start_service", { name, target: target ?? null }); }
-export async function stopService(name: string, target?: string): Promise<void> { return safeInvoke<void>("stop_service", { name, target: target ?? null }); }
-export async function restartService(name: string, target?: string): Promise<void> { return safeInvoke<void>("restart_service", { name, target: target ?? null }); }
+  // Machine Info Card
+  hostname: string;
+  hardwareSummary: string;
+  machineSerial: string;
+  osFriendlyName: string;
+  loggedInUser: string;
+  lastLogon: string;
+  ipAddress: string;
+  domainOrWorkgroup: string;
+  isDomain: boolean;
+
+  // CPU Metrics
+  cpuModel: string;
+  cpuCores: number;
+  cpuThreads: number;
+  cpuUsagePercent: number;
+
+  // RAM Metrics
+  ramTotalGb: number;
+  ramInUseGb: number;
+  ramAvailableGb: number;
+}
+export async function fetchLocalDashboard(): Promise<DashboardData> {
+  return safeInvoke<DashboardData>("fetch_local_dashboard", undefined, {
+    maxRetries: 1,
+  });
+}
+
+export interface DriveInfo {
+  filesystem: string;
+  health: string;
+  label: string;
+  letter: string;
+  totalGB: number;
+  type: string;
+  usedGB: number;
+}
+export async function getDrives(): Promise<DriveInfo[]> {
+  return safeInvoke<DriveInfo[]>("get_drives", undefined, { maxRetries: 2 });
+}
+export async function getSmartData(): Promise<SmartDataRaw> {
+  return safeInvoke<SmartDataRaw>("get_smart_data", undefined, {
+    maxRetries: 2,
+  });
+}
+export interface DiskPartition {
+  DriveLetter: string;
+  IsBoot: boolean;
+  IsHidden: boolean;
+  IsSystem: boolean;
+  SizeGB: number;
+  Type: string;
+}
+export async function getDiskPartitions(): Promise<DiskPartition[]> {
+  return safeInvoke<DiskPartition[]>("get_disk_partitions", undefined, {
+    maxRetries: 2,
+  });
+}
+export interface BitlockerVolume {
+  EncryptionMethod: string;
+  EncryptionPercentage: number;
+  MountPoint: string;
+  ProtectionStatus: number;
+}
+export async function getBitlockerStatus(): Promise<BitlockerVolume[]> {
+  return safeInvoke<BitlockerVolume[]>("get_bitlocker_status", undefined, {
+    maxRetries: 2,
+  });
+}
+
+export interface ProcessInfo {
+  cpu: number;
+  name: string;
+  path: string;
+  pid: number;
+  ramMB: number;
+  status: string;
+  user: string;
+}
+export async function getProcesses(): Promise<ProcessInfo[]> {
+  return safeInvoke<ProcessInfo[]>("get_processes", undefined, {
+    maxRetries: 2,
+  });
+}
+export async function killProcess(pid: number): Promise<void> {
+  return safeInvoke<void>("kill_process", { pid });
+}
+
+export interface ServiceInfo {
+  display: string;
+  name: string;
+  startup: string;
+  status: string;
+}
+export async function getServices(target?: string): Promise<ServiceInfo[]> {
+  return safeInvoke<ServiceInfo[]>(
+    "get_services",
+    { target: target ?? null },
+    { maxRetries: 2 }
+  );
+}
+export async function startService(
+  name: string,
+  target?: string
+): Promise<void> {
+  return safeInvoke<void>("start_service", { name, target: target ?? null });
+}
+export async function stopService(
+  name: string,
+  target?: string
+): Promise<void> {
+  return safeInvoke<void>("stop_service", { name, target: target ?? null });
+}
+export async function restartService(
+  name: string,
+  target?: string
+): Promise<void> {
+  return safeInvoke<void>("restart_service", { name, target: target ?? null });
+}
 
 // ─── Scheduled Tasks (local + remote) ──────────────────────────
 
 export interface ScheduledTaskInfo {
+  author: string | null;
+  description: string | null;
+  enabled: boolean | null;
+  last_run: string | null;
   name: string;
+  next_run: string | null;
   path: string;
   /** PowerShell TaskState enum: 1=Disabled 2=Queued 3=Ready 4=Running */
   state: number;
-  enabled: boolean | null;
-  last_run: string | null;
-  next_run: string | null;
-  author: string | null;
-  description: string | null;
 }
 
-export async function getScheduledTasks(target?: string): Promise<ScheduledTaskInfo[]> {
-  return safeInvoke<ScheduledTaskInfo[]>("get_scheduled_tasks", { target: target ?? null });
+export async function getScheduledTasks(
+  target?: string
+): Promise<ScheduledTaskInfo[]> {
+  return safeInvoke<ScheduledTaskInfo[]>("get_scheduled_tasks", {
+    target: target ?? null,
+  });
 }
-export async function startScheduledTask(name: string, path: string, target?: string): Promise<void> {
-  return safeInvoke<void>("start_scheduled_task", { name, path, target: target ?? null });
+export async function startScheduledTask(
+  name: string,
+  path: string,
+  target?: string
+): Promise<void> {
+  return safeInvoke<void>("start_scheduled_task", {
+    name,
+    path,
+    target: target ?? null,
+  });
 }
-export async function stopScheduledTask(name: string, path: string, target?: string): Promise<void> {
-  return safeInvoke<void>("stop_scheduled_task", { name, path, target: target ?? null });
+export async function stopScheduledTask(
+  name: string,
+  path: string,
+  target?: string
+): Promise<void> {
+  return safeInvoke<void>("stop_scheduled_task", {
+    name,
+    path,
+    target: target ?? null,
+  });
 }
-export async function enableScheduledTask(name: string, path: string, target?: string): Promise<void> {
-  return safeInvoke<void>("enable_scheduled_task", { name, path, target: target ?? null });
+export async function enableScheduledTask(
+  name: string,
+  path: string,
+  target?: string
+): Promise<void> {
+  return safeInvoke<void>("enable_scheduled_task", {
+    name,
+    path,
+    target: target ?? null,
+  });
 }
-export async function disableScheduledTask(name: string, path: string, target?: string): Promise<void> {
-  return safeInvoke<void>("disable_scheduled_task", { name, path, target: target ?? null });
+export async function disableScheduledTask(
+  name: string,
+  path: string,
+  target?: string
+): Promise<void> {
+  return safeInvoke<void>("disable_scheduled_task", {
+    name,
+    path,
+    target: target ?? null,
+  });
 }
 
-export interface AdapterInfo { name: string; status: string; ipv4: string; subnet: string; gateway: string; dns: string; mac: string; speed: string; }
-export async function getNetworkAdapters(): Promise<AdapterInfo[]> { return safeInvoke<AdapterInfo[]>("get_network_adapters", undefined, { maxRetries: 2 }); }
+export interface AdapterInfo {
+  dns: string;
+  gateway: string;
+  ipv4: string;
+  mac: string;
+  name: string;
+  speed: string;
+  status: string;
+  subnet: string;
+}
+export async function getNetworkAdapters(): Promise<AdapterInfo[]> {
+  return safeInvoke<AdapterInfo[]>("get_network_adapters", undefined, {
+    maxRetries: 2,
+  });
+}
 
-export interface EventLogEntry { id: number; eventId: number; level: string; source: string; provider: string; message: string; time: string; }
-export async function getEvents(): Promise<EventLogEntry[]> { return safeInvoke<EventLogEntry[]>("get_events", undefined, { maxRetries: 2 }); }
+export interface EventLogEntry {
+  eventId: number;
+  id: number;
+  level: string;
+  message: string;
+  provider: string;
+  source: string;
+  time: string;
+}
+export async function getEvents(): Promise<EventLogEntry[]> {
+  return safeInvoke<EventLogEntry[]>("get_events", undefined, {
+    maxRetries: 2,
+  });
+}
 
-export async function getSystemInfo(): Promise<SystemInfo> { return safeInvoke<SystemInfo>("get_system_info", undefined, { maxRetries: 2 }); }
+export async function getSystemInfo(): Promise<SystemInfo> {
+  return safeInvoke<SystemInfo>("get_system_info", undefined, {
+    maxRetries: 2,
+  });
+}
 
 // ─── Workstation Features — uses runPs directly (no separate Tauri command needed) ──
 
 export interface WorkstationFeatures {
-  workstation: string;
-  rdpEnabled: boolean;
   psRemotingEnabled: boolean;
+  rdpEnabled: boolean;
   sccmInstalled: boolean;
+  workstation: string;
 }
 
 const WORKSTATION_FEATURES_PS = `
@@ -349,46 +713,69 @@ $sccm  = (Test-Path "$env:SystemRoot\\CCM") -or ((Get-Service CcmExec -EA 0).Sta
 /** Check RDP, PSRemoting, SCCM, and workstation type via runPs. */
 export async function checkWorkstationFeatures(): Promise<WorkstationFeatures> {
   const result = await runPs(WORKSTATION_FEATURES_PS, undefined, 10);
-  if (!result.success || !result.stdout) {
+  if (!(result.success && result.stdout)) {
     throw new Error(result.stderr || "checkWorkstationFeatures failed");
   }
   return JSON.parse(result.stdout.trim());
 }
 
-export async function getSecurityLogs(): Promise<EventLogEntry[]> { return safeInvoke<EventLogEntry[]>("get_security_logs"); }
+export async function getSecurityLogs(): Promise<EventLogEntry[]> {
+  return safeInvoke<EventLogEntry[]>("get_security_logs");
+}
 
-export interface SecurityLogSummary { totalEvents: number; criticalCount: number; errorCount: number; warningCount: number; infoCount: number; recentEvents: EventLogEntry[]; }
+export interface SecurityLogSummary {
+  criticalCount: number;
+  errorCount: number;
+  infoCount: number;
+  recentEvents: EventLogEntry[];
+  totalEvents: number;
+  warningCount: number;
+}
 
-export interface InstalledSoftware { name: string; publisher: string; version: string; install_date: string; size_mb: number; }
-export async function getInstalledSoftware(): Promise<InstalledSoftware[]> { return safeInvoke<InstalledSoftware[]>("get_installed_software"); }
+export interface InstalledSoftware {
+  install_date: string;
+  name: string;
+  publisher: string;
+  size_mb: number;
+  version: string;
+}
+export async function getInstalledSoftware(): Promise<InstalledSoftware[]> {
+  return safeInvoke<InstalledSoftware[]>("get_installed_software");
+}
 
 // ─── Group Policy (Phase 2) ────────────────────────────────────
 
 export interface GpoResult {
-  name: string;
   applied: boolean;
   details: string;
+  name: string;
 }
 
 export interface GpResultSummary {
-  computer_name: string;
-  domain: string;
-  site: string;
   applied_gpos: GpoResult[];
+  computer_name: string;
   denied_gpos: GpoResult[];
+  domain: string;
   last_gp_update: string;
+  site: string;
 }
 
 export interface DomainTrustStatus {
-  secure_channel_ok: boolean;
-  domain_name: string;
   dc_name: string;
+  domain_name: string;
+  secure_channel_ok: boolean;
   trust_type: string;
 }
 
 /** Run gpupdate with optional target ("computer" | "user") and boot flag. */
-export async function gpRunUpdate(target?: string, boot?: boolean): Promise<string> {
-  return safeInvoke<string>("gp_run_update", { target: target ?? null, boot: boot ?? null });
+export async function gpRunUpdate(
+  target?: string,
+  boot?: boolean
+): Promise<string> {
+  return safeInvoke<string>("gp_run_update", {
+    target: target ?? null,
+    boot: boot ?? null,
+  });
 }
 
 /** Run gpresult /r and return a structured summary. */
@@ -412,8 +799,12 @@ export async function gpRunDcdiag(dcName?: string): Promise<string> {
 }
 
 /** List domain controllers via nltest. */
-export async function gpListDomainControllers(domainName?: string): Promise<string> {
-  return safeInvoke<string>("gp_list_domain_controllers", { domainName: domainName ?? null });
+export async function gpListDomainControllers(
+  domainName?: string
+): Promise<string> {
+  return safeInvoke<string>("gp_list_domain_controllers", {
+    domainName: domainName ?? null,
+  });
 }
 
 /** Sync time with domain controller via w32tm. */
@@ -443,7 +834,9 @@ export async function gpNetConfigWorkstation(): Promise<string> {
 
 /** Check GPO operational logs for errors. */
 export async function gpCheckGpoErrors(maxEvents?: number): Promise<string> {
-  return safeInvoke<string>("gp_check_gpo_errors", { maxEvents: maxEvents ?? null });
+  return safeInvoke<string>("gp_check_gpo_errors", {
+    maxEvents: maxEvents ?? null,
+  });
 }
 
 /** List logon/logoff scripts from registry. */
@@ -456,61 +849,75 @@ export async function gpCheckDomainShares(): Promise<string> {
   return safeInvoke<string>("gp_check_domain_shares");
 }
 
-export interface WindowsUpdateInfo { title: string; kb: string; installed: boolean; date: string; category: string; }
-export async function getUpdateHistory(): Promise<WindowsUpdateInfo[]> { return safeInvoke<WindowsUpdateInfo[]>("get_update_history"); }
+export interface WindowsUpdateInfo {
+  category: string;
+  date: string;
+  installed: boolean;
+  kb: string;
+  title: string;
+}
+export async function getUpdateHistory(): Promise<WindowsUpdateInfo[]> {
+  return safeInvoke<WindowsUpdateInfo[]>("get_update_history");
+}
 
-export async function runAppDiagPs(): Promise<DiagnosticResult> { return safeInvoke<DiagnosticResult>("run_app_diag_ps"); }
-export async function collectDiagnosticEvents(): Promise<string[]> { return safeInvoke<string[]>("collect_diagnostic_events"); }
-export async function executeFix(fixId: string): Promise<string> { return safeInvoke<string>("execute_fix", { fixId }); }
+export async function runAppDiagPs(): Promise<DiagnosticResult> {
+  return safeInvoke<DiagnosticResult>("run_app_diag_ps");
+}
+export async function collectDiagnosticEvents(): Promise<string[]> {
+  return safeInvoke<string[]>("collect_diagnostic_events");
+}
+export async function executeFix(fixId: string): Promise<string> {
+  return safeInvoke<string>("execute_fix", { fixId });
+}
 
 // ─── RCA Agent (Phase 2 — Two-Agent Pipeline) ────────────────
 
 export interface RcaTriageSummary {
-  totalRelevantEvents: number;
-  totalFilteredNoise: number;
+  logsScanned: string[];
+  timeRangeHours: number;
   topEventIds: number[];
   topSources: string[];
-  timeRangeHours: number;
-  logsScanned: string[];
+  totalFilteredNoise: number;
+  totalRelevantEvents: number;
 }
 
 export interface RcaFixCommand {
   command: string;
   description: string;
-  isKnownFix: boolean;
   fixId: string;
+  isKnownFix: boolean;
 }
 
 export interface RcaFinding {
-  title: string;
+  confidence: number;
   description: string;
+  fixCommands: RcaFixCommand[];
+  matchedFixId: string;
+  relatedEventIds: number[];
+  requiresReboot: boolean;
   rootCauseCategory: string;
   severity: string;
-  confidence: number;
-  relatedEventIds: number[];
-  fixCommands: RcaFixCommand[];
-  requiresReboot: boolean;
-  matchedFixId: string;
+  title: string;
 }
 
 export interface RcaPastFix {
-  machine: string;
-  issue: string;
   command: string;
-  result: string;
-  level: string;
   createdAt: string;
+  issue: string;
+  level: string;
+  machine: string;
+  result: string;
 }
 
 export interface RcaResult {
-  rcaId: string;
-  triageSummary: RcaTriageSummary;
-  userComplaint: string;
   findings: RcaFinding[];
+  modelUsed: string;
   overallConfidence: number;
   rcaDurationMs: number;
-  modelUsed: string;
+  rcaId: string;
   similarPastFixes: RcaPastFix[];
+  triageSummary: RcaTriageSummary;
+  userComplaint: string;
 }
 
 /** Quick scan + RCA: Triage quick scan followed by RCA analysis. */
@@ -547,94 +954,211 @@ export async function rcaAnalyze(
 }
 
 export interface LocalUserRecord {
-  username: string; full_name: string; enabled: boolean; password_locked: boolean;
-  last_logon: string | null; password_age: number; is_admin: boolean; groups: string[]; description: string;
+  description: string;
+  enabled: boolean;
+  full_name: string;
+  groups: string[];
+  is_admin: boolean;
+  last_logon: string | null;
+  password_age: number;
+  password_locked: boolean;
+  username: string;
 }
-export async function getLocalUsers(): Promise<LocalUserRecord[]> { return safeInvoke<LocalUserRecord[]>("get_local_users"); }
-export async function disableLocalUser(username: string): Promise<void> { return safeInvoke<void>("disable_local_user", { username }); }
-export async function enableLocalUser(username: string): Promise<void> { return safeInvoke<void>("enable_local_user", { username }); }
-export async function resetLocalUserPassword(username: string, newPassword: string, mustChange = false): Promise<void> {
-  return safeInvoke<void>("reset_local_user_password", { username, newPassword, mustChange });
+export async function getLocalUsers(): Promise<LocalUserRecord[]> {
+  return safeInvoke<LocalUserRecord[]>("get_local_users");
+}
+export async function disableLocalUser(username: string): Promise<void> {
+  return safeInvoke<void>("disable_local_user", { username });
+}
+export async function enableLocalUser(username: string): Promise<void> {
+  return safeInvoke<void>("enable_local_user", { username });
+}
+export async function resetLocalUserPassword(
+  username: string,
+  newPassword: string,
+  mustChange = false
+): Promise<void> {
+  return safeInvoke<void>("reset_local_user_password", {
+    username,
+    newPassword,
+    mustChange,
+  });
 }
 
-export async function saveApiKey(providerId: string, apiKey: string): Promise<void> { return safeInvoke<void>("save_api_key", { providerId, apiKey }); }
-export async function deleteApiKey(providerId: string): Promise<void> { return safeInvoke<void>("delete_api_key", { providerId }); }
-export async function runHealthCheck(): Promise<string> { return safeInvoke<string>("run_health_check"); }
+export async function saveApiKey(
+  providerId: string,
+  apiKey: string
+): Promise<void> {
+  return safeInvoke<void>("save_api_key", { providerId, apiKey });
+}
+export async function deleteApiKey(providerId: string): Promise<void> {
+  return safeInvoke<void>("delete_api_key", { providerId });
+}
+export async function runHealthCheck(): Promise<string> {
+  return safeInvoke<string>("run_health_check");
+}
 
 export interface HealthFinding {
   category: string;
-  title: string;
-  description: string;
-  severity: string;
-  fixId: string;
   /** The resolved PowerShell command for the fix (populated by Rust rca::resolve_fix_id). */
   command: string;
   currentValue: string;
-  recommendedValue: string;
+  description: string;
+  fixId: string;
   passed: boolean;
+  recommendedValue: string;
+  severity: string;
+  title: string;
 }
 
 export async function runHealthSnapshot(): Promise<HealthFinding[]> {
   return safeInvoke<HealthFinding[]>("run_health_snapshot");
 }
 
-export interface AttestResult { authorized: boolean; fingerprint: string; reason: string; }
-export async function runAttestation(): Promise<AttestResult> { return safeInvoke<AttestResult>("run_attestation"); }
-export async function getAttestationStatus(): Promise<AttestResult> { return safeInvoke<AttestResult>("get_attestation_status"); }
+export interface AttestResult {
+  authorized: boolean;
+  fingerprint: string;
+  reason: string;
+}
+export async function runAttestation(): Promise<AttestResult> {
+  return safeInvoke<AttestResult>("run_attestation");
+}
+export async function getAttestationStatus(): Promise<AttestResult> {
+  return safeInvoke<AttestResult>("get_attestation_status");
+}
 
-export async function saveSmtpPassword(password: string): Promise<void> { return safeInvoke<void>("save_smtp_password", { password }); }
-export async function deleteSmtpPassword(): Promise<void> { return safeInvoke<void>("delete_smtp_password"); }
-export async function smtpPasswordExists(): Promise<boolean> { return safeInvoke<boolean>("smtp_password_exists"); }
+export async function saveSmtpPassword(password: string): Promise<void> {
+  return safeInvoke<void>("save_smtp_password", { password });
+}
+export async function deleteSmtpPassword(): Promise<void> {
+  return safeInvoke<void>("delete_smtp_password");
+}
+export async function smtpPasswordExists(): Promise<boolean> {
+  return safeInvoke<boolean>("smtp_password_exists");
+}
 
 export interface AppConfig {
-  aiModel?: string; aiProvider?: string; autoAnalyze?: boolean; autoDetect?: boolean;
-  latencyThreshold?: number; pingInterval?: number; recheckOnChange?: boolean;
-  smtpServer?: string; smtpFrom?: string; smtpPort?: number;
-  smtpUsername?: string; smtpPassword?: string; smtpUseTls?: boolean;
-  smtpProvider?: string; smtpToAddr?: string; snowInstance?: string;
-  snowUsername?: string; snowPassword?: string; snowCategory?: string;
-  jiraUrl?: string; jiraEmail?: string; jiraToken?: string; jiraProject?: string;
-  textMuted?: string; textPrimary?: string; textSecondary?: string;
+  aiModel?: string;
+  aiProvider?: string;
+  autoAnalyze?: boolean;
+  autoDetect?: boolean;
+  jiraEmail?: string;
+  jiraProject?: string;
+  jiraToken?: string;
+  jiraUrl?: string;
+  latencyThreshold?: number;
+  pingInterval?: number;
+  recheckOnChange?: boolean;
+  smtpFrom?: string;
+  smtpPassword?: string;
+  smtpPort?: number;
+  smtpProvider?: string;
+  smtpServer?: string;
+  smtpToAddr?: string;
+  smtpUsername?: string;
+  smtpUseTls?: boolean;
+  snowCategory?: string;
+  snowInstance?: string;
+  snowPassword?: string;
+  snowUsername?: string;
+  textMuted?: string;
+  textPrimary?: string;
+  textSecondary?: string;
 }
-export async function loadConfig(): Promise<AppConfig> { return safeInvoke<AppConfig>("load_config"); }
+export async function loadConfig(): Promise<AppConfig> {
+  return safeInvoke<AppConfig>("load_config");
+}
 
 export function clampU32(v: number | undefined): number | undefined {
-  if (v === undefined || !Number.isFinite(v)) return undefined;
-  return Math.max(0, Math.min(Math.floor(v), 4294967295));
+  if (v === undefined || !Number.isFinite(v)) {
+    return undefined;
+  }
+  return Math.max(0, Math.min(Math.floor(v), 4_294_967_295));
 }
 export async function saveConfig(config: AppConfig): Promise<void> {
-  const safe = { ...config, pingInterval: clampU32(config.pingInterval), latencyThreshold: clampU32(config.latencyThreshold) };
+  const safe = {
+    ...config,
+    pingInterval: clampU32(config.pingInterval),
+    latencyThreshold: clampU32(config.latencyThreshold),
+  };
   return safeInvoke<void>("save_config", { config: safe });
 }
 
-export async function detectLocalLlms(): Promise<DetectedLocalProvider[]> { return safeInvoke<DetectedLocalProvider[]>("detect_local_llms"); }
-export async function testLlmConnection(providerId: string): Promise<LlmConnectionTest> { return safeInvoke<LlmConnectionTest>("test_llm_connection", { providerId }); }
-export async function listProviderModels(providerId: string): Promise<string[]> { return safeInvoke<string[]>("list_provider_models", { providerId }); }
-export async function saveLlmConfig(config: { providers: LlmProviderEntry[]; primaryId: string; fallbackEnabled: boolean; fallbackTimeoutSecs: number }): Promise<void> { return safeInvoke<void>("save_llm_config", { config }); }
-export async function loadLlmConfig(): Promise<{ providers: LlmProviderEntry[]; primaryId: string; fallbackEnabled: boolean; fallbackTimeoutSecs: number }> { return safeInvoke<{ providers: LlmProviderEntry[]; primaryId: string; fallbackEnabled: boolean; fallbackTimeoutSecs: number }>("load_llm_config"); }
+export async function detectLocalLlms(): Promise<DetectedLocalProvider[]> {
+  return safeInvoke<DetectedLocalProvider[]>("detect_local_llms");
+}
+export async function testLlmConnection(
+  providerId: string
+): Promise<LlmConnectionTest> {
+  return safeInvoke<LlmConnectionTest>("test_llm_connection", { providerId });
+}
+export async function listProviderModels(
+  providerId: string
+): Promise<string[]> {
+  return safeInvoke<string[]>("list_provider_models", { providerId });
+}
+export async function saveLlmConfig(config: {
+  providers: LlmProviderEntry[];
+  primaryId: string;
+  fallbackEnabled: boolean;
+  fallbackTimeoutSecs: number;
+}): Promise<void> {
+  return safeInvoke<void>("save_llm_config", { config });
+}
+export async function loadLlmConfig(): Promise<{
+  providers: LlmProviderEntry[];
+  primaryId: string;
+  fallbackEnabled: boolean;
+  fallbackTimeoutSecs: number;
+}> {
+  return safeInvoke<{
+    providers: LlmProviderEntry[];
+    primaryId: string;
+    fallbackEnabled: boolean;
+    fallbackTimeoutSecs: number;
+  }>("load_llm_config");
+}
 
-export interface LogEntry { eventId?: number; level: string; message: string; source: string; timestamp: string; }
-export async function exportLogs(logs: LogEntry[], format: string, path: string): Promise<string> { return safeInvoke<string>("export_logs", { logs, format, path }); }
+export interface LogEntry {
+  eventId?: number;
+  level: string;
+  message: string;
+  source: string;
+  timestamp: string;
+}
+export async function exportLogs(
+  logs: LogEntry[],
+  format: string,
+  path: string
+): Promise<string> {
+  return safeInvoke<string>("export_logs", { logs, format, path });
+}
 
 // ─── AD User Management (Phase 2) ─────────────────────────────
 
 export interface ADUserRecord {
-  sam_account: string;
+  department: string;
   display_name: string;
   email: string;
-  department: string;
-  title: string;
   enabled: boolean;
-  locked: boolean;
-  password_expired: boolean;
-  last_logon: string;
   groups: string[];
+  last_logon: string;
+  locked: boolean;
   ou: string;
+  password_expired: boolean;
+  sam_account: string;
+  title: string;
 }
 
 /** Search Active Directory for users matching a query. */
-export async function adSearchUsers(query: string, limit?: number): Promise<ADUserRecord[]> {
-  return safeInvoke<ADUserRecord[]>("ad_search_users", { query, limit: limit ?? null });
+export async function adSearchUsers(
+  query: string,
+  limit?: number
+): Promise<ADUserRecord[]> {
+  return safeInvoke<ADUserRecord[]>("ad_search_users", {
+    query,
+    limit: limit ?? null,
+  });
 }
 
 /** Unlock an AD user account. */
@@ -653,7 +1177,10 @@ export async function adDisableUser(samAccount: string): Promise<void> {
 }
 
 /** Reset an AD user's password. */
-export async function adResetPassword(samAccount: string, newPassword: string): Promise<void> {
+export async function adResetPassword(
+  samAccount: string,
+  newPassword: string
+): Promise<void> {
   return safeInvoke<void>("ad_reset_password", { samAccount, newPassword });
 }
 
@@ -665,28 +1192,28 @@ export async function adGetUserProperties(samAccount: string): Promise<string> {
 // ─── SCCM / ConfigMgr (Phase 2) ────────────────────────────────
 
 export interface SccmUpdateInfo {
-  kb: string;
-  title: string;
   category: string;
+  kb: string;
+  severity: string;
   size: string;
   status: string;
-  severity: string;
+  title: string;
 }
 
 export interface SccmApplication {
+  deadline: string;
   name: string;
-  version: string;
   status: string;
   type: string;
-  deadline: string;
+  version: string;
 }
 
 export interface SccmHealthStatus {
-  ccmExecRunning: boolean;
-  wmiNamespaceAccessible: boolean;
-  lastPolicyRequest: string;
   assignedSite: string;
+  ccmExecRunning: boolean;
   clientVersion: string;
+  lastPolicyRequest: string;
+  wmiNamespaceAccessible: boolean;
 }
 
 /** Trigger a ConfigMgr client schedule by its schedule ID GUID. */
@@ -730,43 +1257,61 @@ export async function sccmCheckHealth(): Promise<SccmHealthStatus> {
 }
 
 export async function runAndRecordFix(opts: {
-  cmd: string; issue: string; machine: string; level?: string;
-  confidence?: number; event_ids?: number[]; source?: string; target?: string;
+  cmd: string;
+  issue: string;
+  machine: string;
+  level?: string;
+  confidence?: number;
+  event_ids?: number[];
+  source?: string;
+  target?: string;
 }): Promise<PsResult> {
   const result = await runPs(opts.cmd, opts.target);
   try {
     await saveFixRecord({
-      machine: opts.machine, issue: opts.issue, event_ids: (opts.event_ids ?? []).join(","),
-      command: opts.cmd, result: result.success ? "Success" : `Error: ${result.stderr}`,
-      level: opts.level ?? "L1", confidence: opts.confidence ?? 0, source: opts.source ?? "manual", technician: "current",
+      machine: opts.machine,
+      issue: opts.issue,
+      event_ids: (opts.event_ids ?? []).join(","),
+      command: opts.cmd,
+      result: result.success ? "Success" : `Error: ${result.stderr}`,
+      level: opts.level ?? "L1",
+      confidence: opts.confidence ?? 0,
+      source: opts.source ?? "manual",
+      technician: "current",
     });
-  } catch (e) { console.warn("Failed to record fix to history:", e); }
+  } catch (e) {
+    console.warn("Failed to record fix to history:", e);
+  }
   return result;
 }
 
 // ─── Cmdlet Reference (Tier 3) ──────────────────────────────────
 
 export interface CmdletField {
-  name: string;
-  field_type: string;
   description: string;
+  field_type: string;
+  name: string;
 }
 
 export interface CmdletQueryResult {
   cmdlet_name: string;
   description: string;
-  fields_json: string;       // JSON array of CmdletField
-  ps_version_notes: string;
   example_usage: string;
+  fields_json: string; // JSON array of CmdletField
+  ps_version_notes: string;
 }
 
 /** Query a single cmdlet reference by exact name. */
-export async function queryCmdlet(cmdletName: string): Promise<CmdletQueryResult | null> {
+export async function queryCmdlet(
+  cmdletName: string
+): Promise<CmdletQueryResult | null> {
   return safeInvoke<CmdletQueryResult | null>("query_cmdlet", { cmdletName });
 }
 
 /** Search cmdlet references by partial name match. */
-export async function searchCmdlets(query: string): Promise<CmdletQueryResult[]> {
+export async function searchCmdlets(
+  query: string
+): Promise<CmdletQueryResult[]> {
   return safeInvoke<CmdletQueryResult[]>("search_cmdlets", { query });
 }
 
@@ -778,25 +1323,29 @@ export async function listCmdlets(): Promise<CmdletQueryResult[]> {
 // ─── Remote Registry Browser (Item 3) ──────────────────────────
 
 export interface RegistryKeyInfo {
+  lastModified: string;
   name: string;
   subkeyCount: number;
   valueCount: number;
-  lastModified: string;
 }
 
 export interface RegistryValueInfo {
+  data: string;
   name: string;
   type: string;
-  data: string;
 }
 
 /** List subkeys under a registry path (e.g. "HKLM:\\SOFTWARE\\Microsoft"). */
-export async function getRegistryKeys(path: string): Promise<RegistryKeyInfo[]> {
+export async function getRegistryKeys(
+  path: string
+): Promise<RegistryKeyInfo[]> {
   return safeInvoke<RegistryKeyInfo[]>("get_registry_keys", { path });
 }
 
 /** List values under a registry path. */
-export async function getRegistryValues(path: string): Promise<RegistryValueInfo[]> {
+export async function getRegistryValues(
+  path: string
+): Promise<RegistryValueInfo[]> {
   return safeInvoke<RegistryValueInfo[]>("get_registry_values", { path });
 }
 
@@ -805,13 +1354,21 @@ export async function setRegistryValue(
   path: string,
   name: string,
   value: string,
-  valueType: string,
+  valueType: string
 ): Promise<void> {
-  return safeInvoke<void>("set_registry_value", { path, name, value, valueType });
+  return safeInvoke<void>("set_registry_value", {
+    path,
+    name,
+    value,
+    valueType,
+  });
 }
 
 /** Delete a registry value. */
-export async function deleteRegistryValue(path: string, name: string): Promise<void> {
+export async function deleteRegistryValue(
+  path: string,
+  name: string
+): Promise<void> {
   return safeInvoke<void>("delete_registry_value", { path, name });
 }
 
@@ -823,29 +1380,31 @@ export async function deleteRegistryKey(path: string): Promise<void> {
 // ─── File Explorer Integration (Item 8) ────────────────────────
 
 export interface FileEntry {
-  name: string;
-  isDir: boolean;
-  sizeBytes: number;
-  lastModified: string;
   attributes: string;
+  isDir: boolean;
+  lastModified: string;
+  name: string;
+  sizeBytes: number;
 }
 
 export interface FileInfoDetail {
-  name: string;
+  attributes: string;
+  created: string;
+  extension: string;
   fullPath: string;
   isDir: boolean;
+  lastAccessed: string;
+  lastModified: string;
+  name: string;
+  owner: string;
   sizeBytes: number;
   sizeDisplay: string;
-  lastModified: string;
-  lastAccessed: string;
-  created: string;
-  attributes: string;
-  owner: string;
-  extension: string;
 }
 
 /** List directory contents. */
-export async function getDirectoryContents(dirPath: string): Promise<FileEntry[]> {
+export async function getDirectoryContents(
+  dirPath: string
+): Promise<FileEntry[]> {
   return safeInvoke<FileEntry[]>("get_directory_contents", { dirPath });
 }
 
@@ -865,12 +1424,18 @@ export async function deleteFile(filePath: string): Promise<void> {
 }
 
 /** Copy a file or directory. */
-export async function copyFile(source: string, destination: string): Promise<void> {
+export async function copyFile(
+  source: string,
+  destination: string
+): Promise<void> {
   return safeInvoke<void>("copy_file", { source, destination });
 }
 
 /** Move a file or directory. */
-export async function moveFile(source: string, destination: string): Promise<void> {
+export async function moveFile(
+  source: string,
+  destination: string
+): Promise<void> {
   return safeInvoke<void>("move_file", { source, destination });
 }
 
@@ -882,12 +1447,12 @@ export async function saveScreenshot(dataUrl: string): Promise<string> {
 // ─── Session Recording (Phase 2 — Item 9) ─────────────────────
 
 export interface SessionStartPayload {
-  osVersion: string;
-  osCaption: string;
-  loggedUser: string;
   domain: string;
+  loggedUser: string;
   manufacturer: string;
   model: string;
+  osCaption: string;
+  osVersion: string;
   serial: string;
 }
 
@@ -896,81 +1461,81 @@ export interface PsCommandPayload {
   commandTruncated: string;
   durationMs: number;
   exitCode: number;
-  success: boolean;
   outputSummary: string;
   page: string;
+  success: boolean;
 }
 
 export interface HealthSnapshotPayload {
-  totalChecks: number;
-  passed: number;
   failed: number;
   findings: HealthFindingPayload[];
+  passed: number;
+  totalChecks: number;
 }
 
 export interface HealthFindingPayload {
   category: string;
-  title: string;
-  description: string;
-  severity: string;
   currentValue: string;
-  recommendedValue: string;
+  description: string;
   passed: boolean;
+  recommendedValue: string;
+  severity: string;
+  title: string;
 }
 
 export interface SystemSnapshotPayload {
-  cpuName: string;
+  biosDate: string;
+  biosVer: string;
   cpuCores: number;
+  cpuName: string;
   cpuThreads: number;
   cpuUsePct: number;
-  totalRamGb: number;
-  usedRamGb: number;
-  gpuName: string;
-  gpuVramMb: number;
   diskTotalGb: number;
   diskUsedGb: number;
-  osName: string;
-  osVersion: string;
-  osArch: string;
-  biosVer: string;
-  biosDate: string;
+  gpuName: string;
+  gpuVramMb: number;
   ipv4: string;
   mac: string;
+  osArch: string;
+  osName: string;
+  osVersion: string;
+  totalRamGb: number;
   uptime: string;
+  usedRamGb: number;
 }
 
 export interface FixAppliedPayload {
-  fixId: string;
   command: string;
   description: string;
-  success: boolean;
   durationMs: number;
+  fixId: string;
   outputSummary: string;
+  success: boolean;
 }
 
 export interface SessionEvent {
-  timestamp: string;
-  eventType: string;
-  sessionId: string;
   computerName: string;
+  eventType: string;
   payload: Record<string, unknown>;
+  sessionId: string;
+  timestamp: string;
 }
 
 export interface SessionSummary {
   computerName: string;
+  healthFailed: number;
+  healthPassed: number;
   sessionStart: string;
-  totalPsCommands: number;
+  totalEvents: number;
   totalFixesApplied: number;
   totalHealthSnapshots: number;
-  healthPassed: number;
-  healthFailed: number;
-  totalEvents: number;
+  totalPsCommands: number;
 }
 
 /** Start a new session recording. Call once on app launch. */
 export async function sessionStart(
   computerName: string,
-  payload: SessionStartPayload,
+  payload: SessionStartPayload
 ): Promise<string> {
   return safeInvoke<string>("session_start", {
     computerName,
@@ -980,28 +1545,28 @@ export async function sessionStart(
 
 /** Record a PowerShell command execution. */
 export async function sessionRecordPsCommand(
-  payload: PsCommandPayload,
+  payload: PsCommandPayload
 ): Promise<void> {
   return safeInvoke<void>("session_record_ps_command", { payload });
 }
 
 /** Record a health snapshot. */
 export async function sessionRecordHealthSnapshot(
-  payload: HealthSnapshotPayload,
+  payload: HealthSnapshotPayload
 ): Promise<void> {
   return safeInvoke<void>("session_record_health_snapshot", { payload });
 }
 
 /** Record a system snapshot. */
 export async function sessionRecordSystemSnapshot(
-  payload: SystemSnapshotPayload,
+  payload: SystemSnapshotPayload
 ): Promise<void> {
   return safeInvoke<void>("session_record_system_snapshot", { payload });
 }
 
 /** Record a fix applied. */
 export async function sessionRecordFixApplied(
-  payload: FixAppliedPayload,
+  payload: FixAppliedPayload
 ): Promise<void> {
   return safeInvoke<void>("session_record_fix_applied", { payload });
 }
@@ -1034,30 +1599,28 @@ export async function sessionExportJson(): Promise<string> {
 // ── Discovery / Hostname / Credentials ─────────────────────────
 
 export interface DiscoveryResult {
-  TargetType: string;
-  Status: string;
-  RequiresCreds: boolean;
-  Message: string;
   DomainName?: string;
+  Message: string;
   OpenPorts: number[];
+  RequiresCreds: boolean;
+  Status: string;
+  TargetType: string;
 }
 
 export interface ScanResult {
-  success: boolean;
-  output: string;
   error?: string;
+  output: string;
+  success: boolean;
 }
 
 /** Run triage discovery on a target hostname/IP. */
-export async function discoverTarget(
-  target: string,
-): Promise<DiscoveryResult> {
+export async function discoverTarget(target: string): Promise<DiscoveryResult> {
   return safeInvoke<DiscoveryResult>("discover_target", { target });
 }
 
 /** Run comprehensive remote readiness checks (DNS, ICMP, ports, WSMan, CIM, DCOM). */
 export async function checkReadiness(
-  target: string,
+  target: string
 ): Promise<Record<string, unknown>> {
   return safeInvoke<Record<string, unknown>>("check_readiness", { target });
 }
@@ -1081,14 +1644,14 @@ export async function clearHostHistory(): Promise<void> {
 export async function storeCredential(
   target: string,
   username: string,
-  password: string,
+  password: string
 ): Promise<void> {
   return safeInvoke<void>("store_credential", { target, username, password });
 }
 
 /** Get stored credential username for a target. */
 export async function getCredentialUsername(
-  target: string,
+  target: string
 ): Promise<string | null> {
   return safeInvoke<string | null>("get_credential_username", { target });
 }
@@ -1117,5 +1680,3 @@ export async function runScan(target: string): Promise<ScanResult> {
 export async function bootstrapTarget(target: string): Promise<ScanResult> {
   return safeInvoke<ScanResult>("bootstrap_target", { target });
 }
-
-

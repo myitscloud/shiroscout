@@ -4,14 +4,14 @@
 // View installed applications, search, filter by publisher.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/common";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import { exportToCsv } from "@/lib/export-utils";
 import {
   getInstalledSoftware,
   type InstalledSoftware,
 } from "@/lib/tauri-commands";
-import { TableSkeleton } from "@/components/common";
-import { exportToCsv } from "@/lib/export-utils";
 
 // ─── Micro-components ─────────────────────────────────────────
 
@@ -100,7 +100,10 @@ export default function InstalledSoftwarePage() {
     try {
       const result = await getInstalledSoftware();
       setSoftware(result);
-      addLog("log-info", `Installed software loaded: ${result.length} applications`);
+      addLog(
+        "log-info",
+        `Installed software loaded: ${result.length} applications`
+      );
     } catch (err) {
       const msg = String(err);
       setError(msg);
@@ -119,7 +122,9 @@ export default function InstalledSoftwarePage() {
   const publishers = useMemo(() => {
     const set = new Set<string>();
     software.forEach((s) => {
-      if (s.publisher) set.add(s.publisher);
+      if (s.publisher) {
+        set.add(s.publisher);
+      }
     });
     return ["All", ...Array.from(set).sort()];
   }, [software]);
@@ -157,9 +162,13 @@ export default function InstalledSoftwarePage() {
     // Sort
     list = [...list].sort((a, b) => {
       let cmp = 0;
-      if (sortBy === "name") cmp = a.name.localeCompare(b.name);
-      else if (sortBy === "size") cmp = (a.size_mb || 0) - (b.size_mb || 0);
-      else if (sortBy === "date") cmp = (a.install_date || "").localeCompare(b.install_date || "");
+      if (sortBy === "name") {
+        cmp = a.name.localeCompare(b.name);
+      } else if (sortBy === "size") {
+        cmp = (a.size_mb || 0) - (b.size_mb || 0);
+      } else if (sortBy === "date") {
+        cmp = (a.install_date || "").localeCompare(b.install_date || "");
+      }
       return sortDir === "asc" ? cmp : -cmp;
     });
 
@@ -227,9 +236,21 @@ export default function InstalledSoftwarePage() {
           flexWrap: "wrap",
         }}
       >
-        <StatBox label="Applications" value={stats.total} color={ss.textPrimary} />
-        <StatBox label="Total Size" value={`${(stats.totalSizeMB / 1024).toFixed(1)} GB`} color={ss.textPrimary} />
-        <StatBox label="Publishers" value={stats.uniquePublishers} color={ss.badgeInfo} />
+        <StatBox
+          color={ss.textPrimary}
+          label="Applications"
+          value={stats.total}
+        />
+        <StatBox
+          color={ss.textPrimary}
+          label="Total Size"
+          value={`${(stats.totalSizeMB / 1024).toFixed(1)} GB`}
+        />
+        <StatBox
+          color={ss.badgeInfo}
+          label="Publishers"
+          value={stats.uniquePublishers}
+        />
       </div>
 
       {/* Search + filter bar */}
@@ -244,10 +265,9 @@ export default function InstalledSoftwarePage() {
       >
         <div style={{ flex: 1, minWidth: 180 }}>
           <input
-            value={search}
+            maxLength={200}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name, publisher, or version..."
-            maxLength={200}
             style={{
               padding: "5px 8px",
               fontSize: 11,
@@ -260,10 +280,10 @@ export default function InstalledSoftwarePage() {
               width: "100%",
               boxSizing: "border-box",
             }}
+            value={search}
           />
         </div>
         <select
-          value={publisherFilter}
           onChange={(e) => setPublisherFilter(e.target.value)}
           style={{
             padding: "5px 8px",
@@ -275,6 +295,7 @@ export default function InstalledSoftwarePage() {
             color: ss.textPrimary,
             outline: "none",
           }}
+          value={publisherFilter}
         >
           {publishers.map((p) => (
             <option key={p} value={p}>
@@ -307,7 +328,7 @@ export default function InstalledSoftwarePage() {
                 "Install Date": s.install_date || "",
                 "Size (MB)": s.size_mb || 0,
               })),
-              "installed-software.csv",
+              "installed-software.csv"
             )
           }
           style={{
@@ -347,14 +368,21 @@ export default function InstalledSoftwarePage() {
       {/* Loading state */}
       {loading && (
         <div style={{ marginTop: 12 }}>
-          <TableSkeleton rows={8} columns={5} />
+          <TableSkeleton columns={5} rows={8} />
         </div>
       )}
 
       {/* Empty state */}
-      {!loading && !error && filteredSoftware.length === 0 && (
+      {!(loading || error) && filteredSoftware.length === 0 && (
         <Card>
-          <div style={{ fontSize: 11, color: ss.textMuted, textAlign: "center", padding: "20px 0" }}>
+          <div
+            style={{
+              fontSize: 11,
+              color: ss.textMuted,
+              textAlign: "center",
+              padding: "20px 0",
+            }}
+          >
             {software.length === 0
               ? "No installed software found."
               : "No applications match the current filter or search."}
@@ -365,28 +393,73 @@ export default function InstalledSoftwarePage() {
       {/* Software table */}
       {!loading && filteredSoftware.length > 0 && (
         <Card style={{ padding: 0, overflow: "hidden" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
+          <table
+            style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}
+          >
             <thead>
-              <tr style={{ background: ss.bgActive, fontSize: 10, color: ss.textMuted }}>
+              <tr
+                style={{
+                  background: ss.bgActive,
+                  fontSize: 10,
+                  color: ss.textMuted,
+                }}
+              >
                 <th
-                  style={{ padding: "8px 12px", textAlign: "left", fontWeight: 600, cursor: "pointer", userSelect: "none" }}
                   onClick={() => toggleSort("name")}
+                  style={{
+                    padding: "8px 12px",
+                    textAlign: "left",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    userSelect: "none",
+                  }}
                 >
-                  Name {sortBy === "name" ? (sortDir === "asc" ? "▲" : "▼") : ""}
+                  Name{" "}
+                  {sortBy === "name" ? (sortDir === "asc" ? "▲" : "▼") : ""}
                 </th>
-                <th style={{ padding: "8px 12px", textAlign: "left", fontWeight: 600 }}>Publisher</th>
-                <th style={{ padding: "8px 12px", textAlign: "left", fontWeight: 600 }}>Version</th>
                 <th
-                  style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600, cursor: "pointer", userSelect: "none" }}
+                  style={{
+                    padding: "8px 12px",
+                    textAlign: "left",
+                    fontWeight: 600,
+                  }}
+                >
+                  Publisher
+                </th>
+                <th
+                  style={{
+                    padding: "8px 12px",
+                    textAlign: "left",
+                    fontWeight: 600,
+                  }}
+                >
+                  Version
+                </th>
+                <th
                   onClick={() => toggleSort("date")}
+                  style={{
+                    padding: "8px 12px",
+                    textAlign: "right",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    userSelect: "none",
+                  }}
                 >
-                  Install Date {sortBy === "date" ? (sortDir === "asc" ? "▲" : "▼") : ""}
+                  Install Date{" "}
+                  {sortBy === "date" ? (sortDir === "asc" ? "▲" : "▼") : ""}
                 </th>
                 <th
-                  style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600, cursor: "pointer", userSelect: "none" }}
                   onClick={() => toggleSort("size")}
+                  style={{
+                    padding: "8px 12px",
+                    textAlign: "right",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    userSelect: "none",
+                  }}
                 >
-                  Size {sortBy === "size" ? (sortDir === "asc" ? "▲" : "▼") : ""}
+                  Size{" "}
+                  {sortBy === "size" ? (sortDir === "asc" ? "▲" : "▼") : ""}
                 </th>
               </tr>
             </thead>
@@ -399,15 +472,48 @@ export default function InstalledSoftwarePage() {
                     background: i % 2 === 0 ? "transparent" : ss.bgRaised,
                   }}
                 >
-                  <td style={{ padding: "6px 12px", fontFamily: ss.fontMono, color: ss.textPrimary, fontWeight: 500 }}>
+                  <td
+                    style={{
+                      padding: "6px 12px",
+                      fontFamily: ss.fontMono,
+                      color: ss.textPrimary,
+                      fontWeight: 500,
+                    }}
+                  >
                     {app.name}
                   </td>
-                  <td style={{ padding: "6px 12px", color: ss.textSecondary }}>{app.publisher || "—"}</td>
-                  <td style={{ padding: "6px 12px", color: ss.textSecondary, fontFamily: ss.fontMono }}>{app.version || "—"}</td>
-                  <td style={{ padding: "6px 12px", textAlign: "right", color: ss.textSecondary, fontFamily: ss.fontMono }}>
-                    {app.install_date ? new Date(app.install_date).toLocaleDateString() : "—"}
+                  <td style={{ padding: "6px 12px", color: ss.textSecondary }}>
+                    {app.publisher || "—"}
                   </td>
-                  <td style={{ padding: "6px 12px", textAlign: "right", fontFamily: ss.fontMono, color: ss.textSecondary }}>
+                  <td
+                    style={{
+                      padding: "6px 12px",
+                      color: ss.textSecondary,
+                      fontFamily: ss.fontMono,
+                    }}
+                  >
+                    {app.version || "—"}
+                  </td>
+                  <td
+                    style={{
+                      padding: "6px 12px",
+                      textAlign: "right",
+                      color: ss.textSecondary,
+                      fontFamily: ss.fontMono,
+                    }}
+                  >
+                    {app.install_date
+                      ? new Date(app.install_date).toLocaleDateString()
+                      : "—"}
+                  </td>
+                  <td
+                    style={{
+                      padding: "6px 12px",
+                      textAlign: "right",
+                      fontFamily: ss.fontMono,
+                      color: ss.textSecondary,
+                    }}
+                  >
                     {app.size_mb ? `${app.size_mb.toFixed(0)} MB` : "—"}
                   </td>
                 </tr>
@@ -419,4 +525,3 @@ export default function InstalledSoftwarePage() {
     </div>
   );
 }
-

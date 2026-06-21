@@ -11,7 +11,9 @@
  * - Returns the CSV text content.
  */
 function toCsvString(data: Record<string, unknown>[]): string {
-  if (data.length === 0) return "";
+  if (data.length === 0) {
+    return "";
+  }
 
   const headers = Object.keys(data[0]);
 
@@ -75,7 +77,7 @@ function triggerDownload(blob: Blob, filename: string): void {
  */
 export function exportToCsv(
   data: Record<string, unknown>[],
-  filename: string,
+  filename: string
 ): void {
   const csv = toCsvString(data);
   const bom = "\uFEFF"; // UTF-8 BOM so Excel recognises UTF-8
@@ -99,5 +101,3 @@ export function exportToJson(data: unknown, filename: string): void {
   const blob = new Blob([json], { type: "application/json;charset=utf-8;" });
   triggerDownload(blob, filename);
 }
-
-

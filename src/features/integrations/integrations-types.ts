@@ -7,7 +7,11 @@ export type IntegrationId =
   | "teams"
   | "llm";
 
-export type IntegrationState = "connected" | "disconnected" | "testing" | "error";
+export type IntegrationState =
+  | "connected"
+  | "disconnected"
+  | "testing"
+  | "error";
 
 export interface ConfigField {
   key: string;

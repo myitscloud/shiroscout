@@ -2,8 +2,8 @@ import { useSs } from "@/features/shell/theme";
 
 // ─── ProgressBar Component ────────────────────────────────────
 interface ProgressBarProps {
-  value: number;
   color: string;
+  value: number;
 }
 
 export function ProgressBar({ value, color }: ProgressBarProps) {

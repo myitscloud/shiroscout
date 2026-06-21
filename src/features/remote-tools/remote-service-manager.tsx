@@ -3,19 +3,19 @@ import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
   getServices,
+  restartService as restartSvc,
   startService as startSvc,
   stopService as stopSvc,
-  restartService as restartSvc,
 } from "@/lib/tauri-commands";
+import { FilterTab } from "./components/FilterTab";
+import { ServiceRow } from "./components/ServiceRow";
 import type {
-  ServiceStatus,
-  StartupType,
   ActionMap,
   FilterType,
   RemoteServiceDef,
+  ServiceStatus,
+  StartupType,
 } from "./remote-service-manager-types";
-import { ServiceRow } from "./components/ServiceRow";
-import { FilterTab } from "./components/FilterTab";
 
 // ─── Main Remote Service Manager ──────────────────────────────
 export default function RemoteServiceManager() {
@@ -35,7 +35,7 @@ export default function RemoteServiceManager() {
   // ── Load services from remote PC ────────────────────────────
   useEffect(() => {
     async function loadServices() {
-      if (!target || !isOnline) {
+      if (!(target && isOnline)) {
         setLoading(false);
         return;
       }
@@ -71,7 +71,7 @@ export default function RemoteServiceManager() {
         setServices(loaded);
         addLog(
           "log-info",
-          `[REMOTE-SVC] Loaded ${loaded.length} services from ${target}`,
+          `[REMOTE-SVC] Loaded ${loaded.length} services from ${target}`
         );
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -128,13 +128,17 @@ export default function RemoteServiceManager() {
 
       addLog(
         "log-info",
-        `[REMOTE-SVC] ${action.toUpperCase()} ${svc.name} on ${target}`,
+        `[REMOTE-SVC] ${action.toUpperCase()} ${svc.name} on ${target}`
       );
 
       try {
-        if (action === "start") await startSvc(svc.name, target);
-        else if (action === "stop") await stopSvc(svc.name, target);
-        else await restartSvc(svc.name, target);
+        if (action === "start") {
+          await startSvc(svc.name, target);
+        } else if (action === "stop") {
+          await stopSvc(svc.name, target);
+        } else {
+          await restartSvc(svc.name, target);
+        }
 
         const newStatus: ServiceStatus =
           action === "start"
@@ -145,8 +149,8 @@ export default function RemoteServiceManager() {
 
         setServices((prev) =>
           prev.map((s) =>
-            s.name === svc.name ? { ...s, status: newStatus } : s,
-          ),
+            s.name === svc.name ? { ...s, status: newStatus } : s
+          )
         );
 
         setActionMap((prev) => ({
@@ -163,7 +167,7 @@ export default function RemoteServiceManager() {
 
         addLog(
           "log-ok",
-          `[OK] ${svc.name} ${action} completed on ${target} — status: ${newStatus}`,
+          `[OK] ${svc.name} ${action} completed on ${target} — status: ${newStatus}`
         );
 
         setTimeout(() => {
@@ -194,7 +198,7 @@ export default function RemoteServiceManager() {
         }));
         addLog(
           "log-err",
-          `[ERR] ${svc.name} ${action} failed on ${target}: ${msg}`,
+          `[ERR] ${svc.name} ${action} failed on ${target}: ${msg}`
         );
         setTimeout(() => {
           setActionMap((prev) => ({
@@ -211,7 +215,7 @@ export default function RemoteServiceManager() {
         }, 5000);
       }
     },
-    [addLog, target],
+    [addLog, target]
   );
 
   function getActions(name: string) {
@@ -263,14 +267,14 @@ export default function RemoteServiceManager() {
 
         {/* Refresh */}
         <button
+          disabled={!(target && isOnline)}
           onClick={() => {
             addLog(
               "log-info",
-              `[REMOTE-SVC] Refreshing services from ${target}…`,
+              `[REMOTE-SVC] Refreshing services from ${target}…`
             );
             setRefreshKey((k) => k + 1);
           }}
-          disabled={!target || !isOnline}
           style={{
             display: "flex",
             alignItems: "center",
@@ -281,9 +285,9 @@ export default function RemoteServiceManager() {
             border: `1px solid ${ss.border}`,
             color: ss.textSecondary,
             fontSize: 11,
-            cursor: !target || !isOnline ? "not-allowed" : "pointer",
+            cursor: target && isOnline ? "pointer" : "not-allowed",
             fontFamily: ss.fontUI,
-            opacity: !target || !isOnline ? 0.5 : 1,
+            opacity: target && isOnline ? 1 : 0.5,
           }}
         >
           <svg
@@ -433,28 +437,28 @@ export default function RemoteServiceManager() {
         }}
       >
         <FilterTab
-          label="All"
-          value="All"
           active={filter === "All"}
+          label="All"
           onClick={() => setFilter("All")}
+          value="All"
         />
         <FilterTab
-          label="Running"
-          value="Running"
           active={filter === "Running"}
+          label="Running"
           onClick={() => setFilter("Running")}
+          value="Running"
         />
         <FilterTab
-          label="Stopped"
-          value="Stopped"
           active={filter === "Stopped"}
+          label="Stopped"
           onClick={() => setFilter("Stopped")}
+          value="Stopped"
         />
         <FilterTab
-          label="Automatic"
-          value="Automatic"
           active={filter === "Automatic"}
+          label="Automatic"
           onClick={() => setFilter("Automatic")}
+          value="Automatic"
         />
 
         <div style={{ flex: 1 }} />
@@ -587,7 +591,138 @@ export default function RemoteServiceManager() {
             <div style={{ opacity: 0.8 }}>{error}</div>
           </div>
         </div>
-      ) : !target ? (
+      ) : target ? (
+        services.length === 0 ? (
+          <div
+            style={{
+              textAlign: "center",
+              padding: 40,
+              color: ss.textMuted,
+              fontSize: 12,
+            }}
+          >
+            No services found on {target}.
+          </div>
+        ) : (
+          /* Services table */
+          <div
+            style={{
+              background: ss.bgSurface,
+              border: `1px solid ${ss.border}`,
+              borderRadius: 8,
+              overflow: "hidden",
+            }}
+          >
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead>
+                  <tr style={{ background: ss.bgRaised }}>
+                    <th style={{ width: 28, padding: "7px 6px 7px 10px" }} />
+                    <th
+                      style={{
+                        padding: "7px 10px",
+                        textAlign: "left",
+                        fontSize: 10,
+                        fontWeight: 600,
+                        color: ss.textMuted,
+                        textTransform: "uppercase",
+                        letterSpacing: ".06em",
+                        borderBottom: `1px solid ${ss.border}`,
+                      }}
+                    >
+                      Service
+                    </th>
+                    <th
+                      style={{
+                        padding: "7px 10px",
+                        textAlign: "left",
+                        fontSize: 10,
+                        fontWeight: 600,
+                        color: ss.textMuted,
+                        textTransform: "uppercase",
+                        letterSpacing: ".06em",
+                        borderBottom: `1px solid ${ss.border}`,
+                      }}
+                    >
+                      Status
+                    </th>
+                    <th
+                      style={{
+                        padding: "7px 10px",
+                        textAlign: "left",
+                        fontSize: 10,
+                        fontWeight: 600,
+                        color: ss.textMuted,
+                        textTransform: "uppercase",
+                        letterSpacing: ".06em",
+                        borderBottom: `1px solid ${ss.border}`,
+                      }}
+                    >
+                      Startup
+                    </th>
+                    <th
+                      style={{
+                        padding: "7px 10px",
+                        textAlign: "left",
+                        fontSize: 10,
+                        fontWeight: 600,
+                        color: ss.textMuted,
+                        textTransform: "uppercase",
+                        letterSpacing: ".06em",
+                        borderBottom: `1px solid ${ss.border}`,
+                      }}
+                    >
+                      PID
+                    </th>
+                    <th
+                      style={{
+                        padding: "7px 10px",
+                        textAlign: "left",
+                        fontSize: 10,
+                        fontWeight: 600,
+                        color: ss.textMuted,
+                        textTransform: "uppercase",
+                        letterSpacing: ".06em",
+                        borderBottom: `1px solid ${ss.border}`,
+                      }}
+                    >
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        style={{
+                          padding: "24px",
+                          textAlign: "center",
+                          color: ss.textMuted,
+                          fontSize: 12,
+                        }}
+                      >
+                        No services match your filter or search.
+                      </td>
+                    </tr>
+                  ) : (
+                    filtered.map((svc) => (
+                      <ServiceRow
+                        actions={getActions(svc.name)}
+                        key={svc.name}
+                        onRestart={() => runAction(svc, "restart")}
+                        onStart={() => runAction(svc, "start")}
+                        onStop={() => runAction(svc, "stop")}
+                        svc={svc}
+                      />
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      ) : (
         <div
           style={{
             display: "flex",
@@ -605,9 +740,9 @@ export default function RemoteServiceManager() {
             height="32"
             stroke="currentColor"
             strokeWidth="1.5"
+            style={{ opacity: 0.4 }}
             viewBox="0 0 24 24"
             width="32"
-            style={{ opacity: 0.4 }}
           >
             <rect height="14" rx="2" width="20" x="2" y="5" />
             <line x1="2" x2="22" y1="10" y2="10" />
@@ -619,135 +754,6 @@ export default function RemoteServiceManager() {
             Connect to a remote PC from the Dashboard or Remote Tools page
             first. Services will be loaded automatically from the connected
             target.
-          </div>
-        </div>
-      ) : services.length === 0 ? (
-        <div
-          style={{
-            textAlign: "center",
-            padding: 40,
-            color: ss.textMuted,
-            fontSize: 12,
-          }}
-        >
-          No services found on {target}.
-        </div>
-      ) : (
-        /* Services table */
-        <div
-          style={{
-            background: ss.bgSurface,
-            border: `1px solid ${ss.border}`,
-            borderRadius: 8,
-            overflow: "hidden",
-          }}
-        >
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr style={{ background: ss.bgRaised }}>
-                  <th style={{ width: 28, padding: "7px 6px 7px 10px" }} />
-                  <th
-                    style={{
-                      padding: "7px 10px",
-                      textAlign: "left",
-                      fontSize: 10,
-                      fontWeight: 600,
-                      color: ss.textMuted,
-                      textTransform: "uppercase",
-                      letterSpacing: ".06em",
-                      borderBottom: `1px solid ${ss.border}`,
-                    }}
-                  >
-                    Service
-                  </th>
-                  <th
-                    style={{
-                      padding: "7px 10px",
-                      textAlign: "left",
-                      fontSize: 10,
-                      fontWeight: 600,
-                      color: ss.textMuted,
-                      textTransform: "uppercase",
-                      letterSpacing: ".06em",
-                      borderBottom: `1px solid ${ss.border}`,
-                    }}
-                  >
-                    Status
-                  </th>
-                  <th
-                    style={{
-                      padding: "7px 10px",
-                      textAlign: "left",
-                      fontSize: 10,
-                      fontWeight: 600,
-                      color: ss.textMuted,
-                      textTransform: "uppercase",
-                      letterSpacing: ".06em",
-                      borderBottom: `1px solid ${ss.border}`,
-                    }}
-                  >
-                    Startup
-                  </th>
-                  <th
-                    style={{
-                      padding: "7px 10px",
-                      textAlign: "left",
-                      fontSize: 10,
-                      fontWeight: 600,
-                      color: ss.textMuted,
-                      textTransform: "uppercase",
-                      letterSpacing: ".06em",
-                      borderBottom: `1px solid ${ss.border}`,
-                    }}
-                  >
-                    PID
-                  </th>
-                  <th
-                    style={{
-                      padding: "7px 10px",
-                      textAlign: "left",
-                      fontSize: 10,
-                      fontWeight: 600,
-                      color: ss.textMuted,
-                      textTransform: "uppercase",
-                      letterSpacing: ".06em",
-                      borderBottom: `1px solid ${ss.border}`,
-                    }}
-                  >
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      style={{
-                        padding: "24px",
-                        textAlign: "center",
-                        color: ss.textMuted,
-                        fontSize: 12,
-                      }}
-                    >
-                      No services match your filter or search.
-                    </td>
-                  </tr>
-                ) : (
-                  filtered.map((svc) => (
-                    <ServiceRow
-                      actions={getActions(svc.name)}
-                      key={svc.name}
-                      onRestart={() => runAction(svc, "restart")}
-                      onStart={() => runAction(svc, "start")}
-                      onStop={() => runAction(svc, "stop")}
-                      svc={svc}
-                    />
-                  ))
-                )}
-              </tbody>
-            </table>
           </div>
         </div>
       )}

@@ -1,6 +1,6 @@
 import { ss } from "@/features/shell/theme";
-import type { DriveInfo } from "../types";
 import { driveBarColor, driveTypeColor } from "../disk-utils";
+import type { DriveInfo } from "../types";
 import { Card } from "./Card";
 
 // ─── DriveCard Component ──────────────────────────────────────

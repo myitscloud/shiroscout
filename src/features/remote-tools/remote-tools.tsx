@@ -390,11 +390,17 @@ export default function RemoteTools() {
       const result = await launchRdp(); // blank window; tech types target
       setTools((p) => ({ ...p, ["Launch RDP Session"]: "done" }));
       addLog("log-ok", `[RDP] ${result}`);
-      setTimeout(() => setTools((p) => ({ ...p, ["Launch RDP Session"]: "idle" })), 4000);
+      setTimeout(
+        () => setTools((p) => ({ ...p, ["Launch RDP Session"]: "idle" })),
+        4000
+      );
     } catch (err) {
       setTools((p) => ({ ...p, ["Launch RDP Session"]: "error" }));
       addLog("log-err", `[RDP] Failed to launch: ${err}`);
-      setTimeout(() => setTools((p) => ({ ...p, ["Launch RDP Session"]: "idle" })), 4000);
+      setTimeout(
+        () => setTools((p) => ({ ...p, ["Launch RDP Session"]: "idle" })),
+        4000
+      );
     }
   }, [addLog]);
 
@@ -454,8 +460,8 @@ export default function RemoteTools() {
               Remote Tools
             </div>
             <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-              PSRemoting, WinRM, RDP, and remote execution for {pcName} · colored
-              left border = risk level
+              PSRemoting, WinRM, RDP, and remote execution for {pcName} ·
+              colored left border = risk level
             </div>
           </div>
         </div>
@@ -586,12 +592,22 @@ export default function RemoteTools() {
       >
         {/* RDP + Remote Access */}
         <Card>
-          <CardTitle color={ss.accentBlue} icon={
-            <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
-              <rect height="14" rx="2" width="20" x="2" y="3" />
-              <path d="M8 21h8M12 17v4" />
-            </svg>
-          }>
+          <CardTitle
+            color={ss.accentBlue}
+            icon={
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <rect height="14" rx="2" width="20" x="2" y="3" />
+                <path d="M8 21h8M12 17v4" />
+              </svg>
+            }
+          >
             Remote Desktop (RDP)
           </CardTitle>
           <ToolBtn
@@ -638,12 +654,22 @@ export default function RemoteTools() {
 
         {/* WinRM / PSRemoting */}
         <Card>
-          <CardTitle color={ss.badgePurple} icon={
-            <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
-              <polyline points="4 17 10 11 4 5" />
-              <line x1="12" x2="20" y1="19" y2="19" />
-            </svg>
-          }>
+          <CardTitle
+            color={ss.badgePurple}
+            icon={
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <polyline points="4 17 10 11 4 5" />
+                <line x1="12" x2="20" y1="19" y2="19" />
+              </svg>
+            }
+          >
             WinRM / PSRemoting
           </CardTitle>
           <ToolBtn
@@ -690,12 +716,22 @@ export default function RemoteTools() {
 
         {/* Remote Commands */}
         <Card>
-          <CardTitle color={ss.ledYellow} icon={
-            <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
-              <rect height="14" rx="2" width="20" x="2" y="3" />
-              <path d="M9 8l2 2-2 2M13 10h3" />
-            </svg>
-          }>
+          <CardTitle
+            color={ss.ledYellow}
+            icon={
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <rect height="14" rx="2" width="20" x="2" y="3" />
+                <path d="M9 8l2 2-2 2M13 10h3" />
+              </svg>
+            }
+          >
             Remote Commands
           </CardTitle>
           <ToolBtn
@@ -742,12 +778,22 @@ export default function RemoteTools() {
 
         {/* Remote Power Management */}
         <Card>
-          <CardTitle color={ss.ledRed} icon={
-            <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
-              <path d="M18.36 6.64a9 9 0 11-12.73 0" />
-              <line x1="12" x2="12" y1="2" y2="12" />
-            </svg>
-          }>
+          <CardTitle
+            color={ss.ledRed}
+            icon={
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <path d="M18.36 6.64a9 9 0 11-12.73 0" />
+                <line x1="12" x2="12" y1="2" y2="12" />
+              </svg>
+            }
+          >
             Remote Power Management
           </CardTitle>
           <InfoRow label="Target" value={pcName} />
@@ -792,7 +838,6 @@ export default function RemoteTools() {
           </div>
         </Card>
       </div>
-
     </div>
   );
 }

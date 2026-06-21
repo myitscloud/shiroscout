@@ -7,77 +7,76 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  sessionStart,
-  sessionRecordPsCommand,
-  sessionRecordHealthSnapshot,
-  sessionRecordSystemSnapshot,
-  sessionRecordFixApplied,
-  sessionGetSummary,
-  sessionQueryEvents,
+  type FixAppliedPayload,
+  type HealthSnapshotPayload,
+  type PsCommandPayload,
+  type SessionEvent,
+  type SessionStartPayload,
+  type SessionSummary,
+  type SystemSnapshotPayload,
   sessionExportHtml,
   sessionExportJson,
-  type SessionStartPayload,
-  type PsCommandPayload,
-  type HealthSnapshotPayload,
-  type SystemSnapshotPayload,
-  type FixAppliedPayload,
-  type SessionEvent,
-  type SessionSummary,
+  sessionGetSummary,
+  sessionQueryEvents,
+  sessionRecordFixApplied,
+  sessionRecordHealthSnapshot,
+  sessionRecordPsCommand,
+  sessionRecordSystemSnapshot,
+  sessionStart,
 } from "@/lib/tauri-commands";
 
-
 export interface UseSessionRecorderOptions {
+  /** Whether to auto-start the session on mount. Default: true. */
+  autoStart?: boolean;
   /** Computer name to record. */
   computerName: string;
-  /** OS version string (e.g. "10.0.19045"). */
-  osVersion: string;
-  /** OS caption (e.g. "Windows 11 Pro"). */
-  osCaption: string;
-  /** Currently logged-in user. */
-  loggedUser: string;
   /** Domain or workgroup name. */
   domain: string;
+  /** Currently logged-in user. */
+  loggedUser: string;
   /** PC manufacturer. */
   manufacturer: string;
   /** PC model. */
   model: string;
+  /** OS caption (e.g. "Windows 11 Pro"). */
+  osCaption: string;
+  /** OS version string (e.g. "10.0.19045"). */
+  osVersion: string;
   /** Serial number. */
   serial: string;
-  /** Whether to auto-start the session on mount. Default: true. */
-  autoStart?: boolean;
 }
 
 export interface UseSessionRecorderResult {
-  /** The current session ID, or null if not started. */
-  sessionId: string | null;
-  /** Whether the session has been started. */
-  started: boolean;
-  /** Whether the session is currently loading. */
-  loading: boolean;
   /** Error message if something went wrong. */
   error: string | null;
-  /** The current session summary. */
-  summary: SessionSummary | null;
   /** All events in the current session. */
   events: SessionEvent[];
-  /** Start the session manually. */
-  start: () => Promise<string>;
-  /** Record a PS command execution. */
-  recordPsCommand: (payload: PsCommandPayload) => Promise<void>;
-  /** Record a health snapshot. */
-  recordHealthSnapshot: (payload: HealthSnapshotPayload) => Promise<void>;
-  /** Record a system snapshot. */
-  recordSystemSnapshot: (payload: SystemSnapshotPayload) => Promise<void>;
-  /** Record a fix applied. */
-  recordFixApplied: (payload: FixAppliedPayload) => Promise<void>;
-  /** Refresh the session summary from the backend. */
-  refreshSummary: () => Promise<void>;
-  /** Refresh the events list from the backend. */
-  refreshEvents: () => Promise<void>;
   /** Export the session as HTML. Returns the file path. */
   exportHtml: () => Promise<string>;
   /** Export the session as JSON. Returns the file path. */
   exportJson: () => Promise<string>;
+  /** Whether the session is currently loading. */
+  loading: boolean;
+  /** Record a fix applied. */
+  recordFixApplied: (payload: FixAppliedPayload) => Promise<void>;
+  /** Record a health snapshot. */
+  recordHealthSnapshot: (payload: HealthSnapshotPayload) => Promise<void>;
+  /** Record a PS command execution. */
+  recordPsCommand: (payload: PsCommandPayload) => Promise<void>;
+  /** Record a system snapshot. */
+  recordSystemSnapshot: (payload: SystemSnapshotPayload) => Promise<void>;
+  /** Refresh the events list from the backend. */
+  refreshEvents: () => Promise<void>;
+  /** Refresh the session summary from the backend. */
+  refreshSummary: () => Promise<void>;
+  /** The current session ID, or null if not started. */
+  sessionId: string | null;
+  /** Start the session manually. */
+  start: () => Promise<string>;
+  /** Whether the session has been started. */
+  started: boolean;
+  /** The current session summary. */
+  summary: SessionSummary | null;
 }
 
 /**
@@ -86,7 +85,7 @@ export interface UseSessionRecorderResult {
  * snapshots, system snapshots, and fix applications.
  */
 export function useSessionRecorder(
-  options: UseSessionRecorderOptions,
+  options: UseSessionRecorderOptions
 ): UseSessionRecorderResult {
   const {
     computerName,
@@ -136,58 +135,84 @@ export function useSessionRecorder(
     } finally {
       setLoading(false);
     }
-  }, [computerName, osVersion, osCaption, loggedUser, domain, manufacturer, model, serial, sessionId]);
+  }, [
+    computerName,
+    osVersion,
+    osCaption,
+    loggedUser,
+    domain,
+    manufacturer,
+    model,
+    serial,
+    sessionId,
+  ]);
 
   const recordPsCommand = useCallback(
     async (payload: PsCommandPayload): Promise<void> => {
-      if (!startedRef.current) return;
+      if (!startedRef.current) {
+        return;
+      }
       try {
         await sessionRecordPsCommand(payload);
       } catch (err) {
         console.warn("[SessionRecorder] Failed to record PS command:", err);
       }
     },
-    [],
+    []
   );
 
   const recordHealthSnapshot = useCallback(
     async (payload: HealthSnapshotPayload): Promise<void> => {
-      if (!startedRef.current) return;
+      if (!startedRef.current) {
+        return;
+      }
       try {
         await sessionRecordHealthSnapshot(payload);
       } catch (err) {
-        console.warn("[SessionRecorder] Failed to record health snapshot:", err);
+        console.warn(
+          "[SessionRecorder] Failed to record health snapshot:",
+          err
+        );
       }
     },
-    [],
+    []
   );
 
   const recordSystemSnapshot = useCallback(
     async (payload: SystemSnapshotPayload): Promise<void> => {
-      if (!startedRef.current) return;
+      if (!startedRef.current) {
+        return;
+      }
       try {
         await sessionRecordSystemSnapshot(payload);
       } catch (err) {
-        console.warn("[SessionRecorder] Failed to record system snapshot:", err);
+        console.warn(
+          "[SessionRecorder] Failed to record system snapshot:",
+          err
+        );
       }
     },
-    [],
+    []
   );
 
   const recordFixApplied = useCallback(
     async (payload: FixAppliedPayload): Promise<void> => {
-      if (!startedRef.current) return;
+      if (!startedRef.current) {
+        return;
+      }
       try {
         await sessionRecordFixApplied(payload);
       } catch (err) {
         console.warn("[SessionRecorder] Failed to record fix applied:", err);
       }
     },
-    [],
+    []
   );
 
   const refreshSummary = useCallback(async (): Promise<void> => {
-    if (!startedRef.current) return;
+    if (!startedRef.current) {
+      return;
+    }
     try {
       const s = await sessionGetSummary();
       setSummary(s);
@@ -197,7 +222,9 @@ export function useSessionRecorder(
   }, []);
 
   const refreshEvents = useCallback(async (): Promise<void> => {
-    if (!startedRef.current) return;
+    if (!startedRef.current) {
+      return;
+    }
     try {
       const evts = await sessionQueryEvents();
       setEvents(evts);

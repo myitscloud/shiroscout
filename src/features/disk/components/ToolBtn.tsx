@@ -1,18 +1,18 @@
 import { useState } from "react";
 import { ss } from "@/features/shell/theme";
-import type { ToolStatus, HoverVariant } from "../types";
-import { TOOL_BTN_HOVER, RISK_DOT } from "../disk-utils";
-import { ToolBtnIcon } from "./ToolBtnIcon";
+import { RISK_DOT, TOOL_BTN_HOVER } from "../disk-utils";
+import type { HoverVariant, ToolStatus } from "../types";
 import { InfoDot } from "./InfoDot";
+import { ToolBtnIcon } from "./ToolBtnIcon";
 
 // ─── ToolBtn Component ────────────────────────────────────────
 interface ToolBtnProps {
-  label: string;
   cmd?: string;
-  status: ToolStatus;
-  onRun: (label: string, cmd: string) => void;
-  variant?: HoverVariant;
   info?: string;
+  label: string;
+  onRun: (label: string, cmd: string) => void;
+  status: ToolStatus;
+  variant?: HoverVariant;
 }
 
 export function ToolBtn({

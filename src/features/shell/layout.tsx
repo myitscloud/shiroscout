@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import ShiroLayout from "@/app/layout";
-import { EnvironmentProvider } from "@/features/environment/environment-provider";
-import { TerminalProvider } from "@/features/terminal/terminal-context";
-import { SessionProvider } from "@/components/session";
-import { useEnvironment } from "@/features/environment/use-environment";
 import { useMemo } from "react";
+import ShiroLayout from "@/app/layout";
+import { SessionProvider } from "@/components/session";
+import { EnvironmentProvider } from "@/features/environment/environment-provider";
+import { useEnvironment } from "@/features/environment/use-environment";
+import { TerminalProvider } from "@/features/terminal/terminal-context";
 
 interface ShiroShellProps {
   children: ReactNode;

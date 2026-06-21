@@ -12,42 +12,42 @@
 
 // ─── Theme tokens interface ────────────────────────────────────
 export interface ThemeTokens {
-  bgBase: string;
-  bgSurface: string;
-  bgRaised: string;
-  bgHover: string;
-  bgActive: string;
-  border: string;
-  borderSubtle: string;
-  textPrimary: string;
-  textSecondary: string;
-  textMuted: string;
   accentBlue: string;
   accentBlueBg: string;
   accentBlueBorder: string;
+  badgeErr: string;
+  badgeErrBg: string;
+  badgeInfo: string;
+  badgeInfoBg: string;
+  badgeOk: string;
+  badgeOkBg: string;
+  badgePurple: string;
+  badgePurpleBg: string;
+  badgeWarn: string;
+  badgeWarnBg: string;
+  bgActive: string;
+  bgBase: string;
+  bgHover: string;
+  bgRaised: string;
+  bgSurface: string;
+  border: string;
+  borderSubtle: string;
+  fontMono: string;
+  fontUI: string;
   ledGreen: string;
   ledGreenGlow: string;
-  ledYellow: string;
-  ledYellowGlow: string;
+  ledGrey: string;
   ledRed: string;
   ledRedGlow: string;
-  ledGrey: string;
-  badgeOkBg: string;
-  badgeOk: string;
-  badgeWarnBg: string;
-  badgeWarn: string;
-  badgeErrBg: string;
-  badgeErr: string;
-  badgeInfoBg: string;
-  badgeInfo: string;
-  badgePurpleBg: string;
-  badgePurple: string;
-  navWidth: number;
-  navbarH: number;
-  logBarH: number;
+  ledYellow: string;
+  ledYellowGlow: string;
   logBarExp: number;
-  fontUI: string;
-  fontMono: string;
+  logBarH: number;
+  navbarH: number;
+  navWidth: number;
+  textMuted: string;
+  textPrimary: string;
+  textSecondary: string;
 }
 
 // ─── Dark tokens (GitHub-dark inspired) ────────────────────────

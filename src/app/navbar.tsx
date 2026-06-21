@@ -6,6 +6,9 @@ import {
   useState,
 } from "react";
 import { useNavigate } from "react-router";
+import { SessionExportButton } from "@/components/session";
+import { useSessionContext } from "@/components/session/SessionContext";
+import { UpdateBadge, useUpdateChecker } from "@/components/update-checker";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { useSs } from "@/features/shell/theme";
 import {
@@ -14,16 +17,10 @@ import {
   saveScreenshot,
   type WorkstationFeatures,
 } from "@/lib/tauri-commands";
-import {
-  useUpdateChecker,
-  UpdateBadge,
-} from "@/components/update-checker";
-import { SessionExportButton } from "@/components/session";
-import { useSessionContext } from "@/components/session/SessionContext";
-import type { LedColor } from "./navbar-types";
 import { Led, LedSep } from "./navbar/Led";
 import { NavBtn } from "./navbar/NavBtn";
 import { NetworkPopover } from "./navbar/NetworkPopover";
+import type { LedColor } from "./navbar-types";
 
 // ─── Main navbar ──────────────────────────────────────────────
 export function ShiroNavbar() {
@@ -34,7 +31,9 @@ export function ShiroNavbar() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [localPcName, setLocalPcName] = useState(pcName);
   const [showNetPopover, setShowNetPopover] = useState(false);
-  const [wsFeatures, setWsFeatures] = useState<WorkstationFeatures | null>(null);
+  const [wsFeatures, setWsFeatures] = useState<WorkstationFeatures | null>(
+    null
+  );
 
   useEffect(() => {
     setLocalPcName(pcName);
@@ -42,7 +41,9 @@ export function ShiroNavbar() {
 
   // Load workstation features on mount and on re-check
   useEffect(() => {
-    if (checking) return;
+    if (checking) {
+      return;
+    }
     checkWorkstationFeatures()
       .then(setWsFeatures)
       .catch(() => {});
@@ -138,7 +139,9 @@ export function ShiroNavbar() {
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") {
       const trimmed = localPcName.trim();
-      if (!trimmed) return;
+      if (!trimmed) {
+        return;
+      }
       setPcName(trimmed);
       addLog("log-info", `[TARGET] Switching to: ${trimmed}`);
       recheck();
@@ -162,7 +165,11 @@ export function ShiroNavbar() {
   const toggleNetPopover = useCallback(() => setShowNetPopover((p) => !p), []);
 
   // ── Session recorder context ──────────────────────────────────
-  let sessionCtx: { exportHtml: () => Promise<string>; exportJson: () => Promise<string>; started: boolean } | null = null;
+  let sessionCtx: {
+    exportHtml: () => Promise<string>;
+    exportJson: () => Promise<string>;
+    started: boolean;
+  } | null = null;
   try {
     sessionCtx = useSessionContext();
   } catch {
@@ -239,7 +246,9 @@ export function ShiroNavbar() {
           ShiroScout
         </div>
 
-        <div style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }} />
+        <div
+          style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }}
+        />
 
         {/* PC Name input */}
         <div style={{ position: "relative", flexShrink: 0 }}>
@@ -255,7 +264,14 @@ export function ShiroNavbar() {
               height: 28,
             }}
           >
-            <svg fill="none" height="13" stroke={ss.textMuted} strokeWidth="2" viewBox="0 0 24 24" width="13">
+            <svg
+              fill="none"
+              height="13"
+              stroke={ss.textMuted}
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="13"
+            >
               <rect height="14" rx="2" width="20" x="2" y="3" />
               <path d="M8 21h8M12 17v4" />
             </svg>
@@ -265,38 +281,84 @@ export function ShiroNavbar() {
               placeholder={checking ? "Detecting..." : "PC Name or IP"}
               ref={inputRef}
               style={{
-                background: "none", border: "none", outline: "none",
-                fontFamily: ss.fontMono, fontSize: 12, color: ss.textPrimary, width: 148,
+                background: "none",
+                border: "none",
+                outline: "none",
+                fontFamily: ss.fontMono,
+                fontSize: 12,
+                color: ss.textPrimary,
+                width: 148,
               }}
               value={localPcName}
             />
-            <button onClick={toggleNetPopover} style={{
-              background: showNetPopover ? ss.bgActive : "none",
-              border: `1px solid ${showNetPopover ? ss.border : "transparent"}`, borderRadius: 4,
-              width: 20, height: 20, display: "flex", alignItems: "center", justifyContent: "center",
-              cursor: "pointer", flexShrink: 0, color: showNetPopover ? ss.accentBlue : ss.textMuted, transition: "all .15s",
-            }} title="View network info">
-              <svg fill="none" height="12" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" width="12">
-                <circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="8" /><line x1="12" x2="12" y1="12" y2="16" />
+            <button
+              onClick={toggleNetPopover}
+              style={{
+                background: showNetPopover ? ss.bgActive : "none",
+                border: `1px solid ${showNetPopover ? ss.border : "transparent"}`,
+                borderRadius: 4,
+                width: 20,
+                height: 20,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+                flexShrink: 0,
+                color: showNetPopover ? ss.accentBlue : ss.textMuted,
+                transition: "all .15s",
+              }}
+              title="View network info"
+            >
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" x2="12" y1="8" y2="8" />
+                <line x1="12" x2="12" y1="12" y2="16" />
               </svg>
             </button>
           </div>
-          {showNetPopover && <NetworkPopover onClose={() => setShowNetPopover(false)} />}
+          {showNetPopover && (
+            <NetworkPopover onClose={() => setShowNetPopover(false)} />
+          )}
         </div>
 
-        <div style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }} />
+        <div
+          style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }}
+        />
 
         {/* LED Cluster */}
         <div
           style={{
-            display: "flex", alignItems: "center", gap: 10,
-            background: ss.bgRaised, border: `1px solid ${ss.border}`,
-            borderRadius: 6, padding: "0 10px", height: 28, flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 6,
+            padding: "0 10px",
+            height: 28,
+            flexShrink: 0,
           }}
         >
-          <Led color={onlineColor} label="ONLINE" pulse={onlinePulse} tip={onlineTip} />
+          <Led
+            color={onlineColor}
+            label="ONLINE"
+            pulse={onlinePulse}
+            tip={onlineTip}
+          />
           <LedSep />
-          <Led color={domainColor} label="DOMAIN" pulse={domainPulse} tip={domainTip} />
+          <Led
+            color={domainColor}
+            label="DOMAIN"
+            pulse={domainPulse}
+            tip={domainTip}
+          />
           <LedSep />
           <Led color={sccmColor} label="SCCM" tip={sccmTip} />
           <LedSep />
@@ -311,18 +373,36 @@ export function ShiroNavbar() {
         <button
           onClick={() => recheck()}
           style={{
-            display: "flex", alignItems: "center", gap: 5, height: 28,
-            padding: "0 10px", background: ss.bgRaised, border: `1px solid ${ss.border}`,
-            borderRadius: 6, color: checking ? ss.accentBlue : ss.textSecondary,
-            fontSize: 12, cursor: checking ? "default" : "pointer",
-            transition: "color .2s", fontFamily: ss.fontUI, flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 5,
+            height: 28,
+            padding: "0 10px",
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 6,
+            color: checking ? ss.accentBlue : ss.textSecondary,
+            fontSize: 12,
+            cursor: checking ? "default" : "pointer",
+            transition: "color .2s",
+            fontFamily: ss.fontUI,
+            flexShrink: 0,
             ...recheckStyle,
           }}
           title="Re-check environment"
         >
-          <svg fill="none" height="13" stroke="currentColor" strokeLinecap="round" strokeWidth="2"
-            style={{ animation: checking ? "ss-spin .8s linear infinite" : "none" }}
-            viewBox="0 0 24 24" width="13">
+          <svg
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeWidth="2"
+            style={{
+              animation: checking ? "ss-spin .8s linear infinite" : "none",
+            }}
+            viewBox="0 0 24 24"
+            width="13"
+          >
             <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
             <polyline points="21 3 21 9 15 9" />
             <polyline points="3 21 3 15 9 15" />
@@ -330,17 +410,53 @@ export function ShiroNavbar() {
           {checking ? "Checking..." : "Re-check"}
         </button>
 
-        <div style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }} />
+        <div
+          style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }}
+        />
+
+        {/* Command Palette (⌘+K) */}
+        <NavBtn
+          onClick={() => {
+            document.dispatchEvent(new CustomEvent("ss:toggle-palette"));
+          }}
+          title="Search pages (Ctrl+K)"
+        >
+          <svg
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="13"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" x2="16.65" y1="21" y2="16.65" />
+          </svg>
+          ⌘K
+        </NavBtn>
+
+        <div
+          style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }}
+        />
 
         {/* RDP Launch */}
         <NavBtn
           onClick={() => {
             addLog("log-info", "[RDP] Launching Remote Desktop client...");
-            launchRdp().catch((err) => addLog("log-err", `[RDP] Failed to launch: ${err}`));
+            launchRdp().catch((err) =>
+              addLog("log-err", `[RDP] Failed to launch: ${err}`)
+            );
           }}
           variant="blue"
         >
-          <svg fill="none" height="13" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="13">
+          <svg
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="13"
+          >
             <rect height="14" rx="2" width="20" x="2" y="3" />
             <path d="M8 21h8M12 17v4" />
             <path d="M15 8l-3 3 3 3M9 11h6" />
@@ -366,47 +482,80 @@ export function ShiroNavbar() {
                 allowTaint: true,
                 backgroundColor: "#0d1117",
                 onclone: (clonedDoc) => {
-                  const clonedMain = clonedDoc.getElementById("shiroscout-main");
+                  const clonedMain =
+                    clonedDoc.getElementById("shiroscout-main");
                   if (clonedMain) {
                     clonedMain.style.overflow = "visible";
                     clonedMain.style.maxHeight = "none";
                     clonedMain.style.height = "auto";
                   }
                   const flexParent = clonedMain?.parentElement;
-                  if (flexParent && flexParent.className.includes("overflow-hidden")) {
+                  if (
+                    flexParent &&
+                    flexParent.className.includes("overflow-hidden")
+                  ) {
                     flexParent.style.overflow = "visible";
                     flexParent.style.height = "auto";
                   }
                   clonedDoc.querySelectorAll("style").forEach((el) => {
                     if (el.textContent?.includes("oklch(")) {
-                      el.textContent = el.textContent.replace(/oklch\([^)]+\)/g, "#4a5568");
+                      el.textContent = el.textContent.replace(
+                        /oklch\([^)]+\)/g,
+                        "#4a5568"
+                      );
                     }
                   });
                   clonedDoc.querySelectorAll("[style]").forEach((el) => {
                     const s = (el as HTMLElement).style.cssText;
                     if (s.includes("oklch(")) {
-                      (el as HTMLElement).style.cssText = s.replace(/oklch\([^)]+\)/g, "#4a5568");
+                      (el as HTMLElement).style.cssText = s.replace(
+                        /oklch\([^)]+\)/g,
+                        "#4a5568"
+                      );
                     }
                   });
                 },
-              }).then((canvas) => {
-                const dataUrl = canvas.toDataURL("image/png");
-                canvas.toBlob((blob) => {
-                  if (blob) {
-                    navigator.clipboard.write([new ClipboardItem({ "image/png": blob })])
-                      .then(() => addLog("log-info", "[Screenshot] Copied to clipboard"))
-                      .catch(() => addLog("log-warn", "[Screenshot] Clipboard copy failed (saved to disk)"));
-                  }
-                }, "image/png");
-                saveScreenshot(dataUrl)
-                  .then((path) => addLog("log-ok", `[Screenshot] Saved: ${path}`))
-                  .catch((err) => addLog("log-err", `[Screenshot] Save failed: ${err}`));
-              }).catch((err) => addLog("log-err", `[Screenshot] Capture failed: ${err}`));
+              })
+                .then((canvas) => {
+                  const dataUrl = canvas.toDataURL("image/png");
+                  canvas.toBlob((blob) => {
+                    if (blob) {
+                      navigator.clipboard
+                        .write([new ClipboardItem({ "image/png": blob })])
+                        .then(() =>
+                          addLog("log-info", "[Screenshot] Copied to clipboard")
+                        )
+                        .catch(() =>
+                          addLog(
+                            "log-warn",
+                            "[Screenshot] Clipboard copy failed (saved to disk)"
+                          )
+                        );
+                    }
+                  }, "image/png");
+                  saveScreenshot(dataUrl)
+                    .then((path) =>
+                      addLog("log-ok", `[Screenshot] Saved: ${path}`)
+                    )
+                    .catch((err) =>
+                      addLog("log-err", `[Screenshot] Save failed: ${err}`)
+                    );
+                })
+                .catch((err) =>
+                  addLog("log-err", `[Screenshot] Capture failed: ${err}`)
+                );
             });
           }}
           title="Screenshot full scroll area"
         >
-          <svg fill="none" height="13" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="13">
+          <svg
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="13"
+          >
             <rect height="14" rx="2" width="20" x="2" y="3" />
             <circle cx="8.5" cy="8.5" r="1.5" />
             <path d="M21 15l-5-5L5 21" />
@@ -416,14 +565,25 @@ export function ShiroNavbar() {
 
         {/* Export Report */}
         <SessionExportButton
-          onExportHtml={() => sessionCtx?.exportHtml() ?? Promise.reject("Session not started")}
-          onExportJson={() => sessionCtx?.exportJson() ?? Promise.reject("Session not started")}
           disabled={!sessionCtx?.started}
+          onExportHtml={() =>
+            sessionCtx?.exportHtml() ?? Promise.reject("Session not started")
+          }
+          onExportJson={() =>
+            sessionCtx?.exportJson() ?? Promise.reject("Session not started")
+          }
         />
 
         {/* Settings */}
         <NavBtn onClick={() => navigate("/settings")} title="Settings">
-          <svg fill="none" height="13" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="13">
+          <svg
+            fill="none"
+            height="13"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="13"
+          >
             <circle cx="12" cy="12" r="3" />
             <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
           </svg>
@@ -431,16 +591,23 @@ export function ShiroNavbar() {
 
         {/* Update badge */}
         <UpdateBadge
-          update={updater.update}
           checking={updater.checking}
           downloading={updater.downloading}
-          progress={updater.progress}
-          onInstall={updater.doInstall}
           onDismiss={() => {}}
+          onInstall={updater.doInstall}
+          progress={updater.progress}
+          update={updater.update}
         />
 
         {/* Session timer */}
-        <div style={{ marginLeft: "auto", fontFamily: ss.fontMono, fontSize: 10, color: ss.textMuted }}>
+        <div
+          style={{
+            marginLeft: "auto",
+            fontFamily: ss.fontMono,
+            fontSize: 10,
+            color: ss.textMuted,
+          }}
+        >
           Session: {mm}:{ss_}
         </div>
       </header>

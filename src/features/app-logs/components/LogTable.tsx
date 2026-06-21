@@ -5,11 +5,11 @@ import type { LogEntry } from "../log-types";
 // ─── LogTable Component ───────────────────────────────────────
 interface LogTableProps {
   entries: LogEntry[];
-  title: string;
   icon: React.ReactNode;
   loading: boolean;
-  parseError?: string | null;
   onRefresh: () => void;
+  parseError?: string | null;
+  title: string;
 }
 
 export function LogTable({
@@ -30,7 +30,7 @@ export function LogTable({
           (e) =>
             e.message.toLowerCase().includes(search.toLowerCase()) ||
             e.source.toLowerCase().includes(search.toLowerCase()) ||
-            String(e.eventId).includes(search),
+            String(e.eventId).includes(search)
         );
 
   const errCount = entries.filter((e) => e.level === "Error").length;
@@ -67,9 +67,24 @@ export function LogTable({
       {/* Stats + controls */}
       <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
         {[
-          { label: "Errors", count: errCount, color: ss.badgeErr, bg: ss.badgeErrBg },
-          { label: "Warnings", count: warnCount, color: ss.badgeWarn, bg: ss.badgeWarnBg },
-          { label: "Total", count: entries.length, color: ss.badgeInfo, bg: ss.badgeInfoBg },
+          {
+            label: "Errors",
+            count: errCount,
+            color: ss.badgeErr,
+            bg: ss.badgeErrBg,
+          },
+          {
+            label: "Warnings",
+            count: warnCount,
+            color: ss.badgeWarn,
+            bg: ss.badgeWarnBg,
+          },
+          {
+            label: "Total",
+            count: entries.length,
+            color: ss.badgeInfo,
+            bg: ss.badgeInfoBg,
+          },
         ].map(({ label, count, color, bg }) => (
           <div
             key={label}
@@ -92,7 +107,9 @@ export function LogTable({
                 flexShrink: 0,
               }}
             />
-            <span style={{ fontSize: 11, color: ss.textSecondary }}>{label}</span>
+            <span style={{ fontSize: 11, color: ss.textSecondary }}>
+              {label}
+            </span>
             <span
               style={{
                 fontFamily: ss.fontMono,

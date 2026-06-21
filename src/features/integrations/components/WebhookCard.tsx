@@ -4,10 +4,10 @@ import type { CustomWebhookConfig, WebhookResult } from "../webhook-types";
 // ─── WebhookCard Component ────────────────────────────────────
 interface WebhookCardProps {
   config: CustomWebhookConfig;
-  onEdit: (id: string) => void;
   onDelete: (id: string) => void;
-  onToggle: (id: string) => void;
+  onEdit: (id: string) => void;
   onTest: (id: string) => void;
+  onToggle: (id: string) => void;
   testing: boolean;
   testResult: WebhookResult | null;
 }
@@ -105,7 +105,9 @@ export function WebhookCard({
         }}
       >
         {config.method}{" "}
-        <span style={{ color: ss.accentBlue }}>{config.url || "(no URL set)"}</span>
+        <span style={{ color: ss.accentBlue }}>
+          {config.url || "(no URL set)"}
+        </span>
       </div>
 
       {/* Headers preview */}

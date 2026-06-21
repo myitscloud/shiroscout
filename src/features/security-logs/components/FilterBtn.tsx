@@ -1,10 +1,10 @@
 import { ss } from "@/features/shell/theme";
 
 interface FilterBtnProps {
-  label: string;
   active: boolean;
-  onClick: () => void;
   color?: string;
+  label: string;
+  onClick: () => void;
 }
 
 export function FilterBtn({ label, active, onClick, color }: FilterBtnProps) {

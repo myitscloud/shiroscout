@@ -4,10 +4,10 @@ import { SeverityBadge } from "./SeverityBadge";
 import { StatusBadge } from "./StatusBadge";
 
 interface UpdateTableProps {
-  updates: WindowsUpdate[];
+  indicator: (field: string) => string;
   sortBy: string;
   toggleSort: (field: string) => void;
-  indicator: (field: string) => string;
+  updates: WindowsUpdate[];
 }
 
 export function UpdateTable({

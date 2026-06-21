@@ -3,11 +3,12 @@
 // React context for session recording. Provides the useSessionRecorder hook
 // result to all child components. Wrap at the app root level.
 
-import React, { createContext, useContext, useMemo } from "react";
+import type React from "react";
+import { createContext, useContext, useMemo } from "react";
 import {
-  useSessionRecorder,
   type UseSessionRecorderOptions,
   type UseSessionRecorderResult,
+  useSessionRecorder,
 } from "@/hooks/use-session-recorder";
 
 // ─── Context ───────────────────────────────────────────────────
@@ -18,9 +19,9 @@ const SessionContext = createContext<UseSessionRecorderResult | null>(null);
 
 export interface SessionProviderProps
   extends Omit<UseSessionRecorderOptions, "autoStart"> {
-  children: React.ReactNode;
   /** Whether to auto-start the session on mount. Default: true. */
   autoStart?: boolean;
+  children: React.ReactNode;
 }
 
 /**
@@ -69,7 +70,7 @@ export function useSessionContext(): UseSessionRecorderResult {
   if (!ctx) {
     throw new Error(
       "useSessionContext must be used within a SessionProvider. " +
-        "Wrap your app with <SessionProvider> at the root level.",
+        "Wrap your app with <SessionProvider> at the root level."
     );
   }
   return ctx;

@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 // Helper component that throws an error
@@ -15,7 +15,7 @@ describe("ErrorBoundary", () => {
     render(
       <ErrorBoundary>
         <div>Child content</div>
-      </ErrorBoundary>,
+      </ErrorBoundary>
     );
     expect(screen.getByText("Child content")).toBeDefined();
   });
@@ -27,7 +27,7 @@ describe("ErrorBoundary", () => {
     render(
       <ErrorBoundary>
         <BuggyComponent shouldThrow />
-      </ErrorBoundary>,
+      </ErrorBoundary>
     );
 
     expect(screen.getByText("Something went wrong")).toBeDefined();
@@ -42,7 +42,7 @@ describe("ErrorBoundary", () => {
     render(
       <ErrorBoundary fallback={<div>Custom fallback</div>}>
         <BuggyComponent shouldThrow />
-      </ErrorBoundary>,
+      </ErrorBoundary>
     );
 
     expect(screen.getByText("Custom fallback")).toBeDefined();
@@ -56,13 +56,13 @@ describe("ErrorBoundary", () => {
     render(
       <ErrorBoundary onError={onError}>
         <BuggyComponent shouldThrow />
-      </ErrorBoundary>,
+      </ErrorBoundary>
     );
 
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError).toHaveBeenCalledWith(
       expect.objectContaining({ message: "Test error message" }),
-      expect.any(Object),
+      expect.any(Object)
     );
   });
 
@@ -73,7 +73,11 @@ describe("ErrorBoundary", () => {
     function TestHarness({ throwError }: { throwError: boolean }) {
       return (
         <ErrorBoundary>
-          {throwError ? <BuggyComponent shouldThrow /> : <div>Recovered content</div>}
+          {throwError ? (
+            <BuggyComponent shouldThrow />
+          ) : (
+            <div>Recovered content</div>
+          )}
         </ErrorBoundary>
       );
     }
@@ -108,7 +112,7 @@ describe("ErrorBoundary", () => {
     render(
       <ErrorBoundary>
         <NoMessageThrower />
-      </ErrorBoundary>,
+      </ErrorBoundary>
     );
 
     expect(screen.getByText("An unexpected error occurred.")).toBeDefined();

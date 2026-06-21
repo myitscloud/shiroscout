@@ -1,19 +1,19 @@
 export interface RdpProfile {
-  id: string;
-  name: string;
-  hostname: string;
-  port: number;
-  multiMonitor: boolean;
   adminSession: boolean;
-  gatewayHost?: string;
-  gatewayPort?: number;
-  username?: string;
+  createdAt: string;
+  desktopHeight: number;
+  desktopWidth: number;
   domain?: string;
   fullScreen: boolean;
-  desktopWidth: number;
-  desktopHeight: number;
-  createdAt: string;
+  gatewayHost?: string;
+  gatewayPort?: number;
+  hostname: string;
+  id: string;
   lastUsed: string | null;
+  multiMonitor: boolean;
+  name: string;
+  port: number;
+  username?: string;
 }
 
 export interface RdpHistoryEntry {

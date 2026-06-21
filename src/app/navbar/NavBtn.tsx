@@ -3,11 +3,11 @@ import { ss } from "@/features/shell/theme";
 
 // ─── NavBtn Component ─────────────────────────────────────────
 interface NavBtnProps {
-  onClick?: () => void;
   children: React.ReactNode;
-  variant?: "default" | "blue";
-  title?: string;
   disabled?: boolean;
+  onClick?: () => void;
+  title?: string;
+  variant?: "default" | "blue";
 }
 
 export function NavBtn({

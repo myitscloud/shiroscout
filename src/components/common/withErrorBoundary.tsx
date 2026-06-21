@@ -6,7 +6,7 @@ export function withErrorBoundary<P extends object>(
   options?: {
     fallback?: React.ReactNode;
     onError?: (error: Error, errorInfo: ErrorInfo) => void;
-  },
+  }
 ): ComponentType<P> {
   const displayName = Component.displayName || Component.name || "Component";
 

@@ -4,10 +4,10 @@ import { Badge } from "./Badge";
 
 // ─── InfoRow Component ────────────────────────────────────────
 interface InfoRowProps {
-  label: string;
-  value?: string;
   badge?: { text: string; variant: "ok" | "warn" | "err" | "info" | "purple" };
+  label: string;
   onNav?: () => void;
+  value?: string;
 }
 
 export function InfoRow({ label, value, badge, onNav }: InfoRowProps) {
@@ -52,10 +52,10 @@ export function InfoRow({ label, value, badge, onNav }: InfoRowProps) {
         )}
         {onNav && (
           <button
+            aria-label={`Navigate to ${label}`}
             onClick={onNav}
             onMouseEnter={() => setHov(true)}
             onMouseLeave={() => setHov(false)}
-            aria-label={`Navigate to ${label}`}
             style={{
               background: hov ? ss.bgActive : "none",
               border: `1px solid ${hov ? ss.border : "transparent"}`,

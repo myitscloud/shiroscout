@@ -1,12 +1,12 @@
 import { ss } from "@/features/shell/theme";
 
 interface InputFieldProps {
-  value: string;
+  label?: string;
+  maxLength?: number;
   onChange: (v: string) => void;
   placeholder?: string;
-  label?: string;
   style?: React.CSSProperties;
-  maxLength?: number;
+  value: string;
 }
 
 export function InputField({
@@ -25,10 +25,9 @@ export function InputField({
         </span>
       )}
       <input
-        value={value}
+        maxLength={maxLength}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        maxLength={maxLength}
         style={{
           padding: "6px 10px",
           borderRadius: 5,
@@ -41,6 +40,7 @@ export function InputField({
           width: "100%",
           boxSizing: "border-box",
         }}
+        value={value}
       />
     </div>
   );

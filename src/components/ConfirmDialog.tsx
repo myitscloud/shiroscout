@@ -1,22 +1,22 @@
+import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import {
+  Button,
   Dialog,
-  DialogTitle,
+  DialogActions,
   DialogContent,
   DialogContentText,
-  DialogActions,
-  Button,
+  DialogTitle,
 } from "@mui/material";
-import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 
 interface ConfirmDialogProps {
-  open: boolean;
-  title: string;
-  message: string;
-  confirmLabel?: string;
   cancelLabel?: string;
-  severity?: "warning" | "error" | "info";
-  onConfirm: () => void;
+  confirmLabel?: string;
+  message: string;
   onCancel: () => void;
+  onConfirm: () => void;
+  open: boolean;
+  severity?: "warning" | "error" | "info";
+  title: string;
 }
 
 export function ConfirmDialog({
@@ -32,7 +32,7 @@ export function ConfirmDialog({
   const confirmColor = severity === "error" ? "error" : "primary";
 
   return (
-    <Dialog open={open} onClose={onCancel} maxWidth="xs" fullWidth>
+    <Dialog fullWidth maxWidth="xs" onClose={onCancel} open={open}>
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         <WarningAmberIcon color={severity} />
         {title}
@@ -42,7 +42,7 @@ export function ConfirmDialog({
       </DialogContent>
       <DialogActions>
         <Button onClick={onCancel}>{cancelLabel}</Button>
-        <Button variant="contained" color={confirmColor} onClick={onConfirm}>
+        <Button color={confirmColor} onClick={onConfirm} variant="contained">
           {confirmLabel}
         </Button>
       </DialogActions>

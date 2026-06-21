@@ -1,12 +1,12 @@
-import { useEffect, useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 type KeyCombo = string[];
 
 interface ShortcutRegistration {
-  keys: KeyCombo;
-  description: string;
   callback: (e: KeyboardEvent) => void;
+  description: string;
   enabled?: boolean;
+  keys: KeyCombo;
 }
 
 const registeredShortcuts: Map<string, ShortcutRegistration> = new Map();
@@ -30,21 +30,29 @@ export function useKeyboardShortcut(
   keys: KeyCombo,
   description: string,
   callback: (e: KeyboardEvent) => void,
-  enabled = true,
+  enabled = true
 ): void {
   const callbackRef = useRef(callback);
   callbackRef.current = callback;
 
   const stableCallback = useCallback(
     (e: KeyboardEvent) => {
-      if (!enabled) return;
+      if (!enabled) {
+        return;
+      }
 
       const normalizedKeys = keys.map((k) => k.toLowerCase());
       const pressedKeys: string[] = [];
 
-      if (e.ctrlKey || e.metaKey) pressedKeys.push("ctrl");
-      if (e.altKey) pressedKeys.push("alt");
-      if (e.shiftKey) pressedKeys.push("shift");
+      if (e.ctrlKey || e.metaKey) {
+        pressedKeys.push("ctrl");
+      }
+      if (e.altKey) {
+        pressedKeys.push("alt");
+      }
+      if (e.shiftKey) {
+        pressedKeys.push("shift");
+      }
 
       const key = e.key.toLowerCase();
       if (!["control", "alt", "shift", "meta"].includes(key)) {
@@ -61,14 +69,20 @@ export function useKeyboardShortcut(
         callbackRef.current(e);
       }
     },
-    [keys, enabled],
+    [keys, enabled]
   );
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
 
     const id = `${keys.join("+")}-${description}`;
-    registeredShortcuts.set(id, { keys, description, callback: stableCallback });
+    registeredShortcuts.set(id, {
+      keys,
+      description,
+      callback: stableCallback,
+    });
 
     document.addEventListener("keydown", stableCallback);
 
@@ -90,7 +104,7 @@ export function getAllShortcuts(): Array<{
     ({ keys, description }) => ({
       keys,
       description,
-    }),
+    })
   );
 }
 

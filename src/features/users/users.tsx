@@ -2,15 +2,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
+  ActionBtn,
+  type ActionState,
+} from "@/features/users/components/ActionBtn";
+
+import {
+  StatusBadge,
+  type UserStatus,
+} from "@/features/users/components/StatusBadge";
+import {
   disableLocalUser,
   enableLocalUser,
   getLocalUsers,
   resetLocalUserPassword,
   runPs,
 } from "@/lib/tauri-commands";
-
-import { StatusBadge, type UserStatus } from "@/features/users/components/StatusBadge";
-import { ActionBtn, type ActionState } from "@/features/users/components/ActionBtn";
 
 // ─── Types ────────────────────────────────────────────────────
 interface LocalUser {
@@ -874,9 +880,34 @@ export default function Users() {
       </div>
 
       {error && (
-        <div style={{ padding: "10px 14px", background: ss.badgeErrBg, border: "1px solid rgba(248,81,73,.3)", borderRadius: 6, fontSize: 11, color: ss.badgeErr, fontFamily: ss.fontMono, marginBottom: 12 }}>
+        <div
+          style={{
+            padding: "10px 14px",
+            background: ss.badgeErrBg,
+            border: "1px solid rgba(248,81,73,.3)",
+            borderRadius: 6,
+            fontSize: 11,
+            color: ss.badgeErr,
+            fontFamily: ss.fontMono,
+            marginBottom: 12,
+          }}
+        >
           <strong>Error loading users:</strong> {error}
-          <button onClick={loadUsers} style={{ marginLeft: 12, padding: "2px 8px", borderRadius: 4, background: ss.bgRaised, border: `1px solid ${ss.border}`, color: ss.textSecondary, cursor: "pointer", fontSize: 10 }}>Retry</button>
+          <button
+            onClick={loadUsers}
+            style={{
+              marginLeft: 12,
+              padding: "2px 8px",
+              borderRadius: 4,
+              background: ss.bgRaised,
+              border: `1px solid ${ss.border}`,
+              color: ss.textSecondary,
+              cursor: "pointer",
+              fontSize: 10,
+            }}
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -1180,9 +1211,6 @@ export default function Users() {
           </tbody>
         </table>
       </div>
-
     </div>
   );
 }
-
-

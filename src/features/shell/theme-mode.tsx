@@ -6,12 +6,12 @@
 
 import {
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
-  type ReactNode,
 } from "react";
 
 export type ThemeMode = "dark" | "light" | "system";
@@ -21,10 +21,10 @@ interface ThemeModeContextValue {
   mode: ThemeMode;
   /** The actual resolved mode — always "dark" or "light" */
   resolvedMode: "dark" | "light";
-  /** Cycle through dark → light → system → dark */
-  toggleMode: () => void;
   /** Set a specific mode */
   setMode: (mode: ThemeMode) => void;
+  /** Cycle through dark → light → system → dark */
+  toggleMode: () => void;
 }
 
 const STORAGE_KEY = "shiroscout-theme-mode";
@@ -75,7 +75,9 @@ export function ThemeModeProvider({ children }: { children: ReactNode }) {
 
   // Listen for OS theme changes when in "system" mode
   useEffect(() => {
-    if (mode !== "system") return;
+    if (mode !== "system") {
+      return;
+    }
 
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const handler = () => {
@@ -111,7 +113,7 @@ export function ThemeModeProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({ mode, resolvedMode, toggleMode, setMode }),
-    [mode, resolvedMode, toggleMode, setMode],
+    [mode, resolvedMode, toggleMode, setMode]
   );
 
   return (

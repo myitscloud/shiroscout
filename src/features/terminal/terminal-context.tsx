@@ -18,28 +18,28 @@ import { setTerminalReporter } from "@/lib/terminal-reporter";
 // ─── Types ────────────────────────────────────────────────────
 
 export interface TerminalEntry {
-  id: string;
-  ts: string;
   command: string;
-  stdout: string;
-  stderr: string;
-  exitCode: number;
   durationMs: number;
-  success: boolean;
+  exitCode: number;
+  id: string;
   page: string;
   status: "running" | "done" | "error";
+  stderr: string;
+  stdout: string;
+  success: boolean;
+  ts: string;
 }
 
 export interface TerminalContextValue {
-  entries: TerminalEntry[];
-  /** Add a "running" entry before calling runPs(). Returns the entry id. */
-  startEntry: (command: string, page: string) => string;
-  /** Update the entry with the PsResult after the command completes. */
-  finishEntry: (id: string, result: PsResult) => void;
-  /** Mark an entry as error (used when runPs throws before returning PsResult). */
-  failEntry: (id: string, errMsg: string) => void;
   /** Clear all terminal entries. */
   clearEntries: () => void;
+  entries: TerminalEntry[];
+  /** Mark an entry as error (used when runPs throws before returning PsResult). */
+  failEntry: (id: string, errMsg: string) => void;
+  /** Update the entry with the PsResult after the command completes. */
+  finishEntry: (id: string, result: PsResult) => void;
+  /** Add a "running" entry before calling runPs(). Returns the entry id. */
+  startEntry: (command: string, page: string) => string;
 }
 
 // ─── Constants ─────────────────────────────────────────────────
@@ -87,10 +87,7 @@ type Action =
   | { type: "FAIL"; id: string; errMsg: string }
   | { type: "CLEAR" };
 
-function reducer(
-  state: TerminalEntry[],
-  action: Action
-): TerminalEntry[] {
+function reducer(state: TerminalEntry[], action: Action): TerminalEntry[] {
   switch (action.type) {
     case "START": {
       const entry: TerminalEntry = {

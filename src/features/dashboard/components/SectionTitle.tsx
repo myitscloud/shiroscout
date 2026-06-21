@@ -2,9 +2,9 @@ import { useSs } from "@/features/shell/theme";
 
 // ─── SectionTitle Component ───────────────────────────────────
 interface SectionTitleProps {
-  icon: React.ReactNode;
   children: React.ReactNode;
   color?: string;
+  icon: React.ReactNode;
 }
 
 export function SectionTitle({ icon, children, color }: SectionTitleProps) {

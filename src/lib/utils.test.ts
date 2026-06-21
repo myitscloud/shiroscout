@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { cn } from "./utils";
 
 describe("cn()", () => {
@@ -21,7 +21,9 @@ describe("cn()", () => {
   it("handles conditional class expressions", () => {
     const isActive = true;
     const isDisabled = false;
-    expect(cn("base", isActive && "active", isDisabled && "disabled")).toBe("base active");
+    expect(cn("base", isActive && "active", isDisabled && "disabled")).toBe(
+      "base active"
+    );
   });
 
   it("merges Tailwind classes (later overrides earlier)", () => {

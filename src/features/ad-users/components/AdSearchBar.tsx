@@ -2,9 +2,9 @@ import { ss } from "@/features/shell/theme";
 
 interface AdSearchBarProps {
   adSearch: string;
-  searching: boolean;
   onAdSearchChange: (value: string) => void;
   onSearch: () => void;
+  searching: boolean;
 }
 
 export function AdSearchBar({

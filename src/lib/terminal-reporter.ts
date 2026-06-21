@@ -13,9 +13,9 @@ import type { PsResult } from "@/lib/tauri-commands";
 // ─── Types ────────────────────────────────────────────────────
 
 interface TerminalReporter {
-  startEntry(command: string, page: string): string;
-  finishEntry(id: string, result: PsResult): void;
   failEntry(id: string, errMsg: string): void;
+  finishEntry(id: string, result: PsResult): void;
+  startEntry(command: string, page: string): string;
 }
 
 let _reporter: TerminalReporter | null = null;
@@ -28,7 +28,7 @@ export function setTerminalReporter(reporter: TerminalReporter | null) {
 /** Run a command and auto-report the result to the central terminal panel. */
 export async function runWithTerminalReporting(
   command: string,
-  execute: () => Promise<PsResult>,
+  execute: () => Promise<PsResult>
 ): Promise<PsResult> {
   const id = _reporter?.startEntry(command, "global") ?? null;
   try {
@@ -39,7 +39,9 @@ export async function runWithTerminalReporting(
     return result;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (id && _reporter) _reporter.failEntry(id, msg);
+    if (id && _reporter) {
+      _reporter.failEntry(id, msg);
+    }
     throw err;
   }
 }
@@ -63,9 +65,13 @@ export function buildStyledResult(result: PsResult, command: string): PsResult {
       .forEach((l) => header.push(`[WARN] ${l}`));
   }
   if (result.success) {
-    header.push(`[OK]   completed (${result.duration_ms}ms) · exit ${result.exit_code}`);
+    header.push(
+      `[OK]   completed (${result.duration_ms}ms) · exit ${result.exit_code}`
+    );
   } else {
-    header.push(`[ERR]  failed (${result.duration_ms}ms) · exit ${result.exit_code}`);
+    header.push(
+      `[ERR]  failed (${result.duration_ms}ms) · exit ${result.exit_code}`
+    );
   }
   return { ...result, stdout: header.join("\n"), stderr: result.stderr };
 }

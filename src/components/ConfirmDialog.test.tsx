@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 describe("ConfirmDialog", () => {
@@ -14,7 +14,9 @@ describe("ConfirmDialog", () => {
   it("renders the dialog when open is true", () => {
     render(<ConfirmDialog {...defaultProps} />);
     expect(screen.getByText("Confirm Deletion")).toBeDefined();
-    expect(screen.getByText("Are you sure you want to delete this item?")).toBeDefined();
+    expect(
+      screen.getByText("Are you sure you want to delete this item?")
+    ).toBeDefined();
   });
 
   it("renders default button labels", () => {
@@ -27,9 +29,9 @@ describe("ConfirmDialog", () => {
     render(
       <ConfirmDialog
         {...defaultProps}
-        confirmLabel="Yes, Delete"
         cancelLabel="No, Keep"
-      />,
+        confirmLabel="Yes, Delete"
+      />
     );
     expect(screen.getByText("Yes, Delete")).toBeDefined();
     expect(screen.getByText("No, Keep")).toBeDefined();

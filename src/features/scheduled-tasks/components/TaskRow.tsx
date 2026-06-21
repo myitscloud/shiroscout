@@ -1,25 +1,25 @@
-import type { ScheduledTaskInfo } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
-import { taskStateLabel } from "../scheduled-tasks-utils";
+import type { ScheduledTaskInfo } from "@/lib/tauri-commands";
 import type { ActionStatus } from "../scheduled-tasks-types";
-import { StatusBadge } from "./StatusBadge";
+import { taskStateLabel } from "../scheduled-tasks-utils";
 import { ActionBtn } from "./ActionBtn";
 import { DetailField } from "./DetailField";
+import { StatusBadge } from "./StatusBadge";
 
 interface TaskRowProps {
-  task: ScheduledTaskInfo;
-  isExpanded: boolean;
   actionStatuses: {
     start: ActionStatus;
     stop: ActionStatus;
     enable: ActionStatus;
     disable: ActionStatus;
   };
-  onToggle: () => void;
+  isExpanded: boolean;
+  onDisable: () => void;
+  onEnable: () => void;
   onStart: () => void;
   onStop: () => void;
-  onEnable: () => void;
-  onDisable: () => void;
+  onToggle: () => void;
+  task: ScheduledTaskInfo;
 }
 
 export function TaskRow({
@@ -44,6 +44,12 @@ export function TaskRow({
       {/* Collapsed row */}
       <div
         onClick={onToggle}
+        onMouseEnter={(e) => {
+          (e.currentTarget as HTMLElement).style.background = ss.bgHover;
+        }}
+        onMouseLeave={(e) => {
+          (e.currentTarget as HTMLElement).style.background = "transparent";
+        }}
         style={{
           display: "flex",
           alignItems: "center",
@@ -52,25 +58,19 @@ export function TaskRow({
           cursor: "pointer",
           transition: "background .12s",
         }}
-        onMouseEnter={(e) => {
-          (e.currentTarget as HTMLElement).style.background = ss.bgHover;
-        }}
-        onMouseLeave={(e) => {
-          (e.currentTarget as HTMLElement).style.background = "transparent";
-        }}
       >
         <svg
           fill="none"
           height="10"
           stroke={ss.textMuted}
           strokeWidth="2"
-          viewBox="0 0 24 24"
-          width="10"
           style={{
             transform: isExpanded ? "rotate(90deg)" : "rotate(0deg)",
             transition: "transform .15s",
             flexShrink: 0,
           }}
+          viewBox="0 0 24 24"
+          width="10"
         >
           <polyline points="9 18 15 12 9 6" />
         </svg>
@@ -103,18 +103,14 @@ export function TaskRow({
           </div>
         </div>
 
-        <StatusBadge state={task.state} enabled={task.enabled} />
+        <StatusBadge enabled={task.enabled} state={task.state} />
 
         <div
-          style={{ display: "flex", gap: 3 }}
           onClick={(e) => e.stopPropagation()}
+          style={{ display: "flex", gap: 3 }}
         >
           {task.state !== 4 && (
             <ActionBtn
-              label="Start"
-              onClick={onStart}
-              status={actionStatuses.start}
-              variant="success"
               icon={
                 <svg
                   fill="none"
@@ -127,14 +123,14 @@ export function TaskRow({
                   <polygon points="5 3 19 12 5 21 5 3" />
                 </svg>
               }
+              label="Start"
+              onClick={onStart}
+              status={actionStatuses.start}
+              variant="success"
             />
           )}
           {task.state === 4 && (
             <ActionBtn
-              label="Stop"
-              onClick={onStop}
-              status={actionStatuses.stop}
-              variant="danger"
               icon={
                 <svg
                   fill="none"
@@ -147,6 +143,10 @@ export function TaskRow({
                   <rect height="16" width="16" x="4" y="4" />
                 </svg>
               }
+              label="Stop"
+              onClick={onStop}
+              status={actionStatuses.stop}
+              variant="danger"
             />
           )}
         </div>
@@ -172,15 +172,23 @@ export function TaskRow({
             <DetailField label="State" value={taskStateLabel(task.state)} />
             <DetailField
               label="Enabled"
-              value={task.enabled === null ? "Unknown" : task.enabled ? "Yes" : "No"}
+              value={
+                task.enabled === null ? "Unknown" : task.enabled ? "Yes" : "No"
+              }
             />
             <DetailField
               label="Last Run"
-              value={task.last_run ? new Date(task.last_run).toLocaleString() : "Never"}
+              value={
+                task.last_run
+                  ? new Date(task.last_run).toLocaleString()
+                  : "Never"
+              }
             />
             <DetailField
               label="Next Run"
-              value={task.next_run ? new Date(task.next_run).toLocaleString() : "N/A"}
+              value={
+                task.next_run ? new Date(task.next_run).toLocaleString() : "N/A"
+              }
             />
             <DetailField label="Author" value={task.author ?? "Unknown"} />
             <DetailField label="Task Path" value={task.path} />
@@ -214,10 +222,6 @@ export function TaskRow({
           >
             {task.state !== 4 && (
               <ActionBtn
-                label="Start"
-                onClick={onStart}
-                status={actionStatuses.start}
-                variant="success"
                 icon={
                   <svg
                     fill="none"
@@ -230,14 +234,14 @@ export function TaskRow({
                     <polygon points="5 3 19 12 5 21 5 3" />
                   </svg>
                 }
+                label="Start"
+                onClick={onStart}
+                status={actionStatuses.start}
+                variant="success"
               />
             )}
             {task.state === 4 && (
               <ActionBtn
-                label="Stop"
-                onClick={onStop}
-                status={actionStatuses.stop}
-                variant="danger"
                 icon={
                   <svg
                     fill="none"
@@ -250,14 +254,14 @@ export function TaskRow({
                     <rect height="16" width="16" x="4" y="4" />
                   </svg>
                 }
+                label="Stop"
+                onClick={onStop}
+                status={actionStatuses.stop}
+                variant="danger"
               />
             )}
             {task.enabled === false && (
               <ActionBtn
-                label="Enable"
-                onClick={onEnable}
-                status={actionStatuses.enable}
-                variant="success"
                 icon={
                   <svg
                     fill="none"
@@ -270,14 +274,14 @@ export function TaskRow({
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
                 }
+                label="Enable"
+                onClick={onEnable}
+                status={actionStatuses.enable}
+                variant="success"
               />
             )}
             {task.enabled !== false && (
               <ActionBtn
-                label="Disable"
-                onClick={onDisable}
-                status={actionStatuses.disable}
-                variant="danger"
                 icon={
                   <svg
                     fill="none"
@@ -291,6 +295,10 @@ export function TaskRow({
                     <line x1="6" x2="18" y1="6" y2="18" />
                   </svg>
                 }
+                label="Disable"
+                onClick={onDisable}
+                status={actionStatuses.disable}
+                variant="danger"
               />
             )}
           </div>

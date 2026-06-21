@@ -3,17 +3,17 @@
 // Remote Registry Browser — browse, view, and edit the Windows registry.
 // Item 3 of Phase 2 roadmap.
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
+  deleteRegistryKey,
+  deleteRegistryValue,
   getRegistryKeys,
   getRegistryValues,
-  setRegistryValue,
-  deleteRegistryValue,
-  deleteRegistryKey,
   type RegistryKeyInfo,
   type RegistryValueInfo,
+  setRegistryValue,
 } from "@/lib/tauri-commands";
 
 // ─── Micro-components ─────────────────────────────────────────
@@ -92,7 +92,6 @@ function ActionBtn({
     <button
       disabled={disabled}
       onClick={onClick}
-      title={title}
       style={{
         padding: "5px 12px",
         borderRadius: 5,
@@ -105,6 +104,7 @@ function ActionBtn({
         opacity: disabled ? 0.5 : 1,
         whiteSpace: "nowrap",
       }}
+      title={title}
     >
       {label}
     </button>
@@ -134,10 +134,9 @@ function InputField({
         </span>
       )}
       <input
-        value={value}
+        maxLength={maxLength}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        maxLength={maxLength}
         style={{
           padding: "6px 10px",
           borderRadius: 5,
@@ -150,6 +149,7 @@ function InputField({
           width: "100%",
           boxSizing: "border-box",
         }}
+        value={value}
       />
     </div>
   );
@@ -174,7 +174,6 @@ function SelectField({
         </span>
       )}
       <select
-        value={value}
         onChange={(e) => onChange(e.target.value)}
         style={{
           padding: "6px 10px",
@@ -186,6 +185,7 @@ function SelectField({
           fontFamily: ss.fontUI,
           outline: "none",
         }}
+        value={value}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -239,23 +239,26 @@ export default function RegistryBrowserPage() {
 
   // ─── Load data ──────────────────────────────────────────────
 
-  const loadData = useCallback(async (path: string) => {
-    setLoading(true);
-    setError("");
-    try {
-      const [k, v] = await Promise.all([
-        getRegistryKeys(path),
-        getRegistryValues(path),
-      ]);
-      setKeys(k);
-      setValues(v);
-    } catch (err) {
-      setError(String(err));
-      addLog("log-err", `Registry: ${err}`);
-    } finally {
-      setLoading(false);
-    }
-  }, [addLog]);
+  const loadData = useCallback(
+    async (path: string) => {
+      setLoading(true);
+      setError("");
+      try {
+        const [k, v] = await Promise.all([
+          getRegistryKeys(path),
+          getRegistryValues(path),
+        ]);
+        setKeys(k);
+        setValues(v);
+      } catch (err) {
+        setError(String(err));
+        addLog("log-err", `Registry: ${err}`);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [addLog]
+  );
 
   useEffect(() => {
     loadData(currentPath);
@@ -263,13 +266,16 @@ export default function RegistryBrowserPage() {
 
   // ─── Navigation ─────────────────────────────────────────────
 
-  const navigateTo = useCallback((path: string) => {
-    const newHistory = history.slice(0, historyIdx + 1);
-    newHistory.push(path);
-    setHistory(newHistory);
-    setHistoryIdx(newHistory.length - 1);
-    setCurrentPath(path);
-  }, [history, historyIdx]);
+  const navigateTo = useCallback(
+    (path: string) => {
+      const newHistory = history.slice(0, historyIdx + 1);
+      newHistory.push(path);
+      setHistory(newHistory);
+      setHistoryIdx(newHistory.length - 1);
+      setCurrentPath(path);
+    },
+    [history, historyIdx]
+  );
 
   const goBack = useCallback(() => {
     if (historyIdx > 0) {
@@ -295,10 +301,13 @@ export default function RegistryBrowserPage() {
     }
   }, [currentPath, navigateTo]);
 
-  const openKey = useCallback((name: string) => {
-    const newPath = `${currentPath}\\${name}`;
-    navigateTo(newPath);
-  }, [currentPath, navigateTo]);
+  const openKey = useCallback(
+    (name: string) => {
+      const newPath = `${currentPath}\\${name}`;
+      navigateTo(newPath);
+    },
+    [currentPath, navigateTo]
+  );
 
   // ─── Value editor ───────────────────────────────────────────
 
@@ -318,7 +327,7 @@ export default function RegistryBrowserPage() {
       setEditType(v.type);
       setShowEditor(true);
     },
-    [currentPath],
+    [currentPath]
   );
 
   const saveValue = useCallback(async () => {
@@ -355,7 +364,7 @@ export default function RegistryBrowserPage() {
         setConfirmMsg("");
       });
     },
-    [currentPath, addLog, loadData],
+    [currentPath, addLog, loadData]
   );
 
   const confirmDeleteKey = useCallback(
@@ -374,20 +383,20 @@ export default function RegistryBrowserPage() {
         setConfirmMsg("");
       });
     },
-    [currentPath, addLog, loadData],
+    [currentPath, addLog, loadData]
   );
 
   // ─── Filtered data ──────────────────────────────────────────
 
   const filteredKeys = searchQuery
     ? keys.filter((k) =>
-        k.name.toLowerCase().includes(searchQuery.toLowerCase()),
+        k.name.toLowerCase().includes(searchQuery.toLowerCase())
       )
     : keys;
 
   const filteredValues = searchQuery
     ? values.filter((v) =>
-        v.name.toLowerCase().includes(searchQuery.toLowerCase()),
+        v.name.toLowerCase().includes(searchQuery.toLowerCase())
       )
     : values;
 
@@ -415,7 +424,14 @@ export default function RegistryBrowserPage() {
       {/* Hive shortcuts */}
       <Card style={{ marginBottom: 12, padding: "8px 12px" }}>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <span style={{ fontSize: 10, color: ss.textMuted, fontWeight: 600, marginRight: 4 }}>
+          <span
+            style={{
+              fontSize: 10,
+              color: ss.textMuted,
+              fontWeight: 600,
+              marginRight: 4,
+            }}
+          >
             HIVES:
           </span>
           {HIVES.map((h) => (
@@ -431,21 +447,43 @@ export default function RegistryBrowserPage() {
 
       {/* Navigation bar */}
       <Card style={{ marginBottom: 12, padding: "8px 12px" }}>
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-          <ActionBtn label="← Back" onClick={goBack} disabled={historyIdx <= 0} />
-          <ActionBtn label="→ Forward" onClick={goForward} disabled={historyIdx >= history.length - 1} />
+        <div
+          style={{
+            display: "flex",
+            gap: 6,
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+        >
+          <ActionBtn
+            disabled={historyIdx <= 0}
+            label="← Back"
+            onClick={goBack}
+          />
+          <ActionBtn
+            disabled={historyIdx >= history.length - 1}
+            label="→ Forward"
+            onClick={goForward}
+          />
           <ActionBtn label="↑ Up" onClick={goUp} />
           <div style={{ flex: 1, minWidth: 200 }}>
             <InputField
-              value={currentPath}
               onChange={(v) => setCurrentPath(v)}
               placeholder="HKLM:\SOFTWARE\..."
+              value={currentPath}
             />
           </div>
-          <ActionBtn label="Go" onClick={() => loadData(currentPath)} variant="primary" />
-          <ActionBtn label="+ New Value" onClick={openNewValueEditor} variant="primary" />
+          <ActionBtn
+            label="Go"
+            onClick={() => loadData(currentPath)}
+            variant="primary"
+          />
+          <ActionBtn
+            label="+ New Value"
+            onClick={openNewValueEditor}
+            variant="primary"
+          />
           <input
-            value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter..."
             style={{
@@ -459,6 +497,7 @@ export default function RegistryBrowserPage() {
               outline: "none",
               width: 140,
             }}
+            value={searchQuery}
           />
         </div>
       </Card>
@@ -472,7 +511,9 @@ export default function RegistryBrowserPage() {
             background: "rgba(248,81,73,.08)",
           }}
         >
-          <div style={{ fontSize: 11, color: "#f85149", fontFamily: ss.fontMono }}>
+          <div
+            style={{ fontSize: 11, color: "#f85149", fontFamily: ss.fontMono }}
+          >
             {error}
           </div>
         </Card>
@@ -518,6 +559,14 @@ export default function RegistryBrowserPage() {
                   <div
                     key={k.name}
                     onClick={() => openKey(k.name)}
+                    onMouseEnter={(e) => {
+                      (e.currentTarget as HTMLElement).style.background =
+                        ss.bgHover;
+                    }}
+                    onMouseLeave={(e) => {
+                      (e.currentTarget as HTMLElement).style.background =
+                        "transparent";
+                    }}
                     style={{
                       display: "flex",
                       alignItems: "center",
@@ -530,21 +579,15 @@ export default function RegistryBrowserPage() {
                       color: ss.textPrimary,
                       transition: "background .1s",
                     }}
-                    onMouseEnter={(e) => {
-                      (e.currentTarget as HTMLElement).style.background = ss.bgHover;
-                    }}
-                    onMouseLeave={(e) => {
-                      (e.currentTarget as HTMLElement).style.background = "transparent";
-                    }}
                   >
                     <svg
                       fill="none"
                       height="12"
                       stroke="#d29922"
                       strokeWidth="2"
+                      style={{ flexShrink: 0 }}
                       viewBox="0 0 24 24"
                       width="12"
-                      style={{ flexShrink: 0 }}
                     >
                       <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
                     </svg>
@@ -556,8 +599,8 @@ export default function RegistryBrowserPage() {
                       <ActionBtn
                         label="🗑"
                         onClick={() => confirmDeleteKey(k.name)}
-                        variant="danger"
                         title="Delete key"
+                        variant="danger"
                       />
                     </div>
                   </div>
@@ -647,6 +690,7 @@ export default function RegistryBrowserPage() {
       {/* Value Editor Modal */}
       {showEditor && (
         <div
+          onClick={() => setShowEditor(false)}
           style={{
             position: "fixed",
             inset: 0,
@@ -656,11 +700,10 @@ export default function RegistryBrowserPage() {
             justifyContent: "center",
             zIndex: 9999,
           }}
-          onClick={() => setShowEditor(false)}
         >
           <Card
-            style={{ width: 480, maxHeight: "80vh", overflowY: "auto" }}
             onClick={(e) => e.stopPropagation()}
+            style={{ width: 480, maxHeight: "80vh", overflowY: "auto" }}
           >
             <SectionTitle>
               {editName ? "Edit Registry Value" : "New Registry Value"}
@@ -669,18 +712,17 @@ export default function RegistryBrowserPage() {
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <InputField
                 label="Path"
-                value={editPath}
                 onChange={setEditPath}
+                value={editPath}
               />
               <InputField
                 label="Name"
-                value={editName}
                 onChange={setEditName}
                 placeholder="ValueName"
+                value={editName}
               />
               <SelectField
                 label="Type"
-                value={editType}
                 onChange={setEditType}
                 options={[
                   { label: "String (REG_SZ)", value: "String" },
@@ -689,10 +731,10 @@ export default function RegistryBrowserPage() {
                   { label: "Binary (REG_BINARY)", value: "Binary" },
                   { label: "MultiString (REG_MULTI_SZ)", value: "MultiString" },
                 ]}
+                value={editType}
               />
               <InputField
                 label="Value"
-                value={editValue}
                 onChange={setEditValue}
                 placeholder={
                   editType === "DWord"
@@ -705,6 +747,7 @@ export default function RegistryBrowserPage() {
                           ? "Comma-separated strings"
                           : "Value data"
                 }
+                value={editValue}
               />
             </div>
 
@@ -726,6 +769,10 @@ export default function RegistryBrowserPage() {
       {/* Confirm Dialog */}
       {confirmMsg && (
         <div
+          onClick={() => {
+            setConfirmMsg("");
+            setConfirmAction(null);
+          }}
           style={{
             position: "fixed",
             inset: 0,
@@ -735,15 +782,8 @@ export default function RegistryBrowserPage() {
             justifyContent: "center",
             zIndex: 9999,
           }}
-          onClick={() => {
-            setConfirmMsg("");
-            setConfirmAction(null);
-          }}
         >
-          <Card
-            style={{ width: 400 }}
-            onClick={(e) => e.stopPropagation()}
-          >
+          <Card onClick={(e) => e.stopPropagation()} style={{ width: 400 }}>
             <div
               style={{
                 fontSize: 13,
@@ -754,10 +794,18 @@ export default function RegistryBrowserPage() {
             >
               Confirm
             </div>
-            <div style={{ fontSize: 12, color: ss.textSecondary, marginBottom: 16 }}>
+            <div
+              style={{
+                fontSize: 12,
+                color: ss.textSecondary,
+                marginBottom: 16,
+              }}
+            >
               {confirmMsg}
             </div>
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div
+              style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}
+            >
               <ActionBtn
                 label="Cancel"
                 onClick={() => {
@@ -777,5 +825,3 @@ export default function RegistryBrowserPage() {
     </div>
   );
 }
-
-

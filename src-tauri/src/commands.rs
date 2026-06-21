@@ -3,6 +3,7 @@
 // Tauri command wrappers for system.rs — Issue #116
 // All PowerShell scripts live in system.rs, never in the frontend.
 
+use crate::dashboard_native;
 use crate::system;
 
 use tauri::State;
@@ -17,6 +18,13 @@ fn check_authorized(state: &State<'_, AppState>) -> Result<(), String> {
 }
 
 // ─── Dashboard ────────────────────────────────────────────────
+
+/// Ultra-fast dashboard — uses sysinfo for ALL metrics in a single flat struct.
+/// No PowerShell fallback. No nested types. One call, <1ms.
+#[tauri::command]
+pub async fn fetch_local_dashboard() -> Result<dashboard_native::DashboardData, String> {
+    dashboard_native::fetch_local_dashboard().await
+}
 
 #[tauri::command]
 pub async fn get_dashboard_stats() -> Result<system::DashboardStats, String> {

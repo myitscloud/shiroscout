@@ -5,12 +5,12 @@
 // calls in any feature page.
 
 import { useCallback } from "react";
-import { runPs, type PsResult } from "@/lib/tauri-commands";
+import { type PsResult, runPs } from "@/lib/tauri-commands";
 
 export interface TrackPsOptions {
+  page: string;
   target?: string;
   timeoutSecs?: number;
-  page: string;
 }
 
 /**

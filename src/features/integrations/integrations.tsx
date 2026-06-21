@@ -2,28 +2,28 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
-  loadConfig,
-  saveConfig,
-  testSmtpConnection,
-  testServicenowConnection,
-  testJiraConnection,
   type AppConfig,
+  loadConfig,
   type SmtpEncryption,
+  saveConfig,
+  testJiraConnection,
+  testServicenowConnection,
+  testSmtpConnection,
 } from "@/lib/tauri-commands";
-import type { IntegrationId, IntegrationConfig } from "./integrations-types";
+import { ConfigModal } from "./components/ConfigModal";
+import { IntegrationCard } from "./components/IntegrationCard";
+import type { IntegrationConfig, IntegrationId } from "./integrations-types";
 import {
-  DEFAULT_VALUES,
-  WORKING_IDS,
-  INTEGRATION_DEFS,
-  configToValues,
-  configToSnowValues,
   configToJiraValues,
+  configToSnowValues,
+  configToValues,
+  DEFAULT_VALUES,
+  INTEGRATION_DEFS,
+  valuesToJiraConfig,
   valuesToSmtpConfig,
   valuesToSnowConfig,
-  valuesToJiraConfig,
+  WORKING_IDS,
 } from "./integrations-utils";
-import { IntegrationCard } from "./components/IntegrationCard";
-import { ConfigModal } from "./components/ConfigModal";
 
 export default function Integrations() {
   const { addLog } = useEnvironment();
@@ -33,13 +33,15 @@ export default function Integrations() {
       isWorking: WORKING_IDS.has(def.id),
       state: "disconnected" as const,
       values: { ...(DEFAULT_VALUES[def.id] ?? {}) },
-    })),
+    }))
   );
   const [modalId, setModalId] = useState<IntegrationId | null>(null);
   const configLoadedRef = useRef(false);
 
   useEffect(() => {
-    if (configLoadedRef.current) return;
+    if (configLoadedRef.current) {
+      return;
+    }
     configLoadedRef.current = true;
 
     async function init() {
@@ -51,9 +53,13 @@ export default function Integrations() {
           setIntegrations((prev) =>
             prev.map((i) =>
               i.id === "smtp"
-                ? { ...i, values: { ...i.values, ...smtpValues }, state: "connected" }
-                : i,
-            ),
+                ? {
+                    ...i,
+                    values: { ...i.values, ...smtpValues },
+                    state: "connected",
+                  }
+                : i
+            )
           );
           addLog("log-ok", "[INT] Loaded saved SMTP configuration from disk");
         }
@@ -63,11 +69,18 @@ export default function Integrations() {
           setIntegrations((prev) =>
             prev.map((i) =>
               i.id === "servicenow"
-                ? { ...i, values: { ...i.values, ...snowValues }, state: "connected" }
-                : i,
-            ),
+                ? {
+                    ...i,
+                    values: { ...i.values, ...snowValues },
+                    state: "connected",
+                  }
+                : i
+            )
           );
-          addLog("log-ok", "[INT] Loaded saved ServiceNow configuration from disk");
+          addLog(
+            "log-ok",
+            "[INT] Loaded saved ServiceNow configuration from disk"
+          );
         }
 
         const jiraValues = configToJiraValues(cfg);
@@ -75,9 +88,13 @@ export default function Integrations() {
           setIntegrations((prev) =>
             prev.map((i) =>
               i.id === "jira"
-                ? { ...i, values: { ...i.values, ...jiraValues }, state: "connected" }
-                : i,
-            ),
+                ? {
+                    ...i,
+                    values: { ...i.values, ...jiraValues },
+                    state: "connected",
+                  }
+                : i
+            )
           );
           addLog("log-ok", "[INT] Loaded saved Jira configuration from disk");
         }
@@ -95,33 +112,50 @@ export default function Integrations() {
   const handleSave = useCallback(
     (id: IntegrationId, values: Record<string, string>) => {
       const cleanValues = { ...values };
-      if (!cleanValues.user) delete cleanValues.user;
-      if (!cleanValues.password) delete cleanValues.password;
+      if (!cleanValues.user) {
+        delete cleanValues.user;
+      }
+      if (!cleanValues.password) {
+        delete cleanValues.password;
+      }
       setIntegrations((p) =>
-        p.map((i) => (i.id === id ? { ...i, values: cleanValues, state: "connected" } : i)),
+        p.map((i) =>
+          i.id === id ? { ...i, values: cleanValues, state: "connected" } : i
+        )
       );
       addLog("log-ok", `[INT] ${id} integration saved and connected`);
 
       let cfg: AppConfig = {};
-      if (id === "smtp") cfg = valuesToSmtpConfig(values);
-      else if (id === "servicenow") cfg = valuesToSnowConfig(values);
-      else if (id === "jira") cfg = valuesToJiraConfig(values);
+      if (id === "smtp") {
+        cfg = valuesToSmtpConfig(values);
+      } else if (id === "servicenow") {
+        cfg = valuesToSnowConfig(values);
+      } else if (id === "jira") {
+        cfg = valuesToJiraConfig(values);
+      }
 
       if (Object.keys(cfg).length > 0) {
         saveConfig(cfg)
           .then(() => addLog("log-ok", `[INT] ${id} config persisted to disk`))
-          .catch((e) => addLog("log-err", `[INT] Failed to persist ${id} config: ${String(e)}`));
+          .catch((e) =>
+            addLog(
+              "log-err",
+              `[INT] Failed to persist ${id} config: ${String(e)}`
+            )
+          );
       }
 
       setModalId(null);
     },
-    [addLog],
+    [addLog]
   );
 
   const handleTest = useCallback(
     async (id: IntegrationId): Promise<boolean> => {
       const int = integrations.find((i) => i.id === id);
-      if (!int) return false;
+      if (!int) {
+        return false;
+      }
       const v = int.values;
 
       if (id === "smtp") {
@@ -130,20 +164,36 @@ export default function Integrations() {
         const fromAddr = v.from;
         const toAddr = v.to;
         const encMap: Record<string, SmtpEncryption> = {
-          None: "none", STARTTLS: "starttls", "SSL/TLS": "ssl_tls",
+          None: "none",
+          STARTTLS: "starttls",
+          "SSL/TLS": "ssl_tls",
         };
         const encryption: SmtpEncryption = encMap[v.tls] ?? "starttls";
         const username = v.user || undefined;
         const password = v.password || undefined;
 
-        if (!server || !fromAddr || !toAddr) {
-          addLog("log-warn", "[INT] SMTP test skipped — missing required fields");
+        if (!(server && fromAddr && toAddr)) {
+          addLog(
+            "log-warn",
+            "[INT] SMTP test skipped — missing required fields"
+          );
           throw new Error("Missing required fields: host, from, or to address");
         }
 
-        addLog("log-info", `[INT] Testing SMTP ${server}:${port} (${encryption}) → ${toAddr}…`);
+        addLog(
+          "log-info",
+          `[INT] Testing SMTP ${server}:${port} (${encryption}) → ${toAddr}…`
+        );
         try {
-          const result = await testSmtpConnection(server, port, fromAddr, toAddr, encryption, username, password);
+          const result = await testSmtpConnection(
+            server,
+            port,
+            fromAddr,
+            toAddr,
+            encryption,
+            username,
+            password
+          );
           addLog("log-ok", `[INT] SMTP test succeeded: ${result}`);
           return true;
         } catch (e) {
@@ -156,13 +206,22 @@ export default function Integrations() {
         const instance = v.instance;
         const username = v.user;
         const password = v.password;
-        if (!instance || !username || !password) {
-          addLog("log-warn", "[INT] ServiceNow test skipped — missing required fields");
-          throw new Error("Missing required fields: instance URL, username, or password");
+        if (!(instance && username && password)) {
+          addLog(
+            "log-warn",
+            "[INT] ServiceNow test skipped — missing required fields"
+          );
+          throw new Error(
+            "Missing required fields: instance URL, username, or password"
+          );
         }
         addLog("log-info", `[INT] Testing ServiceNow ${instance}…`);
         try {
-          const result = await testServicenowConnection(instance, username, password);
+          const result = await testServicenowConnection(
+            instance,
+            username,
+            password
+          );
           addLog("log-ok", `[INT] ServiceNow test succeeded: ${result}`);
           return true;
         } catch (e) {
@@ -175,9 +234,14 @@ export default function Integrations() {
         const jiraUrl = v.url;
         const email = v.email;
         const token = v.token;
-        if (!jiraUrl || !email || !token) {
-          addLog("log-warn", "[INT] Jira test skipped — missing required fields");
-          throw new Error("Missing required fields: Jira URL, email, or API token");
+        if (!(jiraUrl && email && token)) {
+          addLog(
+            "log-warn",
+            "[INT] Jira test skipped — missing required fields"
+          );
+          throw new Error(
+            "Missing required fields: Jira URL, email, or API token"
+          );
         }
         addLog("log-info", `[INT] Testing Jira ${jiraUrl}…`);
         try {
@@ -192,10 +256,12 @@ export default function Integrations() {
 
       return false;
     },
-    [integrations, addLog],
+    [integrations, addLog]
   );
 
-  const connectedCount = integrations.filter((i) => i.state === "connected").length;
+  const connectedCount = integrations.filter(
+    (i) => i.state === "connected"
+  ).length;
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
@@ -210,8 +276,23 @@ export default function Integrations() {
         }}
       >
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600 }}>
-            <svg fill="none" height="18" stroke={ss.accentBlue} strokeWidth="2" viewBox="0 0 24 24" width="18">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 15,
+              fontWeight: 600,
+            }}
+          >
+            <svg
+              fill="none"
+              height="18"
+              stroke={ss.accentBlue}
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="18"
+            >
               <circle cx="18" cy="18" r="3" />
               <circle cx="6" cy="6" r="3" />
               <path d="M13 6h3a2 2 0 012 2v7" />
@@ -220,7 +301,8 @@ export default function Integrations() {
             Integrations
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            Connect help desk, ticketing, and notification services · {connectedCount} connected
+            Connect help desk, ticketing, and notification services ·{" "}
+            {connectedCount} connected
           </div>
         </div>
       </div>
@@ -228,27 +310,45 @@ export default function Integrations() {
       {integrations.find((i) => i.id === "smtp")?.state === "connected" && (
         <div
           style={{
-            display: "flex", alignItems: "center", gap: 10,
-            padding: "10px 14px", marginBottom: 14,
-            background: ss.badgeOkBg, border: "1px solid rgba(63,185,80,.25)", borderRadius: 8,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            padding: "10px 14px",
+            marginBottom: 14,
+            background: ss.badgeOkBg,
+            border: "1px solid rgba(63,185,80,.25)",
+            borderRadius: 8,
           }}
         >
           <div
             style={{
-              width: 8, height: 8, borderRadius: "50%",
-              background: ss.ledGreen, boxShadow: `0 0 5px ${ss.ledGreenGlow}`, flexShrink: 0,
+              width: 8,
+              height: 8,
+              borderRadius: "50%",
+              background: ss.ledGreen,
+              boxShadow: `0 0 5px ${ss.ledGreenGlow}`,
+              flexShrink: 0,
             }}
           />
           <div style={{ fontSize: 12, color: ss.badgeOk }}>
             Email/SMTP connected — ticket emails will be sent to{" "}
-            <strong>{integrations.find((i) => i.id === "smtp")?.values.to || "configured address"}</strong>
+            <strong>
+              {integrations.find((i) => i.id === "smtp")?.values.to ||
+                "configured address"}
+            </strong>
           </div>
         </div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+      <div
+        style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}
+      >
         {integrations.map((integration) => (
-          <IntegrationCard integration={integration} key={integration.id} onConfigure={(id) => setModalId(id)} />
+          <IntegrationCard
+            integration={integration}
+            key={integration.id}
+            onConfigure={(id) => setModalId(id)}
+          />
         ))}
       </div>
 

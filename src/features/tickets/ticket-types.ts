@@ -19,25 +19,25 @@ export interface Ticket {
 }
 
 export interface SmtpConfig {
-  server: string;
-  port: number;
-  fromAddr: string;
-  toAddr: string;
   encryption: import("@/lib/tauri-commands").SmtpEncryption;
-  username: string;
+  fromAddr: string;
   password: string;
+  port: number;
+  server: string;
+  toAddr: string;
+  username: string;
 }
 
 export interface SnowConfig {
-  instance: string;
-  username: string;
-  password: string;
   category?: string;
+  instance: string;
+  password: string;
+  username: string;
 }
 
 export interface JiraConfig {
-  url: string;
   email: string;
-  token: string;
   project: string;
+  token: string;
+  url: string;
 }

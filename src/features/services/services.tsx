@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useToast } from "@/components/notifications/useToast";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { getServices, startService as startSvc, stopService as stopSvc, restartService as restartSvc } from "@/lib/tauri-commands";
-import { useToast } from "@/components/notifications/useToast";
-import { exportToCsv } from "@/lib/export-utils";
 import { useSortable } from "@/hooks/useSortable";
+import { exportToCsv } from "@/lib/export-utils";
+import {
+  getServices,
+  restartService as restartSvc,
+  startService as startSvc,
+  stopService as stopSvc,
+} from "@/lib/tauri-commands";
+
 // ─── Types ─────────────────────────────────────────────────
 type ServiceStatus = "Running" | "Stopped" | "Paused" | "Starting" | "Stopping";
 type StartupType = "Automatic" | "Manual" | "Disabled" | "Automatic (Delayed)";
@@ -172,7 +178,8 @@ const SERVICES: ServiceDef[] = [
     display: "SMS Agent Host (SCCM)",
     status: "Stopped",
     startup: "Automatic",
-    description: "ConfigMgr client â€” manages software deployments and updates",
+    description:
+      "ConfigMgr client â€” manages software deployments and updates",
     sccmOnly: true,
   },
   {
@@ -655,7 +662,6 @@ export default function Services() {
   const [remoteTarget, setRemoteTarget] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
 
-
   useEffect(() => {
     async function loadServices() {
       try {
@@ -678,23 +684,24 @@ export default function Services() {
           Boot: "Automatic",
           System: "Automatic",
         };
-        const loaded: ServiceDef[] = svcList.map(
-          (s) => {
-            const existing = SERVICES.find((svc) => svc.name === s.name);
-            return {
-              name: s.name,
-              display: s.display,
-              status: statusMap[s.status] ?? "Stopped",
-              startup: startMap[s.startup] ?? "Manual",
-              description: existing?.description ?? "",
-              pid: existing?.pid,
-              critical: existing?.critical,
-              sccmOnly: existing?.sccmOnly,
-            };
-          }
-        );
+        const loaded: ServiceDef[] = svcList.map((s) => {
+          const existing = SERVICES.find((svc) => svc.name === s.name);
+          return {
+            name: s.name,
+            display: s.display,
+            status: statusMap[s.status] ?? "Stopped",
+            startup: startMap[s.startup] ?? "Manual",
+            description: existing?.description ?? "",
+            pid: existing?.pid,
+            critical: existing?.critical,
+            sccmOnly: existing?.sccmOnly,
+          };
+        });
         setServices(loaded);
-        addLog("log-info", `[SVC] Loaded ${loaded.length} services${target ? ` from ${target}` : " (local)"}`);
+        addLog(
+          "log-info",
+          `[SVC] Loaded ${loaded.length} services${target ? ` from ${target}` : " (local)"}`
+        );
       } catch {
         /* keep mock */
       }
@@ -726,13 +733,18 @@ export default function Services() {
   }, [services, filter, search]);
 
   // â”€â”€ Sorting â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const { sorted, sortBy, sortDir: _sortDir, toggleSort, indicator } = useSortable(filtered, "name", "asc");
+  const {
+    sorted,
+    sortBy,
+    sortDir: _sortDir,
+    toggleSort,
+    indicator,
+  } = useSortable(filtered, "name", "asc");
 
   // â”€â”€ Stats â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const runningCount = services.filter((s) => s.status === "Running").length;
   const stoppedCount = services.filter((s) => s.status === "Stopped").length;
   const pausedCount = services.filter((s) => s.status === "Paused").length;
-
 
   // â”€â”€ Action runner â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const runAction = useCallback(
@@ -752,12 +764,19 @@ export default function Services() {
         },
       }));
 
-      addLog("log-info", `[SVC] ${action.toUpperCase()} ${svc.name}${target ? ` on ${target}` : ""}`);
+      addLog(
+        "log-info",
+        `[SVC] ${action.toUpperCase()} ${svc.name}${target ? ` on ${target}` : ""}`
+      );
 
       try {
-        if (action === "start") await startSvc(svc.name, target);
-        else if (action === "stop") await stopSvc(svc.name, target);
-        else await restartSvc(svc.name, target);
+        if (action === "start") {
+          await startSvc(svc.name, target);
+        } else if (action === "stop") {
+          await stopSvc(svc.name, target);
+        } else {
+          await restartSvc(svc.name, target);
+        }
 
         const newStatus: ServiceStatus =
           action === "start"
@@ -784,7 +803,9 @@ export default function Services() {
           },
         }));
 
-        toast.success(`${svc.name} ${action} completed â€” status: ${newStatus}`);
+        toast.success(
+          `${svc.name} ${action} completed â€” status: ${newStatus}`
+        );
 
         addLog(
           "log-ok",
@@ -911,7 +932,10 @@ export default function Services() {
         {/* Refresh all */}
         <button
           onClick={() => {
-            addLog("log-info", `[SVC] Refreshing service list${remoteTarget ? ` from ${remoteTarget}` : ""}â€¦`);
+            addLog(
+              "log-info",
+              `[SVC] Refreshing service list${remoteTarget ? ` from ${remoteTarget}` : ""}â€¦`
+            );
             setRefreshKey((k) => k + 1);
           }}
           style={{
@@ -1173,7 +1197,7 @@ export default function Services() {
                 PID: s.pid ?? "",
                 Description: s.description,
               })),
-              "services.csv",
+              "services.csv"
             )
           }
           style={{
@@ -1290,7 +1314,6 @@ export default function Services() {
                   Actions
                 </th>
               </tr>
-
             </thead>
             <tbody>
               {filtered.length === 0 ? (
@@ -1315,19 +1338,15 @@ export default function Services() {
                     onRestart={() => runAction(svc, "restart")}
                     onStart={() => runAction(svc, "start")}
                     onStop={() => runAction(svc, "stop")}
-                    svc={svc}
                     sccmLocked={false}
+                    svc={svc}
                   />
                 ))
-
               )}
             </tbody>
           </table>
         </div>
       </div>
-
     </div>
   );
 }
-
-

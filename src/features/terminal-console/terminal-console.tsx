@@ -4,18 +4,18 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
-import { useTerminal } from "@/features/terminal/terminal-context";
 import { ss } from "@/features/shell/theme";
-import { runPs, listCatalogCommands } from "@/lib/tauri-commands";
+import { useTerminal } from "@/features/terminal/terminal-context";
+import { listCatalogCommands, runPs } from "@/lib/tauri-commands";
 
 // ─── Types ────────────────────────────────────────────────────
 
 interface ConsoleEntry {
+  exitCode?: number;
   id: number;
-  type: "input" | "output" | "error" | "system" | "info";
   text: string;
   timestamp: string;
-  exitCode?: number;
+  type: "input" | "output" | "error" | "system" | "info";
 }
 
 // ─── Built-in commands ────────────────────────────────────────
@@ -37,7 +37,7 @@ const BUILTIN_COMMANDS: Record<string, (args: string[]) => string> = {
       "Use the remote toggle to switch between local and remote execution.",
     ].join("\n"),
   history: () => "(use the history command from the terminal)",
-  whoami: () => `shiroscout\\technician`,
+  whoami: () => "shiroscout\\technician",
   date: () => new Date().toLocaleString(),
   ver: () => "ShiroScout PS Console v1.0.0 (PowerShell 7+)",
 };
@@ -46,7 +46,9 @@ const BUILTIN_COMMANDS: Record<string, (args: string[]) => string> = {
 
 const SCRIPT_MAX_LINE = 95;
 
-async function handleCmdsCommand(addEntry: (e: { type: ConsoleEntry["type"]; text: string }) => void) {
+async function handleCmdsCommand(
+  addEntry: (e: { type: ConsoleEntry["type"]; text: string }) => void
+) {
   try {
     const catalog = await listCatalogCommands();
     const lines: string[] = [
@@ -57,11 +59,15 @@ async function handleCmdsCommand(addEntry: (e: { type: ConsoleEntry["type"]; tex
       const idx = catalog.indexOf(c) + 1;
       const num = String(idx).padStart(2);
       lines.push(
-        `  ${num}. ${c.name.padEnd(30)} [${c.category}]  ⏱ ${c.timeout_secs}s`,
+        `  ${num}. ${c.name.padEnd(30)} [${c.category}]  ⏱ ${c.timeout_secs}s`
       );
       // Print the full script — split by semicolons into logical segments,
       // then word-wrap each segment to SCRIPT_MAX_LINE with hanging indent.
-      const parts = c.script.trim().split(";").map((s) => s.trim()).filter(Boolean);
+      const parts = c.script
+        .trim()
+        .split(";")
+        .map((s) => s.trim())
+        .filter(Boolean);
       for (let pi = 0; pi < parts.length; pi++) {
         let chunk = parts[pi];
         while (chunk.length > 0) {
@@ -69,7 +75,9 @@ async function handleCmdsCommand(addEntry: (e: { type: ConsoleEntry["type"]; tex
           let cut = SCRIPT_MAX_LINE;
           if (chunk.length > SCRIPT_MAX_LINE) {
             const space = chunk.lastIndexOf(" ", SCRIPT_MAX_LINE);
-            if (space > SCRIPT_MAX_LINE / 2) cut = space;
+            if (space > SCRIPT_MAX_LINE / 2) {
+              cut = space;
+            }
           }
           const segment = chunk.slice(0, cut).trim();
           lines.push(`       ${segment}`);
@@ -86,7 +94,7 @@ async function handleCmdsCommand(addEntry: (e: { type: ConsoleEntry["type"]; tex
       lines.push("");
     }
     lines.push(
-      "Copy the PowerShell block under any command and paste it into the console to run.",
+      "Copy the PowerShell block under any command and paste it into the console to run."
     );
     addEntry({ type: "output", text: lines.join("\n") });
   } catch (e) {
@@ -152,7 +160,9 @@ export default function TerminalConsole() {
   const executeCommand = useCallback(
     async (cmd: string) => {
       const trimmed = cmd.trim();
-      if (!trimmed) return;
+      if (!trimmed) {
+        return;
+      }
 
       // Add to history
       setHistory((prev) => [...prev, trimmed]);
@@ -226,7 +236,16 @@ export default function TerminalConsole() {
         inputRef.current?.focus();
       }
     },
-    [remoteTarget, targetHost, history, addEntry, addLog, startEntry, finishEntry, failEntry]
+    [
+      remoteTarget,
+      targetHost,
+      history,
+      addEntry,
+      addLog,
+      startEntry,
+      finishEntry,
+      failEntry,
+    ]
   );
 
   const handleKeyDown = useCallback(
@@ -236,14 +255,18 @@ export default function TerminalConsole() {
         setInput("");
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
-        if (history.length === 0) return;
+        if (history.length === 0) {
+          return;
+        }
         const newIdx =
           historyIdx === -1 ? history.length - 1 : Math.max(0, historyIdx - 1);
         setHistoryIdx(newIdx);
         setInput(history[newIdx]);
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
-        if (historyIdx === -1) return;
+        if (historyIdx === -1) {
+          return;
+        }
         const newIdx = historyIdx + 1;
         if (newIdx >= history.length) {
           setHistoryIdx(-1);
@@ -260,7 +283,15 @@ export default function TerminalConsole() {
   // ─── Render ─────────────────────────────────────────────────
 
   return (
-    <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary, height: "100%", display: "flex", flexDirection: "column" }}>
+    <div
+      style={{
+        fontFamily: ss.fontUI,
+        color: ss.textPrimary,
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
       <style>{`
         @keyframes blink { 50% { opacity: 0; } }
         @keyframes ss-spin { to { transform: rotate(360deg) } }
@@ -277,18 +308,37 @@ export default function TerminalConsole() {
         }}
       >
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600 }}>
-            <svg fill="none" height="18" stroke={ss.accentBlue} strokeWidth="2" viewBox="0 0 24 24" width="18">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 15,
+              fontWeight: 600,
+            }}
+          >
+            <svg
+              fill="none"
+              height="18"
+              stroke={ss.accentBlue}
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="18"
+            >
               <polyline points="4 17 10 11 4 5" />
               <line x1="12" x2="20" y1="19" y2="19" />
             </svg>
             PowerShell Console
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            Interactive PowerShell — {remoteTarget && targetHost ? `remote: ${targetHost}` : "local machine"}
+            Interactive PowerShell —{" "}
+            {remoteTarget && targetHost
+              ? `remote: ${targetHost}`
+              : "local machine"}
           </div>
           <div style={{ fontSize: 10, color: ss.textMuted, marginTop: 2 }}>
-            Only approved PowerShell commands are permitted. Commands are validated against the ShiroScout command catalog.
+            Only approved PowerShell commands are permitted. Commands are
+            validated against the ShiroScout command catalog.
           </div>
         </div>
 
@@ -297,18 +347,33 @@ export default function TerminalConsole() {
           <button
             onClick={() => {
               setShowTargetInput((p) => !p);
-              if (!remoteTarget) setRemoteTarget(true);
+              if (!remoteTarget) {
+                setRemoteTarget(true);
+              }
             }}
             style={{
-              display: "flex", alignItems: "center", gap: 5,
-              padding: "5px 10px", borderRadius: 6,
+              display: "flex",
+              alignItems: "center",
+              gap: 5,
+              padding: "5px 10px",
+              borderRadius: 6,
               background: remoteTarget ? ss.accentBlueBg : ss.bgRaised,
               border: `1px solid ${remoteTarget ? ss.accentBlueBorder : ss.border}`,
               color: remoteTarget ? ss.accentBlue : ss.textSecondary,
-              fontSize: 10, cursor: "pointer", fontFamily: ss.fontUI, fontWeight: 600,
+              fontSize: 10,
+              cursor: "pointer",
+              fontFamily: ss.fontUI,
+              fontWeight: 600,
             }}
           >
-            <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="12"
+            >
               <path d="M5 12.55a11 11 0 0114.08 0" />
               <path d="M1.42 9a16 16 0 0121.16 0" />
               <path d="M8.53 16.11a6 6 0 016.95 0" />
@@ -321,9 +386,14 @@ export default function TerminalConsole() {
           <button
             onClick={() => setEntries([])}
             style={{
-              padding: "5px 10px", borderRadius: 6,
-              background: ss.bgRaised, border: `1px solid ${ss.border}`,
-              color: ss.textSecondary, fontSize: 10, cursor: "pointer", fontFamily: ss.fontUI,
+              padding: "5px 10px",
+              borderRadius: 6,
+              background: ss.bgRaised,
+              border: `1px solid ${ss.border}`,
+              color: ss.textSecondary,
+              fontSize: 10,
+              cursor: "pointer",
+              fontFamily: ss.fontUI,
             }}
           >
             Clear
@@ -335,13 +405,25 @@ export default function TerminalConsole() {
       {showTargetInput && (
         <div
           style={{
-            display: "flex", gap: 8, alignItems: "center",
-            padding: "8px 12px", marginBottom: 8,
-            background: ss.bgRaised, border: `1px solid ${ss.border}`,
-            borderRadius: 6, flexShrink: 0,
+            display: "flex",
+            gap: 8,
+            alignItems: "center",
+            padding: "8px 12px",
+            marginBottom: 8,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 6,
+            flexShrink: 0,
           }}
         >
-          <svg fill="none" height="12" stroke={ss.textMuted} strokeWidth="2" viewBox="0 0 24 24" width="12">
+          <svg
+            fill="none"
+            height="12"
+            stroke={ss.textMuted}
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="12"
+          >
             <path d="M5 12.55a11 11 0 0114.08 0" />
             <path d="M1.42 9a16 16 0 0121.16 0" />
             <path d="M8.53 16.11a6 6 0 016.95 0" />
@@ -358,9 +440,15 @@ export default function TerminalConsole() {
             }}
             placeholder="Enter remote hostname or IP…"
             style={{
-              flex: 1, background: ss.bgBase, border: `1px solid ${ss.border}`,
-              borderRadius: 4, padding: "5px 8px", color: ss.textPrimary,
-              fontSize: 11, fontFamily: ss.fontMono, outline: "none",
+              flex: 1,
+              background: ss.bgBase,
+              border: `1px solid ${ss.border}`,
+              borderRadius: 4,
+              padding: "5px 8px",
+              color: ss.textPrimary,
+              fontSize: 11,
+              fontFamily: ss.fontMono,
+              outline: "none",
             }}
             value={targetHost}
           />
@@ -371,9 +459,15 @@ export default function TerminalConsole() {
               inputRef.current?.focus();
             }}
             style={{
-              padding: "4px 10px", borderRadius: 4,
-              background: ss.accentBlueBg, border: `1px solid ${ss.accentBlueBorder}`,
-              color: ss.accentBlue, fontSize: 10, cursor: "pointer", fontFamily: ss.fontUI, fontWeight: 600,
+              padding: "4px 10px",
+              borderRadius: 4,
+              background: ss.accentBlueBg,
+              border: `1px solid ${ss.accentBlueBorder}`,
+              color: ss.accentBlue,
+              fontSize: 10,
+              cursor: "pointer",
+              fontFamily: ss.fontUI,
+              fontWeight: 600,
             }}
           >
             Connect
@@ -385,9 +479,14 @@ export default function TerminalConsole() {
               setTargetHost("");
             }}
             style={{
-              padding: "4px 8px", borderRadius: 4,
-              background: "none", border: `1px solid ${ss.border}`,
-              color: ss.textMuted, fontSize: 10, cursor: "pointer", fontFamily: ss.fontUI,
+              padding: "4px 8px",
+              borderRadius: 4,
+              background: "none",
+              border: `1px solid ${ss.border}`,
+              color: ss.textMuted,
+              fontSize: 10,
+              cursor: "pointer",
+              fontFamily: ss.fontUI,
             }}
           >
             Cancel
@@ -436,9 +535,23 @@ export default function TerminalConsole() {
 
         {/* Running indicator */}
         {running && (
-          <div style={{ display: "flex", alignItems: "center", gap: 6, color: ss.badgeInfo, marginTop: 4 }}>
-            <svg fill="none" height="11" stroke="currentColor" strokeWidth="2.5"
-              style={{ animation: "ss-spin .8s linear infinite" }} viewBox="0 0 24 24" width="11"
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              color: ss.badgeInfo,
+              marginTop: 4,
+            }}
+          >
+            <svg
+              fill="none"
+              height="11"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              style={{ animation: "ss-spin .8s linear infinite" }}
+              viewBox="0 0 24 24"
+              width="11"
             >
               <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
               <polyline points="21 3 21 9 15 9" />
@@ -464,16 +577,22 @@ export default function TerminalConsole() {
           flexShrink: 0,
         }}
       >
-        <span style={{ color: ss.ledGreen, fontSize: 12, fontFamily: ss.fontMono, flexShrink: 0 }}>
+        <span
+          style={{
+            color: ss.ledGreen,
+            fontSize: 12,
+            fontFamily: ss.fontMono,
+            flexShrink: 0,
+          }}
+        >
           {"PS>"}
-
         </span>
         <input
-          ref={inputRef}
           disabled={running}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={running ? "Running…" : "Enter a PowerShell command…"}
+          ref={inputRef}
           style={{
             flex: 1,
             background: "transparent",
@@ -492,9 +611,15 @@ export default function TerminalConsole() {
               setInput("");
             }}
             style={{
-              padding: "3px 8px", borderRadius: 4,
-              background: ss.accentBlueBg, border: `1px solid ${ss.accentBlueBorder}`,
-              color: ss.accentBlue, fontSize: 10, cursor: "pointer", fontFamily: ss.fontUI, fontWeight: 600,
+              padding: "3px 8px",
+              borderRadius: 4,
+              background: ss.accentBlueBg,
+              border: `1px solid ${ss.accentBlueBorder}`,
+              color: ss.accentBlue,
+              fontSize: 10,
+              cursor: "pointer",
+              fontFamily: ss.fontUI,
+              fontWeight: 600,
               flexShrink: 0,
             }}
           >
@@ -505,5 +630,3 @@ export default function TerminalConsole() {
     </div>
   );
 }
-
-

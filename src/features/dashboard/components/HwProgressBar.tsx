@@ -2,9 +2,9 @@ import { useSs } from "@/features/shell/theme";
 
 // ─── HwProgressBar Component ──────────────────────────────────
 interface HwProgressBarProps {
-  value: number;
   color: string;
   label?: string;
+  value: number;
 }
 
 export function HwProgressBar({ value, color, label }: HwProgressBarProps) {

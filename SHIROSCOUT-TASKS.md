@@ -8,6 +8,7 @@
 
 | Date | Work Done | Next Priority | Context % |
 |------|-----------|---------------|-----------|
+| 2026-06-21 | **Command Palette (⌘+K)** — 40-route search overlay with keyboard navigation. **Dashboard Native Performance** — sysinfo crate, DashboardData flat struct, fetch_local_dashboard() command, removed all 14 PS processes, zero PowerShell fallback. Cargo check + npm build pass. | Next session — 1-click Runbook engine or System Tray | 53% |
 | 2026-06-17 | **Full site refactoring audit**: 3 sub-agents, 24 routes, 18 files >300 lines. Master audit at `SHIROSCOUT-AUDIT-REPORT.md`. Pages 1-3 (ai-diagnostics, users, services) complete. 25 files committed. | Page 4: dashboard.tsx | 52% |
 | 2026-06-17 | **Pages 4-12 refactored**: dashboard, disk, remote-service-manager, navbar, custom-webhook, log-pages, sccm, tickets, rdm. 44 new files, 9 commits, 1149 modules building clean. | Page 13: ad-users.tsx (934 lines) | 49% |
 | 2026-06-17 | **Pages 13-18 refactored**: ad-users, windows-update, security-logs, scheduled-tasks, file-explorer, integrations. ALL 18/18 PAGES COMPLETE. ~23K→~6.6K lines (-71%). | PS performance optimization | 24% |

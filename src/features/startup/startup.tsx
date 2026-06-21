@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs } from "@/lib/tauri-commands";
 import { exportToCsv } from "@/lib/export-utils";
+import { runPs } from "@/lib/tauri-commands";
 
 type StartupStatus = "Enabled" | "Disabled";
 type Impact = "High" | "Medium" | "Low" | "Not Measured";
@@ -234,7 +234,7 @@ export default function Startup() {
             e.publisher.toLowerCase().includes(q) ||
             e.command.toLowerCase().includes(q) ||
             e.user.toLowerCase().includes(q) ||
-            e.location.toLowerCase().includes(q),
+            e.location.toLowerCase().includes(q)
         )
       : entries;
   }, [entries, search]);
@@ -385,7 +385,13 @@ export default function Startup() {
             height="12"
             stroke={ss.textMuted}
             strokeWidth="2"
-            style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}
+            style={{
+              position: "absolute",
+              left: 8,
+              top: "50%",
+              transform: "translateY(-50%)",
+              pointerEvents: "none",
+            }}
             viewBox="0 0 24 24"
             width="12"
           >
@@ -393,7 +399,6 @@ export default function Startup() {
             <line x1="21" x2="16.65" y1="21" y2="16.65" />
           </svg>
           <input
-            value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search programs…"
             style={{
@@ -408,6 +413,7 @@ export default function Startup() {
               outline: "none",
               boxSizing: "border-box",
             }}
+            value={search}
           />
         </div>
         <button
@@ -422,7 +428,7 @@ export default function Startup() {
                 Location: e.location,
                 User: e.user,
               })),
-              "startup-programs.csv",
+              "startup-programs.csv"
             )
           }
           style={{
@@ -783,7 +789,6 @@ export default function Startup() {
           </tbody>
         </table>
       </div>
-
     </div>
   );
 }

@@ -1,18 +1,18 @@
 import { Fragment } from "react";
 import { ss } from "@/features/shell/theme";
-import type { ADUser, ActionState } from "../ad-users-types";
-import { StatusChip } from "./StatusChip";
+import type { ActionState, ADUser } from "../ad-users-types";
 import { ActionBtn } from "./ActionBtn";
+import { StatusChip } from "./StatusChip";
 
 interface UserTableProps {
-  users: ADUser[];
   actionMap: Record<string, Record<string, ActionState>>;
   expanded: string | null;
-  sortBy: string;
-  toggleSort: (field: string) => void;
   indicator: (field: string) => string;
   onExpand: (sam: string | null) => void;
   onRunAction: (user: ADUser, action: string) => void;
+  sortBy: string;
+  toggleSort: (field: string) => void;
+  users: ADUser[];
 }
 
 export function UserTable({
@@ -79,7 +79,7 @@ export function UserTable({
                 <tr
                   onClick={() =>
                     onExpand(
-                      expanded === user.samAccount ? null : user.samAccount,
+                      expanded === user.samAccount ? null : user.samAccount
                     )
                   }
                   style={{ cursor: "pointer" }}
@@ -207,9 +207,7 @@ export function UserTable({
                       borderBottom: `1px solid ${ss.borderSubtle}`,
                     }}
                   >
-                    <div
-                      style={{ display: "flex", gap: 4, flexWrap: "wrap" }}
-                    >
+                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                       {user.locked && (
                         <ActionBtn
                           label="Unlock"
@@ -289,9 +287,7 @@ export function UserTable({
                               marginBottom: 2,
                             }}
                           >
-                            <span style={{ color: ss.textMuted }}>
-                              Email:{" "}
-                            </span>
+                            <span style={{ color: ss.textMuted }}>Email: </span>
                             {user.email}
                           </div>
                           <div
@@ -301,9 +297,7 @@ export function UserTable({
                               marginBottom: 2,
                             }}
                           >
-                            <span style={{ color: ss.textMuted }}>
-                              Title:{" "}
-                            </span>
+                            <span style={{ color: ss.textMuted }}>Title: </span>
                             {user.title}
                           </div>
                           <div

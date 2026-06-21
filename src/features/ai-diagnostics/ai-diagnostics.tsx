@@ -18,36 +18,35 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { useEnvironment } from "@/features/environment/use-environment";
 import { useAiDiagnostics } from "@/features/ai-diagnostics/ai-diagnostics-context";
+import { ChatBubble } from "@/features/ai-diagnostics/components/ChatBubble";
+import { ConfidenceBar } from "@/features/ai-diagnostics/components/ConfidenceBar";
+import { PsPreview } from "@/features/ai-diagnostics/components/PsPreview";
+import { TypingIndicator } from "@/features/ai-diagnostics/components/TypingIndicator";
 
+import type {
+  AiFinding,
+  Conversation,
+  FixLevel,
+  LogEntry,
+  ProviderUsage,
+  UploadedFile,
+  WatchConfig,
+} from "@/features/ai-diagnostics/types";
+import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { resolveFixId } from "@/lib/fix-catalog";
 import {
   aiChat,
   getMachineFixHistory,
   getSystemInfo,
+  type HealthFinding,
   queryCmdlet,
-  runPs,
   runHealthSnapshot,
+  runPs,
   saveFixRecord,
   searchCmdlets,
-  type HealthFinding,
 } from "@/lib/tauri-commands";
-
-import {
-  type AiFinding,
-  type Conversation,
-  type FixLevel,
-  type LogEntry,
-  type ProviderUsage,
-  type UploadedFile,
-  type WatchConfig,
-} from "@/features/ai-diagnostics/types";
-import { PsPreview } from "@/features/ai-diagnostics/components/PsPreview";
-import { ConfidenceBar } from "@/features/ai-diagnostics/components/ConfidenceBar";
-import { ChatBubble } from "@/features/ai-diagnostics/components/ChatBubble";
-import { TypingIndicator } from "@/features/ai-diagnostics/components/TypingIndicator";
 
 // ─── Level definitions ────────────────────────────────────────
 const LEVEL_META: Record<
@@ -640,7 +639,12 @@ export default function AiDiagnostics() {
         watchTimerRef.current = null;
       }
     };
-  }, [watchConfig.enabled, watchConfig.intervalMinutes, analyzed, handleCollectAndAnalyze]);
+  }, [
+    watchConfig.enabled,
+    watchConfig.intervalMinutes,
+    analyzed,
+    handleCollectAndAnalyze,
+  ]);
 
   // Enhancement 6: Track provider usage
   const trackUsage = useCallback(
@@ -847,18 +851,25 @@ export default function AiDiagnostics() {
       let healthFindings: HealthFinding[] = [];
       try {
         healthFindings = await runHealthSnapshot();
-      } catch { /* non-blocking */ }
+      } catch {
+        /* non-blocking */
+      }
 
       const failedHealth = healthFindings.filter((h) => !h.passed);
-      const healthContext = failedHealth.length > 0
-        ? `\n\nHEALTH SNAPSHOT (auto-detected issues):\n${failedHealth.map((h) => `- ${h.title}: ${h.description} [fixId: ${h.fixId || "none"}]`).join("\n")}`
-        : "";
+      const healthContext =
+        failedHealth.length > 0
+          ? `\n\nHEALTH SNAPSHOT (auto-detected issues):\n${failedHealth.map((h) => `- ${h.title}: ${h.description} [fixId: ${h.fixId || "none"}]`).join("\n")}`
+          : "";
 
       const healthAiFindings: AiFinding[] = failedHealth.map((h, idx) => {
         const [resolvedCmd] = h.fixId ? resolveFixId(h.fixId) : ["", ""];
         return {
           id: `health-${h.fixId || "warning"}-${idx}`,
-          level: (["L1","L2","L3","L4"] as FixLevel[]).includes(h.severity as FixLevel) ? (h.severity as FixLevel) : "L2",
+          level: (["L1", "L2", "L3", "L4"] as FixLevel[]).includes(
+            h.severity as FixLevel
+          )
+            ? (h.severity as FixLevel)
+            : "L2",
           confidence: 100,
           title: `[HEALTH] ${h.title}`,
           summary: h.description,
@@ -1388,7 +1399,11 @@ export default function AiDiagnostics() {
 
   const doneCount = findings.filter((f) => f.approveState === "done").length;
   const actionableCount = findings.filter(
-    (f) => f.command && (f.approveState === "approved" || f.approveState === "pending" || f.approveState === "done")
+    (f) =>
+      f.command &&
+      (f.approveState === "approved" ||
+        f.approveState === "pending" ||
+        f.approveState === "done")
   ).length;
 
   // ─── Create Ticket from AI findings ──────────────────────────
@@ -1405,15 +1420,10 @@ export default function AiDiagnostics() {
       });
     findings
       .filter(
-        (f) =>
-          f.approveState === "pending" ||
-          f.approveState === "denied"
+        (f) => f.approveState === "pending" || f.approveState === "denied"
       )
       .forEach((f) => {
-        addLog(
-          "log-warn",
-          `[WARN] Skipped: ${f.title} (${f.approveState})`
-        );
+        addLog("log-warn", `[WARN] Skipped: ${f.title} (${f.approveState})`);
       });
     // Pass findings + machine info via route state so the Tickets page picks them up
     const ticketPayload = {
@@ -1427,7 +1437,10 @@ export default function AiDiagnostics() {
         result: f.result,
       })),
     };
-    addLog("log-info", "[TICKET] Navigating to Tickets page with findings payload…");
+    addLog(
+      "log-info",
+      "[TICKET] Navigating to Tickets page with findings payload…"
+    );
     navigate("/integrations/tickets", { state: ticketPayload });
   }
 
@@ -1712,8 +1725,8 @@ export default function AiDiagnostics() {
               }}
             >
               <div style={{ fontSize: 11, color: ss.badgeOk }}>
-                ✓ {doneCount} fix{doneCount > 1 ? "es" : ""} applied — ready
-                to create ticket
+                ✓ {doneCount} fix{doneCount > 1 ? "es" : ""} applied — ready to
+                create ticket
               </div>
               <button
                 onClick={handleCreateTicket}
@@ -2571,5 +2584,3 @@ export default function AiDiagnostics() {
     </div>
   );
 }
-
-

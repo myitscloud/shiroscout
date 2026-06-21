@@ -3,10 +3,10 @@ import { ss } from "@/features/shell/theme";
 import type { ToolStatus } from "../windows-update-types";
 
 interface ToolBtnProps {
-  label: string;
   cmd: string;
-  status: ToolStatus;
+  label: string;
   onRun: (l: string, c: string) => void;
+  status: ToolStatus;
   variant?: "default" | "success" | "warning" | "danger";
 }
 

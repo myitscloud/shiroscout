@@ -43,7 +43,9 @@ export function IdleLockOverlay({ locked, onUnlock }: IdleLockOverlayProps) {
 
   // Sanitize clipboard on lock (issue #144)
   useEffect(() => {
-    if (!locked) return;
+    if (!locked) {
+      return;
+    }
     void (async () => {
       try {
         // Only clear if clipboard access is permitted
@@ -60,14 +62,15 @@ export function IdleLockOverlay({ locked, onUnlock }: IdleLockOverlayProps) {
     })();
   }, [locked]);
 
-  if (!locked) return null;
+  if (!locked) {
+    return null;
+  }
 
   return (
     <div
       onClick={handleDismiss}
       onKeyDown={handleDismiss}
       role="button"
-      tabIndex={0}
       style={{
         position: "fixed",
         inset: 0,
@@ -86,6 +89,7 @@ export function IdleLockOverlay({ locked, onUnlock }: IdleLockOverlayProps) {
         fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
         outline: "none",
       }}
+      tabIndex={0}
     >
       {/* Lock icon */}
       <svg

@@ -15,10 +15,17 @@ export function StatusBadge({ status }: StatusBadgeProps) {
   };
   const { bg, color } = map[status];
   return (
-    <span style={{
-      fontSize: 10, padding: "2px 8px", borderRadius: 10,
-      fontWeight: 600, fontFamily: ss.fontMono, background: bg, color,
-    }}>
+    <span
+      style={{
+        fontSize: 10,
+        padding: "2px 8px",
+        borderRadius: 10,
+        fontWeight: 600,
+        fontFamily: ss.fontMono,
+        background: bg,
+        color,
+      }}
+    >
       {status}
     </span>
   );

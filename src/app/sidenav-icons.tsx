@@ -3,10 +3,16 @@
 // SVG icon components for the sidebar navigation.
 // Extracted from sidenav-config.tsx to reduce the config file to declarative data.
 
-import React from "react";
+import type React from "react";
 
 // Base SVG wrapper — every icon uses these props except for specific tweaks
-function SvgIcon({ children, title }: { children: React.ReactNode; title?: string }) {
+function SvgIcon({
+  children,
+  title,
+}: {
+  children: React.ReactNode;
+  title?: string;
+}) {
   return (
     <svg
       fill="none"

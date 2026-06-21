@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { getSecurityLogs } from "@/lib/tauri-commands";
-import { exportToCsv } from "@/lib/export-utils";
 import { useSortable } from "@/hooks/useSortable";
-import type { SecurityEvent, EventCategory, AccessState } from "./security-logs-types";
-import { filterEvents } from "./security-logs-utils";
+import { exportToCsv } from "@/lib/export-utils";
+import { getSecurityLogs } from "@/lib/tauri-commands";
 import { FilterBtn } from "./components/FilterBtn";
 import { SecurityAlerts } from "./components/SecurityAlerts";
 import { SecurityLogTable } from "./components/SecurityLogTable";
+import type {
+  AccessState,
+  EventCategory,
+  SecurityEvent,
+} from "./security-logs-types";
+import { filterEvents } from "./security-logs-utils";
 
 export default function SecurityLogs() {
   const { addLog } = useEnvironment();
@@ -16,7 +20,7 @@ export default function SecurityLogs() {
     "All" | "Success" | "Failure" | "Audit"
   >("All");
   const [categoryFilter, setCategoryFilter] = useState<EventCategory | "All">(
-    "All",
+    "All"
   );
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -40,13 +44,13 @@ export default function SecurityLogs() {
         setAccessState("denied");
         addLog(
           "log-warn",
-          "[SEC] Access denied reading Security log — run as administrator",
+          "[SEC] Access denied reading Security log — run as administrator"
         );
       } else {
         setAccessState("empty");
         addLog(
           "log-err",
-          `[SEC] Failed to load security events: ${String(err)}`,
+          `[SEC] Failed to load security events: ${String(err)}`
         );
       }
     }
@@ -59,24 +63,24 @@ export default function SecurityLogs() {
 
   const filtered = useMemo(
     () => filterEvents(events, outcomeFilter, categoryFilter, search),
-    [events, outcomeFilter, categoryFilter, search],
+    [events, outcomeFilter, categoryFilter, search]
   );
 
   const { sorted, sortBy, toggleSort, indicator } = useSortable(
     filtered,
     "time",
-    "desc",
+    "desc"
   );
 
   const failureCount = events.filter((e) => e.outcome === "Failure").length;
   const lockoutCount = events.filter(
-    (e) => e.category === "AccountLockout",
+    (e) => e.category === "AccountLockout"
   ).length;
   const suspiciousIPs = [
     ...new Set(
       events
         .filter((e) => e.outcome === "Failure" && e.ip !== "-" && e.ip !== "—")
-        .map((e) => e.ip),
+        .map((e) => e.ip)
     ),
   ];
 
@@ -86,9 +90,7 @@ export default function SecurityLogs() {
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
-      <style>
-        {"@keyframes ss-spin { to { transform: rotate(360deg) } }"}
-      </style>
+      <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
 
       <div
         style={{
@@ -388,7 +390,7 @@ export default function SecurityLogs() {
                 Computer: e.computer,
                 Details: e.details,
               })),
-              "security-logs.csv",
+              "security-logs.csv"
             )
           }
           style={{
@@ -408,13 +410,13 @@ export default function SecurityLogs() {
       </div>
 
       <SecurityLogTable
-        events={sorted}
         accessState={accessState}
+        events={sorted}
         expanded={expanded}
-        sortBy={sortBy}
-        toggleSort={toggleSort}
         indicator={indicator}
         onExpand={setExpanded}
+        sortBy={sortBy}
+        toggleSort={toggleSort}
       />
     </div>
   );

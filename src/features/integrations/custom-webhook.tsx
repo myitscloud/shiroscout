@@ -1,13 +1,13 @@
 // Custom Webhook Support — configure arbitrary HTTP webhooks with
 // custom URL, method, headers, and body template.
 
-import { useState, useCallback } from "react";
-import { ss } from "@/features/shell/theme";
+import { useCallback, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
-import type { CustomWebhookConfig, WebhookResult } from "./webhook-types";
-import { createDefaultWebhook, sendWebhook } from "./webhook-utils";
+import { ss } from "@/features/shell/theme";
 import { WebhookCard } from "./components/WebhookCard";
 import { WebhookEditor } from "./components/WebhookEditor";
+import type { CustomWebhookConfig, WebhookResult } from "./webhook-types";
+import { createDefaultWebhook, sendWebhook } from "./webhook-utils";
 
 // ─── Main Custom Webhooks page ────────────────────────────────
 export default function CustomWebhooks() {
@@ -15,7 +15,9 @@ export default function CustomWebhooks() {
   const [webhooks, setWebhooks] = useState<CustomWebhookConfig[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
-  const [testResults, setTestResults] = useState<Record<string, WebhookResult>>({});
+  const [testResults, setTestResults] = useState<Record<string, WebhookResult>>(
+    {}
+  );
 
   const editingWebhook = webhooks.find((w) => w.id === editingId);
 
@@ -32,7 +34,7 @@ export default function CustomWebhooks() {
       setEditingId(null);
       addLog("log-ok", `[WEBHOOK] Webhook "${config.name}" saved`);
     },
-    [addLog],
+    [addLog]
   );
 
   const handleDelete = useCallback(
@@ -44,31 +46,35 @@ export default function CustomWebhooks() {
         delete next[id];
         return next;
       });
-      if (wh) addLog("log-info", `[WEBHOOK] Webhook "${wh.name}" deleted`);
+      if (wh) {
+        addLog("log-info", `[WEBHOOK] Webhook "${wh.name}" deleted`);
+      }
     },
-    [webhooks, addLog],
+    [webhooks, addLog]
   );
 
   const handleToggle = useCallback(
     (id: string) => {
       setWebhooks((p) =>
-        p.map((w) => (w.id === id ? { ...w, enabled: !w.enabled } : w)),
+        p.map((w) => (w.id === id ? { ...w, enabled: !w.enabled } : w))
       );
       const wh = webhooks.find((w) => w.id === id);
       if (wh) {
         addLog(
           "log-info",
-          `[WEBHOOK] Webhook "${wh.name}" ${wh.enabled ? "disabled" : "enabled"}`,
+          `[WEBHOOK] Webhook "${wh.name}" ${wh.enabled ? "disabled" : "enabled"}`
         );
       }
     },
-    [webhooks, addLog],
+    [webhooks, addLog]
   );
 
   const handleTest = useCallback(
     async (id: string) => {
       const wh = webhooks.find((w) => w.id === id);
-      if (!wh || !wh.url) return;
+      if (!(wh && wh.url)) {
+        return;
+      }
 
       setTestingId(id);
       addLog("log-info", `[WEBHOOK] Testing "${wh.name}" → ${wh.url}`);
@@ -82,7 +88,7 @@ export default function CustomWebhooks() {
         setTestResults((p) => ({ ...p, [id]: result }));
         addLog(
           result.success ? "log-ok" : "log-err",
-          `[WEBHOOK] Test "${wh.name}": ${result.success ? `${result.statusCode} (${result.durationMs}ms)` : result.error || `HTTP ${result.statusCode}`}`,
+          `[WEBHOOK] Test "${wh.name}": ${result.success ? `${result.statusCode} (${result.durationMs}ms)` : result.error || `HTTP ${result.statusCode}`}`
         );
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -101,7 +107,7 @@ export default function CustomWebhooks() {
         setTestingId(null);
       }
     },
-    [webhooks, addLog],
+    [webhooks, addLog]
   );
 
   return (
@@ -141,8 +147,8 @@ export default function CustomWebhooks() {
             Custom Webhooks
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            Configure arbitrary HTTP webhooks with custom headers and body templates ·{" "}
-            {webhooks.length} configured
+            Configure arbitrary HTTP webhooks with custom headers and body
+            templates · {webhooks.length} configured
           </div>
         </div>
         <button
@@ -235,7 +241,8 @@ export default function CustomWebhooks() {
         >
           {"{{message}}"}
         </code>{" "}
-        in your body template — they will be replaced with real values when triggered.
+        in your body template — they will be replaced with real values when
+        triggered.
       </div>
 
       {/* Empty state */}
@@ -258,9 +265,9 @@ export default function CustomWebhooks() {
             height="36"
             stroke={ss.textMuted}
             strokeWidth="1.5"
+            style={{ opacity: 0.4 }}
             viewBox="0 0 24 24"
             width="36"
-            style={{ opacity: 0.4 }}
           >
             <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" />
             <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" />
@@ -300,7 +307,9 @@ export default function CustomWebhooks() {
 
       {/* Webhook grid */}
       {webhooks.length > 0 && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <div
+          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+        >
           {webhooks.map((wh) => (
             <WebhookCard
               config={wh}
@@ -309,8 +318,8 @@ export default function CustomWebhooks() {
               onEdit={(id) => setEditingId(id)}
               onTest={handleTest}
               onToggle={handleToggle}
-              testResult={testResults[wh.id] ?? null}
               testing={testingId === wh.id}
+              testResult={testResults[wh.id] ?? null}
             />
           ))}
         </div>

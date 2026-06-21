@@ -3,12 +3,12 @@ import { ss } from "@/features/shell/theme";
 import type { ActionStatus } from "../scheduled-tasks-types";
 
 interface ActionBtnProps {
+  disabled?: boolean;
+  icon?: React.ReactNode;
   label: string;
   onClick: () => void;
   status?: ActionStatus;
-  icon?: React.ReactNode;
   variant?: "default" | "success" | "danger";
-  disabled?: boolean;
 }
 
 export function ActionBtn({

@@ -3,21 +3,21 @@
 // Each LED shows pass (green), warn (orange), or fail (red).
 // Clicking orange/red LEDs shows the exact fix command with copy-to-clipboard.
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ss } from "@/features/shell/theme";
-import { useTarget } from "./TargetContext";
 import {
-  discoverTarget,
-  getHostHistory,
   addHostToHistory,
-  storeCredential,
-  clearCredential,
-  getCredentialUsername,
-  runScan,
   bootstrapTarget,
   checkReadiness,
+  clearCredential,
+  discoverTarget,
+  getCredentialUsername,
+  getHostHistory,
+  runScan,
   type ScanResult,
+  storeCredential,
 } from "@/lib/tauri-commands";
+import { useTarget } from "./TargetContext";
 
 const statusColors: Record<string, string> = {
   Ready: "#22c55e",
@@ -34,38 +34,46 @@ Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private`;
 
 // ─── Readiness Check Type ──────────────────────────────────────
 interface ReadinessCheck {
-  Name: string;
-  Status: string;   // "pass" | "warn" | "fail"
   Detail: string;
   Fix: string;
+  Name: string;
+  Status: string; // "pass" | "warn" | "fail"
 }
 
 interface ReadinessResult {
-  Hostname: string;
-  Checks: ReadinessCheck[];
-  Passed: number;
-  Warnings: number;
-  Failed: number;
-  Total: number;
   AllPassed: boolean;
+  Checks: ReadinessCheck[];
+  Failed: number;
+  Hostname: string;
+  Passed: number;
+  Total: number;
+  Warnings: number;
 }
 
 // ─── LED color map for readiness checks ────────────────────────
 function ledColor(status: string): string {
   switch (status) {
-    case "pass": return "#22c55e";
-    case "warn": return "#f59e0b";
-    case "fail": return "#ef4444";
-    default:     return "#484f58"; // grey
+    case "pass":
+      return "#22c55e";
+    case "warn":
+      return "#f59e0b";
+    case "fail":
+      return "#ef4444";
+    default:
+      return "#484f58"; // grey
   }
 }
 
 function ledGlow(status: string): string {
   switch (status) {
-    case "pass": return "0 0 6px rgba(34,197,94,.5)";
-    case "warn": return "0 0 6px rgba(245,158,11,.5)";
-    case "fail": return "0 0 6px rgba(239,68,68,.5)";
-    default:     return "none";
+    case "pass":
+      return "0 0 6px rgba(34,197,94,.5)";
+    case "warn":
+      return "0 0 6px rgba(245,158,11,.5)";
+    case "fail":
+      return "0 0 6px rgba(239,68,68,.5)";
+    default:
+      return "none";
   }
 }
 
@@ -73,16 +81,32 @@ function formatScanOutput(result: ScanResult): string {
   try {
     const data = JSON.parse(result.output);
     const lines: string[] = [];
-    if (data.Manufacturer) lines.push(`Manufacturer: ${data.Manufacturer}`);
-    if (data.Model) lines.push(`Model: ${data.Model}`);
-    if (data.CPU) lines.push(`CPU: ${data.CPU}`);
-    if (data.TotalRAM) lines.push(`RAM: ${data.TotalRAM} GB`);
-    if (data.OS) lines.push(`OS: ${data.OS}`);
-    if (data.OSVersion) lines.push(`Version: ${data.OSVersion}`);
-    if (data.LastBoot) lines.push(`Last Boot: ${data.LastBoot}`);
+    if (data.Manufacturer) {
+      lines.push(`Manufacturer: ${data.Manufacturer}`);
+    }
+    if (data.Model) {
+      lines.push(`Model: ${data.Model}`);
+    }
+    if (data.CPU) {
+      lines.push(`CPU: ${data.CPU}`);
+    }
+    if (data.TotalRAM) {
+      lines.push(`RAM: ${data.TotalRAM} GB`);
+    }
+    if (data.OS) {
+      lines.push(`OS: ${data.OS}`);
+    }
+    if (data.OSVersion) {
+      lines.push(`Version: ${data.OSVersion}`);
+    }
+    if (data.LastBoot) {
+      lines.push(`Last Boot: ${data.LastBoot}`);
+    }
     if (data.Disks && Array.isArray(data.Disks)) {
       for (const disk of data.Disks) {
-        lines.push(`Disk ${disk.Drive}: ${disk.SizeGB}GB (${disk.FreePct}% free)`);
+        lines.push(
+          `Disk ${disk.Drive}: ${disk.SizeGB}GB (${disk.FreePct}% free)`
+        );
       }
     }
     if (data.NetworkAdapters && Array.isArray(data.NetworkAdapters)) {
@@ -90,8 +114,14 @@ function formatScanOutput(result: ScanResult): string {
         lines.push(`NIC: ${net.Description} — ${net.IP}`);
       }
     }
-    if (data.SoftwareNote) lines.push(`Note: ${data.SoftwareNote}`);
-    if (data.Software && Array.isArray(data.Software) && data.Software.length > 0) {
+    if (data.SoftwareNote) {
+      lines.push(`Note: ${data.SoftwareNote}`);
+    }
+    if (
+      data.Software &&
+      Array.isArray(data.Software) &&
+      data.Software.length > 0
+    ) {
       lines.push(`\nInstalled Software (${data.Software.length} items):`);
       for (const sw of data.Software.slice(0, 20)) {
         lines.push(`  ${sw}`);
@@ -141,7 +171,9 @@ export function TargetBar() {
 
   // Load history on mount
   useEffect(() => {
-    getHostHistory().then(setHistory).catch(() => {});
+    getHostHistory()
+      .then(setHistory)
+      .catch(() => {});
   }, []);
 
   // Refresh credential status when target changes
@@ -160,7 +192,9 @@ export function TargetBar() {
 
   const handleDiscover = useCallback(async () => {
     const host = inputVal.trim();
-    if (!host) return;
+    if (!host) {
+      return;
+    }
     setHostname(host);
     setLoading(true);
     setError(null);
@@ -197,10 +231,19 @@ export function TargetBar() {
       setLoading(false);
       setReadinessLoading(false);
     }
-  }, [inputVal, setHostname, setLoading, setError, setDiscovery, setScanResult]);
+  }, [
+    inputVal,
+    setHostname,
+    setLoading,
+    setError,
+    setDiscovery,
+    setScanResult,
+  ]);
 
   const handleScan = useCallback(async () => {
-    if (!target.hostname) return;
+    if (!target.hostname) {
+      return;
+    }
     setScanning(true);
     setScanExpanded(true);
     try {
@@ -214,7 +257,9 @@ export function TargetBar() {
   }, [target.hostname, setScanResult, setError]);
 
   const handleBootstrap = useCallback(async () => {
-    if (!target.hostname) return;
+    if (!target.hostname) {
+      return;
+    }
     setBootstrapping(true);
     try {
       const result = await bootstrapTarget(target.hostname);
@@ -229,7 +274,9 @@ export function TargetBar() {
   }, [target.hostname, setScanResult, setError]);
 
   const handleSaveCreds = useCallback(async () => {
-    if (!target.hostname) return;
+    if (!target.hostname) {
+      return;
+    }
     try {
       await storeCredential(target.hostname, credsUser, credsPass);
       setCredsUsername(credsUser);
@@ -240,7 +287,15 @@ export function TargetBar() {
     } catch (e: unknown) {
       setError(String(e));
     }
-  }, [target.hostname, credsUser, credsPass, setCredsUsername, setHasCreds, setError, handleDiscover]);
+  }, [
+    target.hostname,
+    credsUser,
+    credsPass,
+    setCredsUsername,
+    setHasCreds,
+    setError,
+    handleDiscover,
+  ]);
 
   const handleClear = useCallback(() => {
     if (target.hostname) {
@@ -256,21 +311,29 @@ export function TargetBar() {
   }, [target.hostname, reset]);
 
   const handleCopyBootstrap = useCallback(() => {
-    navigator.clipboard.writeText(BOOTSTRAP_SCRIPT_TEXT).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }).catch(() => {});
+    navigator.clipboard
+      .writeText(BOOTSTRAP_SCRIPT_TEXT)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => {});
   }, []);
 
   const handleCopyFix = useCallback((fixText: string) => {
-    navigator.clipboard.writeText(fixText).then(() => {
-      setCopiedFix(fixText);
-      setTimeout(() => setCopiedFix(null), 2000);
-    }).catch(() => {});
+    navigator.clipboard
+      .writeText(fixText)
+      .then(() => {
+        setCopiedFix(fixText);
+        setTimeout(() => setCopiedFix(null), 2000);
+      })
+      .catch(() => {});
   }, []);
 
   const handleRecheckReadiness = useCallback(async () => {
-    if (!target.hostname) return;
+    if (!target.hostname) {
+      return;
+    }
     setReadinessLoading(true);
     try {
       const result = await checkReadiness(target.hostname);
@@ -295,7 +358,9 @@ export function TargetBar() {
 
   // ── Render LED cluster ──────────────────────────────────────
   function renderLedCluster() {
-    if (!readiness && !readinessLoading) return null;
+    if (!(readiness || readinessLoading)) {
+      return null;
+    }
     const checks = readiness?.Checks ?? [];
 
     return (
@@ -308,181 +373,218 @@ export function TargetBar() {
           flexWrap: "wrap",
         }}
       >
-        <span style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontMono, marginRight: 4 }}>
+        <span
+          style={{
+            fontSize: 10,
+            color: ss.textMuted,
+            fontFamily: ss.fontMono,
+            marginRight: 4,
+          }}
+        >
           READINESS
         </span>
 
         {readinessLoading && (
-          <span style={{ fontSize: 11, color: ss.textMuted }}>Checking connectivity...</span>
+          <span style={{ fontSize: 11, color: ss.textMuted }}>
+            Checking connectivity...
+          </span>
         )}
 
         {!readinessLoading && checks.length === 0 && (
-          <span style={{ fontSize: 11, color: ss.textMuted }}>No checks available</span>
+          <span style={{ fontSize: 11, color: ss.textMuted }}>
+            No checks available
+          </span>
         )}
 
-        {!readinessLoading && checks.map((check) => {
-          const color = ledColor(check.Status);
-          const glow = ledGlow(check.Status);
-          const isSelected = selectedCheck === check.Name;
-          const needsAction = check.Status === "warn" || check.Status === "fail";
+        {!readinessLoading &&
+          checks.map((check) => {
+            const color = ledColor(check.Status);
+            const glow = ledGlow(check.Status);
+            const isSelected = selectedCheck === check.Name;
+            const needsAction =
+              check.Status === "warn" || check.Status === "fail";
 
-          return (
-            <div key={check.Name} style={{ position: "relative" }}>
-              {/* LED button */}
-              <button
-                onClick={() => {
-                  if (needsAction) {
-                    setSelectedCheck(isSelected ? null : check.Name);
-                  } else {
-                    // Green LEDs: toggle hover tooltip on click too
-                    setSelectedCheck(isSelected ? null : check.Name);
-                  }
-                }}
-                onMouseEnter={() => {
-                  // Only auto-show on hover for green LEDs (pass)
-                  if (!needsAction) setSelectedCheck(check.Name);
-                }}
-                onMouseLeave={() => {
-                  // Only auto-hide on mouse leave for green LEDs (pass)
-                  // Orange/red stay open until clicked again
-                  if (!needsAction) setSelectedCheck(null);
-                }}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 4,
-                  background: "none",
-                  border: isSelected ? `1px solid ${color}` : "1px solid transparent",
-                  borderRadius: 4,
-                  padding: "2px 5px",
-                  cursor: needsAction ? "pointer" : "default",
-                  color: ss.textSecondary,
-                  fontSize: 10,
-                  fontFamily: ss.fontMono,
-                }}
-                title={check.Detail}
-              >
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    background: color,
-                    boxShadow: glow,
-                    flexShrink: 0,
+            return (
+              <div key={check.Name} style={{ position: "relative" }}>
+                {/* LED button */}
+                <button
+                  onClick={() => {
+                    if (needsAction) {
+                      setSelectedCheck(isSelected ? null : check.Name);
+                    } else {
+                      // Green LEDs: toggle hover tooltip on click too
+                      setSelectedCheck(isSelected ? null : check.Name);
+                    }
                   }}
-                />
-                <span>{check.Name}</span>
-              </button>
-
-              {/* Tooltip on hover — green LEDs only */}
-              {selectedCheck === check.Name && !needsAction && (
-                <div
+                  onMouseEnter={() => {
+                    // Only auto-show on hover for green LEDs (pass)
+                    if (!needsAction) {
+                      setSelectedCheck(check.Name);
+                    }
+                  }}
+                  onMouseLeave={() => {
+                    // Only auto-hide on mouse leave for green LEDs (pass)
+                    // Orange/red stay open until clicked again
+                    if (!needsAction) {
+                      setSelectedCheck(null);
+                    }
+                  }}
                   style={{
-                    position: "absolute",
-                    top: "calc(100% + 6px)",
-                    left: "50%",
-                    transform: "translateX(-50%)",
-                    background: ss.bgBase,
-                    border: `1px solid ${ss.border}`,
-                    borderRadius: 5,
-                    padding: "6px 10px",
-                    fontSize: 11,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 4,
+                    background: "none",
+                    border: isSelected
+                      ? `1px solid ${color}`
+                      : "1px solid transparent",
+                    borderRadius: 4,
+                    padding: "2px 5px",
+                    cursor: needsAction ? "pointer" : "default",
                     color: ss.textSecondary,
-                    whiteSpace: "nowrap",
-                    zIndex: 9999,
-                    pointerEvents: "none",
-                    lineHeight: 1.5,
+                    fontSize: 10,
+                    fontFamily: ss.fontMono,
                   }}
+                  title={check.Detail}
                 >
-                  ✓ {check.Detail}
-                </div>
-              )}
+                  <span
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: "50%",
+                      background: color,
+                      boxShadow: glow,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span>{check.Name}</span>
+                </button>
 
-              {/* Info panel for orange/red LEDs — shown on click */}
-              {isSelected && needsAction && (
-                <div
-                  style={{
-                    position: "absolute",
-                    top: "calc(100% + 6px)",
-                    left: "50%",
-                    transform: "translateX(-50%)",
-                    background: ss.bgBase,
-                    border: `1px solid ${color}`,
-                    borderRadius: 5,
-                    padding: 8,
-                    fontSize: 11,
-                    color: ss.textSecondary,
-                    zIndex: 9999,
-                    minWidth: 320,
-                    maxWidth: 450,
-                    lineHeight: 1.5,
-                    pointerEvents: "auto",
-                  }}
-                >
-                  <div style={{ fontWeight: 600, marginBottom: 4, color }}>
-                    {check.Status === "warn" ? "⚠ Warning" : "✗ Failed"}: {check.Name}
+                {/* Tooltip on hover — green LEDs only */}
+                {selectedCheck === check.Name && !needsAction && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: "calc(100% + 6px)",
+                      left: "50%",
+                      transform: "translateX(-50%)",
+                      background: ss.bgBase,
+                      border: `1px solid ${ss.border}`,
+                      borderRadius: 5,
+                      padding: "6px 10px",
+                      fontSize: 11,
+                      color: ss.textSecondary,
+                      whiteSpace: "nowrap",
+                      zIndex: 9999,
+                      pointerEvents: "none",
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    ✓ {check.Detail}
                   </div>
-                  <div style={{ marginBottom: 6, fontSize: 10, color: ss.textMuted }}>
-                    {check.Detail}
-                  </div>
-                  {check.Fix && (
-                    <>
-                      <div
-                        style={{
-                          fontSize: 10,
-                          color: ss.textPrimary,
-                          marginBottom: 4,
-                          fontWeight: 500,
-                        }}
-                      >
-                        Fix command:
-                      </div>
-                      <div
-                        style={{
-                          background: "#0d1117",
-                          border: "1px solid #30363d",
-                          borderRadius: 4,
-                          padding: "6px 8px",
-                          fontSize: 10,
-                          fontFamily: ss.fontMono,
-                          color: "#e6edf3",
-                          whiteSpace: "pre-wrap",
-                          wordBreak: "break-all",
-                          marginBottom: 6,
-                        }}
-                      >
-                        {check.Fix}
-                      </div>
-                      <div style={{ display: "flex", gap: 6 }}>
-                        <button
-                          onClick={() => handleCopyFix(check.Fix)}
+                )}
+
+                {/* Info panel for orange/red LEDs — shown on click */}
+                {isSelected && needsAction && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: "calc(100% + 6px)",
+                      left: "50%",
+                      transform: "translateX(-50%)",
+                      background: ss.bgBase,
+                      border: `1px solid ${color}`,
+                      borderRadius: 5,
+                      padding: 8,
+                      fontSize: 11,
+                      color: ss.textSecondary,
+                      zIndex: 9999,
+                      minWidth: 320,
+                      maxWidth: 450,
+                      lineHeight: 1.5,
+                      pointerEvents: "auto",
+                    }}
+                  >
+                    <div style={{ fontWeight: 600, marginBottom: 4, color }}>
+                      {check.Status === "warn" ? "⚠ Warning" : "✗ Failed"}:{" "}
+                      {check.Name}
+                    </div>
+                    <div
+                      style={{
+                        marginBottom: 6,
+                        fontSize: 10,
+                        color: ss.textMuted,
+                      }}
+                    >
+                      {check.Detail}
+                    </div>
+                    {check.Fix && (
+                      <>
+                        <div
                           style={{
-                            padding: "3px 10px",
-                            background: copiedFix === check.Fix ? "#22c55e" : ss.accentBlue,
-                            color: "#fff",
-                            border: "none",
-                            borderRadius: 3,
-                            cursor: "pointer",
                             fontSize: 10,
-                            fontWeight: 600,
+                            color: ss.textPrimary,
+                            marginBottom: 4,
+                            fontWeight: 500,
                           }}
                         >
-                          {copiedFix === check.Fix ? "Copied!" : "Copy Command"}
-                        </button>
-                        <span style={{ fontSize: 9, color: ss.textMuted, alignSelf: "center" }}>
-                          {check.Status === "warn"
-                            ? "Run on App Host (local)"
-                            : "Run on Remote Host"}
-                        </span>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
+                          Fix command:
+                        </div>
+                        <div
+                          style={{
+                            background: "#0d1117",
+                            border: "1px solid #30363d",
+                            borderRadius: 4,
+                            padding: "6px 8px",
+                            fontSize: 10,
+                            fontFamily: ss.fontMono,
+                            color: "#e6edf3",
+                            whiteSpace: "pre-wrap",
+                            wordBreak: "break-all",
+                            marginBottom: 6,
+                          }}
+                        >
+                          {check.Fix}
+                        </div>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <button
+                            onClick={() => handleCopyFix(check.Fix)}
+                            style={{
+                              padding: "3px 10px",
+                              background:
+                                copiedFix === check.Fix
+                                  ? "#22c55e"
+                                  : ss.accentBlue,
+                              color: "#fff",
+                              border: "none",
+                              borderRadius: 3,
+                              cursor: "pointer",
+                              fontSize: 10,
+                              fontWeight: 600,
+                            }}
+                          >
+                            {copiedFix === check.Fix
+                              ? "Copied!"
+                              : "Copy Command"}
+                          </button>
+                          <span
+                            style={{
+                              fontSize: 9,
+                              color: ss.textMuted,
+                              alignSelf: "center",
+                            }}
+                          >
+                            {check.Status === "warn"
+                              ? "Run on App Host (local)"
+                              : "Run on Remote Host"}
+                          </span>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
 
         {/* Re-check button for readiness */}
         {!readinessLoading && readiness && (
@@ -529,7 +631,14 @@ export function TargetBar() {
           }}
         >
           {/* Section icon + label */}
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              flexShrink: 0,
+            }}
+          >
             <svg
               fill="none"
               height="14"
@@ -542,7 +651,14 @@ export function TargetBar() {
               <path d="M8 21h8M12 17v4" />
               <path d="M9 8l2 2-2 2M13 10h3" />
             </svg>
-            <span style={{ fontSize: 11, fontWeight: 600, color: ss.textSecondary, whiteSpace: "nowrap" }}>
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 600,
+                color: ss.textSecondary,
+                whiteSpace: "nowrap",
+              }}
+            >
               Remote Host
             </span>
           </div>
@@ -559,20 +675,23 @@ export function TargetBar() {
           />
 
           {/* Hostname input */}
-          <div style={{ position: "relative", flex: "1 1 180px", minWidth: 130 }}>
+          <div
+            style={{ position: "relative", flex: "1 1 180px", minWidth: 130 }}
+          >
             <input
-              ref={inputRef}
-              value={inputVal}
+              onBlur={() => setTimeout(() => setShowHistory(false), 200)}
               onChange={(e) => {
                 setInputVal(e.target.value);
                 setShowHistory(true);
               }}
               onFocus={() => setShowHistory(true)}
-              onBlur={() => setTimeout(() => setShowHistory(false), 200)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") handleDiscoverWrapper();
+                if (e.key === "Enter") {
+                  handleDiscoverWrapper();
+                }
               }}
               placeholder="Hostname or IP..."
+              ref={inputRef}
               style={{
                 width: "100%",
                 boxSizing: "border-box",
@@ -585,6 +704,7 @@ export function TargetBar() {
                 fontSize: 12,
                 outline: "none",
               }}
+              value={inputVal}
             />
             {/* History dropdown */}
             {showHistory && filteredHistory.length > 0 && (
@@ -612,6 +732,12 @@ export function TargetBar() {
                       setInputVal(h);
                       setShowHistory(false);
                     }}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.background = ss.bgHover)
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.background = "transparent")
+                    }
                     style={{
                       padding: "4px 8px",
                       cursor: "pointer",
@@ -619,8 +745,6 @@ export function TargetBar() {
                       fontFamily: ss.fontMono,
                       fontSize: 11,
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = ss.bgHover)}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                   >
                     {h}
                   </li>
@@ -631,8 +755,8 @@ export function TargetBar() {
 
           {/* Discover button */}
           <button
-            onClick={handleDiscoverWrapper}
             disabled={target.loading || !inputVal.trim()}
+            onClick={handleDiscoverWrapper}
             style={{
               padding: "4px 10px",
               background: ss.accentBlue,
@@ -651,8 +775,8 @@ export function TargetBar() {
           {target.hostname && (
             <>
               <button
-                onClick={handleScan}
                 disabled={scanning}
+                onClick={handleScan}
                 style={{
                   padding: "4px 10px",
                   background: ss.bgRaised,
@@ -687,18 +811,33 @@ export function TargetBar() {
 
           {/* Status info */}
           {target.discovery && (
-            <span style={{ color: ss.textMuted, fontSize: 11, whiteSpace: "nowrap" }}>
-              <strong style={{ color: ss.textPrimary }}>{target.discovery.TargetType}</strong>{" "}
+            <span
+              style={{
+                color: ss.textMuted,
+                fontSize: 11,
+                whiteSpace: "nowrap",
+              }}
+            >
+              <strong style={{ color: ss.textPrimary }}>
+                {target.discovery.TargetType}
+              </strong>{" "}
               ({target.discovery.Status})
-              {target.discovery.DomainName && ` · ${target.discovery.DomainName}`}
+              {target.discovery.DomainName &&
+                ` · ${target.discovery.DomainName}`}
               {target.hasCreds && " · "}
-              {target.hasCreds && <span role="img" aria-label="credentials">🔑</span>}
+              {target.hasCreds && (
+                <span aria-label="credentials" role="img">
+                  🔑
+                </span>
+              )}
             </span>
           )}
 
           {/* Error */}
           {target.error && (
-            <span style={{ color: "#ef4444", fontSize: 11 }}>{target.error}</span>
+            <span style={{ color: "#ef4444", fontSize: 11 }}>
+              {target.error}
+            </span>
           )}
         </div>
 
@@ -716,7 +855,13 @@ export function TargetBar() {
           {readiness || readinessLoading ? (
             renderLedCluster()
           ) : target.hostname && !readinessLoading ? (
-            <span style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontMono }}>
+            <span
+              style={{
+                fontSize: 10,
+                color: ss.textMuted,
+                fontFamily: ss.fontMono,
+              }}
+            >
               READINESS — Click Discover to check connectivity
             </span>
           ) : null}
@@ -741,7 +886,6 @@ export function TargetBar() {
             Credentials required:
           </span>
           <input
-            value={credsUser}
             onChange={(e) => setCredsUser(e.target.value)}
             placeholder={`${target.hostname}\\Administrator`}
             style={{
@@ -751,10 +895,9 @@ export function TargetBar() {
               borderRadius: 3,
               fontSize: 11,
             }}
+            value={credsUser}
           />
           <input
-            type="password"
-            value={credsPass}
             onChange={(e) => setCredsPass(e.target.value)}
             placeholder="Password"
             style={{
@@ -764,6 +907,8 @@ export function TargetBar() {
               borderRadius: 3,
               fontSize: 11,
             }}
+            type="password"
+            value={credsPass}
           />
           <button
             onClick={handleSaveCreds}
@@ -784,7 +929,13 @@ export function TargetBar() {
 
       {/* ── Bootstrap confirmation ────────────────────────────────── */}
       {target.discovery?.Status === "AccessDenied" && !bootstrapConfirm && (
-        <div style={{ padding: "6px 12px", borderBottom: `1px solid ${ss.border}`, background: ss.bgSurface }}>
+        <div
+          style={{
+            padding: "6px 12px",
+            borderBottom: `1px solid ${ss.border}`,
+            background: ss.bgSurface,
+          }}
+        >
           <button
             onClick={() => setBootstrapConfirm(true)}
             style={{
@@ -818,8 +969,8 @@ export function TargetBar() {
         >
           <span>Enable WinRM on target?</span>
           <button
-            onClick={handleBootstrap}
             disabled={bootstrapping}
+            onClick={handleBootstrap}
             style={{
               padding: "2px 8px",
               background: ss.accentBlue,
@@ -866,15 +1017,34 @@ export function TargetBar() {
         >
           {/* Access Denied — Remediation Helper */}
           {target.discovery?.Status === "AccessDenied" && (
-            <div style={{ padding: "8px 0", borderBottom: `1px solid ${ss.border}` }}>
-              <div style={{ color: "#f59e0b", fontWeight: 600, fontSize: 12, marginBottom: 6 }}>
-                <span role="img" aria-label="warning">⚠</span> Remote Management Not Available
+            <div
+              style={{
+                padding: "8px 0",
+                borderBottom: `1px solid ${ss.border}`,
+              }}
+            >
+              <div
+                style={{
+                  color: "#f59e0b",
+                  fontWeight: 600,
+                  fontSize: 12,
+                  marginBottom: 6,
+                }}
+              >
+                <span aria-label="warning" role="img">
+                  ⚠
+                </span>{" "}
+                Remote Management Not Available
               </div>
               <div style={{ marginBottom: 6, lineHeight: 1.6 }}>
                 {target.discovery.Message}
               </div>
               <div style={{ marginBottom: 4, color: ss.textPrimary }}>
-                To prepare <strong style={{ color: ss.accentBlue }}>{target.hostname}</strong>:
+                To prepare{" "}
+                <strong style={{ color: ss.accentBlue }}>
+                  {target.hostname}
+                </strong>
+                :
               </div>
               <div
                 style={{
@@ -911,10 +1081,19 @@ export function TargetBar() {
                   Paste + run as Admin on the target PC ({target.hostname})
                 </span>
               </div>
-              <div style={{ marginTop: 8, fontSize: 10, color: ss.textMuted, lineHeight: 1.6 }}>
-                <strong>What this does:</strong> Enables WinRM (<code>Enable-PSRemoting</code>), disables UAC
-                remote token filtering (<code>LocalAccountTokenFilterPolicy</code>), and sets the network to
-                Private so firewall rules apply. Run once per target — persistent after reboot.
+              <div
+                style={{
+                  marginTop: 8,
+                  fontSize: 10,
+                  color: ss.textMuted,
+                  lineHeight: 1.6,
+                }}
+              >
+                <strong>What this does:</strong> Enables WinRM (
+                <code>Enable-PSRemoting</code>), disables UAC remote token
+                filtering (<code>LocalAccountTokenFilterPolicy</code>), and sets
+                the network to Private so firewall rules apply. Run once per
+                target — persistent after reboot.
               </div>
             </div>
           )}
@@ -922,9 +1101,25 @@ export function TargetBar() {
           {/* Scan Result */}
           {target.scanResult && (
             <div style={{ padding: "8px 0" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                <span style={{ color: ss.textPrimary, fontWeight: 600, fontSize: 12 }}>
-                  <span role="img" aria-label="scan">📋</span> Hardware Scan: {target.hostname}
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 6,
+                }}
+              >
+                <span
+                  style={{
+                    color: ss.textPrimary,
+                    fontWeight: 600,
+                    fontSize: 12,
+                  }}
+                >
+                  <span aria-label="scan" role="img">
+                    📋
+                  </span>{" "}
+                  Hardware Scan: {target.hostname}
                 </span>
                 <button
                   onClick={() => setScanExpanded(!scanExpanded)}
@@ -966,16 +1161,42 @@ export function TargetBar() {
           )}
 
           {/* Bootstrap result */}
-          {bootstrapping === false && target.scanResult && target.discovery?.Status === "AccessDenied" && (
-            <div style={{ padding: "4px 0 8px", borderTop: `1px solid ${ss.border}`, marginTop: 4 }}>
-              <div style={{ color: ss.textPrimary, fontWeight: 600, fontSize: 12, marginBottom: 4 }}>
-                <span role="img" aria-label="setup">🔧</span> Remote Setup Result
+          {bootstrapping === false &&
+            target.scanResult &&
+            target.discovery?.Status === "AccessDenied" && (
+              <div
+                style={{
+                  padding: "4px 0 8px",
+                  borderTop: `1px solid ${ss.border}`,
+                  marginTop: 4,
+                }}
+              >
+                <div
+                  style={{
+                    color: ss.textPrimary,
+                    fontWeight: 600,
+                    fontSize: 12,
+                    marginBottom: 4,
+                  }}
+                >
+                  <span aria-label="setup" role="img">
+                    🔧
+                  </span>{" "}
+                  Remote Setup Result
+                </div>
+                <pre
+                  style={{
+                    margin: 0,
+                    whiteSpace: "pre-wrap",
+                    lineHeight: 1.5,
+                    fontSize: 10,
+                    color: "#e6edf3",
+                  }}
+                >
+                  {target.scanResult.output}
+                </pre>
               </div>
-              <pre style={{ margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.5, fontSize: 10, color: "#e6edf3" }}>
-                {target.scanResult.output}
-              </pre>
-            </div>
-          )}
+            )}
         </div>
       )}
     </div>

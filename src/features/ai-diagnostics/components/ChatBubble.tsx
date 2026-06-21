@@ -1,5 +1,5 @@
-import { ss } from "@/features/shell/theme";
 import type { ChatMessage } from "@/features/ai-diagnostics/types";
+import { ss } from "@/features/shell/theme";
 
 interface ChatBubbleProps {
   message: ChatMessage;

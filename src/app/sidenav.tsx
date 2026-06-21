@@ -147,7 +147,6 @@ export function ShiroSidenav() {
           )}
         </div>
       ))}
-
     </nav>
   );
 }

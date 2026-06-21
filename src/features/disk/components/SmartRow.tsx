@@ -3,8 +3,8 @@ import { ss } from "@/features/shell/theme";
 // ─── SmartRow Component ───────────────────────────────────────
 interface SmartRowProps {
   label: string;
-  value: string;
   status: "OK" | "Warning" | "—";
+  value: string;
 }
 
 export function SmartRow({ label, value, status }: SmartRowProps) {

@@ -1,14 +1,14 @@
+import React from "react";
 import {
   createBrowserRouter,
   Outlet,
   RouterProvider,
   useRouteError,
 } from "react-router";
-import React from "react";
-import ShiroShell from "@/features/shell/layout";
-import { AiDiagnosticsProvider } from "@/features/ai-diagnostics/ai-diagnostics-context";
 import { ConfirmProvider } from "@/components/common/ConfirmDialog";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary";
+import { AiDiagnosticsProvider } from "@/features/ai-diagnostics/ai-diagnostics-context";
+import ShiroShell from "@/features/shell/layout";
 import { usePageTitle } from "@/hooks/usePageTitle";
 
 // ─── Lazy route imports ──────────────────────────────────────────────────
@@ -16,118 +16,130 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 // react-router v7 handles Suspense boundaries via the lazy() route property.
 // The ~1,141 kB main chunk is broken into vendor + per-route chunks.
 const HomeRoute = React.lazy(() =>
-  import("@/app/routes/home").then((m) => ({ default: m.Component })),
+  import("@/app/routes/home").then((m) => ({ default: m.Component }))
 );
 const DesktopHealthRoute = React.lazy(() =>
-  import("@/app/routes/desktop-health").then((m) => ({ default: m.Component })),
+  import("@/app/routes/desktop-health").then((m) => ({ default: m.Component }))
 );
 const QuickFixesRoute = React.lazy(() =>
-  import("@/app/routes/quick-fixes").then((m) => ({ default: m.Component })),
+  import("@/app/routes/quick-fixes").then((m) => ({ default: m.Component }))
 );
 const ServicesRoute = React.lazy(() =>
-  import("@/app/routes/services").then((m) => ({ default: m.Component })),
+  import("@/app/routes/services").then((m) => ({ default: m.Component }))
 );
 const NetworkRoute = React.lazy(() =>
-  import("@/app/routes/network").then((m) => ({ default: m.Component })),
+  import("@/app/routes/network").then((m) => ({ default: m.Component }))
 );
 const DiskRoute = React.lazy(() =>
-  import("@/app/routes/disk").then((m) => ({ default: m.Component })),
+  import("@/app/routes/disk").then((m) => ({ default: m.Component }))
 );
 const UsersRoute = React.lazy(() =>
-  import("@/app/routes/users").then((m) => ({ default: m.Component })),
+  import("@/app/routes/users").then((m) => ({ default: m.Component }))
 );
 const EventLogsRoute = React.lazy(() =>
-  import("@/app/routes/event-logs").then((m) => ({ default: m.Component })),
+  import("@/app/routes/event-logs").then((m) => ({ default: m.Component }))
 );
 const WindowsUpdateRoute = React.lazy(() =>
-  import("@/app/routes/windows-update").then((m) => ({ default: m.Component })),
+  import("@/app/routes/windows-update").then((m) => ({ default: m.Component }))
 );
 const ApplicationLogsRoute = React.lazy(() =>
-  import("@/app/routes/application-logs").then((m) => ({ default: m.Component })),
+  import("@/app/routes/application-logs").then((m) => ({
+    default: m.Component,
+  }))
 );
 const NetworkLogsRoute = React.lazy(() =>
-  import("@/app/routes/network-logs").then((m) => ({ default: m.Component })),
+  import("@/app/routes/network-logs").then((m) => ({ default: m.Component }))
 );
 const SecurityRoute = React.lazy(() =>
-  import("@/app/routes/security").then((m) => ({ default: m.Component })),
+  import("@/app/routes/security").then((m) => ({ default: m.Component }))
 );
 const ProcessesRoute = React.lazy(() =>
-  import("@/app/routes/processes").then((m) => ({ default: m.Component })),
+  import("@/app/routes/processes").then((m) => ({ default: m.Component }))
 );
 const SoftwareRoute = React.lazy(() =>
-  import("@/app/routes/software").then((m) => ({ default: m.Component })),
+  import("@/app/routes/software").then((m) => ({ default: m.Component }))
 );
 const StartupRoute = React.lazy(() =>
-  import("@/app/routes/startup").then((m) => ({ default: m.Component })),
+  import("@/app/routes/startup").then((m) => ({ default: m.Component }))
 );
 const RemoteRoute = React.lazy(() =>
-  import("@/app/routes/remote").then((m) => ({ default: m.Component })),
+  import("@/app/routes/remote").then((m) => ({ default: m.Component }))
 );
 const RemoteServiceManagerRoute = React.lazy(() =>
-  import("@/app/routes/remote-service-manager").then((m) => ({ default: m.Component })),
+  import("@/app/routes/remote-service-manager").then((m) => ({
+    default: m.Component,
+  }))
 );
 const RemoteRegistryRoute = React.lazy(() =>
-  import("@/app/routes/remote-registry").then((m) => ({ default: m.Component })),
+  import("@/app/routes/remote-registry").then((m) => ({ default: m.Component }))
 );
 const RdmRoute = React.lazy(() =>
-  import("@/app/routes/rdm").then((m) => ({ default: m.Component })),
+  import("@/app/routes/rdm").then((m) => ({ default: m.Component }))
 );
 const ScheduledTasksRoute = React.lazy(() =>
-  import("@/app/routes/scheduled-tasks").then((m) => ({ default: m.Component })),
+  import("@/app/routes/scheduled-tasks").then((m) => ({ default: m.Component }))
 );
 const DeviceManagerRoute = React.lazy(() =>
-  import("@/app/routes/device-manager").then((m) => ({ default: m.Component })),
+  import("@/app/routes/device-manager").then((m) => ({ default: m.Component }))
 );
 const InstalledSoftwareRoute = React.lazy(() =>
-  import("@/app/routes/installed-software").then((m) => ({ default: m.Component })),
+  import("@/app/routes/installed-software").then((m) => ({
+    default: m.Component,
+  }))
 );
 const NetworkConfigRoute = React.lazy(() =>
-  import("@/app/routes/network-config").then((m) => ({ default: m.Component })),
+  import("@/app/routes/network-config").then((m) => ({ default: m.Component }))
 );
 const PerfMonitorRoute = React.lazy(() =>
-  import("@/app/routes/perf-monitor").then((m) => ({ default: m.Component })),
+  import("@/app/routes/perf-monitor").then((m) => ({ default: m.Component }))
 );
 const RegistryBrowserRoute = React.lazy(() =>
-  import("@/app/routes/registry-browser").then((m) => ({ default: m.Component })),
+  import("@/app/routes/registry-browser").then((m) => ({
+    default: m.Component,
+  }))
 );
 const FileExplorerRoute = React.lazy(() =>
-  import("@/app/routes/file-explorer").then((m) => ({ default: m.Component })),
+  import("@/app/routes/file-explorer").then((m) => ({ default: m.Component }))
 );
 const GpToolsRoute = React.lazy(() =>
-  import("@/app/routes/gp-tools").then((m) => ({ default: m.Component })),
+  import("@/app/routes/gp-tools").then((m) => ({ default: m.Component }))
 );
 const TerminalConsoleRoute = React.lazy(() =>
-  import("@/app/routes/terminal-console").then((m) => ({ default: m.Component })),
+  import("@/app/routes/terminal-console").then((m) => ({
+    default: m.Component,
+  }))
 );
 const AdUsersRoute = React.lazy(() =>
-  import("@/app/routes/ad-users").then((m) => ({ default: m.Component })),
+  import("@/app/routes/ad-users").then((m) => ({ default: m.Component }))
 );
 const SccmUpdatesRoute = React.lazy(() =>
-  import("@/app/routes/sccm-updates").then((m) => ({ default: m.Component })),
+  import("@/app/routes/sccm-updates").then((m) => ({ default: m.Component }))
 );
 const SccmActionsRoute = React.lazy(() =>
-  import("@/app/routes/sccm-actions").then((m) => ({ default: m.Component })),
+  import("@/app/routes/sccm-actions").then((m) => ({ default: m.Component }))
 );
 const SccmSoftwareCenterRoute = React.lazy(() =>
-  import("@/app/routes/sccm-software-center").then((m) => ({ default: m.Component })),
+  import("@/app/routes/sccm-software-center").then((m) => ({
+    default: m.Component,
+  }))
 );
 const AiDiagnosticsRoute = React.lazy(() =>
-  import("@/app/routes/ai-diagnostics").then((m) => ({ default: m.Component })),
+  import("@/app/routes/ai-diagnostics").then((m) => ({ default: m.Component }))
 );
 const FixHistoryRoute = React.lazy(() =>
-  import("@/app/routes/fix-history").then((m) => ({ default: m.Component })),
+  import("@/app/routes/fix-history").then((m) => ({ default: m.Component }))
 );
 const IntegrationsRoute = React.lazy(() =>
-  import("@/app/routes/integrations").then((m) => ({ default: m.Component })),
+  import("@/app/routes/integrations").then((m) => ({ default: m.Component }))
 );
 const TicketsRoute = React.lazy(() =>
-  import("@/app/routes/tickets").then((m) => ({ default: m.Component })),
+  import("@/app/routes/tickets").then((m) => ({ default: m.Component }))
 );
 const CustomWebhooksRoute = React.lazy(() =>
-  import("@/app/routes/custom-webhooks").then((m) => ({ default: m.Component })),
+  import("@/app/routes/custom-webhooks").then((m) => ({ default: m.Component }))
 );
 const SettingsRoute = React.lazy(() =>
-  import("@/app/routes/settings").then((m) => ({ default: m.Component })),
+  import("@/app/routes/settings").then((m) => ({ default: m.Component }))
 );
 
 function ShiroLoadingScreen() {

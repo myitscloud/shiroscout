@@ -30,9 +30,9 @@
 
 /* Links */
 a:focus-visible {
+  text-decoration: underline;
   outline: 2px solid #58a6ff !important;
   outline-offset: 2px !important;
-  text-decoration: underline;
 }
 
 /* Remove default browser focus outlines when not using keyboard */

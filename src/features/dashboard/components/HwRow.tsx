@@ -2,10 +2,10 @@ import { useSs } from "@/features/shell/theme";
 
 // ─── HwRow Component ──────────────────────────────────────────
 interface HwRowProps {
-  label: string;
-  value: string;
-  mono?: boolean;
   highlight?: string;
+  label: string;
+  mono?: boolean;
+  value: string;
 }
 
 export function HwRow({ label, value, mono = true, highlight }: HwRowProps) {

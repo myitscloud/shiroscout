@@ -3,23 +3,29 @@
 // Reusable confirmation dialog for destructive actions (delete, overwrite, etc.).
 // Used via the useConfirm() hook which manages state through a promise-based API.
 
-import React, { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import React, {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useState,
+} from "react";
 import { useSs } from "@/features/shell/theme";
 
 // ─── Types ────────────────────────────────────────────────────
 export interface ConfirmOptions {
-  /** Dialog title */
-  title: string;
-  /** Body message */
-  message: string;
-  /** Confirm button text (default: "Confirm") */
-  confirmLabel?: string;
   /** Cancel button text (default: "Cancel") */
   cancelLabel?: string;
-  /** Severity level affects styling (default: "warning") */
-  severity?: "warning" | "error" | "info";
+  /** Confirm button text (default: "Confirm") */
+  confirmLabel?: string;
   /** Optional destructive label rendered in red alongside the confirm text */
   destructiveLabel?: string;
+  /** Body message */
+  message: string;
+  /** Severity level affects styling (default: "warning") */
+  severity?: "warning" | "error" | "info";
+  /** Dialog title */
+  title: string;
 }
 
 interface PendingConfirm extends ConfirmOptions {
@@ -37,7 +43,9 @@ interface ConfirmProviderProps {
   children: ReactNode;
 }
 
-export function ConfirmProvider({ children }: ConfirmProviderProps): React.ReactElement {
+export function ConfirmProvider({
+  children,
+}: ConfirmProviderProps): React.ReactElement {
   const [pending, setPending] = useState<PendingConfirm | null>(null);
 
   const confirm = useCallback(
@@ -45,7 +53,7 @@ export function ConfirmProvider({ children }: ConfirmProviderProps): React.React
       new Promise<boolean>((resolve) => {
         setPending({ ...options, resolve });
       }),
-    [],
+    []
   );
 
   const handleConfirm = useCallback(() => {
@@ -64,8 +72,8 @@ export function ConfirmProvider({ children }: ConfirmProviderProps): React.React
       {pending && (
         <ConfirmDialog
           {...pending}
-          onConfirm={handleConfirm}
           onCancel={handleCancel}
+          onConfirm={handleConfirm}
         />
       )}
     </ConfirmContext.Provider>
@@ -83,8 +91,8 @@ export function useConfirm(): (options: ConfirmOptions) => Promise<boolean> {
 
 // ─── Dialog Component ─────────────────────────────────────────
 interface ConfirmDialogProps extends ConfirmOptions {
-  onConfirm: () => void;
   onCancel: () => void;
+  onConfirm: () => void;
 }
 
 function ConfirmDialog({
@@ -99,7 +107,10 @@ function ConfirmDialog({
 }: ConfirmDialogProps) {
   const ss = useSs();
   // Map severity to colors
-  const severityStyles: Record<string, { border: string; bg: string; btnBg: string; btnHover: string }> = {
+  const severityStyles: Record<
+    string,
+    { border: string; bg: string; btnBg: string; btnHover: string }
+  > = {
     error: {
       border: ss.badgeErr,
       bg: ss.badgeErrBg,
@@ -131,7 +142,7 @@ function ConfirmDialog({
           position: "fixed",
           inset: 0,
           background: "rgba(0,0,0,0.45)",
-          zIndex: 10000,
+          zIndex: 10_000,
           backdropFilter: "blur(2px)",
         }}
       />
@@ -143,7 +154,7 @@ function ConfirmDialog({
           top: "50%",
           left: "50%",
           transform: "translate(-50%, -50%)",
-          zIndex: 10001,
+          zIndex: 10_001,
           width: 400,
           maxWidth: "calc(100vw - 40px)",
           background: ss.bgSurface,
@@ -211,6 +222,12 @@ function ConfirmDialog({
           <button
             autoFocus
             onClick={onCancel}
+            onMouseEnter={(e) => {
+              (e.currentTarget as HTMLElement).style.background = ss.bgHover;
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLElement).style.background = "transparent";
+            }}
             style={{
               padding: "6px 16px",
               fontSize: 11,
@@ -223,18 +240,18 @@ function ConfirmDialog({
               cursor: "pointer",
               transition: "all .12s",
             }}
-            onMouseEnter={(e) => {
-              (e.currentTarget as HTMLElement).style.background = ss.bgHover;
-            }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLElement).style.background = "transparent";
-            }}
           >
             {cancelLabel}
           </button>
 
           <button
             onClick={onConfirm}
+            onMouseEnter={(e) => {
+              (e.currentTarget as HTMLElement).style.background = btnHover;
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLElement).style.background = btnBg;
+            }}
             style={{
               padding: "6px 16px",
               fontSize: 11,
@@ -246,12 +263,6 @@ function ConfirmDialog({
               color: "#fff",
               cursor: "pointer",
               transition: "all .12s",
-            }}
-            onMouseEnter={(e) => {
-              (e.currentTarget as HTMLElement).style.background = btnHover;
-            }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLElement).style.background = btnBg;
             }}
           >
             {confirmLabel}

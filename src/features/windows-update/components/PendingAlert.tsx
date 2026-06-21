@@ -8,7 +8,7 @@ interface PendingAlertProps {
 
 export function PendingAlert({ pendingCount, updates }: PendingAlertProps) {
   const criticalPending = updates.filter(
-    (u) => u.status === "Pending" && u.severity === "Critical",
+    (u) => u.status === "Pending" && u.severity === "Critical"
   ).length;
 
   return (

@@ -23,12 +23,12 @@ const ACTIVITY_EVENTS = [
 ] as const;
 
 export interface UseIdleTimeoutOptions {
-  /** How long (ms) before the user is considered idle. Default 900000 (15 min). */
-  timeoutMs?: number;
-  /** Called when the idle timeout fires. */
-  onIdle: () => void;
   /** Whether the lock is currently active (pauses timer when true). */
   locked?: boolean;
+  /** Called when the idle timeout fires. */
+  onIdle: () => void;
+  /** How long (ms) before the user is considered idle. Default 900000 (15 min). */
+  timeoutMs?: number;
 }
 
 /**
@@ -48,8 +48,11 @@ export interface UseIdleTimeoutOptions {
  * system data. Resets on any user input (mouse, keyboard, touch, scroll).
  */
 export function useIdleTimeout(options: UseIdleTimeoutOptions) {
-  const { timeoutMs = DEFAULT_IDLE_TIMEOUT_MS, onIdle, locked = false } =
-    options;
+  const {
+    timeoutMs = DEFAULT_IDLE_TIMEOUT_MS,
+    onIdle,
+    locked = false,
+  } = options;
 
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onIdleRef = useRef(onIdle);

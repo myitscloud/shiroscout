@@ -2,8 +2,8 @@ import { ss } from "@/features/shell/theme";
 
 interface CardProps {
   children: React.ReactNode;
-  style?: React.CSSProperties;
   onClick?: (e: React.MouseEvent) => void;
+  style?: React.CSSProperties;
 }
 
 export function Card({ children, style, onClick }: CardProps) {

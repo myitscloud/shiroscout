@@ -1,6 +1,6 @@
-import { Component, type ErrorInfo, type ReactNode } from "react";
-import { Box, Typography, Button, Paper } from "@mui/material";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import { Box, Button, Paper, Typography } from "@mui/material";
+import { Component, type ErrorInfo, type ReactNode } from "react";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -9,11 +9,14 @@ interface ErrorBoundaryProps {
 }
 
 interface ErrorBoundaryState {
-  hasError: boolean;
   error: Error | null;
+  hasError: boolean;
 }
 
-export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+export class ErrorBoundary extends Component<
+  ErrorBoundaryProps,
+  ErrorBoundaryState
+> {
   constructor(props: ErrorBoundaryProps) {
     super(props);
     this.state = { hasError: false, error: null };
@@ -50,17 +53,21 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           }}
         >
           <ErrorOutlineIcon sx={{ fontSize: 64, color: "error.main", mb: 2 }} />
-          <Typography variant="h5" gutterBottom>
+          <Typography gutterBottom variant="h5">
             Something went wrong
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 3, maxWidth: 500, mx: "auto" }}>
+          <Typography
+            color="text.secondary"
+            sx={{ mb: 3, maxWidth: 500, mx: "auto" }}
+            variant="body2"
+          >
             {this.state.error?.message || "An unexpected error occurred."}
           </Typography>
           <Box sx={{ display: "flex", gap: 2, justifyContent: "center" }}>
-            <Button variant="contained" onClick={this.handleReset}>
+            <Button onClick={this.handleReset} variant="contained">
               Try Again
             </Button>
-            <Button variant="outlined" onClick={() => window.location.reload()}>
+            <Button onClick={() => window.location.reload()} variant="outlined">
               Reload Page
             </Button>
           </Box>

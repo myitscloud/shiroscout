@@ -1,8 +1,16 @@
 import { ss } from "@/features/shell/theme";
 
-export type ServiceStatus = "Running" | "Stopped" | "Paused" | "Starting" | "Stopping";
+export type ServiceStatus =
+  | "Running"
+  | "Stopped"
+  | "Paused"
+  | "Starting"
+  | "Stopping";
 
-const STATUS_COLORS: Record<ServiceStatus, { bg: string; color: string; label: string }> = {
+const STATUS_COLORS: Record<
+  ServiceStatus,
+  { bg: string; color: string; label: string }
+> = {
   Running: { bg: ss.badgeOkBg, color: ss.badgeOk, label: "Running" },
   Stopped: { bg: ss.badgeErrBg, color: ss.badgeErr, label: "Stopped" },
   Paused: { bg: ss.badgeWarnBg, color: ss.badgeWarn, label: "Paused" },
@@ -33,7 +41,13 @@ export function ServiceStatusBadge({ status }: ServiceStatusBadgeProps) {
     >
       <span
         aria-hidden="true"
-        style={{ width: 5, height: 5, borderRadius: "50%", background: color, flexShrink: 0 }}
+        style={{
+          width: 5,
+          height: 5,
+          borderRadius: "50%",
+          background: color,
+          flexShrink: 0,
+        }}
       />
       {label}
     </span>

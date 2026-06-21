@@ -4,7 +4,9 @@ interface ModuleMissingBannerProps {
   moduleMissing: boolean;
 }
 
-export function ModuleMissingBanner({ moduleMissing }: ModuleMissingBannerProps) {
+export function ModuleMissingBanner({
+  moduleMissing,
+}: ModuleMissingBannerProps) {
   if (!moduleMissing) {
     return null;
   }

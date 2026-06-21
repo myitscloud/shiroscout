@@ -1,23 +1,28 @@
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
-  getDirectoryContents,
-  getFileInfo,
-  openFileLocation,
-  deleteFile,
   copyFile,
-  moveFile,
+  deleteFile,
   type FileEntry,
   type FileInfoDetail,
+  getDirectoryContents,
+  getFileInfo,
+  moveFile,
+  openFileLocation,
 } from "@/lib/tauri-commands";
-import { formatSize, formatDate, filterEntries, QUICK_ACCESS } from "./file-explorer-utils";
-import { SectionTitle } from "./components/SectionTitle";
-import { Card } from "./components/Card";
 import { ActionBtn } from "./components/ActionBtn";
-import { InputField } from "./components/InputField";
+import { Card } from "./components/Card";
 import { DetailRow } from "./components/DetailRow";
 import { FileIcon } from "./components/FileIcon";
+import { InputField } from "./components/InputField";
+import { SectionTitle } from "./components/SectionTitle";
+import {
+  filterEntries,
+  formatDate,
+  formatSize,
+  QUICK_ACCESS,
+} from "./file-explorer-utils";
 
 export default function FileExplorerPage() {
   const { addLog } = useEnvironment();
@@ -39,33 +44,39 @@ export default function FileExplorerPage() {
   const [confirmMsg, setConfirmMsg] = useState("");
   const [confirmAction, setConfirmAction] = useState<(() => void) | null>(null);
 
-  const loadData = useCallback(async (path: string) => {
-    setLoading(true);
-    setError("");
-    try {
-      const result = await getDirectoryContents(path);
-      setEntries(result);
-    } catch (err) {
-      setError(String(err));
-      addLog("log-err", `File Explorer: ${err}`);
-    } finally {
-      setLoading(false);
-    }
-  }, [addLog]);
+  const loadData = useCallback(
+    async (path: string) => {
+      setLoading(true);
+      setError("");
+      try {
+        const result = await getDirectoryContents(path);
+        setEntries(result);
+      } catch (err) {
+        setError(String(err));
+        addLog("log-err", `File Explorer: ${err}`);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [addLog]
+  );
 
   useEffect(() => {
     loadData(currentPath);
   }, [currentPath, loadData]);
 
-  const navigateTo = useCallback((path: string) => {
-    const newHistory = history.slice(0, historyIdx + 1);
-    newHistory.push(path);
-    setHistory(newHistory);
-    setHistoryIdx(newHistory.length - 1);
-    setCurrentPath(path);
-    setSelectedEntry(null);
-    setFileInfo(null);
-  }, [history, historyIdx]);
+  const navigateTo = useCallback(
+    (path: string) => {
+      const newHistory = history.slice(0, historyIdx + 1);
+      newHistory.push(path);
+      setHistory(newHistory);
+      setHistoryIdx(newHistory.length - 1);
+      setCurrentPath(path);
+      setSelectedEntry(null);
+      setFileInfo(null);
+    },
+    [history, historyIdx]
+  );
 
   const goBack = useCallback(() => {
     if (historyIdx > 0) {
@@ -88,7 +99,9 @@ export default function FileExplorerPage() {
   }, [history, historyIdx]);
 
   const goUp = useCallback(() => {
-    const normalized = currentPath.endsWith("\\") ? currentPath.slice(0, -1) : currentPath;
+    const normalized = currentPath.endsWith("\\")
+      ? currentPath.slice(0, -1)
+      : currentPath;
     const lastSep = normalized.lastIndexOf("\\");
     if (lastSep > 0) {
       navigateTo(normalized.slice(0, lastSep + 1));
@@ -97,31 +110,37 @@ export default function FileExplorerPage() {
     }
   }, [currentPath, navigateTo]);
 
-  const openEntry = useCallback((entry: FileEntry) => {
-    if (entry.isDir) {
-      const newPath = currentPath.endsWith("\\")
-        ? `${currentPath}${entry.name}`
-        : `${currentPath}\\${entry.name}`;
-      navigateTo(newPath);
-    }
-  }, [currentPath, navigateTo]);
+  const openEntry = useCallback(
+    (entry: FileEntry) => {
+      if (entry.isDir) {
+        const newPath = currentPath.endsWith("\\")
+          ? `${currentPath}${entry.name}`
+          : `${currentPath}\\${entry.name}`;
+        navigateTo(newPath);
+      }
+    },
+    [currentPath, navigateTo]
+  );
 
-  const showFileInfo = useCallback(async (entry: FileEntry) => {
-    setSelectedEntry(entry);
-    setInfoLoading(true);
-    try {
-      const fullPath = currentPath.endsWith("\\")
-        ? `${currentPath}${entry.name}`
-        : `${currentPath}\\${entry.name}`;
-      const info = await getFileInfo(fullPath);
-      setFileInfo(info);
-    } catch (err) {
-      setError(String(err));
-      addLog("log-err", `File info failed: ${err}`);
-    } finally {
-      setInfoLoading(false);
-    }
-  }, [currentPath, addLog]);
+  const showFileInfo = useCallback(
+    async (entry: FileEntry) => {
+      setSelectedEntry(entry);
+      setInfoLoading(true);
+      try {
+        const fullPath = currentPath.endsWith("\\")
+          ? `${currentPath}${entry.name}`
+          : `${currentPath}\\${entry.name}`;
+        const info = await getFileInfo(fullPath);
+        setFileInfo(info);
+      } catch (err) {
+        setError(String(err));
+        addLog("log-err", `File info failed: ${err}`);
+      } finally {
+        setInfoLoading(false);
+      }
+    },
+    [currentPath, addLog]
+  );
 
   const handleOpenInExplorer = useCallback(async () => {
     try {
@@ -133,47 +152,56 @@ export default function FileExplorerPage() {
     }
   }, [currentPath, addLog]);
 
-  const confirmDeleteEntry = useCallback((entry: FileEntry) => {
-    const type = entry.isDir ? "folder" : "file";
-    setConfirmMsg(`Delete ${type} "${entry.name}"?`);
-    setConfirmAction(() => async () => {
-      try {
-        const fullPath = currentPath.endsWith("\\")
-          ? `${currentPath}${entry.name}`
-          : `${currentPath}\\${entry.name}`;
-        await deleteFile(fullPath);
-        addLog("log-ok", `Deleted: ${entry.name}`);
-        loadData(currentPath);
-        setSelectedEntry(null);
-        setFileInfo(null);
-      } catch (err) {
-        setError(String(err));
-        addLog("log-err", `Delete failed: ${err}`);
-      }
-      setConfirmAction(null);
-      setConfirmMsg("");
-    });
-  }, [currentPath, addLog, loadData]);
+  const confirmDeleteEntry = useCallback(
+    (entry: FileEntry) => {
+      const type = entry.isDir ? "folder" : "file";
+      setConfirmMsg(`Delete ${type} "${entry.name}"?`);
+      setConfirmAction(() => async () => {
+        try {
+          const fullPath = currentPath.endsWith("\\")
+            ? `${currentPath}${entry.name}`
+            : `${currentPath}\\${entry.name}`;
+          await deleteFile(fullPath);
+          addLog("log-ok", `Deleted: ${entry.name}`);
+          loadData(currentPath);
+          setSelectedEntry(null);
+          setFileInfo(null);
+        } catch (err) {
+          setError(String(err));
+          addLog("log-err", `Delete failed: ${err}`);
+        }
+        setConfirmAction(null);
+        setConfirmMsg("");
+      });
+    },
+    [currentPath, addLog, loadData]
+  );
 
-  const openCopyDialog = useCallback((entry: FileEntry) => {
-    const fullPath = currentPath.endsWith("\\")
-      ? `${currentPath}${entry.name}`
-      : `${currentPath}\\${entry.name}`;
-    setTransferSource(fullPath);
-    setTransferDest("");
-    setTransferMode("copy");
-    setShowTransferDialog(true);
-  }, [currentPath]);
+  const openCopyDialog = useCallback(
+    (entry: FileEntry) => {
+      const fullPath = currentPath.endsWith("\\")
+        ? `${currentPath}${entry.name}`
+        : `${currentPath}\\${entry.name}`;
+      setTransferSource(fullPath);
+      setTransferDest("");
+      setTransferMode("copy");
+      setShowTransferDialog(true);
+    },
+    [currentPath]
+  );
 
-  const openMoveDialog = useCallback((entry: FileEntry) => {
-    const fullPath = currentPath.endsWith("\\")
-      ? `${currentPath}${entry.name}`
-      : `${currentPath}\\${entry.name}`;
-    setTransferSource(fullPath);
-    setTransferDest("");
-    setTransferMode("move");
-    setShowTransferDialog(true);
-  }, [currentPath]);
+  const openMoveDialog = useCallback(
+    (entry: FileEntry) => {
+      const fullPath = currentPath.endsWith("\\")
+        ? `${currentPath}${entry.name}`
+        : `${currentPath}\\${entry.name}`;
+      setTransferSource(fullPath);
+      setTransferDest("");
+      setTransferMode("move");
+      setShowTransferDialog(true);
+    },
+    [currentPath]
+  );
 
   const executeTransfer = useCallback(async () => {
     if (!transferDest) {
@@ -194,7 +222,14 @@ export default function FileExplorerPage() {
       setError(String(err));
       addLog("log-err", `Transfer failed: ${err}`);
     }
-  }, [transferSource, transferDest, transferMode, currentPath, addLog, loadData]);
+  }, [
+    transferSource,
+    transferDest,
+    transferMode,
+    currentPath,
+    addLog,
+    loadData,
+  ]);
 
   const filteredEntries = filterEntries(entries, searchQuery);
 
@@ -217,8 +252,22 @@ export default function FileExplorerPage() {
       </div>
 
       <Card style={{ marginBottom: 12, padding: "8px 12px" }}>
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ fontSize: 10, color: ss.textMuted, fontWeight: 600, marginRight: 4 }}>
+        <div
+          style={{
+            display: "flex",
+            gap: 6,
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+        >
+          <span
+            style={{
+              fontSize: 10,
+              color: ss.textMuted,
+              fontWeight: 600,
+              marginRight: 4,
+            }}
+          >
             QUICK ACCESS:
           </span>
           {QUICK_ACCESS.map((q) => (
@@ -233,21 +282,43 @@ export default function FileExplorerPage() {
       </Card>
 
       <Card style={{ marginBottom: 12, padding: "8px 12px" }}>
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-          <ActionBtn label="← Back" onClick={goBack} disabled={historyIdx <= 0} />
-          <ActionBtn label="→ Forward" onClick={goForward} disabled={historyIdx >= history.length - 1} />
+        <div
+          style={{
+            display: "flex",
+            gap: 6,
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+        >
+          <ActionBtn
+            disabled={historyIdx <= 0}
+            label="← Back"
+            onClick={goBack}
+          />
+          <ActionBtn
+            disabled={historyIdx >= history.length - 1}
+            label="→ Forward"
+            onClick={goForward}
+          />
           <ActionBtn label="↑ Up" onClick={goUp} />
-          <ActionBtn label="Open in Explorer" onClick={handleOpenInExplorer} variant="primary" />
+          <ActionBtn
+            label="Open in Explorer"
+            onClick={handleOpenInExplorer}
+            variant="primary"
+          />
           <div style={{ flex: 1, minWidth: 200 }}>
             <InputField
-              value={currentPath}
               onChange={(v) => setCurrentPath(v)}
               placeholder="C:\..."
+              value={currentPath}
             />
           </div>
-          <ActionBtn label="Go" onClick={() => loadData(currentPath)} variant="primary" />
+          <ActionBtn
+            label="Go"
+            onClick={() => loadData(currentPath)}
+            variant="primary"
+          />
           <input
-            value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter..."
             style={{
@@ -261,6 +332,7 @@ export default function FileExplorerPage() {
               outline: "none",
               width: 140,
             }}
+            value={searchQuery}
           />
         </div>
       </Card>
@@ -273,14 +345,23 @@ export default function FileExplorerPage() {
             background: "rgba(248,81,73,.08)",
           }}
         >
-          <div style={{ fontSize: 11, color: "#f85149", fontFamily: ss.fontMono }}>
+          <div
+            style={{ fontSize: 11, color: "#f85149", fontFamily: ss.fontMono }}
+          >
             {error}
           </div>
         </Card>
       )}
 
       {loading && (
-        <div style={{ textAlign: "center", padding: 40, fontSize: 12, color: ss.textMuted }}>
+        <div
+          style={{
+            textAlign: "center",
+            padding: 40,
+            fontSize: 12,
+            color: ss.textMuted,
+          }}
+        >
           Loading…
         </div>
       )}
@@ -318,7 +399,14 @@ export default function FileExplorerPage() {
               <span style={{ width: 80, textAlign: "right" }}>Actions</span>
             </div>
             {filteredEntries.length === 0 ? (
-              <div style={{ fontSize: 11, color: ss.textMuted, padding: 16, textAlign: "center" }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textMuted,
+                  padding: 16,
+                  textAlign: "center",
+                }}
+              >
                 (empty directory)
               </div>
             ) : (
@@ -326,6 +414,26 @@ export default function FileExplorerPage() {
                 {filteredEntries.map((entry) => (
                   <div
                     key={entry.name}
+                    onClick={() => {
+                      if (entry.isDir) {
+                        openEntry(entry);
+                      } else {
+                        showFileInfo(entry);
+                      }
+                    }}
+                    onDoubleClick={() => entry.isDir && openEntry(entry)}
+                    onMouseEnter={(e) => {
+                      if (selectedEntry?.name !== entry.name) {
+                        (e.currentTarget as HTMLElement).style.background =
+                          ss.bgHover;
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (selectedEntry?.name !== entry.name) {
+                        (e.currentTarget as HTMLElement).style.background =
+                          "transparent";
+                      }
+                    }}
                     style={{
                       display: "flex",
                       alignItems: "center",
@@ -336,45 +444,69 @@ export default function FileExplorerPage() {
                       fontSize: 11,
                       fontFamily: ss.fontMono,
                       color: ss.textPrimary,
-                      background: selectedEntry?.name === entry.name ? ss.bgActive : "transparent",
+                      background:
+                        selectedEntry?.name === entry.name
+                          ? ss.bgActive
+                          : "transparent",
                       transition: "background .1s",
                     }}
-                    onMouseEnter={(e) => {
-                      if (selectedEntry?.name !== entry.name) {
-                        (e.currentTarget as HTMLElement).style.background = ss.bgHover;
-                      }
-                    }}
-                    onMouseLeave={(e) => {
-                      if (selectedEntry?.name !== entry.name) {
-                        (e.currentTarget as HTMLElement).style.background = "transparent";
-                      }
-                    }}
-                    onClick={() => {
-                      if (entry.isDir) {
-                        openEntry(entry);
-                      } else {
-                        showFileInfo(entry);
-                      }
-                    }}
-                    onDoubleClick={() => entry.isDir && openEntry(entry)}
                   >
                     <FileIcon entry={entry} />
-                    <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <span
+                      style={{
+                        flex: 1,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
                       {entry.name}
                     </span>
-                    <span style={{ width: 80, textAlign: "right", color: ss.textMuted, fontSize: 10 }}>
+                    <span
+                      style={{
+                        width: 80,
+                        textAlign: "right",
+                        color: ss.textMuted,
+                        fontSize: 10,
+                      }}
+                    >
                       {entry.isDir ? "—" : formatSize(entry.sizeBytes)}
                     </span>
-                    <span style={{ width: 140, textAlign: "right", color: ss.textMuted, fontSize: 10 }}>
+                    <span
+                      style={{
+                        width: 140,
+                        textAlign: "right",
+                        color: ss.textMuted,
+                        fontSize: 10,
+                      }}
+                    >
                       {formatDate(entry.lastModified)}
                     </span>
                     <div
-                      style={{ width: 80, display: "flex", gap: 4, justifyContent: "flex-end" }}
                       onClick={(e) => e.stopPropagation()}
+                      style={{
+                        width: 80,
+                        display: "flex",
+                        gap: 4,
+                        justifyContent: "flex-end",
+                      }}
                     >
-                      <ActionBtn label="📋" onClick={() => openCopyDialog(entry)} title="Copy" />
-                      <ActionBtn label="✂" onClick={() => openMoveDialog(entry)} title="Move" />
-                      <ActionBtn label="🗑" onClick={() => confirmDeleteEntry(entry)} variant="danger" title="Delete" />
+                      <ActionBtn
+                        label="📋"
+                        onClick={() => openCopyDialog(entry)}
+                        title="Copy"
+                      />
+                      <ActionBtn
+                        label="✂"
+                        onClick={() => openMoveDialog(entry)}
+                        title="Move"
+                      />
+                      <ActionBtn
+                        label="🗑"
+                        onClick={() => confirmDeleteEntry(entry)}
+                        title="Delete"
+                        variant="danger"
+                      />
                     </div>
                   </div>
                 ))}
@@ -395,55 +527,110 @@ export default function FileExplorerPage() {
             >
               Properties
             </div>
-            {!selectedEntry ? (
+            {selectedEntry ? (
+              infoLoading ? (
+                <div style={{ fontSize: 11, color: ss.textMuted, padding: 8 }}>
+                  Loading…
+                </div>
+              ) : fileInfo ? (
+                <div
+                  style={{ display: "flex", flexDirection: "column", gap: 8 }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      marginBottom: 4,
+                    }}
+                  >
+                    <FileIcon
+                      entry={{
+                        ...fileInfo,
+                        isDir: fileInfo.isDir,
+                        sizeBytes: fileInfo.sizeBytes,
+                        lastModified: fileInfo.lastModified,
+                        attributes: fileInfo.attributes,
+                      }}
+                    />
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: ss.textPrimary,
+                        wordBreak: "break-all",
+                      }}
+                    >
+                      {fileInfo.name}
+                    </span>
+                  </div>
+                  <div style={{ height: 1, background: ss.border }} />
+                  <DetailRow
+                    label="Type"
+                    value={
+                      fileInfo.isDir
+                        ? "File folder"
+                        : `${fileInfo.extension.toUpperCase()} file`
+                    }
+                  />
+                  <DetailRow label="Size" value={fileInfo.sizeDisplay} />
+                  <DetailRow label="Path" value={fileInfo.fullPath} />
+                  <DetailRow label="Owner" value={fileInfo.owner} />
+                  <DetailRow label="Attributes" value={fileInfo.attributes} />
+                  <DetailRow
+                    label="Created"
+                    value={formatDate(fileInfo.created)}
+                  />
+                  <DetailRow
+                    label="Modified"
+                    value={formatDate(fileInfo.lastModified)}
+                  />
+                  <DetailRow
+                    label="Accessed"
+                    value={formatDate(fileInfo.lastAccessed)}
+                  />
+                  <div style={{ height: 1, background: ss.border }} />
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <ActionBtn
+                      label="Open in Explorer"
+                      onClick={async () => {
+                        try {
+                          await openFileLocation(fileInfo.fullPath);
+                          addLog("log-ok", `Opened: ${fileInfo.fullPath}`);
+                        } catch (err) {
+                          setError(String(err));
+                        }
+                      }}
+                      variant="primary"
+                    />
+                    <ActionBtn
+                      label="Copy"
+                      onClick={() => openCopyDialog(selectedEntry!)}
+                    />
+                    <ActionBtn
+                      label="Move"
+                      onClick={() => openMoveDialog(selectedEntry!)}
+                    />
+                    <ActionBtn
+                      label="Delete"
+                      onClick={() => confirmDeleteEntry(selectedEntry!)}
+                      variant="danger"
+                    />
+                  </div>
+                </div>
+              ) : null
+            ) : (
               <div style={{ fontSize: 11, color: ss.textMuted, padding: 8 }}>
                 Click a file to view properties
               </div>
-            ) : infoLoading ? (
-              <div style={{ fontSize: 11, color: ss.textMuted, padding: 8 }}>Loading…</div>
-            ) : fileInfo ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                  <FileIcon entry={{ ...fileInfo, isDir: fileInfo.isDir, sizeBytes: fileInfo.sizeBytes, lastModified: fileInfo.lastModified, attributes: fileInfo.attributes }} />
-                  <span style={{ fontSize: 12, fontWeight: 600, color: ss.textPrimary, wordBreak: "break-all" }}>
-                    {fileInfo.name}
-                  </span>
-                </div>
-                <div style={{ height: 1, background: ss.border }} />
-                <DetailRow label="Type" value={fileInfo.isDir ? "File folder" : `${fileInfo.extension.toUpperCase()} file`} />
-                <DetailRow label="Size" value={fileInfo.sizeDisplay} />
-                <DetailRow label="Path" value={fileInfo.fullPath} />
-                <DetailRow label="Owner" value={fileInfo.owner} />
-                <DetailRow label="Attributes" value={fileInfo.attributes} />
-                <DetailRow label="Created" value={formatDate(fileInfo.created)} />
-                <DetailRow label="Modified" value={formatDate(fileInfo.lastModified)} />
-                <DetailRow label="Accessed" value={formatDate(fileInfo.lastAccessed)} />
-                <div style={{ height: 1, background: ss.border }} />
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <ActionBtn
-                    label="Open in Explorer"
-                    onClick={async () => {
-                      try {
-                        await openFileLocation(fileInfo.fullPath);
-                        addLog("log-ok", `Opened: ${fileInfo.fullPath}`);
-                      } catch (err) {
-                        setError(String(err));
-                      }
-                    }}
-                    variant="primary"
-                  />
-                  <ActionBtn label="Copy" onClick={() => openCopyDialog(selectedEntry!)} />
-                  <ActionBtn label="Move" onClick={() => openMoveDialog(selectedEntry!)} />
-                  <ActionBtn label="Delete" onClick={() => confirmDeleteEntry(selectedEntry!)} variant="danger" />
-                </div>
-              </div>
-            ) : null}
+            )}
           </Card>
         </div>
       )}
 
       {showTransferDialog && (
         <div
+          onClick={() => setShowTransferDialog(false)}
           style={{
             position: "fixed",
             inset: 0,
@@ -453,17 +640,44 @@ export default function FileExplorerPage() {
             justifyContent: "center",
             zIndex: 9999,
           }}
-          onClick={() => setShowTransferDialog(false)}
         >
-          <Card style={{ width: 520 }} onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-            <SectionTitle>{transferMode === "copy" ? "Copy" : "Move"}</SectionTitle>
+          <Card
+            onClick={(e: React.MouseEvent) => e.stopPropagation()}
+            style={{ width: 520 }}
+          >
+            <SectionTitle>
+              {transferMode === "copy" ? "Copy" : "Move"}
+            </SectionTitle>
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <InputField label="Source" value={transferSource} onChange={setTransferSource} />
-              <InputField label="Destination" value={transferDest} onChange={setTransferDest} placeholder="C:\Destination\Path" />
+              <InputField
+                label="Source"
+                onChange={setTransferSource}
+                value={transferSource}
+              />
+              <InputField
+                label="Destination"
+                onChange={setTransferDest}
+                placeholder="C:\Destination\Path"
+                value={transferDest}
+              />
             </div>
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
-              <ActionBtn label="Cancel" onClick={() => setShowTransferDialog(false)} />
-              <ActionBtn label={transferMode === "copy" ? "Copy" : "Move"} onClick={executeTransfer} variant="primary" />
+            <div
+              style={{
+                display: "flex",
+                gap: 8,
+                justifyContent: "flex-end",
+                marginTop: 16,
+              }}
+            >
+              <ActionBtn
+                label="Cancel"
+                onClick={() => setShowTransferDialog(false)}
+              />
+              <ActionBtn
+                label={transferMode === "copy" ? "Copy" : "Move"}
+                onClick={executeTransfer}
+                variant="primary"
+              />
             </div>
           </Card>
         </div>
@@ -471,6 +685,10 @@ export default function FileExplorerPage() {
 
       {confirmMsg && (
         <div
+          onClick={() => {
+            setConfirmMsg("");
+            setConfirmAction(null);
+          }}
           style={{
             position: "fixed",
             inset: 0,
@@ -480,18 +698,45 @@ export default function FileExplorerPage() {
             justifyContent: "center",
             zIndex: 9999,
           }}
-          onClick={() => { setConfirmMsg(""); setConfirmAction(null); }}
         >
-          <Card style={{ width: 400 }} onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: ss.textPrimary, marginBottom: 12 }}>
+          <Card
+            onClick={(e: React.MouseEvent) => e.stopPropagation()}
+            style={{ width: 400 }}
+          >
+            <div
+              style={{
+                fontSize: 13,
+                fontWeight: 600,
+                color: ss.textPrimary,
+                marginBottom: 12,
+              }}
+            >
               Confirm
             </div>
-            <div style={{ fontSize: 12, color: ss.textSecondary, marginBottom: 16 }}>
+            <div
+              style={{
+                fontSize: 12,
+                color: ss.textSecondary,
+                marginBottom: 16,
+              }}
+            >
               {confirmMsg}
             </div>
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <ActionBtn label="Cancel" onClick={() => { setConfirmMsg(""); setConfirmAction(null); }} />
-              <ActionBtn label="Confirm" onClick={() => confirmAction?.()} variant="danger" />
+            <div
+              style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}
+            >
+              <ActionBtn
+                label="Cancel"
+                onClick={() => {
+                  setConfirmMsg("");
+                  setConfirmAction(null);
+                }}
+              />
+              <ActionBtn
+                label="Confirm"
+                onClick={() => confirmAction?.()}
+                variant="danger"
+              />
             </div>
           </Card>
         </div>

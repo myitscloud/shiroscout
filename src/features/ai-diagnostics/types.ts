@@ -66,10 +66,10 @@ export interface Conversation {
 }
 
 export interface LevelMeta {
-  color: string;
+  autoRun: boolean;
   bg: string;
   border: string;
-  label: string;
+  color: string;
   desc: string;
-  autoRun: boolean;
+  label: string;
 }

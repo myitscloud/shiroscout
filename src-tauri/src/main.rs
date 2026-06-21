@@ -26,6 +26,7 @@ mod session_recorder;
 mod discovery;
 mod credentials;
 mod scan;
+mod dashboard_native;
 
 
 use ps::{PsOptions, PsResult};
@@ -2744,6 +2745,7 @@ Write-Output "PS_WARMUP_OK""#;
             gp_list_logon_scripts,
             gp_check_domain_shares,
             // â”€â”€ Commands from commands.rs (system queries) â”€â”€
+            commands::fetch_local_dashboard,
             commands::get_dashboard_stats,
             commands::get_dashboard_issues,
             commands::get_processes,

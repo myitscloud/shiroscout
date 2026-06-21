@@ -4,20 +4,20 @@
 // View drives, partitions, SMART data, and BitLocker status.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/common";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import { exportToCsv } from "@/lib/export-utils";
 import {
+  type BitlockerVolume,
+  type DiskPartition,
+  type DriveInfo,
+  getBitlockerStatus,
+  getDiskPartitions,
   getDrives,
   getSmartData,
-  getDiskPartitions,
-  getBitlockerStatus,
-  type DriveInfo,
-  type DiskPartition,
-  type BitlockerVolume,
 } from "@/lib/tauri-commands";
 import type { SmartData } from "@/types/tauri-types";
-import { TableSkeleton } from "@/components/common";
-import { exportToCsv } from "@/lib/export-utils";
 
 // ─── Types ────────────────────────────────────────────────────
 
@@ -98,9 +98,16 @@ function HealthBadge({ health }: { health: string }) {
   let bg: string;
   let color: string;
 
-  if (isGood) { bg = ss.badgeOkBg; color = ss.badgeOk; }
-  else if (isWarn) { bg = ss.badgeWarnBg; color = ss.badgeWarn; }
-  else { bg = ss.badgeErrBg; color = ss.badgeErr; }
+  if (isGood) {
+    bg = ss.badgeOkBg;
+    color = ss.badgeOk;
+  } else if (isWarn) {
+    bg = ss.badgeWarnBg;
+    color = ss.badgeWarn;
+  } else {
+    bg = ss.badgeErrBg;
+    color = ss.badgeErr;
+  }
 
   return (
     <span
@@ -136,7 +143,11 @@ function EncryptionBadge({ pct }: { pct: number }) {
   const isPartial = pct > 0;
   const bg = isFull ? ss.badgeOkBg : isPartial ? ss.badgeWarnBg : ss.badgeErrBg;
   const color = isFull ? ss.badgeOk : isPartial ? ss.badgeWarn : ss.badgeErr;
-  const label = isFull ? "Encrypted" : isPartial ? `${pct.toFixed(0)}%` : "None";
+  const label = isFull
+    ? "Encrypted"
+    : isPartial
+      ? `${pct.toFixed(0)}%`
+      : "None";
 
   return (
     <span
@@ -195,7 +206,10 @@ export default function DeviceManagerPage() {
       setPartitions(p);
       setSmartData(s as unknown as SmartData);
       setBitlocker(b);
-      addLog("log-info", `Device Manager loaded: ${d.length} drives, ${p.length} partitions, ${b.length} BitLocker volumes`);
+      addLog(
+        "log-info",
+        `Device Manager loaded: ${d.length} drives, ${p.length} partitions, ${b.length} BitLocker volumes`
+      );
     } catch (err) {
       const msg = String(err);
       setError(msg);
@@ -214,8 +228,12 @@ export default function DeviceManagerPage() {
   const stats = useMemo(() => {
     const totalGB = drives.reduce((s, d) => s + d.totalGB, 0);
     const usedGB = drives.reduce((s, d) => s + d.usedGB, 0);
-    const healthy = drives.filter((d) => d.health === "Good" || d.health === "OK").length;
-    const encrypted = bitlocker.filter((b) => b.EncryptionPercentage >= 99.9).length;
+    const healthy = drives.filter(
+      (d) => d.health === "Good" || d.health === "OK"
+    ).length;
+    const encrypted = bitlocker.filter(
+      (b) => b.EncryptionPercentage >= 99.9
+    ).length;
     return { totalGB, usedGB, healthy, encrypted, total: drives.length };
   }, [drives, bitlocker]);
 
@@ -239,7 +257,7 @@ export default function DeviceManagerPage() {
             d.label.toLowerCase().includes(q) ||
             d.type.toLowerCase().includes(q) ||
             d.filesystem.toLowerCase().includes(q) ||
-            d.health.toLowerCase().includes(q),
+            d.health.toLowerCase().includes(q)
         )
       : drives;
   }, [drives, search]);
@@ -250,7 +268,7 @@ export default function DeviceManagerPage() {
       ? partitions.filter(
           (p) =>
             (p.DriveLetter || "").toLowerCase().includes(q) ||
-            p.Type.toLowerCase().includes(q),
+            p.Type.toLowerCase().includes(q)
         )
       : partitions;
   }, [partitions, search]);
@@ -261,7 +279,7 @@ export default function DeviceManagerPage() {
       ? bitlocker.filter(
           (v) =>
             v.MountPoint.toLowerCase().includes(q) ||
-            (v.EncryptionMethod || "").toLowerCase().includes(q),
+            (v.EncryptionMethod || "").toLowerCase().includes(q)
         )
       : bitlocker;
   }, [bitlocker, search]);
@@ -281,7 +299,7 @@ export default function DeviceManagerPage() {
             Filesystem: d.filesystem,
             Health: d.health,
           })),
-          "drives.csv",
+          "drives.csv"
         );
         break;
       case "partitions":
@@ -294,7 +312,7 @@ export default function DeviceManagerPage() {
             System: p.IsSystem ? "Yes" : "No",
             Hidden: p.IsHidden ? "Yes" : "No",
           })),
-          "partitions.csv",
+          "partitions.csv"
         );
         break;
       case "smart":
@@ -303,7 +321,7 @@ export default function DeviceManagerPage() {
             Attribute: key,
             Value: String(val),
           })),
-          "smart-data.csv",
+          "smart-data.csv"
         );
         break;
       case "bitlocker":
@@ -314,14 +332,13 @@ export default function DeviceManagerPage() {
             "Encryption Method": v.EncryptionMethod || "Unknown",
             "Protection Status": v.ProtectionStatus === 1 ? "On" : "Off",
           })),
-          "bitlocker.csv",
+          "bitlocker.csv"
         );
         break;
     }
   }, [tab, drives, partitions, smartData, bitlocker]);
 
   // ── Render ─────────────────────────────────────────────────
-
 
   return (
     <div
@@ -369,11 +386,23 @@ export default function DeviceManagerPage() {
           flexWrap: "wrap",
         }}
       >
-        <StatBox label="Drives" value={stats.total} color={ss.textPrimary} />
-        <StatBox label="Total Capacity" value={`${stats.totalGB.toFixed(0)} GB`} color={ss.textPrimary} />
-        <StatBox label="Used" value={`${stats.usedGB.toFixed(0)} GB`} color={ss.badgeWarn} />
-        <StatBox label="Healthy" value={stats.healthy} color={ss.badgeOk} />
-        <StatBox label="Encrypted" value={stats.encrypted} color={ss.badgeInfo} />
+        <StatBox color={ss.textPrimary} label="Drives" value={stats.total} />
+        <StatBox
+          color={ss.textPrimary}
+          label="Total Capacity"
+          value={`${stats.totalGB.toFixed(0)} GB`}
+        />
+        <StatBox
+          color={ss.badgeWarn}
+          label="Used"
+          value={`${stats.usedGB.toFixed(0)} GB`}
+        />
+        <StatBox color={ss.badgeOk} label="Healthy" value={stats.healthy} />
+        <StatBox
+          color={ss.badgeInfo}
+          label="Encrypted"
+          value={stats.encrypted}
+        />
       </div>
 
       {/* Tab bar */}
@@ -397,7 +426,10 @@ export default function DeviceManagerPage() {
               fontWeight: tab === t.key ? 600 : 400,
               background: "transparent",
               border: "none",
-              borderBottom: tab === t.key ? `2px solid ${ss.accentBlue}` : "2px solid transparent",
+              borderBottom:
+                tab === t.key
+                  ? `2px solid ${ss.accentBlue}`
+                  : "2px solid transparent",
               color: tab === t.key ? ss.accentBlue : ss.textSecondary,
               cursor: "pointer",
               transition: "all .12s",
@@ -441,7 +473,6 @@ export default function DeviceManagerPage() {
         >
           Refresh
         </button>
-
       </div>
 
       {/* Search */}
@@ -451,7 +482,13 @@ export default function DeviceManagerPage() {
           height="12"
           stroke={ss.textMuted}
           strokeWidth="2"
-          style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}
+          style={{
+            position: "absolute",
+            left: 8,
+            top: "50%",
+            transform: "translateY(-50%)",
+            pointerEvents: "none",
+          }}
           viewBox="0 0 24 24"
           width="12"
         >
@@ -459,7 +496,6 @@ export default function DeviceManagerPage() {
           <line x1="21" x2="16.65" y1="21" y2="16.65" />
         </svg>
         <input
-          value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={`Search ${tab}…`}
           style={{
@@ -474,6 +510,7 @@ export default function DeviceManagerPage() {
             outline: "none",
             boxSizing: "border-box",
           }}
+          value={search}
         />
       </div>
 
@@ -498,7 +535,7 @@ export default function DeviceManagerPage() {
       {/* Loading state */}
       {loading && (
         <div style={{ padding: "20px 0" }}>
-          <TableSkeleton rows={6} columns={5} />
+          <TableSkeleton columns={5} rows={6} />
         </div>
       )}
 
@@ -507,18 +544,33 @@ export default function DeviceManagerPage() {
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {filteredDrives.length === 0 ? (
             <Card>
-              <div style={{ fontSize: 11, color: ss.textMuted, textAlign: "center", padding: "20px 0" }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textMuted,
+                  textAlign: "center",
+                  padding: "20px 0",
+                }}
+              >
                 {search ? "No drives match your search." : "No drives found."}
               </div>
             </Card>
           ) : (
             filteredDrives.map((drive, i) => {
-              const usedPct = drive.totalGB > 0 ? (drive.usedGB / drive.totalGB) * 100 : 0;
-              const barColor = usedPct > 90 ? ss.badgeErr : usedPct > 75 ? ss.badgeWarn : ss.badgeOk;
+              const usedPct =
+                drive.totalGB > 0 ? (drive.usedGB / drive.totalGB) * 100 : 0;
+              const barColor =
+                usedPct > 90
+                  ? ss.badgeErr
+                  : usedPct > 75
+                    ? ss.badgeWarn
+                    : ss.badgeOk;
 
               return (
                 <Card key={i} style={{ padding: 12 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <div
+                    style={{ display: "flex", alignItems: "center", gap: 12 }}
+                  >
                     {/* Drive letter */}
                     <div
                       style={{
@@ -541,14 +593,35 @@ export default function DeviceManagerPage() {
 
                     {/* Details */}
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: ss.textPrimary, fontFamily: ss.fontMono }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                          marginBottom: 4,
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: ss.textPrimary,
+                            fontFamily: ss.fontMono,
+                          }}
+                        >
                           {drive.label || drive.letter}
                         </span>
                         <HealthBadge health={drive.health} />
                       </div>
-                      <div style={{ fontSize: 10, color: ss.textMuted, marginBottom: 6 }}>
-                        {drive.type} &middot; {drive.filesystem} &middot; {drive.totalGB.toFixed(1)} GB total
+                      <div
+                        style={{
+                          fontSize: 10,
+                          color: ss.textMuted,
+                          marginBottom: 6,
+                        }}
+                      >
+                        {drive.type} &middot; {drive.filesystem} &middot;{" "}
+                        {drive.totalGB.toFixed(1)} GB total
                       </div>
 
                       {/* Usage bar */}
@@ -570,8 +643,15 @@ export default function DeviceManagerPage() {
                           }}
                         />
                       </div>
-                      <div style={{ fontSize: 9, color: ss.textMuted, marginTop: 2 }}>
-                        {drive.usedGB.toFixed(1)} GB used ({usedPct.toFixed(0)}%)
+                      <div
+                        style={{
+                          fontSize: 9,
+                          color: ss.textMuted,
+                          marginTop: 2,
+                        }}
+                      >
+                        {drive.usedGB.toFixed(1)} GB used ({usedPct.toFixed(0)}
+                        %)
                       </div>
                     </div>
                   </div>
@@ -587,21 +667,90 @@ export default function DeviceManagerPage() {
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {filteredPartitions.length === 0 ? (
             <Card>
-              <div style={{ fontSize: 11, color: ss.textMuted, textAlign: "center", padding: "20px 0" }}>
-                {search ? "No partitions match your search." : "No partition data available."}
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textMuted,
+                  textAlign: "center",
+                  padding: "20px 0",
+                }}
+              >
+                {search
+                  ? "No partitions match your search."
+                  : "No partition data available."}
               </div>
             </Card>
           ) : (
             <Card style={{ padding: 0, overflow: "hidden" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
+              <table
+                style={{
+                  width: "100%",
+                  borderCollapse: "collapse",
+                  fontSize: 11,
+                }}
+              >
                 <thead>
-                  <tr style={{ background: ss.bgActive, fontSize: 10, color: ss.textMuted }}>
-                    <th style={{ padding: "8px 12px", textAlign: "left", fontWeight: 600 }}>Drive</th>
-                    <th style={{ padding: "8px 12px", textAlign: "left", fontWeight: 600 }}>Type</th>
-                    <th style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600 }}>Size (GB)</th>
-                    <th style={{ padding: "8px 12px", textAlign: "center", fontWeight: 600 }}>Boot</th>
-                    <th style={{ padding: "8px 12px", textAlign: "center", fontWeight: 600 }}>System</th>
-                    <th style={{ padding: "8px 12px", textAlign: "center", fontWeight: 600 }}>Hidden</th>
+                  <tr
+                    style={{
+                      background: ss.bgActive,
+                      fontSize: 10,
+                      color: ss.textMuted,
+                    }}
+                  >
+                    <th
+                      style={{
+                        padding: "8px 12px",
+                        textAlign: "left",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Drive
+                    </th>
+                    <th
+                      style={{
+                        padding: "8px 12px",
+                        textAlign: "left",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Type
+                    </th>
+                    <th
+                      style={{
+                        padding: "8px 12px",
+                        textAlign: "right",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Size (GB)
+                    </th>
+                    <th
+                      style={{
+                        padding: "8px 12px",
+                        textAlign: "center",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Boot
+                    </th>
+                    <th
+                      style={{
+                        padding: "8px 12px",
+                        textAlign: "center",
+                        fontWeight: 600,
+                      }}
+                    >
+                      System
+                    </th>
+                    <th
+                      style={{
+                        padding: "8px 12px",
+                        textAlign: "center",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Hidden
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -613,21 +762,50 @@ export default function DeviceManagerPage() {
                         background: i % 2 === 0 ? "transparent" : ss.bgRaised,
                       }}
                     >
-                      <td style={{ padding: "6px 12px", fontFamily: ss.fontMono, color: ss.textPrimary }}>
+                      <td
+                        style={{
+                          padding: "6px 12px",
+                          fontFamily: ss.fontMono,
+                          color: ss.textPrimary,
+                        }}
+                      >
                         {p.DriveLetter || "(no letter)"}
                       </td>
-                      <td style={{ padding: "6px 12px", color: ss.textSecondary }}>{p.Type}</td>
-                      <td style={{ padding: "6px 12px", textAlign: "right", fontFamily: ss.fontMono, color: ss.textPrimary }}>
+                      <td
+                        style={{ padding: "6px 12px", color: ss.textSecondary }}
+                      >
+                        {p.Type}
+                      </td>
+                      <td
+                        style={{
+                          padding: "6px 12px",
+                          textAlign: "right",
+                          fontFamily: ss.fontMono,
+                          color: ss.textPrimary,
+                        }}
+                      >
                         {p.SizeGB.toFixed(1)}
                       </td>
                       <td style={{ padding: "6px 12px", textAlign: "center" }}>
-                        {p.IsBoot ? <span style={{ color: ss.badgeOk }}>Yes</span> : <span style={{ color: ss.textMuted }}>No</span>}
+                        {p.IsBoot ? (
+                          <span style={{ color: ss.badgeOk }}>Yes</span>
+                        ) : (
+                          <span style={{ color: ss.textMuted }}>No</span>
+                        )}
                       </td>
                       <td style={{ padding: "6px 12px", textAlign: "center" }}>
-                        {p.IsSystem ? <span style={{ color: ss.badgeInfo }}>Yes</span> : <span style={{ color: ss.textMuted }}>No</span>}
+                        {p.IsSystem ? (
+                          <span style={{ color: ss.badgeInfo }}>Yes</span>
+                        ) : (
+                          <span style={{ color: ss.textMuted }}>No</span>
+                        )}
                       </td>
                       <td style={{ padding: "6px 12px", textAlign: "center" }}>
-                        {p.IsHidden ? <span style={{ color: ss.badgeWarn }}>Yes</span> : <span style={{ color: ss.textMuted }}>No</span>}
+                        {p.IsHidden ? (
+                          <span style={{ color: ss.badgeWarn }}>Yes</span>
+                        ) : (
+                          <span style={{ color: ss.textMuted }}>No</span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -643,17 +821,53 @@ export default function DeviceManagerPage() {
         <div>
           {Object.keys(smartData ?? {}).length === 0 ? (
             <Card>
-              <div style={{ fontSize: 11, color: ss.textMuted, textAlign: "center", padding: "20px 0" }}>
-                No SMART data available. This may require administrative privileges or a compatible drive.
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textMuted,
+                  textAlign: "center",
+                  padding: "20px 0",
+                }}
+              >
+                No SMART data available. This may require administrative
+                privileges or a compatible drive.
               </div>
             </Card>
           ) : (
             <Card style={{ padding: 0, overflow: "hidden" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
+              <table
+                style={{
+                  width: "100%",
+                  borderCollapse: "collapse",
+                  fontSize: 11,
+                }}
+              >
                 <thead>
-                  <tr style={{ background: ss.bgActive, fontSize: 10, color: ss.textMuted }}>
-                    <th style={{ padding: "8px 12px", textAlign: "left", fontWeight: 600 }}>Attribute</th>
-                    <th style={{ padding: "8px 12px", textAlign: "left", fontWeight: 600 }}>Value</th>
+                  <tr
+                    style={{
+                      background: ss.bgActive,
+                      fontSize: 10,
+                      color: ss.textMuted,
+                    }}
+                  >
+                    <th
+                      style={{
+                        padding: "8px 12px",
+                        textAlign: "left",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Attribute
+                    </th>
+                    <th
+                      style={{
+                        padding: "8px 12px",
+                        textAlign: "left",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Value
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -665,10 +879,22 @@ export default function DeviceManagerPage() {
                         background: i % 2 === 0 ? "transparent" : ss.bgRaised,
                       }}
                     >
-                      <td style={{ padding: "6px 12px", fontFamily: ss.fontMono, color: ss.textSecondary }}>
+                      <td
+                        style={{
+                          padding: "6px 12px",
+                          fontFamily: ss.fontMono,
+                          color: ss.textSecondary,
+                        }}
+                      >
                         {key}
                       </td>
-                      <td style={{ padding: "6px 12px", fontFamily: ss.fontMono, color: ss.textPrimary }}>
+                      <td
+                        style={{
+                          padding: "6px 12px",
+                          fontFamily: ss.fontMono,
+                          color: ss.textPrimary,
+                        }}
+                      >
                         {String(val)}
                       </td>
                     </tr>
@@ -685,8 +911,17 @@ export default function DeviceManagerPage() {
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {filteredBitlocker.length === 0 ? (
             <Card>
-              <div style={{ fontSize: 11, color: ss.textMuted, textAlign: "center", padding: "20px 0" }}>
-                {search ? "No BitLocker volumes match your search." : "No BitLocker volumes found. BitLocker may not be enabled on this system."}
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textMuted,
+                  textAlign: "center",
+                  padding: "20px 0",
+                }}
+              >
+                {search
+                  ? "No BitLocker volumes match your search."
+                  : "No BitLocker volumes found. BitLocker may not be enabled on this system."}
               </div>
             </Card>
           ) : (
@@ -705,21 +940,39 @@ export default function DeviceManagerPage() {
                       fontSize: 14,
                       fontWeight: 700,
                       fontFamily: ss.fontMono,
-                      color: vol.EncryptionPercentage >= 99.9 ? ss.badgeOk : ss.badgeWarn,
+                      color:
+                        vol.EncryptionPercentage >= 99.9
+                          ? ss.badgeOk
+                          : ss.badgeWarn,
                       flexShrink: 0,
                     }}
                   >
                     {vol.MountPoint.replace(":", "")}
                   </div>
                   <div style={{ flex: 1 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
-                      <span style={{ fontSize: 12, fontWeight: 600, color: ss.textPrimary, fontFamily: ss.fontMono }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
+                        marginBottom: 2,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: ss.textPrimary,
+                          fontFamily: ss.fontMono,
+                        }}
+                      >
                         {vol.MountPoint}
                       </span>
                       <EncryptionBadge pct={vol.EncryptionPercentage} />
                     </div>
                     <div style={{ fontSize: 10, color: ss.textMuted }}>
-                      {vol.EncryptionMethod || "Unknown method"} &middot; Protection: {vol.ProtectionStatus === 1 ? "On" : "Off"}
+                      {vol.EncryptionMethod || "Unknown method"} &middot;
+                      Protection: {vol.ProtectionStatus === 1 ? "On" : "Off"}
                     </div>
                     {vol.EncryptionPercentage < 99.9 && (
                       <div

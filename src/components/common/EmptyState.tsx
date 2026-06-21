@@ -1,20 +1,15 @@
-import React from "react";
-import {
-  Box,
-  Typography,
-  Button,
-  Stack,
-} from "@mui/material";
 import InboxIcon from "@mui/icons-material/Inbox";
+import { Box, Button, Stack, Typography } from "@mui/material";
+import type React from "react";
 
 interface EmptyStateProps {
-  icon?: React.ReactNode;
-  title: string;
-  message: string;
   action?: {
     label: string;
     onClick: () => void;
   };
+  icon?: React.ReactNode;
+  message: string;
+  title: string;
 }
 
 export function EmptyState({
@@ -25,22 +20,22 @@ export function EmptyState({
 }: EmptyStateProps): React.ReactElement {
   return (
     <Box
+      alignItems="center"
       display="flex"
       justifyContent="center"
-      alignItems="center"
       minHeight={300}
       p={4}
     >
-      <Stack spacing={2} alignItems="center" textAlign="center" maxWidth={400}>
+      <Stack alignItems="center" maxWidth={400} spacing={2} textAlign="center">
         {icon || <InboxIcon sx={{ fontSize: 64, color: "text.disabled" }} />}
-        <Typography variant="h6" color="text.secondary">
+        <Typography color="text.secondary" variant="h6">
           {title}
         </Typography>
-        <Typography variant="body2" color="text.disabled">
+        <Typography color="text.disabled" variant="body2">
           {message}
         </Typography>
         {action && (
-          <Button variant="outlined" onClick={action.onClick}>
+          <Button onClick={action.onClick} variant="outlined">
             {action.label}
           </Button>
         )}

@@ -1,18 +1,27 @@
 // ─── Remote Service Manager Types ─────────────────────────────
 
-export type ServiceStatus = "Running" | "Stopped" | "Paused" | "Starting" | "Stopping";
-export type StartupType = "Automatic" | "Manual" | "Disabled" | "Automatic (Delayed)";
+export type ServiceStatus =
+  | "Running"
+  | "Stopped"
+  | "Paused"
+  | "Starting"
+  | "Stopping";
+export type StartupType =
+  | "Automatic"
+  | "Manual"
+  | "Disabled"
+  | "Automatic (Delayed)";
 export type ActionStatus = "idle" | "running" | "done" | "error";
 export type FilterType = "All" | "Running" | "Stopped" | "Automatic";
 
 export interface RemoteServiceDef {
-  name: string;
-  display: string;
-  status: ServiceStatus;
-  startup: StartupType;
-  description: string;
-  pid?: number;
   critical?: boolean;
+  description: string;
+  display: string;
+  name: string;
+  pid?: number;
+  startup: StartupType;
+  status: ServiceStatus;
 }
 
 export type ActionMap = Record<

@@ -1,12 +1,12 @@
 import { ss } from "@/features/shell/theme";
 
 interface LevelMeta {
-  color: string;
+  autoRun: boolean;
   bg: string;
   border: string;
-  label: string;
+  color: string;
   desc: string;
-  autoRun: boolean;
+  label: string;
 }
 
 interface ConfidenceBarProps {

@@ -7,10 +7,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
-  getDashboardStats,
-  getDashboardIssues,
-  type DashboardStats,
   type DashboardIssue,
+  type DashboardStats,
+  getDashboardIssues,
+  getDashboardStats,
 } from "@/lib/tauri-commands";
 
 // ─── Micro-components ─────────────────────────────────────────
@@ -73,13 +73,36 @@ function Gauge({
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-        <span style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontUI }}>{label}</span>
-        <span style={{ fontSize: 10, fontFamily: ss.fontMono, color: ss.textPrimary }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          marginBottom: 4,
+        }}
+      >
+        <span
+          style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontUI }}
+        >
+          {label}
+        </span>
+        <span
+          style={{
+            fontSize: 10,
+            fontFamily: ss.fontMono,
+            color: ss.textPrimary,
+          }}
+        >
           {value.toFixed(1)} / {max.toFixed(0)} {unit}
         </span>
       </div>
-      <div style={{ height: 8, background: ss.bgActive, borderRadius: 4, overflow: "hidden" }}>
+      <div
+        style={{
+          height: 8,
+          background: ss.bgActive,
+          borderRadius: 4,
+          overflow: "hidden",
+        }}
+      >
         <div
           style={{
             height: "100%",
@@ -90,7 +113,14 @@ function Gauge({
           }}
         />
       </div>
-      <div style={{ fontSize: 9, color: ss.textMuted, marginTop: 2, textAlign: "right" }}>
+      <div
+        style={{
+          fontSize: 9,
+          color: ss.textMuted,
+          marginTop: 2,
+          textAlign: "right",
+        }}
+      >
         {pct.toFixed(0)}% used
       </div>
     </div>
@@ -108,8 +138,17 @@ function InfoRow({ label, value }: { label: string; value: string }) {
         fontSize: 11,
       }}
     >
-      <span style={{ color: ss.textMuted, fontFamily: ss.fontUI }}>{label}</span>
-      <span style={{ color: ss.textPrimary, fontFamily: ss.fontMono, textAlign: "right", maxWidth: "60%" }}>
+      <span style={{ color: ss.textMuted, fontFamily: ss.fontUI }}>
+        {label}
+      </span>
+      <span
+        style={{
+          color: ss.textPrimary,
+          fontFamily: ss.fontMono,
+          textAlign: "right",
+          maxWidth: "60%",
+        }}
+      >
         {value}
       </span>
     </div>
@@ -147,7 +186,15 @@ function IssueBadge({ variant, label }: { variant: string; label: string }) {
         color: c,
       }}
     >
-      <div style={{ width: 5, height: 5, borderRadius: "50%", background: c, flexShrink: 0 }} />
+      <div
+        style={{
+          width: 5,
+          height: 5,
+          borderRadius: "50%",
+          background: c,
+          flexShrink: 0,
+        }}
+      />
       {label}
     </span>
   );
@@ -188,7 +235,6 @@ export default function PerfMonitorPage() {
   }, [loadData]);
 
   // ── Derived ────────────────────────────────────────────────
-
 
   // ── Render ─────────────────────────────────────────────────
 
@@ -277,25 +323,32 @@ export default function PerfMonitorPage() {
       {!loading && stats && (
         <>
           {/* Gauges row */}
-          <div style={{ display: "flex", gap: 16, marginBottom: 16, flexWrap: "wrap" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: 16,
+              marginBottom: 16,
+              flexWrap: "wrap",
+            }}
+          >
             <Card style={{ flex: 1, minWidth: 280 }}>
               <SectionTitle>Memory</SectionTitle>
               <Gauge
+                color={ss.accentBlue}
                 label="RAM Usage"
-                value={stats.usedRAM}
                 max={stats.totalRAM}
                 unit="GB"
-                color={ss.accentBlue}
+                value={stats.usedRAM}
               />
             </Card>
             <Card style={{ flex: 1, minWidth: 280 }}>
               <SectionTitle>Disk</SectionTitle>
               <Gauge
+                color={ss.badgeInfo}
                 label="Disk Usage"
-                value={stats.diskUsedGB}
                 max={stats.diskTotalGB}
                 unit="GB"
-                color={ss.badgeInfo}
+                value={stats.diskUsedGB}
               />
             </Card>
           </div>
@@ -314,8 +367,22 @@ export default function PerfMonitorPage() {
                 <InfoRow label="BIOS Date" value={stats.biosDate} />
                 <InfoRow label="IP Address" value={stats.ipAddress} />
                 <InfoRow label="Logged User" value={stats.loggedUser} />
-                <InfoRow label="Last Logon" value={stats.lastLogon ? new Date(stats.lastLogon).toLocaleString() : "N/A"} />
-                <InfoRow label="Last Boot" value={stats.lastBoot ? new Date(stats.lastBoot).toLocaleString() : "N/A"} />
+                <InfoRow
+                  label="Last Logon"
+                  value={
+                    stats.lastLogon
+                      ? new Date(stats.lastLogon).toLocaleString()
+                      : "N/A"
+                  }
+                />
+                <InfoRow
+                  label="Last Boot"
+                  value={
+                    stats.lastBoot
+                      ? new Date(stats.lastBoot).toLocaleString()
+                      : "N/A"
+                  }
+                />
                 <InfoRow
                   label="Uptime"
                   value={`${stats.uptimeDays}d ${stats.uptimeHours}h`}
@@ -327,11 +394,20 @@ export default function PerfMonitorPage() {
             <Card style={{ flex: 1, minWidth: 250 }}>
               <SectionTitle>Issues & Alerts</SectionTitle>
               {issues.length === 0 ? (
-                <div style={{ fontSize: 11, color: ss.textMuted, textAlign: "center", padding: "20px 0" }}>
+                <div
+                  style={{
+                    fontSize: 11,
+                    color: ss.textMuted,
+                    textAlign: "center",
+                    padding: "20px 0",
+                  }}
+                >
                   No issues detected.
                 </div>
               ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <div
+                  style={{ display: "flex", flexDirection: "column", gap: 6 }}
+                >
                   {issues.map((issue, i) => (
                     <div
                       key={i}
@@ -345,8 +421,14 @@ export default function PerfMonitorPage() {
                         border: `1px solid ${ss.border}`,
                       }}
                     >
-                      <IssueBadge variant={issue.variant} label={issue.badge} />
-                      <span style={{ fontSize: 11, color: ss.textPrimary, fontFamily: ss.fontUI }}>
+                      <IssueBadge label={issue.badge} variant={issue.variant} />
+                      <span
+                        style={{
+                          fontSize: 11,
+                          color: ss.textPrimary,
+                          fontFamily: ss.fontUI,
+                        }}
+                      >
                         {issue.label}
                       </span>
                     </div>

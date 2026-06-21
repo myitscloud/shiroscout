@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { runPs, getUpdateHistory, getWuStatus } from "@/lib/tauri-commands";
-import { exportToCsv } from "@/lib/export-utils";
 import { useSortable } from "@/hooks/useSortable";
-import type { WindowsUpdate, ToolStatus } from "./windows-update-types";
-import { UPDATES, INITIAL_WU_SETTINGS, filterUpdates } from "./windows-update-utils";
-import { PendingAlert } from "./components/PendingAlert";
+import { exportToCsv } from "@/lib/export-utils";
+import { getUpdateHistory, getWuStatus, runPs } from "@/lib/tauri-commands";
 import { ModuleMissingBanner } from "./components/ModuleMissingBanner";
-import { UpdateTable } from "./components/UpdateTable";
+import { PendingAlert } from "./components/PendingAlert";
 import { ToolBtn } from "./components/ToolBtn";
+import { UpdateTable } from "./components/UpdateTable";
+import type { ToolStatus, WindowsUpdate } from "./windows-update-types";
+import {
+  filterUpdates,
+  INITIAL_WU_SETTINGS,
+  UPDATES,
+} from "./windows-update-utils";
 
 export default function WindowsUpdate() {
   const { addLog } = useEnvironment();
@@ -29,7 +33,7 @@ export default function WindowsUpdate() {
           size: "—",
           status: u.installed ? ("Installed" as const) : ("Pending" as const),
           installedOn: u.date || "—",
-          severity: ("Important" as const),
+          severity: "Important" as const,
         }));
         setUpdates(arr);
       } catch {
@@ -61,18 +65,20 @@ export default function WindowsUpdate() {
 
   const filtered = useMemo(
     () => filterUpdates(updates, search),
-    [updates, search],
+    [updates, search]
   );
 
   const { sorted, sortBy, toggleSort, indicator } = useSortable(
     filtered,
     "installedOn",
-    "desc",
+    "desc"
   );
 
   const pendingCount = filtered.filter((u) => u.status === "Pending").length;
   const failedCount = filtered.filter((u) => u.status === "Failed").length;
-  const installedCount = filtered.filter((u) => u.status === "Installed").length;
+  const installedCount = filtered.filter(
+    (u) => u.status === "Installed"
+  ).length;
 
   const setStatus = useCallback((name: string, status: ToolStatus) => {
     setTools((prev) => ({ ...prev, [name]: status }));
@@ -98,7 +104,7 @@ export default function WindowsUpdate() {
               setStatus(label, "idle");
               addLog(
                 "log-warn",
-                "[WindowsUpdate] PSWindowsUpdate module not installed",
+                "[WindowsUpdate] PSWindowsUpdate module not installed"
               );
               return;
             }
@@ -114,19 +120,17 @@ export default function WindowsUpdate() {
         setStatus(label, "error");
         addLog(
           "log-err",
-          `[ERR] ${label}: ${err instanceof Error ? err.message : String(err)}`,
+          `[ERR] ${label}: ${err instanceof Error ? err.message : String(err)}`
         );
         setTimeout(() => setStatus(label, "idle"), 6000);
       }
     },
-    [addLog, setStatus],
+    [addLog, setStatus]
   );
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
-      <style>
-        {"@keyframes ss-spin { to { transform: rotate(360deg) } }"}
-      </style>
+      <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
 
       <div
         style={{
@@ -176,7 +180,7 @@ export default function WindowsUpdate() {
                 Status: u.status,
                 "Installed On": u.installedOn,
               })),
-              "windows-updates.csv",
+              "windows-updates.csv"
             )
           }
           style={{
@@ -205,7 +209,9 @@ export default function WindowsUpdate() {
         style={{ display: "grid", gridTemplateColumns: "1fr 280px", gap: 12 }}
       >
         <div>
-          <div style={{ position: "relative", marginBottom: 10, maxWidth: 320 }}>
+          <div
+            style={{ position: "relative", marginBottom: 10, maxWidth: 320 }}
+          >
             <svg
               fill="none"
               height="12"
@@ -225,7 +231,6 @@ export default function WindowsUpdate() {
               <line x1="21" x2="16.65" y1="21" y2="16.65" />
             </svg>
             <input
-              value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search updates…"
               style={{
@@ -240,6 +245,7 @@ export default function WindowsUpdate() {
                 outline: "none",
                 boxSizing: "border-box",
               }}
+              value={search}
             />
           </div>
 
@@ -306,10 +312,10 @@ export default function WindowsUpdate() {
           </div>
 
           <UpdateTable
-            updates={sorted}
+            indicator={indicator}
             sortBy={sortBy}
             toggleSort={toggleSort}
-            indicator={indicator}
+            updates={sorted}
           />
         </div>
 

@@ -5,8 +5,11 @@
 // a 34px collapsed bar to a 250px scrollable terminal.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useTerminal, type TerminalEntry } from "@/features/terminal/terminal-context";
 import { useSs } from "@/features/shell/theme";
+import {
+  type TerminalEntry,
+  useTerminal,
+} from "@/features/terminal/terminal-context";
 
 // ─── Props ─────────────────────────────────────────────────────
 
@@ -136,18 +139,29 @@ function EntryRow({ entry }: { entry: TerminalEntry }) {
         >
           {/* Color-coded lines by prefix — same style as the old inline PsPanel */}
           {entry.stdout.split("\n").map((line, i) => {
-            const prefix = line.startsWith("[RUN]") ? "[RUN]"
-              : line.startsWith("[OUT]") ? "[OUT]"
-              : line.startsWith("[OK]") ? "[OK]"
-              : line.startsWith("[ERR]") ? "[ERR]"
-              : line.startsWith("[WARN]") ? "[WARN]"
-              : null;
-            const color = prefix === "[RUN]" ? ss.accentBlue
-              : prefix === "[OUT]" ? ss.ledGreen
-              : prefix === "[OK]" ? ss.ledGreen
-              : prefix === "[ERR]" ? ss.ledRed
-              : prefix === "[WARN]" ? ss.ledYellow
-              : "#6e7681";
+            const prefix = line.startsWith("[RUN]")
+              ? "[RUN]"
+              : line.startsWith("[OUT]")
+                ? "[OUT]"
+                : line.startsWith("[OK]")
+                  ? "[OK]"
+                  : line.startsWith("[ERR]")
+                    ? "[ERR]"
+                    : line.startsWith("[WARN]")
+                      ? "[WARN]"
+                      : null;
+            const color =
+              prefix === "[RUN]"
+                ? ss.accentBlue
+                : prefix === "[OUT]"
+                  ? ss.ledGreen
+                  : prefix === "[OK]"
+                    ? ss.ledGreen
+                    : prefix === "[ERR]"
+                      ? ss.ledRed
+                      : prefix === "[WARN]"
+                        ? ss.ledYellow
+                        : "#6e7681";
             return (
               <div key={i} style={{ padding: "1px 0", color }}>
                 {line}
@@ -155,9 +169,7 @@ function EntryRow({ entry }: { entry: TerminalEntry }) {
             );
           })}
           {entry.stderr && (
-            <div style={{ color: ss.ledRed, marginTop: 4 }}>
-              {entry.stderr}
-            </div>
+            <div style={{ color: ss.ledRed, marginTop: 4 }}>{entry.stderr}</div>
           )}
         </div>
       )}
@@ -188,9 +200,9 @@ export function TerminalPanel({ expanded, onToggle }: TerminalPanelProps) {
           `[${e.ts}] $ ${e.command}\n` +
           (e.stdout ? `${e.stdout}\n` : "") +
           (e.stderr ? `[STDERR] ${e.stderr}\n` : "") +
-          (e.status !== "running"
-            ? `Exit ${e.exitCode} · ${e.durationMs}ms · ${e.success ? "OK" : "FAILED"}\n`
-            : "")
+          (e.status === "running"
+            ? ""
+            : `Exit ${e.exitCode} · ${e.durationMs}ms · ${e.success ? "OK" : "FAILED"}\n`)
       )
       .join("\n");
     try {
@@ -227,9 +239,7 @@ export function TerminalPanel({ expanded, onToggle }: TerminalPanelProps) {
       }}
     >
       <style>
-        {
-          "@keyframes ss-pulse { 0%,100%{opacity:1} 50%{opacity:.4} }"
-        }
+        {"@keyframes ss-pulse { 0%,100%{opacity:1} 50%{opacity:.4} }"}
       </style>
 
       {/* ── Header row — always visible ── */}
@@ -257,7 +267,9 @@ export function TerminalPanel({ expanded, onToggle }: TerminalPanelProps) {
           <line x1="12" x2="20" y1="19" y2="19" />
         </svg>
 
-        <span style={{ fontSize: 11, color: ss.textSecondary, fontWeight: 500 }}>
+        <span
+          style={{ fontSize: 11, color: ss.textSecondary, fontWeight: 500 }}
+        >
           Terminal
         </span>
 
@@ -382,15 +394,15 @@ export function TerminalPanel({ expanded, onToggle }: TerminalPanelProps) {
                 fontFamily: ss.fontMono,
               }}
             >
-              {entries.length} entry{entries.length !== 1 ? "ies" : "y"} · click
+              {entries.length} entry{entries.length === 1 ? "y" : "ies"} · click
               command to expand output
             </span>
           </div>
 
           {/* Entry list */}
           <div
-            ref={listRef}
             className="ss-selectable"
+            ref={listRef}
             style={{
               padding: "4px 14px 8px",
               overflowY: "auto",
@@ -406,8 +418,8 @@ export function TerminalPanel({ expanded, onToggle }: TerminalPanelProps) {
                   padding: "8px 0",
                 }}
               >
-                No terminal entries yet — run a PowerShell command to see
-                output here.
+                No terminal entries yet — run a PowerShell command to see output
+                here.
               </div>
             )}
             {entries.map((entry) => (

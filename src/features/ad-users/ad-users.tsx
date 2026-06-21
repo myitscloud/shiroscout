@@ -1,17 +1,17 @@
 import { useCallback, useMemo, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import { useSortable } from "@/hooks/useSortable";
+import { exportToCsv } from "@/lib/export-utils";
 import {
+  adDisableUser,
+  adEnableUser,
+  adGetUserProperties,
+  adResetPassword,
   adSearchUsers,
   adUnlockUser,
-  adEnableUser,
-  adDisableUser,
-  adResetPassword,
-  adGetUserProperties,
 } from "@/lib/tauri-commands";
-import { exportToCsv } from "@/lib/export-utils";
-import { useSortable } from "@/hooks/useSortable";
-import type { ADUser, ActionState } from "./ad-users-types";
+import type { ActionState, ADUser } from "./ad-users-types";
 import { AD_USERS, filterUsers, mapADSearchResults } from "./ad-users-utils";
 import { AdSearchBar } from "./components/AdSearchBar";
 import { UserTable } from "./components/UserTable";
@@ -27,15 +27,12 @@ export default function ADUsers() {
   const [adSearch, setAdSearch] = useState("");
   const [searching, setSearching] = useState(false);
 
-  const filtered = useMemo(
-    () => filterUsers(users, search),
-    [users, search],
-  );
+  const filtered = useMemo(() => filterUsers(users, search), [users, search]);
 
   const { sorted, sortBy, toggleSort, indicator } = useSortable(
     filtered,
     "samAccount",
-    "asc",
+    "asc"
   );
 
   const setAction = useCallback(
@@ -45,7 +42,7 @@ export default function ADUsers() {
         [sam]: { ...(p[sam] ?? {}), [action]: state },
       }));
     },
-    [],
+    []
   );
 
   const runAction = useCallback(
@@ -58,28 +55,24 @@ export default function ADUsers() {
             await adUnlockUser(user.samAccount);
             setUsers((p) =>
               p.map((u) =>
-                u.samAccount === user.samAccount ? { ...u, locked: false } : u,
-              ),
+                u.samAccount === user.samAccount ? { ...u, locked: false } : u
+              )
             );
             break;
           case "enable":
             await adEnableUser(user.samAccount);
             setUsers((p) =>
               p.map((u) =>
-                u.samAccount === user.samAccount
-                  ? { ...u, enabled: true }
-                  : u,
-              ),
+                u.samAccount === user.samAccount ? { ...u, enabled: true } : u
+              )
             );
             break;
           case "disable":
             await adDisableUser(user.samAccount);
             setUsers((p) =>
               p.map((u) =>
-                u.samAccount === user.samAccount
-                  ? { ...u, enabled: false }
-                  : u,
-              ),
+                u.samAccount === user.samAccount ? { ...u, enabled: false } : u
+              )
             );
             break;
           case "resetpwd":
@@ -89,7 +82,7 @@ export default function ADUsers() {
             const props = await adGetUserProperties(user.samAccount);
             addLog(
               "log-info",
-              `[AD] Properties for ${user.samAccount}:\n${props}`,
+              `[AD] Properties for ${user.samAccount}:\n${props}`
             );
             break;
           }
@@ -102,7 +95,7 @@ export default function ADUsers() {
       }
       setTimeout(() => setAction(user.samAccount, action, "idle"), 4000);
     },
-    [addLog, setAction],
+    [addLog, setAction]
   );
 
   async function handleADSearch() {
@@ -113,11 +106,13 @@ export default function ADUsers() {
     addLog("log-info", `[AD] Searching Active Directory for: ${adSearch}...`);
     try {
       const results = await adSearchUsers(adSearch.trim(), 50);
-      const parsed = mapADSearchResults(results as unknown as Array<Record<string, unknown>>);
+      const parsed = mapADSearchResults(
+        results as unknown as Array<Record<string, unknown>>
+      );
       setUsers(parsed);
       addLog(
         "log-ok",
-        `[OK] AD search: ${parsed.length} user(s) found for "${adSearch}"`,
+        `[OK] AD search: ${parsed.length} user(s) found for "${adSearch}"`
       );
     } catch (e) {
       addLog("log-err", `[ERR] AD search failed: ${String(e)}`);
@@ -127,9 +122,7 @@ export default function ADUsers() {
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
-      <style>
-        {"@keyframes ss-spin { to { transform: rotate(360deg) } }"}
-      </style>
+      <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
 
       <div
         style={{
@@ -185,9 +178,9 @@ export default function ADUsers() {
 
       <AdSearchBar
         adSearch={adSearch}
-        searching={searching}
         onAdSearchChange={setAdSearch}
         onSearch={handleADSearch}
+        searching={searching}
       />
 
       <div
@@ -252,7 +245,7 @@ export default function ADUsers() {
                 Groups: u.groups.join("; "),
                 OU: u.ou,
               })),
-              "ad-users.csv",
+              "ad-users.csv"
             )
           }
           style={{
@@ -272,14 +265,14 @@ export default function ADUsers() {
       </div>
 
       <UserTable
-        users={sorted}
         actionMap={actionMap}
         expanded={expanded}
-        sortBy={sortBy}
-        toggleSort={toggleSort}
         indicator={indicator}
         onExpand={setExpanded}
         onRunAction={runAction}
+        sortBy={sortBy}
+        toggleSort={toggleSort}
+        users={sorted}
       />
     </div>
   );

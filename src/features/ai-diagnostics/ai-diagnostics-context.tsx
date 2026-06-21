@@ -6,23 +6,23 @@
  */
 import {
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
+import { resolveFixId } from "@/lib/fix-catalog";
 import {
   aiChat,
-  rcaQuickScan,
-  runPs,
-  runHealthSnapshot,
   type HealthFinding,
   type RcaResult,
+  rcaQuickScan,
+  runHealthSnapshot,
+  runPs,
 } from "@/lib/tauri-commands";
-import { resolveFixId } from "@/lib/fix-catalog";
 
 // ─── Types ────────────────────────────────────────────────────
 export type FixLevel = "L1" | "L2" | "L3" | "L4";
@@ -53,28 +53,30 @@ export interface ChatMessage {
 }
 
 export interface AiDiagnosticsContextValue {
-  findings: AiFinding[];
-  messages: ChatMessage[];
-  analyzed: boolean;
-  collecting: boolean;
-  analyzing: boolean;
   aiError: string | null;
-  inputText: string;
-  userComplaint: string;
-  setFindings: (f: AiFinding[] | ((prev: AiFinding[]) => AiFinding[])) => void;
-  setMessages: (m: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => void;
-  setAnalyzed: (v: boolean) => void;
-  setCollecting: (v: boolean) => void;
-  setAnalyzing: (v: boolean) => void;
-  setUserComplaint: (v: string) => void;
-  handleCollectAndAnalyze: () => Promise<void>;
-  handleSend: () => Promise<void>;
+  analyzed: boolean;
+  analyzing: boolean;
+  collecting: boolean;
+  findings: AiFinding[];
   handleApprove: (id: string) => void;
+  handleCollectAndAnalyze: () => Promise<void>;
   handleDeny: (id: string) => void;
   handleRun: (id: string) => Promise<void>;
   handleRunAll: () => Promise<void>;
-  setInputText: (v: string) => void;
+  handleSend: () => Promise<void>;
+  inputText: string;
+  messages: ChatMessage[];
   setAiError: (v: string | null) => void;
+  setAnalyzed: (v: boolean) => void;
+  setAnalyzing: (v: boolean) => void;
+  setCollecting: (v: boolean) => void;
+  setFindings: (f: AiFinding[] | ((prev: AiFinding[]) => AiFinding[])) => void;
+  setInputText: (v: string) => void;
+  setMessages: (
+    m: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])
+  ) => void;
+  setUserComplaint: (v: string) => void;
+  userComplaint: string;
 }
 
 const AiDiagnosticsContext = createContext<AiDiagnosticsContextValue | null>(
@@ -83,10 +85,11 @@ const AiDiagnosticsContext = createContext<AiDiagnosticsContextValue | null>(
 
 export function useAiDiagnostics() {
   const ctx = useContext(AiDiagnosticsContext);
-  if (!ctx)
+  if (!ctx) {
     throw new Error(
       "useAiDiagnostics must be used within AiDiagnosticsProvider"
     );
+  }
   return ctx;
 }
 
@@ -110,14 +113,15 @@ const CHAT_SYSTEM_PROMPT =
   "  renew_kerberos, register_dlls, reset_ie,\n" +
   "  clear_temp, empty_recycle_bin, clear_prefetch, disk_cleanup";
 
-const ts = () =>
-  new Date().toLocaleTimeString("en-US", { hour12: false });
+const ts = () => new Date().toLocaleTimeString("en-US", { hour12: false });
 
 // Deduplicate findings by fixId
 function dedupeFindings(findings: AiFinding[]): AiFinding[] {
   const seen = new Set<string>();
   return findings.filter((f) => {
-    if (seen.has(f.title)) return false;
+    if (seen.has(f.title)) {
+      return false;
+    }
     seen.add(f.title);
     return true;
   });
@@ -229,9 +233,10 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
       }
 
       const failedHealth = healthFindings.filter((h) => !h.passed);
-      const healthContext = failedHealth.length > 0
-        ? `\n\nHEALTH SNAPSHOT (auto-detected issues):\n${failedHealth.map((h) => `- ${h.title}: ${h.description} [fixId: ${h.fixId || "none"}]`).join("\n")}`
-        : "";
+      const healthContext =
+        failedHealth.length > 0
+          ? `\n\nHEALTH SNAPSHOT (auto-detected issues):\n${failedHealth.map((h) => `- ${h.title}: ${h.description} [fixId: ${h.fixId || "none"}]`).join("\n")}`
+          : "";
 
       // Build health AiFindings for the findings panel
       // IMPORTANT: Resolve fixId to actual PowerShell command so runPs() doesn't
@@ -240,7 +245,13 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
         const [resolvedCmd] = h.fixId ? resolveFixId(h.fixId) : ["", ""];
         return {
           id: `health-${h.fixId || "warning"}-${idx}`,
-          level: (h.severity === "L1" || h.severity === "L2" || h.severity === "L3" || h.severity === "L4") ? h.severity as FixLevel : "L2",
+          level:
+            h.severity === "L1" ||
+            h.severity === "L2" ||
+            h.severity === "L3" ||
+            h.severity === "L4"
+              ? (h.severity as FixLevel)
+              : "L2",
           confidence: 100,
           title: `[HEALTH] ${h.title}`,
           summary: h.description,
@@ -286,17 +297,13 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       setCollecting(false);
       setAnalyzing(false);
-      setAiError(
-        err instanceof Error ? err.message : String(err)
-      );
+      setAiError(err instanceof Error ? err.message : String(err));
       addLog("log-err", `[AI] RCA pipeline failed: ${err}`);
       setMessages((p) => [
         ...p,
         {
           role: "system",
-          content: `Error: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
+          content: `Error: ${err instanceof Error ? err.message : String(err)}`,
           ts: ts(),
         },
       ]);
@@ -306,7 +313,9 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
   // Chat send — calls real ai_chat backend
   const handleSend = useCallback(async () => {
     const text = inputText.trim();
-    if (!(text && analyzed)) return;
+    if (!(text && analyzed)) {
+      return;
+    }
     setInputText("");
 
     setMessages((p) => [...p, { role: "user", content: text, ts: ts() }]);
@@ -348,9 +357,7 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
             approveState: "pending" as const,
           })
         );
-        setFindings((p) =>
-          dedupeFindings([...p, ...chatFindings])
-        );
+        setFindings((p) => dedupeFindings([...p, ...chatFindings]));
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -371,11 +378,12 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
         )
       );
       const f = findings.find((f) => f.id === id);
-      if (f)
+      if (f) {
         addLog(
           "log-warn",
           `[AI] ${f.level} fix approved by technician: ${f.title}`
         );
+      }
     },
     [findings, addLog]
   );
@@ -388,7 +396,9 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
         )
       );
       const f = findings.find((f) => f.id === id);
-      if (f) addLog("log-info", `[AI] Fix skipped: ${f.title}`);
+      if (f) {
+        addLog("log-info", `[AI] Fix skipped: ${f.title}`);
+      }
     },
     [findings, addLog]
   );
@@ -397,7 +407,9 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
   const handleRun = useCallback(
     async (id: string) => {
       const finding = findings.find((f) => f.id === id);
-      if (!finding || !finding.command) return;
+      if (!(finding && finding.command)) {
+        return;
+      }
 
       setFindings((p) =>
         p.map((f) =>
@@ -405,10 +417,7 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
         )
       );
       addLog("log-info", `[AI] Running fix: ${finding.title}`);
-      addLog(
-        "log-info",
-        `[AI] PS> ${finding.command.substring(0, 60)}…`
-      );
+      addLog("log-info", `[AI] PS> ${finding.command.substring(0, 60)}…`);
 
       try {
         const result = await runPs(finding.command, undefined, 3600);
@@ -483,8 +492,7 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
     const toRun = findings.filter(
       (f) =>
         f.command &&
-        (f.approveState === "approved" ||
-          f.approveState === "pending") &&
+        (f.approveState === "approved" || f.approveState === "pending") &&
         f.level === "L1"
     );
 
@@ -493,10 +501,7 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    addLog(
-      "log-info",
-      `[AI] Batch running ${toRun.length} L1 fixes…`
-    );
+    addLog("log-info", `[AI] Batch running ${toRun.length} L1 fixes…`);
     setMessages((prev) => [
       ...prev,
       {
@@ -513,9 +518,7 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
       // Mark as running
       setFindings((p) =>
         p.map((f) =>
-          f.id === finding.id
-            ? { ...f, approveState: "running" as const }
-            : f
+          f.id === finding.id ? { ...f, approveState: "running" as const } : f
         )
       );
 
@@ -569,10 +572,7 @@ export function AiDiagnosticsProvider({ children }: { children: ReactNode }) {
           )
         );
         failCount++;
-        addLog(
-          "log-err",
-          `[AI] Batch fix error: ${finding.title} — ${err}`
-        );
+        addLog("log-err", `[AI] Batch fix error: ${finding.title} — ${err}`);
       }
     }
 

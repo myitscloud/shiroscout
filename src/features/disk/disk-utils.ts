@@ -1,18 +1,26 @@
-import { getDrives, getSmartData, runPs } from "@/lib/tauri-commands";
 import { ss } from "@/features/shell/theme";
-import type { DriveInfo, SmartData, ToolStatus, HoverVariant } from "./types";
+import { getDrives, getSmartData, runPs } from "@/lib/tauri-commands";
+import type { DriveInfo, HoverVariant, SmartData, ToolStatus } from "./types";
 
 // ─── Color helpers ─────────────────────────────────────────────
 
 export function driveBarColor(pct: number): string {
-  if (pct > 90) return ss.ledRed;
-  if (pct > 75) return ss.ledYellow;
+  if (pct > 90) {
+    return ss.ledRed;
+  }
+  if (pct > 75) {
+    return ss.ledYellow;
+  }
   return ss.ledGreen;
 }
 
 export function driveTypeColor(type: DriveInfo["type"]): string {
-  if (type === "SSD") return ss.accentBlue;
-  if (type === "HDD") return ss.badgePurple;
+  if (type === "SSD") {
+    return ss.accentBlue;
+  }
+  if (type === "HDD") {
+    return ss.badgePurple;
+  }
   return ss.textMuted;
 }
 
@@ -57,18 +65,24 @@ export const RISK_LABEL: Record<HoverVariant, string> = {
 // ─── SMART helpers ─────────────────────────────────────────────
 
 export function fmt(val: number | null, suffix = ""): string {
-  if (val === null) return "—";
+  if (val === null) {
+    return "—";
+  }
   return `${val}${suffix}`;
 }
 
 export function smartStatus(
   data: SmartData | null,
   key: keyof SmartData,
-  warnThreshold?: number,
+  warnThreshold?: number
 ): "OK" | "Warning" | "—" {
-  if (data === null) return "—";
+  if (data === null) {
+    return "—";
+  }
   const val = data[key];
-  if (val === null) return "OK";
+  if (val === null) {
+    return "OK";
+  }
   if (warnThreshold !== undefined && typeof val === "number") {
     return val > warnThreshold ? "Warning" : "OK";
   }
@@ -77,11 +91,15 @@ export function smartStatus(
 
 export function smartErrStatus(
   data: SmartData | null,
-  key: keyof SmartData,
+  key: keyof SmartData
 ): "OK" | "Warning" | "—" {
-  if (data === null) return "—";
+  if (data === null) {
+    return "—";
+  }
   const val = data[key];
-  if (val === null) return "OK";
+  if (val === null) {
+    return "OK";
+  }
   return typeof val === "number" && val > 0 ? "Warning" : "OK";
 }
 
@@ -93,8 +111,8 @@ export async function loadDrives(
   setError: (msg: string) => void,
   addLog: (
     cls: "log-ok" | "log-warn" | "log-err" | "log-info" | "log-ai",
-    msg: string,
-  ) => void,
+    msg: string
+  ) => void
 ): Promise<void> {
   try {
     const arr = await getDrives();
@@ -129,8 +147,8 @@ export async function execRunTool(
   setStatus: (name: string, s: ToolStatus) => void,
   addLog: (
     cls: "log-ok" | "log-warn" | "log-err" | "log-info" | "log-ai",
-    msg: string,
-  ) => void,
+    msg: string
+  ) => void
 ): Promise<void> {
   setStatus(label, "running");
   addLog("log-info", `[DISK] ${label}: ${cmd.slice(0, 55)}…`);
@@ -146,7 +164,7 @@ export async function execRunTool(
     setStatus(label, "error");
     addLog(
       "log-err",
-      `[ERR] ${label}: ${err instanceof Error ? err.message : String(err)}`,
+      `[ERR] ${label}: ${err instanceof Error ? err.message : String(err)}`
     );
     setTimeout(() => setStatus(label, "idle"), 6000);
   }
@@ -160,8 +178,8 @@ export async function execSmartCheck(
   setSmartLoading: (v: boolean) => void,
   addLog: (
     cls: "log-ok" | "log-warn" | "log-err" | "log-info" | "log-ai",
-    msg: string,
-  ) => void,
+    msg: string
+  ) => void
 ): Promise<void> {
   setSmartLoading(true);
   setStatus("SMART Status Check", "running");
@@ -186,7 +204,7 @@ export async function execSmartCheck(
     setStatus("SMART Status Check", "error");
     addLog(
       "log-err",
-      `[ERR] SMART check: ${err instanceof Error ? err.message : String(err)}`,
+      `[ERR] SMART check: ${err instanceof Error ? err.message : String(err)}`
     );
     setTimeout(() => setStatus("SMART Status Check", "idle"), 6000);
   } finally {

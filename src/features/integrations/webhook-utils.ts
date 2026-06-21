@@ -18,7 +18,7 @@ export function createDefaultWebhook(): CustomWebhookConfig {
         message: "{{message}}",
       },
       null,
-      2,
+      2
     ),
     contentType: "application/json",
     timeoutSecs: 30,
@@ -35,7 +35,7 @@ function escapePsStr(s: string): string {
  */
 export async function sendWebhook(
   config: CustomWebhookConfig,
-  variables: Record<string, string>,
+  variables: Record<string, string>
 ): Promise<WebhookResult> {
   // Replace template variables
   let body = config.bodyTemplate;
@@ -88,7 +88,7 @@ try {
 `.trim();
 
   const result = await runPs(psScript, undefined, config.timeoutSecs + 10);
-  if (!result.success || !result.stdout) {
+  if (!(result.success && result.stdout)) {
     return {
       success: false,
       statusCode: 0,
