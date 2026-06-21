@@ -1,29 +1,26 @@
 // src/features/shell/ThemeStudio.tsx
 //
 // Theme Studio — visual theme customization tool for ShiroScout.
-// Provides preset picker, color editors, live preview, and import/export.
-//
-// Embedded in the Settings page.
+// Color changes apply IMMEDIATELY as CSS custom properties (no "Apply" needed).
+// Solid hex colors use <input type="color">; alpha/glow colors use text input.
+// Import/export saves/loads theme configuration as JSON.
 
 import {
   useCallback,
-  useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
-import { useSs } from "@/features/shell/theme";
+import { useSs, type ThemeTokens } from "@/features/shell/theme";
 import {
   type ThemePresetName,
   useThemeContext,
 } from "@/features/shell/ThemeProvider";
-import type { ShimeTokens } from "@/features/shell/ThemeContext_shim";
 
 // ─── Preset display metadata ────────────────────────────────────
 interface PresetMeta {
   name: ThemePresetName;
   label: string;
-  colors: string[]; // Swatch colors to display
+  colors: string[];
 }
 
 const PRESET_META: PresetMeta[] = [
@@ -54,38 +51,79 @@ const PRESET_META: PresetMeta[] = [
   },
 ];
 
-// ─── Color editor sections ─────────────────────────────────────-
+// ─── Color section config ───────────────────────────────────────
+// "solid" colors get <input type="color"> + hex text
+// "alpha" colors get only a text input (rgba() can't go in color picker)
+interface ColorItem {
+  key: keyof ThemeTokens;
+  label: string;
+  kind: "solid" | "alpha";
+}
+
 interface ColorSection {
   title: string;
-  keys: (keyof ShimeTokens)[];
+  items: ColorItem[];
 }
 
 const COLOR_SECTIONS: ColorSection[] = [
   {
     title: "Backgrounds",
-    keys: ["bgBase", "bgSurface", "bgRaised", "bgHover", "bgActive"],
+    items: [
+      { key: "bgBase", label: "bgBase", kind: "solid" },
+      { key: "bgSurface", label: "bgSurface", kind: "solid" },
+      { key: "bgRaised", label: "bgRaised", kind: "solid" },
+      { key: "bgHover", label: "bgHover", kind: "solid" },
+      { key: "bgActive", label: "bgActive", kind: "solid" },
+    ],
   },
   {
     title: "Text",
-    keys: ["textPrimary", "textSecondary", "textMuted"],
+    items: [
+      { key: "textPrimary", label: "textPrimary", kind: "solid" },
+      { key: "textSecondary", label: "textSecondary", kind: "solid" },
+      { key: "textMuted", label: "textMuted", kind: "solid" },
+    ],
   },
   {
     title: "Borders",
-    keys: ["border", "borderSubtle"],
+    items: [
+      { key: "border", label: "border", kind: "solid" },
+      { key: "borderSubtle", label: "borderSubtle", kind: "solid" },
+    ],
   },
   {
     title: "Accents",
-    keys: ["accentBlue", "accentBlueBg", "accentBlueBorder"],
+    items: [
+      { key: "accentBlue", label: "accentBlue", kind: "solid" },
+      { key: "accentBlueBg", label: "accentBlueBg", kind: "solid" },
+      { key: "accentBlueBorder", label: "accentBlueBorder", kind: "solid" },
+    ],
   },
   {
     title: "Status LEDs",
-    keys: [
-      "ledGreen",
-      "ledGreenGlow",
-      "ledYellow",
-      "ledYellowGlow",
-      "ledRed",
-      "ledRedGlow",
+    items: [
+      { key: "ledGreen", label: "ledGreen", kind: "solid" },
+      { key: "ledGreenGlow", label: "ledGreenGlow", kind: "alpha" },
+      { key: "ledYellow", label: "ledYellow", kind: "solid" },
+      { key: "ledYellowGlow", label: "ledYellowGlow", kind: "alpha" },
+      { key: "ledRed", label: "ledRed", kind: "solid" },
+      { key: "ledRedGlow", label: "ledRedGlow", kind: "alpha" },
+      { key: "ledGrey", label: "ledGrey", kind: "solid" },
+    ],
+  },
+  {
+    title: "Badges",
+    items: [
+      { key: "badgeOk", label: "badgeOk", kind: "solid" },
+      { key: "badgeOkBg", label: "badgeOkBg", kind: "solid" },
+      { key: "badgeWarn", label: "badgeWarn", kind: "solid" },
+      { key: "badgeWarnBg", label: "badgeWarnBg", kind: "solid" },
+      { key: "badgeErr", label: "badgeErr", kind: "solid" },
+      { key: "badgeErrBg", label: "badgeErrBg", kind: "solid" },
+      { key: "badgeInfo", label: "badgeInfo", kind: "solid" },
+      { key: "badgeInfoBg", label: "badgeInfoBg", kind: "solid" },
+      { key: "badgePurple", label: "badgePurple", kind: "solid" },
+      { key: "badgePurpleBg", label: "badgePurpleBg", kind: "solid" },
     ],
   },
 ];
@@ -94,20 +132,27 @@ const COLOR_SECTIONS: ColorSection[] = [
 function ColorRow({
   label,
   value,
+  kind,
   onChange,
 }: {
   label: string;
   value: string;
+  kind: "solid" | "alpha";
   onChange: (v: string) => void;
 }) {
   const ss = useSs();
+
+  // For solid colors, show a color swatch + hex text input
+  // For alpha colors, show the value text input with an indicator
+  const isSolid = kind === "solid";
+
   return (
     <div
       style={{
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        padding: "4px 0",
+        padding: "3px 0",
         gap: 8,
       }}
     >
@@ -116,32 +161,51 @@ function ColorRow({
           fontSize: 10,
           color: ss.textSecondary,
           fontFamily: ss.fontMono,
-          minWidth: 100,
+          minWidth: 95,
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
         }}
+        title={label}
       >
         {label}
       </span>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        {isSolid ? (
+          <input
+            aria-label={`${label} color`}
+            onChange={(e) => onChange(e.target.value)}
+            type="color"
+            value={value}
+            style={{
+              width: 26,
+              height: 26,
+              padding: 0,
+              border: `1px solid ${ss.border}`,
+              borderRadius: 4,
+              cursor: "pointer",
+              background: "none",
+              flexShrink: 0,
+            }}
+          />
+        ) : (
+          <div
+            style={{
+              width: 26,
+              height: 26,
+              borderRadius: 4,
+              border: `1px solid ${ss.border}`,
+              background: value,
+              flexShrink: 0,
+            }}
+            title={`Actual value: ${value}`}
+          />
+        )}
         <input
-          aria-label={`${label} color`}
+          aria-label={`${label} value`}
+          maxLength={isSolid ? 7 : 40}
           onChange={(e) => onChange(e.target.value)}
-          type="color"
-          value={value}
-          style={{
-            width: 28,
-            height: 28,
-            padding: 0,
-            border: `1px solid ${ss.border}`,
-            borderRadius: 4,
-            cursor: "pointer",
-            background: "none",
-          }}
-        />
-        <input
-          aria-label={`${label} hex value`}
-          maxLength={7}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="#000000"
+          placeholder={isSolid ? "#000000" : "rgba(...)"}
           style={{
             background: ss.bgRaised,
             border: `1px solid ${ss.border}`,
@@ -151,7 +215,7 @@ function ColorRow({
             fontSize: 10,
             fontFamily: ss.fontMono,
             outline: "none",
-            width: 72,
+            width: isSolid ? 72 : 120,
           }}
           type="text"
           value={value}
@@ -162,7 +226,8 @@ function ColorRow({
 }
 
 // ─── Live Preview Panel ─────────────────────────────────────────
-function PreviewPanel({ tokens }: { tokens: ShimeTokens }) {
+function PreviewPanel() {
+  const tokens = useSs();
   return (
     <div
       style={{
@@ -194,7 +259,13 @@ function PreviewPanel({ tokens }: { tokens: ShimeTokens }) {
             background: tokens.accentBlue,
           }}
         />
-        <span style={{ fontSize: 11, color: tokens.textPrimary, fontWeight: 600 }}>
+        <span
+          style={{
+            fontSize: 11,
+            color: tokens.textPrimary,
+            fontWeight: 600,
+          }}
+        >
           ShiroScout
         </span>
         <div style={{ flex: 1 }} />
@@ -211,13 +282,30 @@ function PreviewPanel({ tokens }: { tokens: ShimeTokens }) {
 
       {/* Sample text */}
       <div style={{ marginBottom: 10 }}>
-        <div style={{ fontSize: 13, color: tokens.textPrimary, marginBottom: 2 }}>
+        <div
+          style={{
+            fontSize: 13,
+            color: tokens.textPrimary,
+            marginBottom: 2,
+          }}
+        >
           Primary text — System diagnostics
         </div>
-        <div style={{ fontSize: 11, color: tokens.textSecondary, marginBottom: 2 }}>
+        <div
+          style={{
+            fontSize: 11,
+            color: tokens.textSecondary,
+            marginBottom: 2,
+          }}
+        >
           Secondary text — 4 services running
         </div>
-        <div style={{ fontSize: 10, color: tokens.textMuted }}>
+        <div
+          style={{
+            fontSize: 10,
+            color: tokens.textMuted,
+          }}
+        >
           Muted text — Last updated 2m ago
         </div>
       </div>
@@ -245,7 +333,10 @@ function PreviewPanel({ tokens }: { tokens: ShimeTokens }) {
           { color: tokens.ledRed, label: "ERR" },
           { color: tokens.ledGrey, label: "OFF" },
         ].map((led) => (
-          <div key={led.label} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          <div
+            key={led.label}
+            style={{ display: "flex", alignItems: "center", gap: 4 }}
+          >
             <div
               style={{
                 width: 8,
@@ -255,7 +346,9 @@ function PreviewPanel({ tokens }: { tokens: ShimeTokens }) {
                 boxShadow: `0 0 6px ${led.color}40`,
               }}
             />
-            <span style={{ fontSize: 9, color: tokens.textMuted }}>{led.label}</span>
+            <span style={{ fontSize: 9, color: tokens.textMuted }}>
+              {led.label}
+            </span>
           </div>
         ))}
       </div>
@@ -266,8 +359,8 @@ function PreviewPanel({ tokens }: { tokens: ShimeTokens }) {
 // ─── Main ThemeStudio component ─────────────────────────────────
 export function ThemeStudio() {
   const ss = useSs();
+  const tokens = useSs(); // For reading current values from CSS vars
   const {
-    tokens,
     preset,
     applyPreset,
     applyOverrides,
@@ -277,36 +370,35 @@ export function ThemeStudio() {
     isCustomized,
   } = useThemeContext();
 
-  // Holds local overrides before applying
-  const [localOverrides, setLocalOverrides] = useState<Partial<ShimeTokens>>({});
   const [importError, setImportError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Reset local overrides when preset changes
-  useEffect(() => {
-    setLocalOverrides({});
-  }, [tokens]);
+  // Flash action message for 2s
+  const flash = useCallback((msg: string) => {
+    setActionMsg(msg);
+    setTimeout(() => setActionMsg(null), 2000);
+  }, []);
 
-  // Build the effective preview tokens
-  const previewTokens: ShimeTokens = useMemo(() => {
-    return { ...tokens, ...localOverrides };
-  }, [tokens, localOverrides]);
-
-  const updateColor = useCallback(
-    (key: keyof ShimeTokens, value: string) => {
-      setLocalOverrides((prev) => ({ ...prev, [key]: value }));
+  // ── Color changes apply immediately via onBlur ─────────────
+  // Debounced apply: user types, then on blur we apply
+  const commitColor = useCallback(
+    (key: keyof ThemeTokens, value: string) => {
+      applyOverrides({ [key]: value });
     },
-    [],
+    [applyOverrides],
   );
 
-  const handleApply = useCallback(() => {
-    applyOverrides(localOverrides);
-    setLocalOverrides({});
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
-  }, [localOverrides, applyOverrides]);
+  // Preset picker
+  const handlePreset = useCallback(
+    (name: ThemePresetName) => {
+      applyPreset(name);
+      flash(`Applied "${name}" theme`);
+    },
+    [applyPreset, flash],
+  );
 
+  // Export
   const handleExport = useCallback(() => {
     const json = exportTheme();
     const blob = new Blob([json], { type: "application/json" });
@@ -316,8 +408,10 @@ export function ThemeStudio() {
     a.download = `shiroduck-theme-${preset}.json`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [exportTheme, preset]);
+    flash("Theme exported");
+  }, [exportTheme, preset, flash]);
 
+  // Import
   const handleImport = useCallback(() => {
     fileInputRef.current?.click();
   }, []);
@@ -325,31 +419,44 @@ export function ThemeStudio() {
   const handleFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (!file) {
-        return;
-      }
+      if (!file) return;
       const reader = new FileReader();
       reader.onload = (ev) => {
         const text = ev.target?.result as string;
         const ok = importTheme(text);
         if (ok) {
           setImportError(null);
-          setSaved(true);
-          setTimeout(() => setSaved(false), 2500);
+          flash("Theme imported");
         } else {
           setImportError("Invalid theme file format");
           setTimeout(() => setImportError(null), 4000);
         }
       };
       reader.readAsText(file);
-      // Reset input for re-import
       e.target.value = "";
     },
-    [importTheme],
+    [importTheme, flash],
   );
 
   return (
     <div style={{ fontFamily: ss.fontUI }}>
+      {/* ── Action feedback ────────────────────────────────── */}
+      {actionMsg && (
+        <div
+          style={{
+            padding: "6px 10px",
+            marginBottom: 8,
+            background: ss.badgeOkBg,
+            border: `1px solid rgba(63,185,80,0.35)`,
+            borderRadius: 6,
+            fontSize: 11,
+            color: ss.badgeOk,
+          }}
+        >
+          {actionMsg}
+        </div>
+      )}
+
       {/* ── Preset Picker ────────────────────────────────────── */}
       <div style={{ marginBottom: 14 }}>
         <div
@@ -371,7 +478,7 @@ export function ThemeStudio() {
               <button
                 aria-label={`Apply ${p.label} theme`}
                 key={p.name}
-                onClick={() => applyPreset(p.name)}
+                onClick={() => handlePreset(p.name)}
                 type="button"
                 style={{
                   padding: "8px 10px",
@@ -398,7 +505,6 @@ export function ThemeStudio() {
                   }
                 }}
               >
-                {/* Color swatches */}
                 <div style={{ display: "flex", gap: 3, marginBottom: 4 }}>
                   {p.colors.map((c, i) => (
                     <div
@@ -438,6 +544,17 @@ export function ThemeStudio() {
       >
         {/* Color editors */}
         <div>
+          <p
+            style={{
+              fontSize: 10,
+              color: ss.textMuted,
+              marginBottom: 8,
+              lineHeight: 1.5,
+            }}
+          >
+            Changes apply immediately. Solid colors use the native color picker;
+            alpha/glow values are editable as text.
+          </p>
           {COLOR_SECTIONS.map((section) => (
             <div
               key={section.title}
@@ -463,14 +580,18 @@ export function ThemeStudio() {
               >
                 {section.title}
               </div>
-              {section.keys.map((key) => (
-                <ColorRow
-                  key={key}
-                  label={key}
-                  value={(localOverrides[key] ?? previewTokens[key]) as string}
-                  onChange={(v) => updateColor(key, v)}
-                />
-              ))}
+              {section.items.map((item) => {
+                const currentValue = tokens[item.key] as string;
+                return (
+                  <ColorRow
+                    key={item.key}
+                    kind={item.kind}
+                    label={item.label}
+                    value={currentValue}
+                    onChange={(v) => commitColor(item.key, v)}
+                  />
+                );
+              })}
             </div>
           ))}
         </div>
@@ -483,7 +604,7 @@ export function ThemeStudio() {
               top: 0,
             }}
           >
-            <PreviewPanel tokens={previewTokens} />
+            <PreviewPanel />
 
             {/* Actions */}
             <div
@@ -494,36 +615,6 @@ export function ThemeStudio() {
                 gap: 6,
               }}
             >
-              <button
-                onClick={handleApply}
-                style={{
-                  padding: "8px 14px",
-                  borderRadius: 6,
-                  background: Object.keys(localOverrides).length > 0
-                    ? ss.accentBlueBg
-                    : ss.bgRaised,
-                  border: `1px solid ${
-                    Object.keys(localOverrides).length > 0
-                      ? ss.accentBlueBorder
-                      : ss.border
-                  }`,
-                  color: Object.keys(localOverrides).length > 0
-                    ? ss.accentBlue
-                    : ss.textMuted,
-                  fontSize: 11,
-                  fontWeight: 600,
-                  cursor: Object.keys(localOverrides).length > 0
-                    ? "pointer"
-                    : "default",
-                  fontFamily: ss.fontUI,
-                  transition: "all 0.15s",
-                }}
-                type="button"
-                disabled={Object.keys(localOverrides).length === 0}
-              >
-                {saved ? "✓ Applied!" : "Apply Changes"}
-              </button>
-
               <div style={{ display: "flex", gap: 6 }}>
                 <button
                   onClick={handleExport}
@@ -537,6 +628,15 @@ export function ThemeStudio() {
                     fontSize: 10,
                     cursor: "pointer",
                     fontFamily: ss.fontUI,
+                    transition: "all 0.15s",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = ss.accentBlueBorder;
+                    e.currentTarget.style.color = ss.accentBlue;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = ss.border;
+                    e.currentTarget.style.color = ss.textSecondary;
                   }}
                   type="button"
                 >
@@ -554,6 +654,15 @@ export function ThemeStudio() {
                     fontSize: 10,
                     cursor: "pointer",
                     fontFamily: ss.fontUI,
+                    transition: "all 0.15s",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = ss.accentBlueBorder;
+                    e.currentTarget.style.color = ss.accentBlue;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = ss.border;
+                    e.currentTarget.style.color = ss.textSecondary;
                   }}
                   type="button"
                 >
@@ -571,6 +680,15 @@ export function ThemeStudio() {
                     fontSize: 10,
                     cursor: "pointer",
                     fontFamily: ss.fontUI,
+                    transition: "all 0.15s",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.color = ss.badgeErr;
+                    e.currentTarget.style.borderColor = "rgba(248,81,73,0.35)";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.color = ss.textMuted;
+                    e.currentTarget.style.borderColor = ss.border;
                   }}
                   type="button"
                 >

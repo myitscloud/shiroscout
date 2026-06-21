@@ -1,7 +1,9 @@
 // ShiroScout design tokens — shared across all shell components
 //
-// Provides both dark and light token sets, plus a React hook `useSs()`
-// that returns the correct tokens based on the current theme mode.
+// Uses CSS custom properties for reactive theme switching.
+// ThemeProvider sets --ss-* CSS vars on <html>, and useSs() reads them via
+// getComputedStyle(). This eliminates React context for tokens and prevents
+// circular dependency issues.
 //
 // Usage:
 //   import { useSs } from "@/features/shell/theme";
@@ -10,8 +12,7 @@
 //     return <div style={{ background: ss.bgSurface }}>...</div>;
 //   }
 
-import { useContext } from "react";
-import { ThemeContext } from "./ThemeContext_shim";
+import { useSyncExternalStore } from "react";
 
 // ─── Theme tokens interface ────────────────────────────────────
 export interface ThemeTokens {
@@ -53,8 +54,13 @@ export interface ThemeTokens {
   textSecondary: string;
 }
 
+// ─── CSS var name helper ────────────────────────────────────────
+function cssVar(key: string): string {
+  return `--ss-${key}`;
+}
+
 // ─── Dark tokens (GitHub-dark inspired) ────────────────────────
-const DARK: ThemeTokens = {
+export const DARK: ThemeTokens = {
   bgBase: "#0d1117",
   bgSurface: "#161b22",
   bgRaised: "#1c2128",
@@ -93,24 +99,59 @@ const DARK: ThemeTokens = {
   fontMono: "'JetBrains Mono', monospace",
 };
 
-// Named exports for theme files
-export { DARK };
-
 // ─── Static export for files that cannot use hooks ─────────────
-// Defaults to dark. Components should use useSs() for reactivity.
 export const ss: ThemeTokens = DARK;
 
-// ─── React hook — returns tokens from ThemeProvider or DARK ────
-export function useSs(): ThemeTokens {
-  try {
-    const ctx = useContext(ThemeContext);
-    if (ctx) {
-      return ctx.tokens;
-    }
-  } catch {
-    // Fallback if context not available
+// ─── Helper: apply a token set as CSS vars on documentElement ───
+export function applyTokensAsCssVars(tokens: ThemeTokens): void {
+  const root = document.documentElement;
+  for (const [key, value] of Object.entries(tokens)) {
+    root.style.setProperty(cssVar(key), String(value));
   }
-  return DARK;
+}
+
+// ─── Helper: read a single CSS var ─────────────────────────────
+function getCssVar(key: keyof ThemeTokens): string {
+  const root = document.documentElement;
+  const raw = getComputedStyle(root).getPropertyValue(cssVar(key)).trim();
+  if (raw) return raw;
+  // Fallback to DARK
+  return String(DARK[key]);
+}
+
+// ─── Subscription system for useSyncExternalStore ──────────────
+let version = 0;
+const listeners = new Set<() => void>();
+
+function subscribeToCssVars(callback: () => void): () => void {
+  listeners.add(callback);
+  return () => listeners.delete(callback);
+}
+
+function getCssVarsSnapshot(): number {
+  return version;
+}
+
+/** Call this after setting CSS vars to trigger re-renders */
+export function bumpThemeVersion(): void {
+  version++;
+  for (const cb of listeners) {
+    cb();
+  }
+}
+
+// ─── React hook — reads tokens from CSS custom properties ─────
+export function useSs(): ThemeTokens {
+  // Subscribe to version bumps so component re-renders when vars change
+  useSyncExternalStore(subscribeToCssVars, getCssVarsSnapshot, getCssVarsSnapshot);
+
+  // Read each token from CSS vars (with DARK fallback)
+  const keys = Object.keys(DARK) as (keyof ThemeTokens)[];
+  const tokens: Partial<ThemeTokens> = {};
+  for (const key of keys) {
+    (tokens as Record<string, unknown>)[key] = getCssVar(key);
+  }
+  return tokens as ThemeTokens;
 }
 
 // ─── Types ─────────────────────────────────────────────────────

@@ -1,21 +1,24 @@
 // src/features/shell/ThemeProvider.tsx
 //
-// Dynamic Theme Provider — wraps the app with a theme context that supports
-// overrides loaded from localStorage. useSs() reads from this context to
-// return the merged token set (defaults + user overrides).
+// Dynamic Theme Provider — manages theme presets + overrides.
+// When the theme changes, it calls applyTokensAsCssVars() to set --ss-* CSS
+// custom properties on <html>. Components read these via useSs() which uses
+// getComputedStyle() — no React context needed for token values.
 //
 // localStorage key: "shiroduck-theme"
+// CSS var naming:  --ss-{camelCaseKey} (e.g., --ss-accentBlue, --ss-bgBase)
 
 import {
   createContext,
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
 } from "react";
 import type { ThemeTokens } from "./theme";
-import { DARK } from "./theme";
+import { DARK, applyTokensAsCssVars, bumpThemeVersion } from "./theme";
 import { LIGHT, GITHUB_DARK, NORD, DRACULA } from "./themePresets";
 
 // ─── Types ──────────────────────────────────────────────────────
@@ -27,11 +30,9 @@ export type ThemePresetName =
   | "dracula";
 
 export interface ThemeContextValue {
-  /** The merged token set (overrides applied on top of defaults) */
-  tokens: ThemeTokens;
   /** Current preset name (or "custom" if user-modified) */
   preset: ThemePresetName | "custom";
-  /** Apply a preset theme */
+  /** Apply a preset theme (applies immediately as CSS vars) */
   applyPreset: (name: ThemePresetName) => void;
   /** Apply specific overrides on top of current tokens */
   applyOverrides: (overrides: Partial<ThemeTokens>) => void;
@@ -67,11 +68,21 @@ function diffFromDark(tokens: ThemeTokens): Partial<ThemeTokens> {
   return diff;
 }
 
+// ─── Merge helper: apply overrides on top of a preset ────────────
+function mergeTokens(
+  base: ThemeTokens,
+  overrides: Partial<ThemeTokens>,
+): ThemeTokens {
+  return { ...base, ...overrides };
+}
+
 // ─── Storage helpers ─────────────────────────────────────────────
-function loadTheme(): {
+interface SavedTheme {
   preset: ThemePresetName | "custom";
   overrides: Partial<ThemeTokens>;
-} | null {
+}
+
+function loadTheme(): SavedTheme | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -83,10 +94,7 @@ function loadTheme(): {
   return null;
 }
 
-function saveTheme(data: {
-  preset: ThemePresetName | "custom";
-  overrides: Partial<ThemeTokens>;
-}): void {
+function saveTheme(data: SavedTheme): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
 
@@ -94,31 +102,43 @@ function deleteTheme(): void {
   localStorage.removeItem(STORAGE_KEY);
 }
 
-// ─── Context ─────────────────────────────────────────────────────
-const ThemeContext = createContext<ThemeContextValue | null>(null);
+// ─── Compute effective tokens from saved state ──────────────────
+function computeTokens(saved: SavedTheme | null): {
+  tokens: ThemeTokens;
+  preset: ThemePresetName | "custom";
+  isCustomized: boolean;
+} {
+  if (saved) {
+    const base = PRESETS[saved.preset as ThemePresetName] ?? DARK;
+    const merged = mergeTokens(base, saved.overrides);
+    const customized =
+      saved.preset !== "shiroscout-dark" ||
+      Object.keys(saved.overrides).length > 0;
+    return { tokens: merged, preset: saved.preset, isCustomized: customized };
+  }
+  return { tokens: DARK, preset: "shiroscout-dark", isCustomized: false };
+}
+
+// ─── Context (only for imperative control methods, NOT tokens) ──
+const ThemeControlContext = createContext<ThemeContextValue | null>(null);
 
 // ─── Provider ────────────────────────────────────────────────────
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
 
+  // Compute tokens from saved state and apply as CSS vars
   const { tokens, preset, isCustomized } = useMemo(() => {
     const saved = loadTheme();
-    if (saved) {
-      // Merge defaults + overrides
-      const base = PRESETS[saved.preset as ThemePresetName] ?? DARK;
-      const merged = { ...base, ...saved.overrides };
-      return {
-        tokens: merged,
-        preset: saved.preset,
-        isCustomized:
-          saved.preset !== "shiroscout-dark" ||
-          Object.keys(saved.overrides).length > 0,
-      };
-    }
-    return { tokens: DARK, preset: "shiroscout-dark" as const, isCustomized: false };
+    return computeTokens(saved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version]);
+
+  // Apply CSS vars to <html> whenever tokens change
+  useEffect(() => {
+    applyTokensAsCssVars(tokens);
+    bumpThemeVersion();
+  }, [tokens]);
 
   const applyPreset = useCallback(
     (name: ThemePresetName) => {
@@ -152,13 +172,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const exportTheme = useCallback(() => {
     const saved = loadTheme();
-    return JSON.stringify(saved ?? { preset: "shiroscout-dark", overrides: {} }, null, 2);
+    return JSON.stringify(
+      saved ?? { preset: "shiroscout-dark", overrides: {} },
+      null,
+      2,
+    );
   }, []);
 
   const importTheme = useCallback(
     (json: string): boolean => {
       try {
-        const data = JSON.parse(json);
+        const data = JSON.parse(json) as SavedTheme;
         if (!data.preset || typeof data.overrides !== "object") {
           return false;
         }
@@ -174,7 +198,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ThemeContextValue>(
     () => ({
-      tokens,
       preset,
       applyPreset,
       applyOverrides,
@@ -183,19 +206,31 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       importTheme,
       isCustomized,
     }),
-    [tokens, preset, applyPreset, applyOverrides, resetToDefaults, exportTheme, importTheme, isCustomized],
+    [
+      preset,
+      applyPreset,
+      applyOverrides,
+      resetToDefaults,
+      exportTheme,
+      importTheme,
+      isCustomized,
+    ],
   );
 
   return (
-    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+    <ThemeControlContext.Provider value={value}>
+      {children}
+    </ThemeControlContext.Provider>
   );
 }
 
 // ─── Hook ────────────────────────────────────────────────────────
 export function useThemeContext(): ThemeContextValue {
-  const ctx = useContext(ThemeContext);
+  const ctx = useContext(ThemeControlContext);
   if (!ctx) {
-    throw new Error("useThemeContext() must be used within a <ThemeProvider>");
+    throw new Error(
+      "useThemeContext() must be used within a <ThemeProvider>",
+    );
   }
   return ctx;
 }
