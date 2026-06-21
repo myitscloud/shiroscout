@@ -154,3 +154,41 @@
 
 ### Context used
 - ~20% (11:55 AM-4:30 PM, ~4.5 hours)
+
+---
+
+## Session 2026-06-20 (Session 6) — CIM* LED Fix + Config Script Overhaul
+
+### What was done
+- **Deep investigation of CIM-WinRM and CIM-DCOM red LEDs** — analyzed all 4 layers (config script, readiness.ps1, discovery.rs, TargetBar.tsx)
+- **Found 4 missing config steps** in `shiroscout-client-config.ps1`:
+  1. `LocalAccountTokenFilterPolicy` — REQUIRED for remote CIM/WMI (UAC token filtering blocks admin tokens)
+  2. WinRM Basic auth (`Set-Item WSMan:\...\Auth\Basic -Value $true`) — REQUIRED for workgroup
+  3. WinRM AllowUnencrypted (`Set-Item WSMan:\...\AllowUnencrypted -Value $true`) — REQUIRED for workgroup
+  4. RPC Dynamic Ports firewall rule (49152-65535) — REQUIRED for DCOM data transfer
+- **Fixed `winrm.exe @{}` syntax bug** — `winrm set winrm/config/service/auth @{Basic="true"}` fails in PowerShell because `@{}` is interpreted as a hashtable literal, not a string argument. Replaced ALL calls with WSMan PS provider syntax
+- **Fixed duplicate CIM-DCOM localhost test** in `readiness.ps1` — was running same `Get-CimInstance` as CIM-WinRM test (not actually testing DCOM). Now uses `New-CimSessionOption -Protocol Dcom` explicitly
+- **Rewrote `shiroscout-client-config.ps1` v2.0** — 7 sections, idempotent checks, try/catch on every step, 8 verification tests, skip/force flags
+- **Created `docs/shiroscout-local-config.ps1`** — configures TrustedHosts + client Basic auth on the ShiroScout machine
+- **Created `docs/cim-led-fix-guide.md`** — 20-page complete HOWTO with architecture overview, every step with explanations, verification commands, troubleshooting by LED, quick reference card
+- **Build verified** — `npm run build` passes (0 errors, 1188 modules)
+
+### Files modified
+1. `C:\Powershell-React-Material-Dashboard\shiroscout-client-config.ps1` — complete rewrite v2.0
+2. `src-tauri/assets/readiness.ps1` — fixed duplicate CIM-DCOM test, improved error messages, corrected fix command syntax
+3. `docs/shiroscout-local-config.ps1` — new file
+4. `docs/cim-led-fix-guide.md` — new file
+5. `SHIROSCOUT-TASKS.md` — added session log entry
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| TypeScript | `tsc --noEmit` | ✅ Passed (0 errors) |
+| Vite | `npm run build` | ✅ Passed (1188 modules) |
+
+### Next priority
+- All CIM* LED issues documented and scripts fixed
+- Ready for next task
+
+### Context used
+- ~18% (4:34 PM-7:37 PM, ~3 hours)

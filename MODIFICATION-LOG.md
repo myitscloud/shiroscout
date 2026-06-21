@@ -1,5 +1,14 @@
 # ShiroScout — Modification Log
 
+## 2026-06-20 (Session 6) — CIM* LED Fix + Config Script Overhaul
+| File | Lines | Change |
+|------|-------|--------|
+| `C:\Powershell-React-Material-Dashboard\shiroscout-client-config.ps1` | 1-280 | **REWRITTEN v2.0**: Added 4 missing config steps (LocalAccountTokenFilterPolicy, WinRM Basic auth+AllowUnencrypted via WSMan provider, RPC dynamic ports, network profile). Idempotent checks, try/catch, 8 verification tests, skip/force flags. |
+| `src-tauri/assets/readiness.ps1` | 138-165 | **FIXED**: CIM-DCOM localhost test now uses `New-CimSessionOption -Protocol Dcom` instead of duplicate of CIM-WinRM test. |
+| `src-tauri/assets/readiness.ps1` | 125-126 | **FIXED**: CIM-WinRM error fix command now uses WSMan PS provider syntax instead of broken `winrm.exe @{}`. |
+| `docs/shiroscout-local-config.ps1` | 1-140 | **NEW**: Configures TrustedHosts + Basic auth on ShiroScout machine (the "TrustedHosts trap"). |
+| `docs/cim-led-fix-guide.md` | 1-280 | **NEW**: Complete 20-page HOWTO with architecture, step-by-step config, verification, troubleshooting by LED, quick reference card. |
+
 ## 2026-06-20 (Session 5) — TargetBar LED Cluster + Dashboard Fixes
 
 ### Dashboard — Disable Auto-Polling + Start New Session

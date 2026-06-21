@@ -123,7 +123,7 @@ if ($IsLocal) {
     } catch {
         $errMsg = $_.Exception.Message
         if ($errMsg -match "Access is denied|0x80070005") {
-            Add-Check -Name "CIM-WinRM" -Status "fail" -Detail "WinRM connected but access denied" -Fix "New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force"
+            Add-Check -Name "CIM-WinRM" -Status "fail" -Detail "WinRM connected but access denied (UAC token filtering)" -Fix "Set-ItemProperty WSMan:\localhost\Service\Auth\Basic -Value `$true`nSet-Item WSMan:\localhost\Service\AllowUnencrypted -Value `$true`nNew-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force`nRestart-Computer -Force"
         } elseif ($errMsg -match "cannot find|0x800706ba") {
             Add-Check -Name "CIM-WinRM" -Status "fail" -Detail "WinRM not reachable" -Fix "Enable-PSRemoting -Force -SkipNetworkProfileCheck"
         } else {
@@ -139,12 +139,15 @@ if (-not (Test-TcpPort -Hostname $TargetHost -Port 135)) {
     Add-Check -Name "CIM-DCOM" -Status "fail" -Detail "DCOM port 135 closed" -Fix "netsh advfirewall firewall add rule name=DCOM dir=in action=allow protocol=TCP localport=135"
 } else {
     if ($IsLocal) {
-        # Local machine — use direct CIM (no DCOM remote needed)
+        # Local machine — test DCOM protocol explicitly (NOT the same as CIM-WinRM test)
         try {
-            $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
-            Add-Check -Name "CIM-DCOM" -Status "pass" -Detail "WMI accessible (local)" -Fix ""
+            $option = New-CimSessionOption -Protocol Dcom
+            $session = New-CimSession -ComputerName $TargetHost -SessionOption $option -ErrorAction Stop
+            $cs = Get-CimInstance -ClassName Win32_ComputerSystem -CimSession $session -ErrorAction Stop
+            Remove-CimSession $session
+            Add-Check -Name "CIM-DCOM" -Status "pass" -Detail "WMI accessible over DCOM (local)" -Fix ""
         } catch {
-            Add-Check -Name "CIM-DCOM" -Status "fail" -Detail "WMI query failed: $($_.Exception.Message)" -Fix ""
+            Add-Check -Name "CIM-DCOM" -Status "fail" -Detail "DCOM session failed: $($_.Exception.Message)" -Fix ""
         }
     } else {
         try {
