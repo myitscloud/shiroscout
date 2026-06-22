@@ -11,6 +11,7 @@ import type {
   SmartDataRaw,
   SystemInfo,
 } from "@/types/tauri-types";
+import type { VaultStatusResponse } from "../features/vault/types";
 
 // ─── Retry options ──────────────────────────────────────────────
 export interface RetryOptions {
@@ -1739,6 +1740,49 @@ export interface TicketEmailInput {
 /** Send a ticket email via SMTP. */
 export async function sendToSmtp(input: TicketEmailInput): Promise<string> {
   return safeInvoke<string>("send_ticket_email", { input });
+}
+
+// ─── Vault (Phase 3 — Credential Vault) ─────────────────────────────────
+
+/** Set up the vault for the first time. Returns list of encrypted secret keys. */
+export async function vaultSetup(masterPassword: string): Promise<string[]> {
+  return safeInvoke<string[]>("vault_setup", { masterPassword });
+}
+
+/** Unlock the vault with the master password. Returns list of decrypted secret keys. */
+export async function vaultUnlock(masterPassword: string): Promise<string[]> {
+  return safeInvoke<string[]>("vault_unlock", { masterPassword });
+}
+
+/** Lock the vault. Wipes all secrets from memory. */
+export async function vaultLock(): Promise<void> {
+  return safeInvoke<void>("vault_lock");
+}
+
+/** Get the current vault status. */
+export async function vaultStatus(): Promise<VaultStatusResponse> {
+  return safeInvoke<VaultStatusResponse>("vault_status");
+}
+
+/** Get a specific decrypted secret value. Requires vault to be unlocked. */
+export async function vaultGetSecret(key: string): Promise<string> {
+  return safeInvoke<string>("vault_get_secret", { key });
+}
+
+/** Change the master password. Re-encrypts all secrets with the new key. */
+export async function vaultChangeMasterPassword(
+  oldPassword: string,
+  newPassword: string,
+): Promise<void> {
+  return safeInvoke<void>("vault_change_master_password", {
+    oldPassword,
+    newPassword,
+  });
+}
+
+/** Reset the vault. Destroys all encrypted secrets. */
+export async function vaultReset(): Promise<void> {
+  return safeInvoke<void>("vault_reset");
 }
 
 /** Send a ticket to ServiceNow. */

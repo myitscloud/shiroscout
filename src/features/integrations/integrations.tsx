@@ -10,6 +10,7 @@ import {
   testServicenowConnection,
   testSmtpConnection,
 } from "@/lib/tauri-commands";
+import { useVault } from "../vault/VaultContext";
 import { ConfigModal } from "./components/ConfigModal";
 import { IntegrationCard } from "./components/IntegrationCard";
 import type { IntegrationConfig, IntegrationId } from "./integrations-types";
@@ -35,8 +36,23 @@ export default function Integrations() {
       values: { ...(DEFAULT_VALUES[def.id] ?? {}) },
     }))
   );
+  const vault = useVault();
   const [modalId, setModalId] = useState<IntegrationId | null>(null);
   const configLoadedRef = useRef(false);
+
+  // Helper to get secret from vault if unlocked
+  const vaultGetSecret = useCallback(
+    async (key: string): Promise<string | null> => {
+      if (!vault.isUnlocked) return null;
+      try {
+        const { vaultGetSecret: getSecret } = await import("@/lib/tauri-commands");
+        return await getSecret(key);
+      } catch {
+        return null;
+      }
+    },
+    [vault.isUnlocked],
+  );
 
   useEffect(() => {
     if (configLoadedRef.current) {
@@ -48,7 +64,7 @@ export default function Integrations() {
       try {
         const cfg = await loadConfig();
 
-        const smtpValues = configToValues(cfg);
+        const smtpValues = await configToValues(cfg, vaultGetSecret);
         if (smtpValues.host) {
           setIntegrations((prev) =>
             prev.map((i) =>
@@ -64,7 +80,7 @@ export default function Integrations() {
           addLog("log-ok", "[INT] Loaded saved SMTP configuration from disk");
         }
 
-        const snowValues = configToSnowValues(cfg);
+        const snowValues = await configToSnowValues(cfg, vaultGetSecret);
         if (snowValues.instance) {
           setIntegrations((prev) =>
             prev.map((i) =>
@@ -83,7 +99,7 @@ export default function Integrations() {
           );
         }
 
-        const jiraValues = configToJiraValues(cfg);
+        const jiraValues = await configToJiraValues(cfg, vaultGetSecret);
         if (jiraValues.url) {
           setIntegrations((prev) =>
             prev.map((i) =>

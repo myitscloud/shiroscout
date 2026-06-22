@@ -6,6 +6,10 @@ import {
   saveSmtpPassword,
   smtpPasswordExists,
 } from "@/lib/tauri-commands";
+import { useVault } from "@/features/vault/VaultContext";
+import { VaultLockedBadge } from "@/features/vault/VaultLockedBadge";
+import { VaultSetupDialog } from "@/features/vault/VaultSetupDialog";
+import { VaultUnlockScreen } from "@/features/vault/VaultUnlockScreen";
 import type { IntegrationConfig, IntegrationId } from "../integrations-types";
 import { WORKING_IDS } from "../integrations-utils";
 
@@ -30,10 +34,38 @@ export function ConfigModal({
   const [testErr, setTestErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const vault = useVault();
   const [keyringHasPassword, setKeyringHasPassword] = useState(false);
   const [keyringLoading, setKeyringLoading] = useState(false);
+  const [showSetupDialog, setShowSetupDialog] = useState(false);
+  const [showUnlockOverlay, setShowUnlockOverlay] = useState(false);
 
   const isLlmRedirect = integration.id === "llm";
+
+  // When vault is unlocked, try to decrypt passwords into the form
+  useEffect(() => {
+    if (!vault.isUnlocked || integration.id === "llm") return;
+    const decryptFields = async () => {
+      const secretMap: Record<string, string[]> = {
+        smtp: ["smtp_password"],
+        servicenow: ["snow_password"],
+        jira: ["jira_token"],
+      };
+      const keys = secretMap[integration.id] || [];
+      for (const key of keys) {
+        try {
+          const { vaultGetSecret: getSecret } = await import("@/lib/tauri-commands");
+          const val = await getSecret(key);
+          if (val && !values.password && !values.token) {
+            // Only fill if the form field is empty
+            const fieldKey = key === "jira_token" ? "token" : "password";
+            setValues((prev) => ({ ...prev, [fieldKey]: val }));
+          }
+        } catch { /* ignore */ }
+      }
+    };
+    decryptFields();
+  }, [vault.isUnlocked, integration.id]);
 
   useEffect(() => {
     if (integration.id !== "smtp") {
@@ -255,6 +287,35 @@ export function ConfigModal({
                           </option>
                         ))}
                       </select>
+                    ) : field.type === "password" && vault.isLocked ? (
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <input
+                          onChange={(e) =>
+                            setValues((p) => ({
+                              ...p,
+                              [field.key]: e.target.value,
+                            }))
+                          }
+                          placeholder={field.placeholder}
+                          style={{
+                            width: "100%",
+                            background: ss.bgRaised,
+                            border: `1px solid ${ss.border}`,
+                            borderRadius: 6,
+                            padding: "7px 10px",
+                            color: ss.textMuted,
+                            fontSize: 12,
+                            fontFamily: ss.fontMono,
+                            outline: "none",
+                            boxSizing: "border-box",
+                            opacity: 0.5,
+                          }}
+                          type="password"
+                          value={values[field.key] ?? ""}
+                          disabled
+                        />
+                        <VaultLockedBadge onClick={() => setShowUnlockOverlay(true)} />
+                      </div>
                     ) : (
                       <input
                         onChange={(e) =>
@@ -401,6 +462,46 @@ export function ConfigModal({
                       )}
                     </>
                   )}
+                </div>
+              )}
+
+              {/* Vault setup dialog for uninitialized vault */}
+              {vault.isUninitialized && (
+                <div style={{ marginTop: 12 }}>
+                  <VaultSetupDialog
+                    open={showSetupDialog}
+                    onClose={() => setShowSetupDialog(false)}
+                  />
+                  <button
+                    onClick={() => setShowSetupDialog(true)}
+                    style={{
+                      padding: "7px 14px",
+                      borderRadius: 6,
+                      background: ss.bgRaised,
+                      border: `1px solid ${ss.border}`,
+                      color: ss.accentBlue,
+                      fontSize: 11,
+                      cursor: "pointer",
+                      fontFamily: ss.fontUI,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 5,
+                      width: "100%",
+                      justifyContent: "center",
+                    }}
+                  >
+                    🔒 Set Up Credential Vault (encrypt passwords at rest)
+                  </button>
+                </div>
+              )}
+
+              {/* Unlock overlay */}
+              {vault.isLocked && showUnlockOverlay && (
+                <div style={{ position: "fixed", inset: 0, zIndex: 99999 }}>
+                  <VaultUnlockScreen
+                    description="Unlock the credential vault to access saved passwords."
+                    onUnlocked={() => setShowUnlockOverlay(false)}
+                  />
                 </div>
               )}
             </>

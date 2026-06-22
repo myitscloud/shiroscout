@@ -233,7 +233,11 @@ export const INTEGRATION_DEFS: Omit<
   },
 ];
 
-export function configToValues(cfg: AppConfig): Record<string, string> {
+/** Load SMTP config values from AppConfig, optionally decrypting passwords from vault. */
+export async function configToValues(
+  cfg: AppConfig,
+  vaultGetSecret?: (key: string) => Promise<string | null>,
+): Promise<Record<string, string>> {
   const v: Record<string, string> = {};
   if (cfg.smtpServer) {
     v.host = cfg.smtpServer;
@@ -256,10 +260,21 @@ export function configToValues(cfg: AppConfig): Record<string, string> {
   if (cfg.smtpPort && (cfg.smtpPort === 25 || cfg.smtpPort === 1025)) {
     v.tls = "None";
   }
+  // Load password from vault if available
+  if (vaultGetSecret) {
+    try {
+      const pw = await vaultGetSecret("smtp_password");
+      if (pw) v.password = pw;
+    } catch { /* vault locked or unavailable */ }
+  }
   return v;
 }
 
-export function configToSnowValues(cfg: AppConfig): Record<string, string> {
+/** Load ServiceNow config values from AppConfig, optionally decrypting passwords from vault. */
+export async function configToSnowValues(
+  cfg: AppConfig,
+  vaultGetSecret?: (key: string) => Promise<string | null>,
+): Promise<Record<string, string>> {
   const v: Record<string, string> = {};
   if (cfg.snowInstance) {
     v.instance = cfg.snowInstance;
@@ -270,10 +285,21 @@ export function configToSnowValues(cfg: AppConfig): Record<string, string> {
   if (cfg.snowCategory) {
     v.category = cfg.snowCategory;
   }
+  // Load password from vault if available
+  if (vaultGetSecret) {
+    try {
+      const pw = await vaultGetSecret("snow_password");
+      if (pw) v.password = pw;
+    } catch { /* vault locked or unavailable */ }
+  }
   return v;
 }
 
-export function configToJiraValues(cfg: AppConfig): Record<string, string> {
+/** Load Jira config values from AppConfig, optionally decrypting token from vault. */
+export async function configToJiraValues(
+  cfg: AppConfig,
+  vaultGetSecret?: (key: string) => Promise<string | null>,
+): Promise<Record<string, string>> {
   const v: Record<string, string> = {};
   if (cfg.jiraUrl) {
     v.url = cfg.jiraUrl;
@@ -283,6 +309,13 @@ export function configToJiraValues(cfg: AppConfig): Record<string, string> {
   }
   if (cfg.jiraProject) {
     v.project = cfg.jiraProject;
+  }
+  // Load token from vault if available
+  if (vaultGetSecret) {
+    try {
+      const token = await vaultGetSecret("jira_token");
+      if (token) v.token = token;
+    } catch { /* vault locked or unavailable */ }
   }
   return v;
 }

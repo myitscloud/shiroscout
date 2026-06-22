@@ -104,6 +104,23 @@ impl VaultEntry {
         let key = derive_key(master_password, &salt_arr);
         decrypt(&key, &self.nonce, &self.ciphertext)
     }
+
+    /// Create a new vault entry from an already-derived key.
+    /// Used by vault.rs which manages its own key derivation.
+    pub fn new_from_key(key: &[u8; 32], plaintext: &[u8]) -> Self {
+        let (nonce, ciphertext) = encrypt(key, plaintext).expect("vault encrypt");
+        Self {
+            salt: vec![],  // Not used when decrypting with a direct key
+            nonce,
+            ciphertext,
+        }
+    }
+
+    /// Decrypt this vault entry using an already-derived key.
+    /// Used by vault.rs which manages its own key derivation.
+    pub fn decrypt_with_key(&self, key: &[u8; 32]) -> Result<Vec<u8>, String> {
+        decrypt(key, &self.nonce, &self.ciphertext)
+    }
 }
 
 #[cfg(test)]

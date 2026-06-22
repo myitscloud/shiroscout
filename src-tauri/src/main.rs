@@ -30,6 +30,8 @@ mod dashboard_native;
 mod backend;
 mod tray;
 mod tickets;
+mod ticket_ops;
+mod vault;
 
 
 use ps::{PsOptions, PsResult};
@@ -69,6 +71,7 @@ pub(crate) struct AppState {
     pub(crate) audit_logger: audit::AuditLogger,
     pub(crate) rate_limiter: rate_limiter::RateLimiter,
     pub(crate) session_recorder: session_recorder::SessionRecorder,
+    pub(crate) vault: Mutex<vault::VaultModule>,
 }
 
 
@@ -2609,6 +2612,9 @@ fn main() {
             session_recorder: session_recorder::SessionRecorder::new(
                 std::path::PathBuf::from("C:\\ShiroScout_Logs"),
             ),
+            vault: Mutex::new(vault::VaultModule::new(
+                std::path::PathBuf::from("C:\\ShiroScout_Logs\\config.json"),
+            )),
         })
         .manage(credentials::CredentialStore::new())
         .manage(discovery::HostHistory::new())
@@ -2830,6 +2836,21 @@ Write-Output "PS_WARMUP_OK""#;
             credentials::list_credential_targets,
             scan::run_scan,
             scan::bootstrap_target,
+            // ── Vault (Phase 3 — Credential Vault) ────────────
+            vault::vault_setup,
+            vault::vault_unlock,
+            vault::vault_lock,
+            vault::vault_status,
+            vault::vault_get_secret,
+            vault::vault_change_master_password,
+            vault::vault_reset,
+            // ── Ticket Ops (Phase 3 — Bidirectional + Webhooks) ──
+            ticket_ops::search_tickets,
+            ticket_ops::get_ticket_status,
+            ticket_ops::update_ticket,
+            ticket_ops::close_ticket,
+            ticket_ops::send_webhook,
+            ticket_ops::test_webhook,
             // ── Ticket System ──────────────────────────────────
             tickets::send_ticket_email,
         ])
