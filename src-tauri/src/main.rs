@@ -29,6 +29,7 @@ mod scan;
 mod dashboard_native;
 mod backend;
 mod tray;
+mod tickets;
 
 
 use ps::{PsOptions, PsResult};
@@ -2822,6 +2823,8 @@ Write-Output "PS_WARMUP_OK""#;
             credentials::list_credential_targets,
             scan::run_scan,
             scan::bootstrap_target,
+            // ── Ticket System ──────────────────────────────────
+            tickets::send_ticket_email,
         ])
 
 

@@ -1718,3 +1718,43 @@ export async function runScan(target: string): Promise<ScanResult> {
 export async function bootstrapTarget(target: string): Promise<ScanResult> {
   return safeInvoke<ScanResult>("bootstrap_target", { target });
 }
+
+// ─── Ticket System ─────────────────────────────────────────────
+
+export interface TicketEmailInput {
+  server: string;
+  port: number;
+  fromAddr: string;
+  toAddr: string;
+  encryption: string;
+  username?: string | null;
+  password?: string | null;
+  subject: string;
+  body: string;
+}
+
+/** Send a ticket email via SMTP. */
+export async function sendToSmtp(input: TicketEmailInput): Promise<string> {
+  return safeInvoke<string>("send_ticket_email", { input });
+}
+
+/** Send a ticket to ServiceNow. */
+export async function sendToServiceNow(
+  instance: string,
+  username: string,
+  password: string,
+  shortDescription: string,
+  description: string,
+  category?: string | null,
+  callerId?: string | null,
+): Promise<string> {
+  return safeInvoke<string>("send_to_servicenow", {
+    instance,
+    username,
+    password,
+    shortDescription,
+    description,
+    category: category || null,
+    callerId: callerId || null,
+  });
+}

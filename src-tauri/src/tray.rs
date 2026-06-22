@@ -22,7 +22,7 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     // ── Main menu items ──────────────────────────────────────
     let show = MenuItemBuilder::with_id("show", "Show ShiroScout").build(app)?;
 
-    let sep1 = tauri::menu::PredefinedMenuItem::separator(app)?;
+    let sep0 = tauri::menu::PredefinedMenuItem::separator(app)?;
 
     // ── Quick Actions submenu ────────────────────────────────
     let clear_dns = MenuItemBuilder::with_id("clear_dns", "Clear DNS Cache").build(app)?;
@@ -39,6 +39,12 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .item(&open_settings)
         .build()?;
 
+    let sep1 = tauri::menu::PredefinedMenuItem::separator(app)?;
+
+    // ── Information section ──────────────────────────────────
+    let network_info = MenuItemBuilder::with_id("network_info", "Network Info").build(app)?;
+    let about_pc = MenuItemBuilder::with_id("about_pc", "About this PC").build(app)?;
+
     let sep2 = tauri::menu::PredefinedMenuItem::separator(app)?;
 
     let about = MenuItemBuilder::with_id("about", "About ShiroScout").build(app)?;
@@ -50,8 +56,11 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     // ── Build top-level menu ─────────────────────────────────
     let menu = MenuBuilder::new(app)
         .item(&show)
-        .item(&sep1)
+        .item(&sep0)
         .item(&quick_actions)
+        .item(&sep1)
+        .item(&network_info)
+        .item(&about_pc)
         .item(&sep2)
         .item(&about)
         .item(&sep3)
@@ -167,9 +176,72 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 let _ = app.emit("notification", "Opening settings");
             }
 
-            // ── About ──────────────────────────────────────────
+            // ── Network Info: emits system network info ──────────
+            "network_info" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let opts = crate::PsOptions {
+                        target: None,
+                        timeout_secs: Some(10),
+                    };
+                    let cmd = r#"
+                        $ErrorActionPreference = 'Stop'
+                        $os = Get-CimInstance Win32_OperatingSystem
+                        $cs = Get-CimInstance Win32_ComputerSystem
+                        $net = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -notlike '*Loopback*' } | Select-Object -First 1
+                        $dns = (Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -notlike '*Loopback*' } | Select-Object -First 1).ServerAddresses -join ', '
+                        @{
+                            hostname = $cs.Name
+                            domain = "$($cs.Domain)"
+                            os = "$($os.Caption) $($os.Version)"
+                            ip = if ($net) { $net.IPAddress } else { 'N/A' }
+                            dns = if ($dns) { $dns } else { 'N/A' }
+                            manufacturer = $cs.Manufacturer
+                            model = $cs.Model
+                        } | ConvertTo-Json -Compress
+                    "#;
+                    match crate::ps::run_ps(cmd, opts).await {
+                        Ok(r) if r.success => {
+                            let _ = app.emit("notification", &format!("Network Info: {}", r.stdout.trim()));
+                        }
+                        _ => {
+                            let _ = app.emit("notification", "Network Info: <unavailable>");
+                        }
+                    }
+                });
+            }
+
+            // ── About this PC: emits PC hardware summary ─────────
+            "about_pc" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let opts = crate::PsOptions {
+                        target: None,
+                        timeout_secs: Some(10),
+                    };
+                    let cmd = r#"
+                        $ErrorActionPreference = 'Stop'
+                        $os = Get-CimInstance Win32_OperatingSystem
+                        $cs = Get-CimInstance Win32_ComputerSystem
+                        $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+                        $ram = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
+                        $disk = Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID, @{N='SizeGB';E={[math]::Round($_.Size/1GB,1)}}, @{N='FreeGB';E={[math]::Round($_.FreeSpace/1GB,1)}}
+                        $diskStr = ($disk | ForEach-Object { "$($_.DeviceID) $($_.FreeGB)/$($_.SizeGB) GB" }) -join '; '
+                        "PC: $($cs.Name) | OS: $($os.Caption) $($os.Version) | CPU: $(if($cpu){$cpu.Name}else{'N/A'}) | RAM: ${ram}GB | Disks: $diskStr"
+                    "#;
+                    match crate::ps::run_ps(cmd, opts).await {
+                        Ok(r) if r.success => {
+                            let _ = app.emit("notification", &format!("About this PC: {}", r.stdout.trim()));
+                        }
+                        _ => {
+                            let _ = app.emit("notification", "About this PC: <unavailable>");
+                        }
+                    }
+                });
+            }
+
+            // ── About ShiroScout ─────────────────────────────────
             "about" => {
-                // Show window first
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.show();
                     let _ = window.set_focus();
