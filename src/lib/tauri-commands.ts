@@ -596,8 +596,11 @@ export async function killProcess(pid: number): Promise<void> {
 }
 
 export interface ServiceInfo {
+  critical?: boolean;
+  description?: string;
   display: string;
   name: string;
+  pid?: number;
   startup: string;
   status: string;
 }

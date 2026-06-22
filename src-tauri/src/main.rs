@@ -439,6 +439,9 @@ struct ServiceInfo {
     display: String,
     status: String,
     startup: String,
+    pid: Option<u32>,
+    description: String,
+    critical: bool,
 }
 
 /// Get services from local or remote PC.
@@ -447,11 +450,15 @@ struct ServiceInfo {
 async fn get_services(target: Option<String>) -> Result<Vec<ServiceInfo>, String> {
     let cmd = r#"
 Get-CimInstance -ClassName Win32_Service | ForEach-Object {
+    $critical = $_.Name -match '^(SamSs|RpcSs|LanmanServer|LanmanWorkstation|gpsvc|Themes|Wlansvc|Dnscache|Dhcp|NlaSvc|EventLog|PlugPlay|Power|ProfSvc|Schedule|SENS|ShellHWDetection|SysMain|W32Time|Winmgmt|WdiServiceHost)'
     [PSCustomObject]@{
-        name    = $_.Name
-        display = $_.DisplayName
-        status  = $_.State
-        startup = $_.StartMode
+        name        = $_.Name
+        display     = $_.DisplayName
+        status      = $_.State
+        startup     = $_.StartMode
+        pid         = $_.ProcessId
+        description = if ($_.Description) { $_.Description } else { '' }
+        critical    = $critical
     }
 } | ConvertTo-Json -Compress
 "#;

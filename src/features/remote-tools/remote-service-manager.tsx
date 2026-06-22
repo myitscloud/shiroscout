@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import {
@@ -65,8 +65,9 @@ export default function RemoteServiceManager() {
           display: s.display,
           status: statusMap[s.status] ?? "Stopped",
           startup: startMap[s.startup] ?? "Manual",
-          description: "",
-          critical: false,
+          description: s.description ?? "",
+          critical: s.critical ?? false,
+          pid: s.pid ?? undefined,
         }));
         setServices(loaded);
         addLog(
@@ -110,6 +111,11 @@ export default function RemoteServiceManager() {
   const runningCount = services.filter((s) => s.status === "Running").length;
   const stoppedCount = services.filter((s) => s.status === "Stopped").length;
   const pausedCount = services.filter((s) => s.status === "Paused").length;
+
+  // ── Startup type stats ───────────────────────────────────────
+  const autoCount = services.filter((s) => s.startup.startsWith("Automatic")).length;
+  const manualCount = services.filter((s) => s.startup === "Manual").length;
+  const disabledCount = services.filter((s) => s.startup === "Disabled").length;
 
   // ── Action runner ────────────────────────────────────────────
   const runAction = useCallback(
@@ -222,6 +228,24 @@ export default function RemoteServiceManager() {
     return actionMap[name] ?? { start: "idle", stop: "idle", restart: "idle" };
   }
 
+  // ── Auto-refresh toggle (10s) ──────────────────────────────
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const autoRefreshRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (autoRefresh && target && isOnline) {
+      autoRefreshRef.current = setInterval(() => {
+        setRefreshKey((k) => k + 1);
+      }, 10000);
+    }
+    return () => {
+      if (autoRefreshRef.current) {
+        clearInterval(autoRefreshRef.current);
+        autoRefreshRef.current = null;
+      }
+    };
+  }, [autoRefresh, target, isOnline]);
+
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
       <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
@@ -265,45 +289,58 @@ export default function RemoteServiceManager() {
           </div>
         </div>
 
-        {/* Refresh */}
-        <button
-          disabled={!(target && isOnline)}
-          onClick={() => {
-            addLog(
-              "log-info",
-              `[REMOTE-SVC] Refreshing services from ${target}…`
-            );
-            setRefreshKey((k) => k + 1);
-          }}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 5,
-            padding: "6px 12px",
-            borderRadius: 6,
-            background: ss.bgRaised,
-            border: `1px solid ${ss.border}`,
-            color: ss.textSecondary,
-            fontSize: 11,
-            cursor: target && isOnline ? "pointer" : "not-allowed",
-            fontFamily: ss.fontUI,
-            opacity: target && isOnline ? 1 : 0.5,
-          }}
-        >
-          <svg
-            fill="none"
-            height="12"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="12"
+        <div style={{ display: "flex", gap: 6 }}>
+          {/* Auto-refresh toggle */}
+          <button
+            onClick={() => setAutoRefresh((p) => !p)}
+            title={autoRefresh ? "Auto-refresh ON (10s)" : "Auto-refresh OFF"}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 5,
+              padding: "6px 10px",
+              borderRadius: 6,
+              background: autoRefresh ? ss.badgeOkBg : ss.bgRaised,
+              border: `1px solid ${autoRefresh ? "rgba(63,185,80,.35)" : ss.border}`,
+              color: autoRefresh ? ss.badgeOk : ss.textMuted,
+              fontSize: 10,
+              cursor: "pointer",
+              fontFamily: ss.fontMono,
+              transition: "all .15s",
+            }}
           >
-            <polyline points="23 4 23 10 17 10" />
-            <polyline points="1 20 1 14 7 14" />
-            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
-          </svg>
-          Refresh
-        </button>
+            {autoRefresh ? "⏳ Auto ON" : "⏸ Auto OFF"}
+          </button>
+          {/* Refresh button */}
+          <button
+            disabled={!(target && isOnline)}
+            onClick={() => {
+              addLog("log-info", `[REMOTE-SVC] Refreshing services from ${target}…`);
+              setRefreshKey((k) => k + 1);
+            }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 5,
+              padding: "6px 12px",
+              borderRadius: 6,
+              background: ss.bgRaised,
+              border: `1px solid ${ss.border}`,
+              color: ss.textSecondary,
+              fontSize: 11,
+              cursor: target && isOnline ? "pointer" : "not-allowed",
+              fontFamily: ss.fontUI,
+              opacity: target && isOnline ? 1 : 0.5,
+            }}
+          >
+            <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+              <polyline points="23 4 23 10 17 10" />
+              <polyline points="1 20 1 14 7 14" />
+              <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+            </svg>
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Connection status */}
@@ -360,30 +397,13 @@ export default function RemoteServiceManager() {
         }}
       >
         {[
-          {
-            label: "Running",
-            count: runningCount,
-            color: ss.badgeOk,
-            bg: ss.badgeOkBg,
-          },
-          {
-            label: "Stopped",
-            count: stoppedCount,
-            color: ss.badgeErr,
-            bg: ss.badgeErrBg,
-          },
-          {
-            label: "Paused",
-            count: pausedCount,
-            color: ss.badgeWarn,
-            bg: ss.badgeWarnBg,
-          },
-          {
-            label: "Total",
-            count: services.length,
-            color: ss.badgeInfo,
-            bg: ss.badgeInfoBg,
-          },
+          { label: "Running", count: runningCount, color: ss.badgeOk },
+          { label: "Stopped", count: stoppedCount, color: ss.badgeErr },
+          { label: "Paused", count: pausedCount, color: ss.badgeWarn },
+          { label: "Auto", count: autoCount, color: ss.accentBlue },
+          { label: "Manual", count: manualCount, color: ss.textMuted },
+          { label: "Disabled", count: disabledCount, color: ss.badgeWarn },
+          { label: "Total", count: services.length, color: ss.badgeInfo },
         ].map(({ label, count, color }) => (
           <div
             key={label}
