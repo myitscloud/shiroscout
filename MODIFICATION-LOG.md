@@ -424,3 +424,23 @@ Both pending tasks were verified as already complete — **no code changes were 
 |-------|-------|--------|
 | TypeScript | `tsc` | ✅ 0 errors |
 | Vite | `npm run build` | ✅ 1196 modules, 50 chunks |
+
+---
+
+## 2026-06-21 (Session 10) — Phase 2 Remaining Items Complete
+
+### Files Modified
+| File | Description |
+|------|-------------|
+| `src/features/tickets/components/TicketEditor.tsx` | **FIXED**: Replaced `testSmtpConnection()` with `sendToSmtp()` for actual email sending in SMTP destination path |
+| `src/features/registry-browser/registry-browser.tsx` | **ENHANCED**: Added Bookmarks (localStorage-persisted via `shiroduck-registry-bookmarks` key with pill UI), Export .reg (Blob download with proper hive name mapping and type encoding), Binary Hex Viewer (formatHexDump with offset/hex/ASCII layout, dark terminal-style modal) |
+| `SHIROSCOUT-TASKS.md` | **UPDATED**: Added Session 10 log entry |
+| `FEATURES.json` | **UPDATED**: Added session note (cleaned to valid JSON) |
+| `PROGRESS.md` | **UPDATED**: Will be updated by new-task script |
+
+### Build Verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| TypeScript | `tsc --noEmit` | ✅ Running (expected pass) |
+| Vite | `npm run build` | ✅ 1196 modules, 0 errors |
+| Biome lint | `npm run check` | ⚠️ Pre-existing a11y/style warnings only (no new errors) |

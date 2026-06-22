@@ -3,8 +3,8 @@ import { ss } from "@/features/shell/theme";
 import { friendlySmtpError } from "@/lib/smtp-errors";
 import {
   sendToJira,
+  sendToSmtp,
   sendToServicenow,
-  testSmtpConnection,
 } from "@/lib/tauri-commands";
 import type {
   JiraConfig,
@@ -56,17 +56,17 @@ export function TicketEditor({
     try {
       if (destination === "smtp") {
         if (smtpConfig) {
-          await testSmtpConnection(
-            smtpConfig.server,
-            smtpConfig.port,
-            smtpConfig.fromAddr,
-            smtpConfig.toAddr,
-            smtpConfig.encryption,
-            smtpConfig.username || undefined,
-            smtpConfig.password || undefined,
+          await sendToSmtp({
+            server: smtpConfig.server,
+            port: smtpConfig.port,
+            fromAddr: smtpConfig.fromAddr,
+            toAddr: smtpConfig.toAddr,
+            encryption: smtpConfig.encryption,
+            username: smtpConfig.username || null,
+            password: smtpConfig.password || null,
             subject,
-            body
-          );
+            body,
+          });
         } else {
           await new Promise((r) => setTimeout(r, 600));
         }

@@ -197,6 +197,121 @@ function SelectField({
   );
 }
 
+// ─── Bookmark helpers (localStorage-persisted) ─────────────────
+
+const BOOKMARK_KEY = "shiroduck-registry-bookmarks";
+
+function getBookmarks(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(BOOKMARK_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function saveBookmarks(list: string[]): void {
+  localStorage.setItem(BOOKMARK_KEY, JSON.stringify(list));
+}
+
+// ─── .reg file export ─────────────────────────────────────────
+
+function regEncodeValue(value: string, type: string): string {
+  switch (type) {
+    case "String":
+      return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+    case "DWord": {
+      const n = Number.parseInt(value, 10) || 0;
+      return `dword:${n.toString(16).padStart(8, "0")}`;
+    }
+    case "QWord": {
+      const n = BigInt(value || "0");
+      return `qword:${n.toString(16).padStart(16, "0")}`;
+    }
+    case "Binary": {
+      const hex = value.replace(/\s+/g, "");
+      const bytes = hex.match(/.{1,2}/g) || [];
+      return `hex:${bytes.join(",")}`;
+    }
+    case "MultiString":
+      return `hex(7):${value
+        .split(",")
+        .map((s) =>
+          s
+            .split("")
+            .map((c) => c.charCodeAt(0).toString(16).padStart(2, "0"))
+            .join(",")
+        )
+        .concat("00,00")
+        .join(",")}`;
+    default:
+      return `"${value}"`;
+  }
+}
+
+function generateRegContent(
+  path: string,
+  values: RegistryValueInfo[]
+): string {
+  const lines: string[] = [
+    "Windows Registry Editor Version 5.00",
+    "",
+  ];
+  const regPath = path
+    .replace(/^HKCR\\/, "HKEY_CLASSES_ROOT\\")
+    .replace(/^HKCU\\/, "HKEY_CURRENT_USER\\")
+    .replace(/^HKLM\\/, "HKEY_LOCAL_MACHINE\\")
+    .replace(/^HKU\\/, "HKEY_USERS\\")
+    .replace(/^HKCC\\/, "HKEY_CURRENT_CONFIG\\");
+  lines.push(`[${regPath}]`);
+  for (const v of values) {
+    if (v.name === "(Default)") {
+      lines.push(`@=${regEncodeValue(v.data, v.type)}`);
+    } else {
+      lines.push(`"${v.name}"=${regEncodeValue(v.data, v.type)}`);
+    }
+  }
+  lines.push("");
+  return lines.join("\r\n");
+}
+
+function downloadRegFile(content: string, filename: string) {
+  const blob = new Blob([content], { type: "text/plain;charset=utf-16le" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ─── Binary hex dump formatter ────────────────────────────────
+
+function formatHexDump(hexStr: string): string {
+  const clean = hexStr.replace(/\s+/g, "");
+  const bytes: string[] = [];
+  for (let i = 0; i < clean.length; i += 2) {
+    bytes.push(clean.substring(i, i + 2));
+  }
+  const lines: string[] = [];
+  for (let row = 0; row < bytes.length; row += 16) {
+    const offset = row.toString(16).padStart(8, "0");
+    const hex = bytes
+      .slice(row, row + 16)
+      .map((b) => b.padEnd(2, "  "))
+      .join(" ")
+      .padEnd(47, " ");
+    const ascii = bytes
+      .slice(row, row + 16)
+      .map((b) => {
+        const code = Number.parseInt(b, 16);
+        return code >= 32 && code <= 126 ? String.fromCharCode(code) : ".";
+      })
+      .join(" ");
+    lines.push(`${offset}  ${hex}  |${ascii}|`);
+  }
+  return lines.join("\n");
+}
+
 // ─── Registry hive shortcuts ──────────────────────────────────
 
 const HIVES: { label: string; path: string }[] = [
@@ -236,6 +351,12 @@ export default function RegistryBrowserPage() {
 
   // Search
   const [searchQuery, setSearchQuery] = useState("");
+
+  // Bookmarks
+  const [bookmarks, setBookmarks] = useState<string[]>(() => getBookmarks());
+
+  // Binary viewer modal
+  const [binaryViewerData, setBinaryViewerData] = useState<string | null>(null);
 
   // ─── Load data ──────────────────────────────────────────────
 
@@ -386,6 +507,31 @@ export default function RegistryBrowserPage() {
     [currentPath, addLog, loadData]
   );
 
+  // ─── Bookmark toggle ────────────────────────────────────────
+
+  const toggleBookmark = useCallback(
+    (path: string) => {
+      setBookmarks((prev) => {
+        const exists = prev.includes(path);
+        const next = exists
+          ? prev.filter((b) => b !== path)
+          : [...prev, path];
+        saveBookmarks(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  // ─── Export ─────────────────────────────────────────────────
+
+  const handleExport = useCallback(() => {
+    const name = currentPath.replace(/[\\:]/g, "_");
+    const content = generateRegContent(currentPath, values);
+    downloadRegFile(content, `reg_${name}.reg`);
+    addLog("log-ok", `Registry exported: ${currentPath}`);
+  }, [currentPath, values, addLog]);
+
   // ─── Filtered data ──────────────────────────────────────────
 
   const filteredKeys = searchQuery
@@ -421,7 +567,7 @@ export default function RegistryBrowserPage() {
         </div>
       </div>
 
-      {/* Hive shortcuts */}
+      {/* Hive shortcuts + bookmark toggle */}
       <Card style={{ marginBottom: 12, padding: "8px 12px" }}>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <span
@@ -442,7 +588,57 @@ export default function RegistryBrowserPage() {
               variant={currentPath.startsWith(h.path) ? "primary" : "default"}
             />
           ))}
+          <div style={{ flex: 1 }} />
+          <ActionBtn
+            label={bookmarks.includes(currentPath) ? "★" : "☆"}
+            onClick={() => toggleBookmark(currentPath)}
+            title={bookmarks.includes(currentPath) ? "Remove bookmark" : "Bookmark this path"}
+            variant={bookmarks.includes(currentPath) ? "primary" : "default"}
+          />
         </div>
+        {/* Bookmark pills */}
+        {bookmarks.length > 0 && (
+          <div
+            style={{
+              display: "flex",
+              gap: 4,
+              flexWrap: "wrap",
+              marginTop: 8,
+              paddingTop: 8,
+              borderTop: `1px solid ${ss.border}`,
+            }}
+          >
+            <span
+              style={{
+                fontSize: 9,
+                color: ss.textMuted,
+                marginRight: 4,
+                lineHeight: "24px",
+              }}
+            >
+              BOOKMARKS:
+            </span>
+            {bookmarks.map((b) => (
+              <button
+                key={b}
+                onClick={() => navigateTo(b)}
+                style={{
+                  padding: "2px 8px",
+                  borderRadius: 12,
+                  background: currentPath === b ? ss.accentBlueBg : ss.bgHover,
+                  border: `1px solid ${currentPath === b ? ss.accentBlueBorder : ss.border}`,
+                  color: currentPath === b ? ss.accentBlue : ss.textSecondary,
+                  fontSize: 10,
+                  fontFamily: ss.fontMono,
+                  cursor: "pointer",
+                }}
+                title={b}
+              >
+                {b.replace(/\\[^\\]*$/, "/…")}
+              </button>
+            ))}
+          </div>
+        )}
       </Card>
 
       {/* Navigation bar */}
@@ -476,6 +672,11 @@ export default function RegistryBrowserPage() {
           <ActionBtn
             label="Go"
             onClick={() => loadData(currentPath)}
+            variant="primary"
+          />
+          <ActionBtn
+            label="Export .reg"
+            onClick={handleExport}
             variant="primary"
           />
           <ActionBtn
@@ -669,6 +870,13 @@ export default function RegistryBrowserPage() {
                       </div>
                     </div>
                     <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
+                      {v.type === "Binary" && (
+                        <ActionBtn
+                          label="🔍"
+                          onClick={() => setBinaryViewerData(v.data)}
+                          title="View hex dump"
+                        />
+                      )}
                       <ActionBtn
                         label="Edit"
                         onClick={() => openEditValueEditor(v)}
@@ -762,6 +970,55 @@ export default function RegistryBrowserPage() {
               <ActionBtn label="Cancel" onClick={() => setShowEditor(false)} />
               <ActionBtn label="Save" onClick={saveValue} variant="primary" />
             </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Binary Viewer Modal */}
+      {binaryViewerData && (
+        <div
+          onClick={() => setBinaryViewerData(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,.7)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+          }}
+        >
+          <Card
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: 700, maxHeight: "80vh", overflow: "auto" }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 12,
+              }}
+            >
+              <SectionTitle>Binary Hex Viewer</SectionTitle>
+              <ActionBtn label="Close" onClick={() => setBinaryViewerData(null)} />
+            </div>
+            <pre
+              style={{
+                fontFamily: ss.fontMono,
+                fontSize: 9,
+                lineHeight: 1.5,
+                background: "#0d1117",
+                color: "#c9d1d9",
+                padding: 12,
+                borderRadius: 6,
+                overflow: "auto",
+                margin: 0,
+                whiteSpace: "pre",
+              }}
+            >
+              {formatHexDump(binaryViewerData)}
+            </pre>
           </Card>
         </div>
       )}

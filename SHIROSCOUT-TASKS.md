@@ -30,10 +30,11 @@
 | 2026-06-20 | **TargetBar LED cluster + Dashboard fixes**: Disabled 30s auto-poll. Start New Session button. clearFindings(). 9-LED readiness cluster (DNS, ICMP, SMB, RDP, WinRM, DCOM, WSMan, CIM-WinRM, CIM-DCOM). Removed WinRM-S. Localhost CIM detection. Fixed LED panel close-on-leave. | LED panels, test with remote target | 19% |
 | 2026-06-20 | **CIM* LED Fix + Config Script Overhaul**: 4 missing config steps found. Fixed winrm.exe @{} syntax→WSMan provider. Fixed duplicate CIM-DCOM test. Rewrote config script v2.0. Created docs/shiroscout-local-config.ps1 + cim-led-fix-guide.md. Build: 0 errors. | All CIM* LED issues documented | 18% |
 | 2026-06-20 | **Direction pivot + Feature research sprint**: Acknowledged PSRemoting is operationally cumbersome. Decided to pivot away from WSMan/WinRM dependency. Dispatched 5 sub-agents to research 8 repos (LazyWinAdmin, awesome-rust, awesome-tauri, awesome-react, awesome-react-design-systems, awesome-powershell, awesome-go, code-with-antonio). Created `INSPIRATIONAL-IDEAS.md` (50 features, scored, prioritized) and `INSPIRATIONAL-IDEAS.html` (interactive browser view with search/filter/sort). Top features: Diagnostic Runbook Engine, Command Palette, System Tray, Real-Time Perf Monitor, Ticket System Workflow, Fleet View. | Review INSPIRATIONAL-IDEAS.html, choose next feature to implement | 14% |
-| | 2026-06-21 | **Dashboard fix + crate stack install + system tray**: Fixed undefined/NaN by adding `#[serde(rename_all = "camelCase")]` to DashboardData struct. Replaced PowerShell fallback with native winreg (BIOS, GPU, OS InstallDate). Added 30+ new fields matching full data contract. 3-tier serial detection pipeline (SystemSerialNumber→SerialNumber→SMBIOSAssetTag→"—"). Asset Tag row in MB/BIOS card. **Crate stack installed**: zeroize, secrecy, ring, ldap3, aes-gcm, rand. **Backend scaffold created**: backend/{crypto,ad_ldap,win_wmi,environment}.rs. **6-Phase Native Rust Transition Plan** appended to INSPIRATIONAL-IDEAS.md. **System Tray + Minimize-to-Tray**: tray.rs with right-click Show/Flush DNS/Quit menu, minimize-to-tray on close. cargo check + npm build both pass. | Quick Actions Toolbar, Keyboard Shortcuts Manager, Theme Studio | 51% |
+| 2026-06-21 | **Dashboard fix + crate stack install + system tray**: Fixed undefined/NaN by adding `#[serde(rename_all = "camelCase")]` to DashboardData struct. Replaced PowerShell fallback with native winreg (BIOS, GPU, OS InstallDate). Added 30+ new fields matching full data contract. 3-tier serial detection pipeline (SystemSerialNumber→SerialNumber→SMBIOSAssetTag→"—"). Asset Tag row in MB/BIOS card. **Crate stack installed**: zeroize, secrecy, ring, ldap3, aes-gcm, rand. **Backend scaffold created**: backend/{crypto,ad_ldap,win_wmi,environment}.rs. **6-Phase Native Rust Transition Plan** appended to INSPIRATIONAL-IDEAS.md. **System Tray + Minimize-to-Tray**: tray.rs with right-click Show/Flush DNS/Quit menu, minimize-to-tray on close. cargo check + npm build both pass. | Quick Actions Toolbar, Keyboard Shortcuts Manager, Theme Studio | 51% |
 | 2026-06-21 (Session 9) | **Quick Actions Toolbar** — Floating bottom-right FAB with 8 action buttons (Clear Dashboard, Re-check, RDP, Screenshot, Command Palette, Settings, Scroll to Top, Kill Switch). Animated expand/collapse, auto-hide 8s inactivity, Shift+Q toggle. **Keyboard Shortcuts Manager** — Centralized `shortcutsRegistry.ts` with 12 default shortcuts, localStorage overrides, `useShortcuts()` + `useShortcutList()` hooks. `ShortcutsManager.tsx` settings UI with inline key capture, duplicate validation, reset-all. **Theme Studio / Custom Branding** — Dynamic `ThemeProvider`, `ThemeContext` for `useSs()`, 5 presets (Dark/Light/GitHubDark/Nord/Dracula), live preview panel, color editors with color pickers, import/export JSON. All 3 features integrated into layout.tsx, provider.tsx, settings.tsx. Build: tsc + vite pass (1196 modules, 0 errors). | Test features in dev, Rust tray integration | 19% |
 | 2026-06-21 (Session 9b) | **Theme Studio FIX** — Rebuilt on CSS custom properties instead of React context. `useSs()` reads `--ss-*` CSS vars via `getComputedStyle()` + `useSyncExternalStore()`. Eliminated circular dependency, deleted `ThemeContext_shim.ts`. Solid colors use `<input type="color">`, alpha/glow values use text input. Colors apply instantly via CSS cascade (no Apply button). | Tray polish, test features | 27% |
 | 2026-06-21 (Session 9c) | **System Tray Polish** — Expanded menu: Quick Actions submenu (Clear DNS, Clear Temp, Restart Spooler, Health Scan, Open Settings), About ShiroScout, custom tray icon from `default_window_icon()`. Frontend bridge: Tauri `listen()` for `"notification"` and `"ss:navigate"` events displays toast messages and handles navigation from tray actions. All PS ops use `spawn()` + error handling (no `unwrap()`). `cargo check` + `tsc --noEmit` both pass (0 errors). | Test features in dev | 31% |
+| 2026-06-21 (Session 10) | **Phase 2 remaining items COMPLETE**: (1) Remote Registry Browser — added Bookmarks (localStorage-persisted), Export .reg (Blob download), Binary Hex Viewer (formatHexDump) to src/features/registry-browser/registry-browser.tsx. (2) Ticket SMTP Integration — wired sendToSmtp() in TicketEditor instead of testSmtpConnection(). Both features already have full Rust backend (system.rs, commands.rs), TS wrappers (tauri-commands.ts), and frontend routing (router.tsx). Build: npm run build passes (0 TS errors, 1196 modules). | Phase 3 — Remote Dashboard (credential vault, profile picker) | 16% |
 
 ## ✅ All P1/P2/P3 Items Resolved
 
@@ -41,13 +42,13 @@ All previously pending audit items have been verified as complete:
 
 | Priority | Issue | Status | Detail |
 |----------|-------|--------|--------|
-| | P1 | Dead code cleanup | ✅ | 14 unused `check_*()` removed from `health_snapshot.rs` (-80%) |
-| | P2 | Main chunk code splitting | ✅ | 1,141 kB → 180 kB (-84%), 38 lazy routes |
-| | P2 | Dependabot vulnerabilities | ✅ | eslint 9.14.0 → 9.39.4. `npm audit`: 0 vulns |
-| | P2 | Dynamic import for `html2canvas` | ✅ | Already done — `import("html2canvas").then(...)` in navbar.tsx |
-| | P2 | Desktop Health auto-scan toggle UX | ✅ | localStorage-persisted toggle on Desktop Health page |
-| | P3 | Remove test page `/test-health` | ✅ | Route file, import, and nav link all removed. No source code traces. |
-| | P3 | Verify unused `use base64` in `ps.rs` | ✅ | `cargo check` zero warnings. Only `screenshot.rs` uses base64. |
+| P1 | Dead code cleanup | ✅ | 14 unused `check_*()` removed from `health_snapshot.rs` (-80%) |
+| P2 | Main chunk code splitting | ✅ | 1,141 kB → 180 kB (-84%), 38 lazy routes |
+| P2 | Dependabot vulnerabilities | ✅ | eslint 9.14.0 → 9.39.4. `npm audit`: 0 vulns |
+| P2 | Dynamic import for `html2canvas` | ✅ | Already done — `import("html2canvas").then(...)` in navbar.tsx |
+| P2 | Desktop Health auto-scan toggle UX | ✅ | localStorage-persisted toggle on Desktop Health page |
+| P3 | Remove test page `/test-health` | ✅ | Route file, import, and nav link all removed. No source code traces. |
+| P3 | Verify unused `use base64` in `ps.rs` | ✅ | `cargo check` zero warnings. Only `screenshot.rs` uses base64. |
 
 ---
 
@@ -55,24 +56,24 @@ All previously pending audit items have been verified as complete:
 
 | # | Page | Before | After | Reduction | Components Extracted |
 |---|------|--------|-------|-----------|---------------------|
-| | 1 | ai-diagnostics | 2,980 | ~2,200 | -26% | 4 + types |
-| | 2 | users | 1,361 | ~1,200 | -12% | 2 + types |
-| | 3 | services | 1,334 | ~1,230 | -8% | 2 + types |
-| | 4 | dashboard | 1,267 | ~470 | -63% | 10 + types + utils |
-| | 5 | disk | 1,173 | ~260 | -78% | 8 + types + utils |
-| | 6 | remote-service-manager | 1,172 | ~445 | -62% | 5 + types |
-| | 7 | navbar | 1,160 | ~560 | -52% | 4 + types |
-| | 8 | custom-webhook | 1,075 | ~275 | -74% | 2 + types + utils |
-| | 9 | log-pages | 1,046 | ~580 | -45% | 1 + types |
-| | 10 | sccm | 1,035 | ~290 | -72% | 1 + types |
-| | 11 | tickets | 1,057 | ~340 | -68% | 3 + types + utils |
-| | 12 | rdm | 1,018 | ~250 | -75% | 5 + types + utils |
-| | 13 | ad-users | 954 | ~200 | -79% | 4 + types + utils |
-| | 14 | windows-update | 958 | ~300 | -69% | 6 + types + utils |
-| | 15 | security-logs | 906 | ~300 | -67% | 5 + types + utils |
-| | 16 | scheduled-tasks | 933 | ~250 | -73% | 5 + types + utils |
-| | 17 | file-explorer | 944 | ~400 | -58% | 6 + types + utils |
-| | 18 | integrations | 1045 | ~200 | -81% | 3 + types + utils |
+| 1 | ai-diagnostics | 2,980 | ~2,200 | -26% | 4 + types |
+| 2 | users | 1,361 | ~1,200 | -12% | 2 + types |
+| 3 | services | 1,334 | ~1,230 | -8% | 2 + types |
+| 4 | dashboard | 1,267 | ~470 | -63% | 10 + types + utils |
+| 5 | disk | 1,173 | ~260 | -78% | 8 + types + utils |
+| 6 | remote-service-manager | 1,172 | ~445 | -62% | 5 + types |
+| 7 | navbar | 1,160 | ~560 | -52% | 4 + types |
+| 8 | custom-webhook | 1,075 | ~275 | -74% | 2 + types + utils |
+| 9 | log-pages | 1,046 | ~580 | -45% | 1 + types |
+| 10 | sccm | 1,035 | ~290 | -72% | 1 + types |
+| 11 | tickets | 1,057 | ~340 | -68% | 3 + types + utils |
+| 12 | rdm | 1,018 | ~250 | -75% | 5 + types + utils |
+| 13 | ad-users | 954 | ~200 | -79% | 4 + types + utils |
+| 14 | windows-update | 958 | ~300 | -69% | 6 + types + utils |
+| 15 | security-logs | 906 | ~300 | -67% | 5 + types + utils |
+| 16 | scheduled-tasks | 933 | ~250 | -73% | 5 + types + utils |
+| 17 | file-explorer | 944 | ~400 | -58% | 6 + types + utils |
+| 18 | integrations | 1045 | ~200 | -81% | 3 + types + utils |
 
 ## Session Lifecycle Rules
 
