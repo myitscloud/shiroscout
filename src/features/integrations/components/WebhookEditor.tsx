@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ss } from "@/features/shell/theme";
 import type { CustomWebhookConfig } from "../webhook-types";
+import { TemplateEditor } from "@/features/tickets/components/TemplateEditor";
+import { extractUsedVariables, TEMPLATE_VARIABLES } from "@/features/tickets/template-variables";
+import { useTemplateLibrary } from "@/features/tickets/use-template-library";
 
 // ─── WebhookEditor Component ──────────────────────────────────
 interface WebhookEditorProps {
@@ -19,6 +22,15 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
     config.headers.length > 0 ? config.headers : [{ key: "", value: "" }]
   );
   const [bodyTemplate, setBodyTemplate] = useState(config.bodyTemplate);
+  const [showTemplateEditor, setShowTemplateEditor] = useState(false);
+  const { templates, addTemplate, deleteTemplate } = useTemplateLibrary();
+
+  // ── Compute used variables for the info strip ───────────
+  const usedVars = useMemo(() => extractUsedVariables(bodyTemplate), [bodyTemplate]);
+  const unknownVars = useMemo(() => {
+    const known = new Set(TEMPLATE_VARIABLES.map((v) => v.name));
+    return usedVars.filter((name) => !known.has(name));
+  }, [usedVars]);
 
   function addHeader() {
     setHeaders((p) => [...p, { key: "", value: "" }]);
@@ -375,15 +387,46 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
               <span style={{ fontSize: 11, color: ss.textSecondary }}>
                 Body Template
               </span>
-              <span
-                style={{
-                  fontSize: 9,
-                  color: ss.textMuted,
-                  fontFamily: ss.fontMono,
-                }}
-              >
-                {"{{pcName}} {{timestamp}} {{message}}"}
-              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                {/* Variable info */}
+                {usedVars.length > 0 && (
+                  <span
+                    style={{
+                      fontSize: 9,
+                      color: ss.textMuted,
+                      fontFamily: ss.fontMono,
+                    }}
+                  >
+                    {usedVars.length} var{usedVars.length !== 1 ? "s" : ""}{" "}
+                    used
+                    {unknownVars.length > 0 && (
+                      <span
+                        style={{ color: ss.badgeErr, marginLeft: 2 }}
+                        title={`Unknown: ${unknownVars.join(", ")}`}
+                      >
+                        ⚠
+                      </span>
+                    )}
+                  </span>
+                )}
+                {/* Open Template Editor button */}
+                <button
+                  onClick={() => setShowTemplateEditor(true)}
+                  style={{
+                    padding: "2px 8px",
+                    borderRadius: 4,
+                    background: ss.accentBlueBg,
+                    border: `1px solid ${ss.accentBlueBorder}`,
+                    color: ss.accentBlue,
+                    fontSize: 9,
+                    cursor: "pointer",
+                    fontFamily: ss.fontUI,
+                    fontWeight: 600,
+                  }}
+                >
+                  🧩 Open Template Editor
+                </button>
+              </div>
             </div>
             <textarea
               onChange={(e) => setBodyTemplate(e.target.value)}
@@ -406,6 +449,22 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
               value={bodyTemplate}
             />
           </div>
+
+          {/* Template Editor modal */}
+          {showTemplateEditor && (
+            <TemplateEditor
+              initialBody={bodyTemplate}
+              onSave={(newBody) => {
+                setBodyTemplate(newBody);
+                setShowTemplateEditor(false);
+              }}
+              onClose={() => setShowTemplateEditor(false)}
+              savedTemplates={templates}
+              onSaveTemplate={addTemplate}
+              onDeleteTemplate={deleteTemplate}
+              title="Webhook Body Template"
+            />
+          )}
         </div>
 
         {/* Footer */}
