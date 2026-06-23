@@ -8,6 +8,7 @@ import {
 import { ConfirmProvider } from "@/components/common/ConfirmDialog";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 import { AiDiagnosticsProvider } from "@/features/ai-diagnostics/ai-diagnostics-context";
+import { VaultProvider } from "@/features/vault/VaultContext";
 import ShiroShell from "@/features/shell/layout";
 import { usePageTitle } from "@/hooks/usePageTitle";
 
@@ -141,6 +142,9 @@ const CustomWebhooksRoute = React.lazy(() =>
 const SettingsRoute = React.lazy(() =>
   import("@/app/routes/settings").then((m) => ({ default: m.Component }))
 );
+const PlaybookRoute = React.lazy(() =>
+  import("@/app/routes/playbook").then((m) => ({ default: m.Component }))
+);
 
 function ShiroLoadingScreen() {
   return (
@@ -198,11 +202,13 @@ function ShiroLoadingScreen() {
 function RootLayout() {
   return (
     <ShiroShell>
-      <ConfirmProvider>
-        <AiDiagnosticsProvider>
-          <Outlet />
-        </AiDiagnosticsProvider>
-      </ConfirmProvider>
+      <VaultProvider>
+        <ConfirmProvider>
+          <AiDiagnosticsProvider>
+            <Outlet />
+          </AiDiagnosticsProvider>
+        </ConfirmProvider>
+      </VaultProvider>
     </ShiroShell>
   );
 }
@@ -366,6 +372,7 @@ const routeTitles: Record<string, string> = {
   "/integrations/tickets": "Tickets",
   "/integrations/custom-webhooks": "Custom Webhooks",
   "/settings": "Settings",
+  "/tools/playbooks": "Playbook Engine",
 };
 
 // ─── Wrapper that sets page title ─────────────────────────────────────────
@@ -452,6 +459,9 @@ const createAppRouter = () =>
         route("/integrations", IntegrationsRoute),
         route("/integrations/tickets", TicketsRoute),
         route("/integrations/custom-webhooks", CustomWebhooksRoute),
+
+        // ── Playbook Engine ───────────────────────────────
+        route("/tools/playbooks", PlaybookRoute),
 
         // ── Settings ──────────────────────────────────────
         route("/settings", SettingsRoute),

@@ -1,0 +1,765 @@
+// src-tauri/src/playbook_definitions.rs
+// 20 Playbook Definitions — sourced from existing catalog commands,
+// system.rs PowerShell scripts, and Windows Engineer Event ID mappings.
+//
+// Each playbook is a structured sequence of diagnostic/remediation steps
+// that executes via the playbook engine (playbook.rs).
+//
+// Categories:
+//   Diagnostic (10) — Disk, system, network, services, events, security, memory, performance, updates, hardware
+//   Maintenance (5) — Disk cleanup, network reset, SFC/DISM, spooler, WU reset
+//   Troubleshooting (5) — Slow PC, network connectivity, app crash, logon issues, BSOD
+
+use crate::playbook::{PlaybookDefinition, PlaybookStep};
+
+// ─── Helper ─────────────────────────────────────────────────────
+
+fn step(
+    id: &str,
+    name: &str,
+    description: &str,
+    step_type: &str,
+    command: &str,
+    inline: bool,
+    required: bool,
+    timeout_secs: Option<u64>,
+) -> PlaybookStep {
+    PlaybookStep {
+        id: id.to_string(),
+        name: name.to_string(),
+        description: description.to_string(),
+        step_type: step_type.to_string(),
+        command: command.to_string(),
+        inline,
+        timeout_secs,
+        required,
+        condition: None,
+    }
+}
+
+fn catalog_step(id: &str, name: &str, description: &str, command: &str, required: bool) -> PlaybookStep {
+    step(id, name, description, "catalog", command, false, required, None)
+}
+
+fn ps_step(id: &str, name: &str, description: &str, script: &str, required: bool, timeout: Option<u64>) -> PlaybookStep {
+    step(id, name, description, "ps", script, true, required, timeout)
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  DIAGNOSTIC PLAYBOOKS (10)
+// ═══════════════════════════════════════════════════════════════
+
+/// 1. Disk Health Check — Quick assessment of disk health, free space, and SMART status
+fn playbook_disk_health_check() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "disk-health-check".to_string(),
+        name: "Disk Health Check".to_string(),
+        description: "Check disk drive status, free space, S.M.A.R.T. health data, and filesystem integrity".to_string(),
+        category: "Diagnostic".to_string(),
+        timeout_secs: 60,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            catalog_step("check-drives", "Check Drives", "List all drives and their capacity/usage", "get_drives", true),
+            ps_step("check-free-space-c", "C: Drive Free Space", "Check if C: drive has adequate free space",
+                r#"$ErrorActionPreference = 'Stop'
+$d = Get-PSDrive C -EA 0
+if ($d -and $d.Free -gt 0) {
+    $pct = [math]::Round($d.Used/($d.Used+$d.Free)*100)
+    $freeGB = [math]::Round($d.Free/1GB,1)
+    [PSCustomObject]@{ freeGB = $freeGB; usedPct = $pct; status = if($pct -gt 90){'Critical'}elseif($pct -gt 75){'Warning'}else{'Ok'} } | ConvertTo-Json -Compress
+} else { ConvertTo-Json -Compress @{ freeGB = 0; usedPct = 0; status = 'Unknown' } }"#, true, Some(10)),
+            catalog_step("check-smart", "S.M.A.R.T. Data", "Check disk S.M.A.R.T. health metrics", "get_smart_data", false),
+            ps_step("check-disk-errors", "Disk Error Events", "Check System event log for disk errors (Event IDs 7, 11, 51, 55)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='System';Id=7,11,51,55} -MaxEvents 10 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated,Id,LevelDisplayName,MachineName | ConvertTo-Json -Compress }
+else { ConvertTo-Json -Compress @{ status = 'No disk errors found' } }"#, false, Some(15)),
+        ],
+    }
+}
+
+/// 2. System Health Check — OS info, uptime, last boot, installed RAM
+fn playbook_system_health_check() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "system-health-check".to_string(),
+        name: "System Health Check".to_string(),
+        description: "Get OS version, uptime, last boot time, total/used RAM, and system manufacturer".to_string(),
+        category: "Diagnostic".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            catalog_step("dashboard-stats", "Dashboard Stats", "Get OS, RAM, disk, uptime stats", "get_dashboard_stats", true),
+            catalog_step("system-info", "System Information", "Get comprehensive system info", "get_system_info", true),
+            ps_step("last-boot-detail", "Last Boot Detail", "Detailed last boot time and reason",
+                r#"$ErrorActionPreference = 'Stop'
+$os = Get-CimInstance Win32_OperatingSystem
+$boot = $os.LastBootUpTime
+$uptime = (Get-Date) - $boot
+[PSCustomObject]@{
+    lastBoot = $boot.ToString('yyyy-MM-dd HH:mm:ss')
+    uptimeDays = $uptime.Days
+    uptimeHours = $uptime.Hours
+    uptimeMinutes = $uptime.Minutes
+    osVersion = $os.Version
+    buildNumber = $os.BuildNumber
+    lastBootUtc = $boot.ToUniversalTime().ToString('o')
+} | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("check-unexpected-shutdown", "Unexpected Shutdown Check", "Check for unexpected shutdown events (Event ID 41, 6008)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='System';Id=41,6008} -MaxEvents 5 -EA SilentlyContinue
+$count = if ($events) { @($events).Count } else { 0 }
+[PSCustomObject]@{ unexpectedShutdowns = $count; events = if($events){$events | Select-Object TimeCreated,Id | ConvertTo-Json -Compress}else{'None'} } | ConvertTo-Json -Compress"#, false, Some(15)),
+        ],
+    }
+}
+
+/// 3. Network Diagnostics — Adapters, IP config, DNS resolution
+fn playbook_network_diagnostics() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "network-diagnostics".to_string(),
+        name: "Network Diagnostics".to_string(),
+        description: "Check network adapters, IP configuration, DNS servers, and connectivity".to_string(),
+        category: "Diagnostic".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            catalog_step("check-adapters", "Network Adapters", "List all network adapters and their status", "get_network_adapters", true),
+            ps_step("ip-config", "IP Configuration", "Detailed IP configuration including DNS servers",
+                r#"$ErrorActionPreference = 'Stop'
+Get-NetIPConfiguration -Detailed | Select-Object InterfaceAlias,InterfaceDescription,
+    @{n='IPv4Address';e={($_.IPv4Address).IPAddress}},
+    @{n='DNSServer';e={($_.DNSServer).ServerAddresses -join ','}},
+    @{n='Gateway';e={($_.IPv4DefaultGateway).NextHop}}
+| ConvertTo-Json -Compress"#, true, Some(10)),
+            catalog_step("ping-gateway", "Ping Gateway", "Test ICMP connectivity to default gateway", "ping_host", false),
+            ps_step("check-dns", "DNS Resolution Test", "Test DNS resolution for common addresses",
+                r#"$ErrorActionPreference = 'Stop'
+$targets = @('google.com', 'microsoft.com', $env:COMPUTERNAME)
+$results = foreach ($t in $targets) {
+    try {
+        $ip = [System.Net.Dns]::GetHostAddresses($t) | Select-Object -First 1
+        [PSCustomObject]@{ target = $t; resolved = $true; ip = $ip.IPAddressToString }
+    } catch {
+        [PSCustomObject]@{ target = $t; resolved = $false; ip = '' }
+    }
+}
+$results | ConvertTo-Json -Compress"#, true, Some(10)),
+        ],
+    }
+}
+
+/// 4. Service Health Check — Critical service status
+fn playbook_service_health_check() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "service-health-check".to_string(),
+        name: "Service Health Check".to_string(),
+        description: "Check status of critical Windows services (Spooler, BITS, WU, DHCP, etc.)".to_string(),
+        category: "Diagnostic".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            catalog_step("list-services", "List All Services", "Get all services with status", "get_services", true),
+            ps_step("check-critical-services", "Critical Services", "Check key services for IT operations",
+                r#"$ErrorActionPreference = 'Stop'
+$critical = @('Spooler','BITS','wuauserv','Dhcp','Dnscache','LanmanWorkstation','LanmanServer','MpsSvc','WinRM','EventLog','Themes','WlanSvc')
+$results = foreach ($s in $critical) {
+    $svc = Get-Service -Name $s -EA SilentlyContinue
+    [PSCustomObject]@{
+        name = $s
+        displayName = if($svc){$svc.DisplayName}else{$s}
+        status = if($svc){$svc.Status.ToString()}else{'NotFound'}
+        startType = if($svc){$svc.StartType.ToString()}else{'N/A'}
+    }
+}
+$results | ConvertTo-Json -Compress"#, true, Some(10)),
+        ],
+    }
+}
+
+/// 5. Event Log Crash Check — Application and System crashes
+fn playbook_event_log_crash_check() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "event-log-crash-check".to_string(),
+        name: "Application & System Crash Check".to_string(),
+        description: "Check Application and System event logs for crashes, hangs, and .NET errors today".to_string(),
+        category: "Diagnostic".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("check-app-crashes", "Application Crashes", "Check for application crash events (Event ID 1000)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000} -MaxEvents 10 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated,Id,LevelDisplayName,@{n='Message';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}} | ConvertTo-Json -Compress -Depth 3 }
+else { ConvertTo-Json -Compress @{ status = 'No app crashes found' } }"#, true, Some(15)),
+            ps_step("check-app-hangs", "Application Hangs", "Check for app hang events (Event ID 1001)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='Application';Id=1001} -MaxEvents 5 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated,Id,LevelDisplayName,@{n='Message';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}} | ConvertTo-Json -Compress -Depth 3 }
+else { ConvertTo-Json -Compress @{ status = 'No app hangs found' } }"#, true, Some(15)),
+            ps_step("check-dotnet-crashes", ".NET Runtime Crashes", "Check for .NET runtime crash events (Event ID 1026)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='Application';Id=1026} -MaxEvents 5 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated,Id,LevelDisplayName,@{n='Message';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}} | ConvertTo-Json -Compress -Depth 3 }
+else { ConvertTo-Json -Compress @{ status = 'No .NET crashes found' } }"#, true, Some(15)),
+            ps_step("check-bsod-events", "BSOD Events", "Check for BugCheck/BSOD events (Event ID 1001 from BugCheck source)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='BugCheck';Id=1001} -MaxEvents 5 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated,Id,LevelDisplayName,@{n='Message';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}} | ConvertTo-Json -Compress -Depth 3 }
+else { ConvertTo-Json -Compress @{ status = 'No BSOD events found' } }"#, true, Some(15)),
+        ],
+    }
+}
+
+/// 6. Security Event Scan — Threats, logon failures, audit clears
+fn playbook_security_event_scan() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "security-event-scan".to_string(),
+        name: "Security Event Scan".to_string(),
+        description: "Scan security event log for failed logons, account creation, privilege escalation, and audit clears".to_string(),
+        category: "Diagnostic".to_string(),
+        timeout_secs: 45,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("check-failed-logons", "Failed Logons (24h)", "Check for failed logon attempts in the last 24 hours (Event ID 4625)",
+                r#"$ErrorActionPreference = 'Stop'
+$cutoff = (Get-Date).AddDays(-1)
+$events = Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625;StartTime=$cutoff} -MaxEvents 20 -EA SilentlyContinue
+$count = if ($events) { @($events).Count } else { 0 }
+[PSCustomObject]@{
+    failedLogons24h = $count
+    topAccounts = if($events){$events | Group-Object @{e={$_.Properties[5].Value}} | Sort-Object Count -Descending | Select-Object Count,Name | ConvertTo-Json -Compress}else{''}
+} | ConvertTo-Json -Compress"#, true, Some(20)),
+            ps_step("check-new-accounts", "New User Accounts", "Check for new local user accounts created (Event ID 4720)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='Security';Id=4720} -MaxEvents 5 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated,@{n='Account';e={$_.Properties[0].Value}} | ConvertTo-Json -Compress }
+else { ConvertTo-Json -Compress @{ status = 'No new user accounts created' } }"#, true, Some(15)),
+            ps_step("check-admin-group", "Admin Group Changes", "Check for users added to Administrators group (Event ID 4732, Security-Enabled Local Group Membership)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='Security';Id=4732} -MaxEvents 5 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated,@{n='Member';e={$_.Properties[0].Value}} | ConvertTo-Json -Compress }
+else { ConvertTo-Json -Compress @{ status = 'No admin group changes found' } }"#, true, Some(15)),
+            ps_step("check-audit-clears", "Audit Log Clears", "Check if security audit log was cleared (Event ID 1102)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='Security';Id=1102} -MaxEvents 3 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated | ConvertTo-Json -Compress }
+else { ConvertTo-Json -Compress @{ status = 'Audit log has not been cleared' } }"#, true, Some(15)),
+        ],
+    }
+}
+
+/// 7. Memory Health Check — RAM usage, page file, memory pressure
+fn playbook_memory_health_check() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "memory-health-check".to_string(),
+        name: "Memory Health Check".to_string(),
+        description: "Check physical memory usage, page file status, and memory pressure indicators".to_string(),
+        category: "Diagnostic".to_string(),
+        timeout_secs: 20,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("check-ram-usage", "RAM Usage", "Current RAM usage and available memory",
+                r#"$ErrorActionPreference = 'Stop'
+$os = Get-CimInstance Win32_OperatingSystem
+$totalGB = [math]::Round($os.TotalVisibleMemorySize/1MB,1)
+$freeGB = [math]::Round($os.FreePhysicalMemory/1MB,1)
+$usedGB = [math]::Round($totalGB - $freeGB,1)
+$pct = if($totalGB -gt 0){[math]::Round($usedGB/$totalGB*100,0)}else{0}
+[PSCustomObject]@{ totalGB = $totalGB; usedGB = $usedGB; freeGB = $freeGB; usedPct = $pct; status = if($pct -gt 90){'Critical'}elseif($pct -gt 80){'Warning'}else{'Ok'} } | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("check-page-file", "Page File", "Check page file size and usage",
+                r#"$ErrorActionPreference = 'Stop'
+$pf = Get-CimInstance Win32_PageFileUsage
+[PSCustomObject]@{
+    allocatedMB = $pf.AllocatedBaseSize
+    currentUsageMB = $pf.CurrentUsage
+    peakUsageMB = $pf.PeakUsage
+    pctUsed = if($pf.AllocatedBaseSize -gt 0){[math]::Round($pf.CurrentUsage/$pf.AllocatedBaseSize*100,0)}else{0}
+} | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("check-memory-pressure", "Memory Pressure", "Check for memory-related performance counters",
+                r#"$ErrorActionPreference = 'Stop'
+$avail = (Get-Counter '\Memory\Available MBytes' -EA SilentlyContinue).CounterSamples[0].CookedValue
+$pages = (Get-Counter '\Memory\Pages/sec' -EA SilentlyContinue).CounterSamples[0].CookedValue
+[PSCustomObject]@{ availableMB = $avail; pagesPerSec = [math]::Round($pages,1); pressure = if($pages -gt 1000){'High'}else{'Normal'} } | ConvertTo-Json -Compress"#, true, Some(10)),
+        ],
+    }
+}
+
+/// 8. Performance Snapshot — CPU, RAM, disk IO combined
+fn playbook_performance_snapshot() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "performance-snapshot".to_string(),
+        name: "Performance Snapshot".to_string(),
+        description: "Quick performance overview: top processes by CPU/RAM, disk queue, and network utilization".to_string(),
+        category: "Diagnostic".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            catalog_step("dashboard-stats", "Dashboard Stats", "System-level CPU/RAM/disk/uplime stats", "get_dashboard_stats", true),
+            ps_step("top-cpu-processes", "Top CPU Processes", "Top 5 processes by CPU usage",
+                r#"$ErrorActionPreference = 'Stop'
+Get-Process | Sort-Object CPU -Descending | Select-Object -First 5 Name,Id,@{n='CPU(s)';e={[math]::Round($_.CPU,1)}},@{n='RAM(MB)';e={[math]::Round($_.WorkingSet64/1MB,1)}} | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("top-ram-processes", "Top RAM Processes", "Top 5 processes by RAM usage",
+                r#"$ErrorActionPreference = 'Stop'
+Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 5 Name,Id,@{n='RAM(MB)';e={[math]::Round($_.WorkingSet64/1MB,1)}},@{n='CPU(s)';e={if($_.CPU){[math]::Round($_.CPU,1)}else{0}}} | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("check-disk-queue", "Disk Queue Length", "Check disk queue length (high = IO bottleneck)",
+                r#"$ErrorActionPreference = 'Stop'
+$queue = (Get-Counter '\PhysicalDisk(_Total)\Current Disk Queue Length' -EA SilentlyContinue).CounterSamples[0].CookedValue
+$avgSec = (Get-Counter '\PhysicalDisk(_Total)\Avg. Disk sec/Read' -EA SilentlyContinue).CounterSamples[0].CookedValue
+[PSCustomObject]@{ diskQueueLength = $queue; avgSecPerRead = [math]::Round($avgSec * 1000, 2); status = if($queue -gt 2){'High'}else{'Normal'} } | ConvertTo-Json -Compress"#, true, Some(10)),
+        ],
+    }
+}
+
+/// 9. Windows Update Check — Update history and status
+fn playbook_windows_update_check() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "windows-update-check".to_string(),
+        name: "Windows Update Check".to_string(),
+        description: "Check Windows Update history, pending updates, and update service status".to_string(),
+        category: "Diagnostic".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            catalog_step("update-history", "Update History", "Get list of installed updates", "get_update_history", true),
+            ps_step("check-wu-service", "Update Service Status", "Check Windows Update service status",
+                r#"$ErrorActionPreference = 'Stop'
+$svc = Get-Service wuauserv -EA SilentlyContinue
+[PSCustomObject]@{ name = 'wuauserv'; displayName = if($svc){$svc.DisplayName}else{'N/A'}; status = if($svc){$svc.Status.ToString()}else{'NotFound'}; startType = if($svc){$svc.StartType.ToString()}else{'N/A'} } | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("check-pending-reboot", "Pending Reboot Check", "Check if system is pending a reboot for updates",
+                r#"$ErrorActionPreference = 'Stop'
+$pending = $false
+$pf = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update'
+if (Test-Path $pf) { $pending = (Get-ItemProperty $pf -Name RebootRequired -EA SilentlyContinue).RebootRequired }
+if (-not $pending) {
+    $pf = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\PostRebootReporting'
+    if (Test-Path $pf) { $pending = (Get-ItemProperty $pf -Name PostRebootReporting -EA SilentlyContinue).PostRebootReporting }
+}
+[PSCustomObject]@{ pendingReboot = if($pending){$true}else{$false}; lastCheck = (Get-Date).ToString('s') } | ConvertTo-Json -Compress"#, true, Some(10)),
+        ],
+    }
+}
+
+/// 10. Hardware Error Check — WHEA errors, disk errors, GPU crashes
+fn playbook_hardware_error_check() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "hardware-error-check".to_string(),
+        name: "Hardware Error Check".to_string(),
+        description: "Check for hardware errors: WHEA-logger (CPU/bus), Disk (bad sectors), GPU driver crashes".to_string(),
+        category: "Diagnostic".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("check-whea-errors", "WHEA Hardware Errors", "Check for WHEA-Logger hardware errors (Event IDs 17, 18, 19)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='System';Id=17,18,19;ProviderName='WHEA-Logger'} -MaxEvents 10 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated,Id,LevelDisplayName | ConvertTo-Json -Compress }
+else { ConvertTo-Json -Compress @{ status = 'No WHEA hardware errors found' } }"#, true, Some(15)),
+            catalog_step("check-smart", "S.M.A.R.T. Data", "Check disk health from S.M.A.R.T. counters", "get_smart_data", false),
+            ps_step("check-gpu-crashes", "GPU Driver Crashes", "Check for display driver crashes (Event ID 4101)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='System';Id=4101} -MaxEvents 5 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated,Id,LevelDisplayName | ConvertTo-Json -Compress }
+else { ConvertTo-Json -Compress @{ status = 'No GPU driver crashes found' } }"#, true, Some(15)),
+            ps_step("check-volume-corruption", "Volume/FS Corruption", "Check for NTFS/Refs volume corruption (Event ID 98)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='System';Id=98} -MaxEvents 5 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated,Id,LevelDisplayName | ConvertTo-Json -Compress }
+else { ConvertTo-Json -Compress @{ status = 'No volume corruption events found' } }"#, true, Some(15)),
+        ],
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  MAINTENANCE PLAYBOOKS (5)
+// ═══════════════════════════════════════════════════════════════
+
+/// 11. Disk Cleanup — Clear temp files, prefetch, recycle bin
+fn playbook_disk_cleanup() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "disk-cleanup".to_string(),
+        name: "Disk Cleanup".to_string(),
+        description: "Free up disk space by clearing temp files, prefetch cache, recycle bin, and running Windows disk cleanup".to_string(),
+        category: "Maintenance".to_string(),
+        timeout_secs: 120,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("check-before-space", "Check Current Space", "Check free space before cleanup",
+                r#"$ErrorActionPreference = 'Stop'
+$d = Get-PSDrive C -EA 0
+[PSCustomObject]@{ freeGBBefore = [math]::Round($d.Free/1GB, 2); totalGB = [math]::Round(($d.Used+$d.Free)/1GB, 1) } | ConvertTo-Json -Compress"#, true, Some(10)),
+            catalog_step("clear-temp-files", "Clear Temp Files", "Clear user temp files", "clear_temp_files", false),
+            catalog_step("clear-prefetch", "Clear Prefetch", "Clear Windows prefetch cache", "clear_prefetch", false),
+            catalog_step("clear-recycle-bin", "Empty Recycle Bin", "Empty the recycle bin", "clear_recycle_bin", false),
+            ps_step("check-after-space", "Check Freed Space", "Check how much space was freed",
+                r#"$ErrorActionPreference = 'Stop'
+$d = Get-PSDrive C -EA 0
+[PSCustomObject]@{ freeGBAfter = [math]::Round($d.Free/1GB, 2); status = 'Cleanup complete' } | ConvertTo-Json -Compress"#, true, Some(10)),
+        ],
+    }
+}
+
+/// 12. Network Reset — Winsock, TCP/IP, ARP, DNS flush
+fn playbook_network_reset() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "network-reset".to_string(),
+        name: "Network Stack Reset".to_string(),
+        description: "Reset network stack components: Winsock, TCP/IP, ARP cache, and DNS cache".to_string(),
+        category: "Maintenance".to_string(),
+        timeout_secs: 90,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            catalog_step("flush-dns", "Flush DNS", "Clear DNS client cache", "flush_dns", true),
+            catalog_step("reset-winsock", "Reset Winsock", "Reset Winsock catalog to defaults", "reset_winsock", true),
+            catalog_step("reset-tcp-ip", "Reset TCP/IP", "Reset TCP/IP stack to defaults", "reset_tcp_ip", true),
+            catalog_step("flush-arp", "Flush ARP", "Clear ARP cache", "flush_arp", true),
+            ps_step("verify-connectivity", "Verify Connectivity", "Quick connectivity check after reset",
+                r#"$ErrorActionPreference = 'Stop'
+$result = Test-Connection 8.8.8.8 -Count 2 -Quiet -EA SilentlyContinue
+[PSCustomObject]@{ connectivityOk = if($result){$true}else{$false}; checkTime = (Get-Date).ToString('s') } | ConvertTo-Json -Compress"#, false, Some(15)),
+        ],
+    }
+}
+
+/// 13. System File Repair — SFC + DISM scan
+fn playbook_system_file_repair() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "system-file-repair".to_string(),
+        name: "System File Repair".to_string(),
+        description: "Run System File Checker (SFC) and DISM to repair corrupt system files and component store".to_string(),
+        category: "Maintenance".to_string(),
+        timeout_secs: 1800,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            catalog_step("run-dism-restore", "DISM RestoreHealth", "Run DISM to repair component store corruption", "run_dism_restore", true),
+            catalog_step("run-sfc-scannow", "SFC ScanNow", "Run System File Checker to repair system files", "run_sfc_scannow", true),
+            ps_step("check-sfc-result", "SFC Result Check", "Check SFC log for corruption results",
+                r#"$ErrorActionPreference = 'Stop'
+$sfcLog = Get-Content $env:WINDIR\Logs\CBS\CBS.log -Tail 50 -EA SilentlyContinue | Select-String 'SRC:' -SimpleMatch
+$corruptionFound = if ($sfcLog) { $sfcLog.Line.Length -gt 0 } else { $false }
+[PSCustomObject]@{ sfcLogFound = if($sfcLog){@($sfcLog).Count}else{0}; requiresReboot = if($corruptionFound){$true}else{$false} } | ConvertTo-Json -Compress"#, false, Some(10)),
+        ],
+    }
+}
+
+/// 14. Print Spooler Reset — Restart spooler, clear print queue
+fn playbook_print_spooler_reset() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "print-spooler-reset".to_string(),
+        name: "Print Spooler Reset".to_string(),
+        description: "Restart the print spooler service and clear stuck print jobs".to_string(),
+        category: "Maintenance".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("stop-spooler", "Stop Spooler", "Stop the print spooler service",
+                r#"$ErrorActionPreference = 'Stop'
+Stop-Service Spooler -Force -Verbose -EA SilentlyContinue
+Get-Service Spooler | Select-Object Name, Status | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("clear-print-queue", "Clear Print Queue", "Delete stuck print jobs from spooler directory",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Remove-Item $env:WINDIR\System32\spool\PRINTERS\* -Force -Verbose -EA SilentlyContinue
+[PSCustomObject]@{ cleaned = $true; path = "$env:WINDIR\System32\spool\PRINTERS" } | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("start-spooler", "Start Spooler", "Start the print spooler service",
+                r#"$ErrorActionPreference = 'Stop'
+Start-Service Spooler -Verbose -EA SilentlyContinue
+Get-Service Spooler | Select-Object Name, Status | ConvertTo-Json -Compress"#, true, Some(10)),
+        ],
+    }
+}
+
+/// 15. Windows Update Reset — Reset WU components
+fn playbook_windows_update_reset() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "windows-update-reset".to_string(),
+        name: "Windows Update Reset".to_string(),
+        description: "Reset Windows Update components: stop services, clear cache, restart services".to_string(),
+        category: "Maintenance".to_string(),
+        timeout_secs: 120,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            catalog_step("reset-windows-update", "Reset WU Components", "Stop services, clear SoftwareDistribution, restart", "reset_windows_update", true),
+            ps_step("verify-wu-services", "Verify WU Services", "Check Windows Update and BITS services are running",
+                r#"$ErrorActionPreference = 'Stop'
+$svcs = @('wuauserv','bits','cryptsvc')
+$results = foreach ($s in $svcs) {
+    $svc = Get-Service $s -EA SilentlyContinue
+    [PSCustomObject]@{ name = $s; status = if($svc){$svc.Status.ToString()}else{'NotFound'} }
+}
+$results | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("trigger-wu-scan", "Trigger WU Scan", "Force Windows Update to check online",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$update = New-Object -ComObject Microsoft.Update.Searcher
+$count = $update.Search("IsInstalled=0").Updates.Count
+[PSCustomObject]@{ updatesFound = $count; scanTriggered = $true } | ConvertTo-Json -Compress"#, false, Some(30)),
+        ],
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  TROUBLESHOOTING PLAYBOOKS (5)
+// ═══════════════════════════════════════════════════════════════
+
+/// 16. Slow PC Triage — CPU/RAM/disk/startup analysis
+fn playbook_slow_pc_triage() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "slow-pc-triage".to_string(),
+        name: "Slow PC Triage".to_string(),
+        description: "Diagnose a slow computer: check disk space, high CPU/RAM processes, disk queue, startup impact".to_string(),
+        category: "Troubleshooting".to_string(),
+        timeout_secs: 45,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("check-disk-space", "Disk Space Check", "Check if low disk space is causing slowness",
+                r#"$ErrorActionPreference = 'Stop'
+$d = Get-PSDrive C -EA 0
+$pct = [math]::Round($d.Used/($d.Used+$d.Free)*100,1)
+$freeGB = [math]::Round($d.Free/1GB,1)
+[PSCustomObject]@{ freeGB = $freeGB; usedPct = $pct; critical = $pct -gt 90 } | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("high-cpu-check", "High CPU Check", "Check for processes using >30% CPU",
+                r#"$ErrorActionPreference = 'Stop'
+$highCpu = Get-Process | Where-Object { $_.CPU -gt 10 } | Sort-Object CPU -Descending | Select-Object -First 5 Name,Id,@{n='CPU(s)';e={[math]::Round($_.CPU,1)}},@{n='RAM(MB)';e={[math]::Round($_.WorkingSet64/1MB,1)}}
+if ($highCpu) { $highCpu | ConvertTo-Json -Compress } else { ConvertTo-Json -Compress @{ status = 'No high CPU processes found' } }"#, true, Some(10)),
+            ps_step("high-ram-check", "High RAM Check", "Check for processes using >200MB RAM",
+                r#"$ErrorActionPreference = 'Stop'
+$highRam = Get-Process | Where-Object { $_.WorkingSet64 -gt 200MB } | Sort-Object WorkingSet64 -Descending | Select-Object -First 5 Name,Id,@{n='RAM(MB)';e={[math]::Round($_.WorkingSet64/1MB,1)}},@{n='CPU(s)';e={if($_.CPU){[math]::Round($_.CPU,1)}else{0}}}
+if ($highRam) { $highRam | ConvertTo-Json -Compress } else { ConvertTo-Json -Compress @{ status = 'No memory-heavy processes found' } }"#, true, Some(10)),
+            ps_step("check-page-file-usage", "Page File Usage", "Check if page file is heavily utilized (memory pressure)",
+                r#"$ErrorActionPreference = 'Stop'
+$pf = Get-CimInstance Win32_PageFileUsage -EA SilentlyContinue
+if ($pf) {
+    $pctUsed = if($pf.AllocatedBaseSize -gt 0){[math]::Round($pf.CurrentUsage/$pf.AllocatedBaseSize*100,0)}else{0}
+    [PSCustomObject]@{ allocatedMB = $pf.AllocatedBaseSize; currentMB = $pf.CurrentUsage; pctUsed = $pctUsed; memoryPressure = $pctUsed -gt 50 } | ConvertTo-Json -Compress
+} else { ConvertTo-Json -Compress @{ status = 'No page file or access denied' } }"#, false, Some(10)),
+        ],
+    }
+}
+
+/// 17. Network Connectivity Triage — Ping, DNS, port tests
+fn playbook_network_connectivity_triage() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "network-connectivity-triage".to_string(),
+        name: "Network Connectivity Triage".to_string(),
+        description: "Diagnose network connectivity issues: adapter status, IP config, DNS, gateway ping, external connectivity".to_string(),
+        category: "Troubleshooting".to_string(),
+        timeout_secs: 40,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("check-network-status", "Network Adapter Status", "Check if any network adapters are connected",
+                r#"$ErrorActionPreference = 'Stop'
+$adapters = Get-NetAdapter | Where-Object Status -eq 'Up' | Select-Object Name,InterfaceDescription,LinkSpeed,Status
+if ($adapters) { $adapters | ConvertTo-Json -Compress } else { ConvertTo-Json -Compress @{ status = 'No active network adapters found' } }"#, true, Some(10)),
+            ps_step("check-dhcp", "DHCP Lease Check", "Check DHCP configuration and lease",
+                r#"$ErrorActionPreference = 'Stop'
+$ip = Get-NetIPConfiguration -EA SilentlyContinue | Where-Object { $_.IPv4Address -and $_.NetAdapter.Status -eq 'Up' } | Select-Object -First 1
+if ($ip -and $ip.IPv4Address) {
+    [PSCustomObject]@{
+        ipAddress = ($ip.IPv4Address).IPAddress
+        subnetMask = ($ip.IPv4Address).PrefixLength
+        gateway = if($ip.IPv4DefaultGateway){($ip.IPv4DefaultGateway).NextHop}else{'N/A'}
+        dhcpEnabled = if($ip.NetProfile){$true}else{$false}
+        dhcpServer = if($ip.DhcpServer){$ip.DhcpServer.ServerAddresses -join ','}else{'N/A'}
+    } | ConvertTo-Json -Compress
+} else { ConvertTo-Json -Compress @{ status = 'No active IP configuration found' } }"#, true, Some(10)),
+            catalog_step("ping-gateway", "Ping Gateway", "Test connectivity to default gateway", "ping_host", false),
+            ps_step("ping-external", "Ping External", "Test external connectivity to 8.8.8.8",
+                r#"$ErrorActionPreference = 'Stop'
+$ping = Test-Connection 8.8.8.8 -Count 2 -EA SilentlyContinue
+[PSCustomObject]@{ externalReachable = if($ping){$true}else{$false}; avgMs = if($ping){[math]::Round(($ping | Measure-Object ResponseTime -Average).Average,0)}else{-1} } | ConvertTo-Json -Compress"#, true, Some(15)),
+        ],
+    }
+}
+
+/// 18. Application Crash Triage — Event log deep dive for app crashes
+fn playbook_application_crash_triage() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "application-crash-triage".to_string(),
+        name: "Application Crash Triage".to_string(),
+        description: "Deep dive into application crash events: crash, hang, .NET exceptions, and software fault history".to_string(),
+        category: "Troubleshooting".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("crash-events", "Application Crashes (7 days)", "Check all crash events in the last 7 days",
+                r#"$ErrorActionPreference = 'Stop'
+$start = (Get-Date).AddDays(-7)
+$events = Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000;StartTime=$start} -MaxEvents 20 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated,@{n='App';e={$_.Properties[0].Value}},@{n='Module';e={$_.Properties[1].Value}} | Group-Object App | Sort-Object Count -Descending | Select-Object Count,Name | ConvertTo-Json -Compress }
+else { ConvertTo-Json -Compress @{ status = 'No app crashes in last 7 days' } }"#, true, Some(15)),
+            ps_step("hang-events", "Application Hangs (7 days)", "Check for app hang events in the last 7 days",
+                r#"$ErrorActionPreference = 'Stop'
+$start = (Get-Date).AddDays(-7)
+$events = Get-WinEvent -FilterHashtable @{LogName='Application';Id=1001;StartTime=$start} -MaxEvents 10 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated,@{n='App';e={$_.Properties[0].Value}} | Group-Object App | Sort-Object Count -Descending | Select-Object Count,Name | ConvertTo-Json -Compress }
+else { ConvertTo-Json -Compress @{ status = 'No app hangs in last 7 days' } }"#, true, Some(15)),
+            ps_step("crash-summary", "Crash Summary", "Get a crash summary by application",
+                r#"$ErrorActionPreference = 'Stop'
+$start = (Get-Date).AddDays(-7)
+$all = Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000,1001,1026;StartTime=$start} -MaxEvents 50 -EA SilentlyContinue
+if ($all) {
+    $total = @($all).Count
+    $byType = $all | Group-Object Id | Select-Object @{n='EventType';e={@{1000='Crash';1001='Hang';1026='DotNet'}[$_.Name]}},Count
+    $byApp = $all | Where-Object { $_.Properties[0] } | Group-Object @{e={$_.Properties[0].Value}} | Sort-Object Count -Descending | Select-Object -First 10 Count,Name
+    [PSCustomObject]@{ totalEvents = $total; byType = $byType | ConvertTo-Json -Compress; topApps = $byApp | ConvertTo-Json -Compress } | ConvertTo-Json -Compress -Depth 3
+} else { ConvertTo-Json -Compress @{ totalEvents = 0; status = 'No crash events in last 7 days' } }"#, true, Some(20)),
+        ],
+    }
+}
+
+/// 19. Logon Issues Triage — Session info, failed logons, account lockout
+fn playbook_logon_issues_triage() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "logon-issues-triage".to_string(),
+        name: "Logon Issues Triage".to_string(),
+        description: "Troubleshoot user logon problems: current sessions, failed logons, account lockout status".to_string(),
+        category: "Troubleshooting".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("current-sessions", "Current User Sessions", "List currently logged-on users",
+                r#"$ErrorActionPreference = 'Stop'
+$sessions = Get-CimInstance Win32_LogonSession -Filter 'LogonType=2 OR LogonType=10' -EA SilentlyContinue
+if ($sessions) {
+    $users = $sessions | ForEach-Object {
+        $ref = $_.GetRelated('Win32_UserAccount') | Select-Object -First 1
+        [PSCustomObject]@{ logonId = $_.LogonId; user = if($ref){$ref.Name}else{'N/A'}; startTime = $_.StartTime.ToString('s') }
+    }
+    $users | ConvertTo-Json -Compress
+} else { ConvertTo-Json -Compress @{ status = 'No interactive logon sessions found' } }"#, true, Some(10)),
+            ps_step("failed-logon-analysis", "Failed Logon Analysis (48h)", "Analyze failed logon patterns in last 48 hours",
+                r#"$ErrorActionPreference = 'Stop'
+$start = (Get-Date).AddHours(-48)
+$events = Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625;StartTime=$start} -MaxEvents 50 -EA SilentlyContinue
+$count = if ($events) { @($events).Count } else { 0 }
+$topUsers = if ($events) { $events | Group-Object @{e={$_.Properties[5].Value}} | Sort-Object Count -Descending | Select-Object -First 5 Count,Name | ConvertTo-Json -Compress } else { '' }
+[PSCustomObject]@{ failedLogons48h = $count; topFailedAccounts = $topUsers } | ConvertTo-Json -Compress"#, true, Some(20)),
+            ps_step("account-lockout-check", "Account Lockout Check", "Check for account lockout events (Event ID 4740)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='Security';Id=4740} -MaxEvents 5 -EA SilentlyContinue
+if ($events) { $events | Select-Object TimeCreated,@{n='Account';e={$_.Properties[0].Value}} | ConvertTo-Json -Compress }
+else { ConvertTo-Json -Compress @{ status = 'No account lockout events found' } }"#, true, Some(15)),
+        ],
+    }
+}
+
+/// 20. BSOD Analysis — BugCheck, Kernel-Power, memory dump
+fn playbook_bsod_analysis() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "bsod-analysis".to_string(),
+        name: "BSOD / System Crash Analysis".to_string(),
+        description: "Analyze blue screen and unexpected shutdown events: BugCheck codes, WHEA errors, memory dump locations".to_string(),
+        category: "Troubleshooting".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("check-bsod-history", "BSOD History", "List all BugCheck (BSOD) events with stop codes",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='BugCheck';Id=1001} -MaxEvents 10 -EA SilentlyContinue
+if ($events) {
+    $events | Select-Object TimeCreated,
+        @{n='StopCode';e={try{$_.Properties[0].Value.ToString('X8')}catch{'N/A'}}},
+        @{n='Parameter1';e={try{$_.Properties[1].Value.ToString('X16')}catch{'N/A'}}},
+        @{n='Parameter2';e={try{$_.Properties[2].Value.ToString('X16')}catch{'N/A'}}},
+        @{n='Parameter3';e={try{$_.Properties[3].Value.ToString('X16')}catch{'N/A'}}},
+        @{n='Parameter4';e={try{$_.Properties[4].Value.ToString('X16')}catch{'N/A'}}},
+        @{n='DumpFile';e={try{$_.Properties[5].Value}catch{'N/A'}}}
+    | ConvertTo-Json -Compress -Depth 2
+} else { ConvertTo-Json -Compress @{ status = 'No BSOD/stop error events found' } }"#, true, Some(15)),
+            ps_step("check-kernel-power", "Kernel-Power Events", "Check for unexpected shutdowns (Event ID 41)",
+                r#"$ErrorActionPreference = 'Stop'
+$events = Get-WinEvent -FilterHashtable @{LogName='System';Id=41} -MaxEvents 5 -EA SilentlyContinue
+$count = if ($events) { @($events).Count } else { 0 }
+[PSCustomObject]@{ unexpectedShutdowns = $count; details = if($events){($events | Select-Object TimeCreated | ConvertTo-Json -Compress)}else{'None'} } | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("check-memory-dumps", "Memory Dump Files", "Check for minidump files on disk",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$dumps = Get-ChildItem "$env:WINDIR\Minidump" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 5 Name,@{n='SizeKB';e={[math]::Round($_.Length/1KB,1)}},LastWriteTime
+if ($dumps) { $dumps | ConvertTo-Json -Compress } else { ConvertTo-Json -Compress @{ status = 'No minidump files found' } }"#, true, Some(10)),
+            ps_step("bsod-summary", "BSOD Summary", "Summary of system stability",
+                r#"$ErrorActionPreference = 'Stop'
+$bsod = Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='BugCheck';Id=1001} -MaxEvents 1 -EA SilentlyContinue
+$power = Get-WinEvent -FilterHashtable @{LogName='System';Id=41} -MaxEvents 1 -EA SilentlyContinue
+$uptime = try { $os = Get-CimInstance Win32_OperatingSystem; ((Get-Date)-$os.LastBootUpTime).TotalHours } catch { 0 }
+[PSCustomObject]@{
+    lastBSOD = if($bsod){$bsod[0].TimeCreated.ToString('s')}else{'None'}
+    lastUnexpectedShutdown = if($power){$power[0].TimeCreated.ToString('s')}else{'None'}
+    uptimeHours = [math]::Round($uptime,1)
+    status = if($bsod){'Recent BSOD detected — investigate stop code'}elseif($power){'Recent unexpected shutdown — check power/hardware'}else{'System is stable'}
+} | ConvertTo-Json -Compress"#, false, Some(10)),
+        ],
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  REGISTRY — Full Playbook Catalog
+// ═══════════════════════════════════════════════════════════════
+
+/// Returns the complete catalog of all 20 playbook definitions.
+pub fn get_all_playbooks() -> Vec<PlaybookDefinition> {
+    vec![
+        // Diagnostic (10)
+        playbook_disk_health_check(),
+        playbook_system_health_check(),
+        playbook_network_diagnostics(),
+        playbook_service_health_check(),
+        playbook_event_log_crash_check(),
+        playbook_security_event_scan(),
+        playbook_memory_health_check(),
+        playbook_performance_snapshot(),
+        playbook_windows_update_check(),
+        playbook_hardware_error_check(),
+        // Maintenance (5)
+        playbook_disk_cleanup(),
+        playbook_network_reset(),
+        playbook_system_file_repair(),
+        playbook_print_spooler_reset(),
+        playbook_windows_update_reset(),
+        // Troubleshooting (5)
+        playbook_slow_pc_triage(),
+        playbook_network_connectivity_triage(),
+        playbook_application_crash_triage(),
+        playbook_logon_issues_triage(),
+        playbook_bsod_analysis(),
+    ]
+}
+
+/// Find a playbook by its ID.
+pub fn find_playbook(id: &str) -> Option<PlaybookDefinition> {
+    get_all_playbooks().into_iter().find(|p| p.id == id)
+}
+
+/// List playbook IDs and names (for frontend enumeration).
+pub fn list_playbooks_summary() -> Vec<serde_json::Value> {
+    get_all_playbooks()
+        .into_iter()
+        .map(|p| {
+            serde_json::json!({
+                "id": p.id,
+                "name": p.name,
+                "description": p.description,
+                "category": p.category,
+                "steps": p.steps.len(),
+                "timeoutSecs": p.timeout_secs,
+                "requiresTarget": p.requires_target,
+            })
+        })
+        .collect()
+}

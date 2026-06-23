@@ -102,6 +102,13 @@ export const PALETTE_ACTIONS: PaletteAction[] = [
 
   // ── Tools ────────────────────────────────────────────
   {
+    id: "playbooks",
+    label: "Playbook Engine",
+    path: "/tools/playbooks",
+    group: "Tools",
+    icon: "📋",
+  },
+  {
     id: "processes",
     label: "Processes",
     path: "/tools/processes",

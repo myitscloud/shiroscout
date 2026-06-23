@@ -32,6 +32,8 @@ mod tray;
 mod tickets;
 mod ticket_ops;
 mod vault;
+mod playbook;
+mod playbook_definitions;
 
 
 use ps::{PsOptions, PsResult};
@@ -2576,6 +2578,36 @@ async fn session_export_json(
 
 
 
+// ── Playbook Engine Tauri Commands ───────────────────────────
+
+/// Execute a playbook by ID with optional variables.
+/// Returns the structured PlaybookResult with per-step details.
+#[tauri::command]
+async fn playbook_execute(
+    app_handle: tauri::AppHandle,
+    playbook_id: String,
+    variables: Option<std::collections::HashMap<String, String>>,
+) -> playbook::PlaybookResult {
+    let input = playbook::PlaybookInput {
+        playbook_id,
+        variables,
+    };
+    playbook::execute_playbook(input, app_handle).await
+}
+
+/// List all available playbooks with summary info.
+#[tauri::command]
+async fn playbook_list() -> Vec<serde_json::Value> {
+    playbook_definitions::list_playbooks_summary()
+}
+
+/// Get a single playbook definition by ID.
+#[tauri::command]
+async fn playbook_get(playbook_id: String) -> Result<playbook::PlaybookDefinition, String> {
+    playbook_definitions::find_playbook(&playbook_id)
+        .ok_or_else(|| format!("Playbook '{}' not found", playbook_id))
+}
+
 // Admin elevation is now enforced by the embedded Windows manifest
 // (ShiroScout.exe.manifest â†’ requireAdministrator).  Windows triggers
 // a single UAC prompt at launch; after that every PS command runs elevated.
@@ -2853,8 +2885,11 @@ Write-Output "PS_WARMUP_OK""#;
             ticket_ops::test_webhook,
             // ── Ticket System ──────────────────────────────────
             tickets::send_ticket_email,
+            // ── Playbook Engine ──────────────────────────────────
+            playbook_execute,
+            playbook_list,
+            playbook_get,
         ])
-
 
         .run(tauri::generate_context!())
         .expect("error while running ShiroScout");

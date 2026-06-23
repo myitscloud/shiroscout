@@ -1854,3 +1854,33 @@ export async function sendToServiceNow(
     callerId: callerId || null,
   });
 }
+
+// ── Playbook Engine ──────────────────────────────────────────
+import type {
+  PlaybookResult,
+  PlaybookSummary,
+  PlaybookDefinition,
+} from "@/features/playbook/types";
+
+/** Execute a playbook by ID with optional variables. */
+export async function playbookExecute(
+  playbookId: string,
+  variables?: Record<string, string>,
+): Promise<PlaybookResult> {
+  return safeInvoke<PlaybookResult>("playbook_execute", {
+    playbookId,
+    variables: variables ?? null,
+  });
+}
+
+/** List all available playbooks with summary info. */
+export async function playbookList(): Promise<PlaybookSummary[]> {
+  return safeInvoke<PlaybookSummary[]>("playbook_list");
+}
+
+/** Get a single playbook definition by ID. */
+export async function playbookGet(
+  playbookId: string,
+): Promise<PlaybookDefinition> {
+  return safeInvoke<PlaybookDefinition>("playbook_get", { playbookId });
+}

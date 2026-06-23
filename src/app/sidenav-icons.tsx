@@ -270,6 +270,12 @@ export const TicketsIcon = () => (
   </SvgIcon>
 );
 
+export const PlaybookIcon = () => (
+  <SvgIcon>
+    <polygon points="5 3 19 12 5 21 5 3" fill="currentColor" stroke="none" />
+  </SvgIcon>
+);
+
 export const SettingsIcon = () => (
   <SvgIcon>
     <circle cx="12" cy="12" r="3" />
