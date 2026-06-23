@@ -2,7 +2,7 @@
 
 export type TicketStatus = "Draft" | "Sent" | "Failed" | "Skipped";
 export type TicketPriority = "P1-Critical" | "P2-High" | "P3-Medium" | "P4-Low";
-export type TicketDestination = "smtp" | "servicenow" | "jira";
+export type TicketDestination = "smtp" | "servicenow" | "jira" | "webhook";
 
 export interface Ticket {
   aiFindings: number;

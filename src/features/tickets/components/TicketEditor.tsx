@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { ss } from "@/features/shell/theme";
-import { friendlySmtpError } from "@/lib/smtp-errors";
 import {
   sendToJira,
   sendToSmtp,
@@ -14,6 +13,7 @@ import type {
   TicketDestination,
   TicketPriority,
 } from "../ticket-types";
+import { friendlySmtpError } from "@/lib/smtp-errors";
 
 // ─── TicketEditor Component ───────────────────────────────────
 interface TicketEditorProps {

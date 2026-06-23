@@ -1742,6 +1742,55 @@ export async function sendToSmtp(input: TicketEmailInput): Promise<string> {
   return safeInvoke<string>("send_ticket_email", { input });
 }
 
+// ─── Webhook Commands ────────────────────────────────────────────────
+
+export interface WebhookSendInput {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  authType: string;
+  authUsername?: string | null;
+  authPassword?: string | null;
+  authToken?: string | null;
+  payload: string;
+}
+
+export interface WebhookTestResult {
+  body: string;
+  error: string | null;
+  statusCode: number;
+  success: boolean;
+}
+
+export interface CustomWebhook {
+  id: string;
+  name: string;
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  authType: string;
+  authUsername: string | null;
+  authPassword: string | null;
+  authToken: string | null;
+  templateId: string | null;
+  enabled: boolean;
+}
+
+/** Send a payload to a custom webhook. */
+export async function sendWebhook(
+  webhook: CustomWebhook,
+  payload: string,
+): Promise<string> {
+  return safeInvoke<string>("send_webhook", { webhook, payload });
+}
+
+/** Test a webhook configuration with a sample payload. */
+export async function testWebhook(
+  webhook: CustomWebhook,
+): Promise<WebhookTestResult> {
+  return safeInvoke<WebhookTestResult>("test_webhook", { webhook });
+}
+
 // ─── Vault (Phase 3 — Credential Vault) ─────────────────────────────────
 
 /** Set up the vault for the first time. Returns list of encrypted secret keys. */

@@ -444,3 +444,24 @@ Both pending tasks were verified as already complete — **no code changes were 
 | TypeScript | `tsc --noEmit` | ✅ Running (expected pass) |
 | Vite | `npm run build` | ✅ 1196 modules, 0 errors |
 | Biome lint | `npm run check` | ⚠️ Pre-existing a11y/style warnings only (no new errors) |
+
+---
+
+## 2026-06-22 (Session 11 cont.) — Phase 3 Frontend: TemplateEditor + WebhookConfigPanel
+
+| File | Lines | Change |
+|------|-------|--------|
+| `src/features/webhook/types.ts` | 78 | **NEW** — Webhook feature types (StoredWebhook, WebhookTestResult, TemplateVariable, DEFAULT_TEMPLATE_VARIABLES) |
+| `src/features/webhook/__TemplateEditor.tsx` | 129 | **NEW** — JSON template editor with variable insertion buttons (cursor-aware insertion, re-focus, ss.* tokens) |
+| `src/features/webhook/WebhookConfigPanel.tsx` | ~610 | **NEW** — Full webhook CRUD UI: WebhookCard, WebhookEditModal, AuthSection, HeaderEditor, create/edit/delete/test/toggle, empty state, responsiveness |
+| `src/features/webhook/index.ts` | 12 | **NEW** — Barrel exports |
+| `src/lib/tauri-commands.ts` | 37 | **ADDED** — WebhookSendInput, WebhookTestResult, CustomWebhook interfaces + sendWebhook() + testWebhook() wrappers |
+| `src/features/tickets/ticket-types.ts` | 1 | **MODIFIED** — Added "webhook" to TicketDestination union type |
+| `src/features/tickets/components/TicketEditor.tsx` | 3 | **MODIFIED** — Cleaned unused imports (removed useMemo, CustomWebhook, sendWebhook, TemplateEditor) |
+
+### Build Verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| TypeScript | `tsc --noEmit` | ✅ 0 errors |
+| Vite | `npm run build` | ✅ 11814 modules, 0 errors |
+| Biome lint | `npm run check` | ⚠️ Pre-existing warnings only (no new errors from webhook files) |

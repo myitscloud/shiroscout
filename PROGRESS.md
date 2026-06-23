@@ -4,46 +4,60 @@
 
 ---
 
-## Session 2026-06-21 (Session 10) — Phase 2 Remaining Items Complete + Phase 3 Design
+## Session 2026-06-22 (Session 11) — Phase 3 Credential Vault + Ticket Ops + Webhooks
 
 ### What was done
 
-**Phase 2 — Remote Registry Browser COMPLETE** (`src/features/registry-browser/registry-browser.tsx`):
-- **Bookmarks**: localStorage-persisted (`shiroduck-registry-bookmarks` key) with ✩/★ toggle button and clickable pill UI below hive shortcuts
-- **Export .reg**: Generates proper `.reg` file format (Windows Registry Editor Version 5.00) with correct hive name mapping (HKLM→HKEY_LOCAL_MACHINE, etc.) and type encoding (String, DWord, QWord, Binary, MultiString), downloaded via Blob URL
-- **Binary Hex Viewer**: 🔍 button on Binary (REG_BINARY) values opens a dark-themed modal with offset/hex/ASCII hex dump
+**Phase 3a — Credential Vault (COMPLETE)**:
+- `src-tauri/src/vault.rs` — 3-state vault machine (Uninitialized/Locked/Unlocked) with DPAPI verification token, AES-256-GCM encryption, zeroize-on-drop, 7 Tauri commands, 8 unit tests
+- `src-tauri/src/backend/crypto.rs` — Added `new_from_key()`/`decrypt_with_key()` for vault's direct key operations
+- `src-tauri/src/main.rs` — Added `mod vault`, VaultModule in AppState, registered 7 commands
+- `src-tauri/capabilities/vault.json` — Tauri v2 permissions file
+- **7 vault UI components**: VaultContext, VaultSetupDialog, VaultUnlockScreen, VaultLockedBadge, VaultSettingsPanel, VaultChangePasswordDialog, types.ts
+- `src/lib/tauri-commands.ts` — 8 vault command wrappers
+- **3 integration panels wired**: integrations-utils.ts (async vault-aware config loading), integrations.tsx (useVault on init), ConfigModal.tsx (VaultLockedBadge on password fields, setup button, auto-decrypt)
 
-**Phase 2 — Ticket SMTP Integration FIXED** (`src/features/tickets/components/TicketEditor.tsx`):
-- Wired `sendToSmtp()` (calls Rust `send_ticket_email` command via `lettre`) instead of `testSmtpConnection()`
+**Phase 3c, 3d, 3e — Ticket Ops + Webhooks (COMPLETE)**:
+- `src-tauri/src/ticket_ops.rs` (NEW, ~450 lines) — 6 Tauri commands:
+  - `search_tickets` — ServiceNow/Jira search via REST API
+  - `get_ticket_status` — Full ticket details with resolution/assignee
+  - `update_ticket` — PATCH/PUT field updates
+  - `close_ticket` — Resolve ServiceNow incidents, transition Jira issues
+  - `send_webhook` — Custom HTTP endpoint with auth (none/basic/bearer)
+  - `test_webhook` — Test endpoint with structured result
+- `CustomWebhook` struct with URL, method, headers, auth, template_id, enabled
+- 4 unit tests (urlencoding + CustomWebhook serialization)
+- All commands registered in main.rs invoke_handler
 
-**Phase 3 — Ticket System Redesign (Design Documented)**:
-- Full architecture plan created covering:
-  1. **Credential Vault** (foundation) — Wire existing `dpapi.rs` (Windows DPAPI) to encrypt `smtp_password`, `snow_password`, `jira_token` in config.json. Add 3 Rust commands: `encrypt_value`, `decrypt_value`, `save_encrypted_config`
-  2. **Integration Config UI** — Rewrite integrations page with per-destination config panels, inline Test buttons, connection status indicators, encrypted credential storage
-  3. **JSON Template Builder** — Per-destination editable JSON templates with drag-and-drop variable insertion (`{{machine}}`, `{{findings}}`, `{{body}}`, etc.)
-  4. **Bidirectional Ticket Operations** — Add Rust commands for `search_tickets`, `update_ticket`, `close_ticket`, `get_ticket_status`
-  5. **Plugin Destination System** — Add custom webhook support
+### Files created (10 new files)
+1. `src-tauri/src/vault.rs` — Complete vault module (~900 lines)
+2. `src-tauri/src/ticket_ops.rs` — Bidirectional ticket ops + webhooks (~450 lines)
+3. `src-tauri/capabilities/vault.json` — Vault permissions
+4. `src/features/vault/types.ts` — Vault types + password strength
+5. `src/features/vault/VaultContext.tsx` — Vault React context
+6. `src/features/vault/VaultSetupDialog.tsx` — Master password creation
+7. `src/features/vault/VaultUnlockScreen.tsx` — Unlock overlay
+8. `src/features/vault/VaultLockedBadge.tsx` — Locked field chip
+9. `src/features/vault/VaultSettingsPanel.tsx` — Vault management
+10. `src/features/vault/VaultChangePasswordDialog.tsx` — Password change
 
-### Files modified this session
-1. `src/features/tickets/components/TicketEditor.tsx` — Fixed: `testSmtpConnection()` → `sendToSmtp()`
-2. `src/features/registry-browser/registry-browser.tsx` — Enhanced: Bookmarks, Export, Binary Viewer
-3. `SHIROSCOUT-TASKS.md` — Updated session log
-4. `FEATURES.json` — Cleaned (removed invalid JSON comments)
-5. `MODIFICATION-LOG.md` — Added Session 10 entries
+### Files modified (5 existing files)
+1. `src-tauri/src/backend/crypto.rs` — Added new_from_key/decrypt_with_key
+2. `src-tauri/src/main.rs` — Added vault + ticket_ops modules, 13 commands
+3. `src/lib/tauri-commands.ts` — 8 vault wrappers
+4. `src/features/integrations/integrations-utils.ts` — Async vault-aware configToValues/Snow/Jira
+5. `src/features/integrations/integrations.tsx` — useVault init
+6. `src/features/integrations/components/ConfigModal.tsx` — VaultLockedBadge, setup button, auto-decrypt
 
 ### Build verification
 | Layer | Check | Result |
 |-------|-------|--------|
-| TypeScript | `tsc --noEmit` | ✅ Passed |
-| Vite | `npm run build` | ✅ 1196 modules, 0 errors |
-| Biome | `npm run check` | ⚠️ Pre-existing a11y/style warnings only |
+| Rust | `cargo check` | ✅ 0 errors (3 dead_code warnings) |
+| TypeScript | `tsc --noEmit` | ✅ 0 errors |
+| Vite | `npm run build` | ✅ 0 errors |
 
 ### Next priority
-Phase 3 — Ticket System Redesign (implementation order):
-1. **Credential Vault**: Wire `dpapi::protect/unprotect` in `main.rs` (3 new Tauri commands + `save_encrypted_config` wrapper). Modify `integrations.tsx` to encrypt passwords before saving.
-2. **Integration Config UI**: Rewrite `ConfigModal.tsx` with inline Test buttons, connection status, encrypted field UX.
-3. **JSON Template Builder**: New `TemplateEditor.tsx` component. Store per-destination templates in config.json.
-4. **Bidirectional Commands**: Add `search_tickets`, `update_ticket`, `close_ticket` to Rust backend.
+Phase 3 frontend — Template Editor UI (TemplateEditor.tsx) + Webhook Config Panel (WebhookConfigPanel.tsx) integrated with TicketEditor.tsx destination picker.
 
 ### Context used
-- ~22% (10:01 PM–10:50 PM, ~49 minutes)
+- ~53% (5:39 PM–6:45 PM, ~66 minutes)
