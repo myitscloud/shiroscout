@@ -2,7 +2,7 @@
 
 **Domain**: Windows System Internals / Native API
 **Category**: Rust Backend / Native Windows
-**Triggers**: "replace PowerShell with native", "use windows-rs", "WMI vs MI", "PDH API", "CfgMgr32", "ETW", "performance counters", "native Windows API", "P/Invoke", "win32", "COM"
+**Triggers**: "replace PowerShell with native", "use windows-rs", "WMI vs MI", "PDH API", "CfgMgr32", "ETW", "performance counters", "native Windows API", "P/Invoke", "win32", "COM", "Windows event logs", "Event ID", "Get-WinEvent", "XPath query", "event filtering", "exception code"
 
 ---
 
@@ -158,6 +158,119 @@ use windows::Win32::Management::Infrastructure::*;
   ```
 - **Advantages over `winreg` crate**: Built on `windows` crate types, better error handling, supports all registry value types natively, active maintenance.
 
+### 7. Event Log Analysis — Targeted Event ID Reference
+
+For programmatic automation and LLM-powered diagnostics, Windows Event Logs become a goldmine of actionable signal when filtered correctly. The tables below map specific Log Names, Sources, and Event IDs to the root cause categories desktop support technicians encounter daily.
+
+#### 7a. User-Noticeable Issues (Application & System Stability)
+
+Events that directly degrade the user experience. If these occur, the user is likely experiencing a freeze, crash, or major performance drop.
+
+| Category | Log Name | Level | Source | Event IDs | Meaning |
+|----------|----------|-------|--------|-----------|---------|
+| **Application Crash** | Application | 1, 2 | Application Error | 1000 | Faulting executable + module — hard crash |
+| **App Hang (Not Responding)** | Application | 1, 2 | Application Hang | 1001 | User had to force-close the app |
+| **.NET Runtime Crash** | Application | 2 | .NET Runtime | 1026 | Unhandled exception in .NET app |
+| **Blue Screen (BSOD)** | System | 1 | BugCheck | 1001 | Stop code + dump file path |
+| **Unexpected Shutdown** | System | 1 | Kernel-Power | 41 | Power loss, hard reset, or system hang without clean shutdown |
+| **Previous Shutdown Unexpected** | System | 2 | EventLog | 6008 | Tracks that the last shutdown was unclean |
+
+#### 7b. Early Detection — Hardware Failures & System Degradation
+
+Catching these enables proactive alerts before a full machine failure occurs.
+
+| Category | Log Name | Level | Source | Event IDs | Meaning |
+|----------|----------|-------|--------|-----------|---------|
+| **Bad Sectors / Disk Failure** | System | 2, 3 | Disk | 7, 11, 51, 55 | Bad sectors, controller paging errors, or filesystem corruption. Stacking ID 7/11 = failing drive |
+| **Volume Corruption** | System | 2, 3 | Ntfs / Refs | 98 | Volume requires chkdsk; structural filesystem damage |
+| **CPU/Bus/PCIe Hardware Error** | System | 2, 3 | WHEA-Logger | 17, 18, 19 | Windows Hardware Error Architecture — captures CPU, bus, or PCIe errors before BSOD |
+| **GPU Driver Crash / Recovery** | System | 3 | Display | 4101 | Display driver stopped responding and recovered — signals GPU instability or bad driver |
+
+#### 7c. Security Holes & Access Monitoring
+
+Instead of parsing millions of noisy Security log packets, target these specific behavioral triggers.
+
+| Category | Log Name | Event ID | Meaning |
+|----------|----------|----------|---------|
+| **Failed Logon (Brute Force)** | Security | 4625 | Account failed to log on. High frequency = brute-force or expired cached credentials |
+| **User Account Created** | Security | 4720 | New local user account created — potential local privilege escalation |
+| **User Added to Security Group** | Security | 4732 | User added to a local security-enabled group (e.g., Administrators) |
+| **Audit Log Cleared** | Security | 1102 | Audit log was cleared almost exclusively by admin or attacker hiding tracks |
+| **Defender Disabled** | Microsoft-Windows-Windows Defender/Operational | 5001, 5025 | Real-time protection disabled or anti-malware services stopped |
+
+#### 7d. Modern Operational Logs — The "Hidden" Top 5 Targets
+
+Standard Application/System logs don't capture these well. These specialized operational logs do:
+
+| Functional Category | Log Path / Name | Event IDs to Target |
+|--------------------|-----------------|---------------------|
+| **Windows Update Failures** | Microsoft-Windows-WindowsUpdateClient/Operational | 20 (Installation Failure), 25 (Reboot Required) |
+| **Group Policy Errors** | Microsoft-Windows-GroupPolicy/Operational | 7016 (Processing extension error — drives, printers, software mapping failed) |
+| **Print Spooler Crashes** | Microsoft-Windows-PrintService/Admin | 315 (Sharing/spooling error — trigger to restart spooler) |
+| **Network / DHCP Drops** | Microsoft-Windows-Dhcp-Client/Operational | 1001 (IP lease lost or denied by server) |
+| **User Profile Corruption** | Application (Source: User Profiles Service) | 1511, 1515 (Cannot find local profile — logged in with temp profile) |
+
+### 8. Two-Tier Log Filtering Architecture
+
+To make event log analysis scale programmatically without consuming excessive memory, implement a two-tier strategy:
+
+#### Tier 1: Kernel-Level XPath Filter (PowerShell / Win32 API)
+
+**NEVER pull all logs into app memory to filter them.** Force Windows to execute the filter at the kernel level using structured `FilterHashtable` or XPath queries. This keeps the Tauri app fast and memory-efficient.
+
+**PowerShell FilterHashtable Pattern** (targets only critical health indicators in milliseconds):
+```powershell
+# Fast, non-blocking collection targeting only critical desktop support events
+$Filter = @{
+    LogName = 'System', 'Application'
+    Level   = 1, 2, 3  # Critical, Error, Warning
+    ID      = 1000, 1001, 7, 11, 41, 1026, 4101
+}
+Get-WinEvent -FilterHashtable $Filter -MaxEvents 50
+```
+
+**XPath Query Pattern** (for Rust/WMI via `windows` crate or native API):
+```rust
+// Equivalent XPath query for native execution:
+// <QueryList>
+//   <Query Id="0" Path="System">
+//     <Select Path="System">
+//       *[System[(Level=1 or Level=2 or Level=3) and
+//               (EventID=7 or EventID=11 or EventID=41 or EventID=1001 or EventID=6008)]]
+//     </Select>
+//   </Query>
+// </QueryList>
+```
+
+#### Tier 2: LLM Context Injector
+
+When an anomaly is detected (e.g., Event ID 1000 Application Error), **do NOT send raw text to the LLM**. Bundle the event into a structured JSON payload:
+
+```json
+{
+  "category": "Application Crash",
+  "severity": "Error (Level 2)",
+  "source": "Application Error",
+  "event_id": 1000,
+  "timestamp": "2026-06-22T18:12:02Z",
+  "details": {
+    "faulting_application": "outlook.exe",
+    "faulting_module": "mso20win32client.dll",
+    "exception_code": "0xc0000005"
+  }
+}
+```
+
+By feeding the LLM a strictly filtered, contextual JSON structure rather than a giant raw text dump, the AI can immediately match the crash code (`0xc0000005` = Access Violation) to a known fix — such as repairing an Office installation or rolling back a corrupt graphics driver.
+
+**Matching exception codes to fixes:**
+| Exception Code | Meaning | Common Fix |
+|---------------|---------|------------|
+| `0xc0000005` | Access Violation (AV) | Reinstall app, update driver, repair .NET |
+| `0xc0000135` | DLL Not Found | Reinstall app, run SFC /SCANNOW |
+| `0xc0000142` | DLL Initialization Failed | Register DLL, repair Visual C++ redistributable |
+| `0xe06d7363` | Microsoft C++ Exception | Update VC++ runtime, reinstall app |
+
 ---
 
 ## 📋 Shared Agent Rules (Inherited from .clinerules)
@@ -252,7 +365,7 @@ RETURN: [what to return — module code, Cargo.toml changes, capabilities, main.
 | Driver Info | CfgMgr32: `DEVPKEY_Device_DriverVersion` | `windows` CfgMgr32 | `Get-PnpDevice -PresentOnly \| Select FriendlyName,DriverVersion` |
 | Processes | `sysinfo::System::processes()` | `sysinfo` | `Get-Process` |
 | Services | WMI: `Win32_Service` | `windows` WMI | `Get-Service` / `Get-CimInstance Win32_Service` |
-| Event Logs | ETW real-time or WMI `Win32_NTLogEvent` | `windows` ETW/WMI | `Get-WinEvent` |
+| Event Logs | See §7 Event ID Reference + §8 Two-Tier Filtering. Use `FilterHashtable` or XPath for kernel-level filtering — never pull all logs into memory | `windows` ETW/WMI or PS with `-FilterHashtable` | `Get-WinEvent -FilterHashtable $Filter -MaxEvents 50` |
 | Windows Updates | WMI: `Win32_QuickFixEngineering` | `windows` WMI | `Get-HotFix` |
 | Firewall Status | `INetFwPolicy2` COM via `windows` crate | `windows` COM | `Get-NetFirewallProfile` |
 | Network Profile | `INetworkListManager` COM via `windows` crate | `windows` COM | `Get-NetConnectionProfile` |

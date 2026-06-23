@@ -215,6 +215,13 @@ When dispatching work to sub-agents via `use_subagents`, reference these persona
 - **Never touches:** `src/` (frontend UI)
 - **Rules:** PowerShell 7.x ONLY. Prefer `Get-CimInstance` over `Get-WmiObject`; NEVER `wmic`. Every script must set `$ErrorActionPreference = 'Stop'` so failures bubble up immediately. Emit `ConvertTo-Json -Compress`. Set UTF-8 encoding explicitly. Use `shell_escape_single()` for user-supplied values. Safety tiers: Tier 1 (auto), Tier 2 (prompt), Tier 3 (double-confirm), Tier 4 (blocked). Timeouts: 10s info, 15s network, 30s general, 60s complex. Output >10MB truncated.
 
+### Windows Engineer Agent
+- **Role:** Windows system internals / native API specialist — replaces PowerShell diagnostics with native Rust via `windows` crate (0.62.x), `windows-registry`, `sysinfo`, PDH, CfgMgr32, ETW, WMI/MI
+- **Owns:** `src-tauri/src/backend/` directory (win_wmi.rs, environment.rs, crypto.rs, pdh.rs, cfg.rs, etw.rs), `src-tauri/src/dashboard_native.rs`
+- **Skill file:** `skills/windows-engineer.md` (full reference: API selection priority, WMI vs MI comparison, PDH counter paths, CfgMgr32 DEVPROPKEYs, ETW provider GUIDs, `windows-registry` patterns, query map for 22 diagnostics, testing checklist)
+- **Never touches:** `src/` (frontend UI), `src-tauri/src/system.rs` (PS scripts)
+- **Rules:** `windows` crate 0.62.x ONLY (no 0.59/0.61/0.63+). API priority: registry → sysinfo → windows crate → winreg → PS fallback. All Tauri commands `async fn` returning `Result<T, String>`. Every native function must have a PS fallback in `system.rs`. Run `cargo check` before completing. Read `dashboard_native.rs` and `win_wmi.rs` for existing patterns before writing new code.
+
 ### Debugger / Troubleshooter
 - **Role:** Called when normal fixes fail (stuck 30min–3hr). Accurate diagnosis, not guessing.
 - **Owns:** Forming one specific hypothesis, testing with smallest probe, tracking ruled-out causes
