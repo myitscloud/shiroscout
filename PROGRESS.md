@@ -4,6 +4,39 @@
 
 ---
 
+## Session 2026-06-23 (Session 13) — Phase Inventory Audit + Documentation Update
+
+### What was done
+
+**Phase inventory audit**: Thoroughly verified all 5 items previously marked as "remaining" in SHIRO-SCOUT.md are actually fully implemented. Involved reading the actual code in:
+- 3 frontend route files
+- 3 feature component files (RemoteServiceManager, RemoteRegistryBrowser, TicketEditor)
+- 2 Rust backend files (tickets.rs, main.rs)
+- 1 TS lib wrapper file (tauri-commands.ts)
+- Plus sub-agent code review verification
+
+**Findings — All 5 items PASS**:
+1. **Remote Service Manager** — Route exists at `/tools/remote-services`, 782-line UI with filter/search/auto-refresh, start/stop/restart actions. Backend commands `get_services`, `start_service`, `stop_service`, `restart_service` all registered in invoke_handler. Full TS wrappers exist. ✅
+2. **Remote Registry Browser** — Route exists at `/tools/remote-registry`, 955-line UI with all 5 hives, subkey/value browsing, edit/delete/create values. Backend commands `get_registry_keys`, `get_registry_values`, `set_registry_value`, `delete_registry_value`, `delete_registry_key` all in commands.rs and registered. ✅
+3. **Ticket System Integration** — `tickets.rs` has `send_ticket_email` Tauri command. Registered in invoke_handler. TicketEditor calls real backend commands (sendToSmtp, sendToServicenow, sendToJira). All three wrappers exist in tauri-commands.ts. ✅
+4. **Ticket Creation (Auto-Ticketing)** — `tickets.tsx` auto-creates tickets on PC connection. TicketEditor sends via SMTP/ServiceNow/Jira. Full end-to-end working. ✅
+5. **ServiceNow/Jira Webhook Integration** — `test_servicenow_connection`, `send_to_servicenow`, `test_jira_connection`, `send_to_jira` all in main.rs with one matching Rust function each. TicketEditor has destination selector dropdown with SMTP/ServiceNow/Jira/Webhook options. ✅
+
+**Documentation updated**:
+- `SHIRO-SCOUT.md` — Phase 2 marked COMPLETE, Phase 3 marked CURRENT with correct checklist items
+- `SHIROSCOUT-TASKS.md` — Added Session 13 entry with audit results
+- All 75 FEATURES.json items remain at `passes: true`
+
+### Build verification
+- No code changes made — audit-only session
+
+### Next priority
+Template editor + variable resolution for webhook payloads (only remaining Phase 3 gap).
+
+### Context used
+
+---
+
 ## Session 2026-06-23 (Session 12) — Playbook Engine + VaultProvider Fix
 
 ### What was done

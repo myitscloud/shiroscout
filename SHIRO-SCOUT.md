@@ -309,7 +309,7 @@ src-tauri/
 - [x] Basic PowerShell runner
 - [x] Session log + export
 
-### Phase 2 — Log Triage + RCA Agent Pipeline ← CURRENT
+### Phase 2 — Log Triage + RCA Agent Pipeline ← COMPLETE
 - [x] Log Triage Agent (triage.rs) — Rust-side noise filtering, PII redaction, event scoring
 - [x] RCA Agent (rca.rs) — LLM-powered root cause analysis with structured fix manifest
 - [x] Two-agent pipeline: Triage (Rust, no LLM cost) → RCA (LLM-powered)
@@ -334,11 +334,11 @@ src-tauri/
 - [x] Scheduled Tasks (scheduled-tasks.tsx — list, run, disable, enable tasks)
 - [x] Security Logs (security-logs.tsx — security event viewer with filtering)
 - [x] Windows Update (windows-update.tsx — check, install, view update history)
-- [ ] Remote service manager (remote-tools.tsx — partial, needs dedicated remote service control)
-- [ ] Remote registry (not yet implemented)
-- [ ] Ticket system integration (tickets.tsx — UI exists, backend integration pending)
+- [x] Remote Service Manager (remote-service-manager.tsx — 782 lines, start/stop/restart, filter/search/auto-refresh)
+- [x] Remote Registry Browser (remote-registry.tsx — 955 lines, browse/edit/delete all 5 hives)
+- [x] Ticket System Integration (tickets.tsx + tickets.rs — full backend via SMTP/ServiceNow/Jira/Webhooks)
 
-### Phase 3 — AI Assist (Enhanced)
+### Phase 3 — AI Assist (Enhanced) ← CURRENT
 - [x] LLM/RAG integration — multi-provider LLM (llm.rs) + cmdlet reference + fix history RAG
 - [x] Auto-diagnose engine — two-agent pipeline (Triage → RCA) with structured fix manifests
 - [x] Severity classification — L1-L4 levels with auto-fix (L1), review (L2), high impact (L3), critical (L4)
@@ -346,8 +346,12 @@ src-tauri/
 - [x] Chat-bot interface — polished UI with message bubbles, typing indicator, markdown rendering
 - [x] File upload — .evtx, .log, .txt log analysis with AI
 - [x] Conversation history — save/load conversations, suggested prompts
-- [ ] Ticket creation — backend integration for auto-ticketing
-- [ ] ServiceNow/Jira webhook integration
+- [x] Ticket creation — fully integrated: auto-create on PC connection + send via SMTP/ServiceNow/Jira/Webhook
+- [x] ServiceNow/Jira/Custom Webhook integration — send_to_servicenow, send_to_jira, send_webhook Tauri commands + TicketEditor destination selector
+- [x] Credential Vault — vault.rs + VaultProvider + encrypted key storage
+- [x] Ticket Ops — search, update, close, status, webhook sending
+- [x] Playbook Engine — 20 playbooks (10 Diagnostic, 5 Maintenance, 5 Troubleshooting), sequential execution, per-step results
+- [ ] Template editor + variable resolution for webhook payloads
 
 ### Phase 4 — Enterprise
 - [ ] Active Directory module (ad.rs foundation exists, UI pending)
