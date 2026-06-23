@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ss } from "@/features/shell/theme";
 import {
   sendToJira,
   sendToSmtp,
   sendToServicenow,
+  type CustomWebhook,
+  sendWebhook as sendWebhookCmd,
 } from "@/lib/tauri-commands";
 import type {
   JiraConfig,
@@ -24,6 +26,10 @@ interface TicketEditorProps {
   smtpConfig: SmtpConfig | null;
   snowConfig: SnowConfig | null;
   ticket: Ticket;
+  /** Webhooks configured for delivery */
+  webhooks?: CustomWebhook[];
+  /** Callback when a webhook send completes */
+  onSendWebhook?: (webhook: CustomWebhook, result: string) => void;
 }
 
 export function TicketEditor({
@@ -34,13 +40,21 @@ export function TicketEditor({
   smtpConfig,
   snowConfig,
   jiraConfig,
+  webhooks = [],
+  onSendWebhook,
 }: TicketEditorProps) {
   const [subject, setSubject] = useState(ticket.subject);
   const [body, setBody] = useState(ticket.body);
   const [priority, setPriority] = useState<TicketPriority>(ticket.priority);
   const [sending, setSending] = useState(false);
   const [sendErr, setSendErr] = useState<string | null>(null);
+  const [selectedWebhookId, setSelectedWebhookId] = useState<string>(
+    webhooks.find((w) => w.enabled)?.id ?? ""
+  );
   const [destination, setDestination] = useState<TicketDestination>(() => {
+    if (webhooks.some((w) => w.enabled)) {
+      return "webhook";
+    }
     if (snowConfig) {
       return "servicenow";
     }
@@ -49,6 +63,27 @@ export function TicketEditor({
     }
     return "smtp";
   });
+
+  /** Resolve template variables in body for webhook payload */
+  const resolvedPayload = useMemo(() => {
+    const fixes = ticket.fixes.length > 0
+      ? ticket.fixes.join("\n")
+      : "No fixes applied";
+    const findingsText = ticket.aiFindings > 0
+      ? `${ticket.aiFindings} AI finding${ticket.aiFindings > 1 ? "s" : ""} included`
+      : "No AI findings";
+    return body
+      .replace(/\{\{pcName\}\}/g, ticket.machine)
+      .replace(/\{\{timestamp\}\}/g, new Date().toLocaleString())
+      .replace(/\{\{message\}\}/g, `Ticket ${ticket.id}: ${subject}`)
+      .replace(/\{\{ticketId\}\}/g, ticket.id)
+      .replace(/\{\{subject\}\}/g, subject)
+      .replace(/\{\{priority\}\}/g, priority)
+      .replace(/\{\{technician\}\}/g, ticket.technician)
+      .replace(/\{\{findings\}\}/g, findingsText)
+      .replace(/\{\{fixes\}\}/g, fixes)
+      .replace(/\{\{body\}\}/g, body);
+  }, [body, subject, priority, ticket]);
 
   async function handleSend() {
     setSending(true);
@@ -103,6 +138,13 @@ export function TicketEditor({
           priorityMap[priority] || "Medium",
           "Task"
         );
+      } else if (destination === "webhook") {
+        const wh = webhooks.find((w) => w.id === selectedWebhookId);
+        if (!wh) {
+          throw new Error("No webhook selected");
+        }
+        const result = await sendWebhookCmd(wh, resolvedPayload);
+        onSendWebhook?.(wh, result);
       }
       onSend({ ...ticket, subject, body, priority });
       onClose();
@@ -251,10 +293,45 @@ export function TicketEditor({
               {jiraConfig && (
                 <option value="jira">🎯 Jira Service Management</option>
               )}
-              {!(smtpConfig || snowConfig || jiraConfig) && (
+              {webhooks.filter((w) => w.enabled).length > 0 && (
+                <option value="webhook">🔗 Webhook</option>
+              )}
+              {!(smtpConfig || snowConfig || jiraConfig) && (!webhooks.some((w) => w.enabled)) && (
                 <option value="smtp">📧 Email / SMTP (not configured)</option>
               )}
             </select>
+
+            {/* Webhook picker shown when webhook destination selected */}
+            {destination === "webhook" && webhooks.length > 0 && (
+              <select
+                onChange={(e) => setSelectedWebhookId(e.target.value)}
+                style={{
+                  width: "100%",
+                  background: ss.bgRaised,
+                  border: `1px solid ${ss.border}`,
+                  borderRadius: 6,
+                  padding: "7px 10px",
+                  color: ss.textPrimary,
+                  fontSize: 11,
+                  fontFamily: ss.fontMono,
+                  outline: "none",
+                  marginTop: 6,
+                }}
+                value={selectedWebhookId}
+                aria-label="Select webhook endpoint"
+              >
+                <option value="" disabled>
+                  Select webhook…
+                </option>
+                {webhooks
+                  .filter((w) => w.enabled)
+                  .map((wh) => (
+                    <option key={wh.id} value={wh.id}>
+                      {wh.method} {wh.name}
+                    </option>
+                  ))}
+              </select>
+            )}
           </div>
 
           <div>
