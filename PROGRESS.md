@@ -4,60 +4,41 @@
 
 ---
 
-## Session 2026-06-22 (Session 11) — Phase 3 Credential Vault + Ticket Ops + Webhooks
+## Session 2026-06-22 (Session 11b) — Phase 3 Frontend + Windows Engineer Agent
 
 ### What was done
 
-**Phase 3a — Credential Vault (COMPLETE)**:
-- `src-tauri/src/vault.rs` — 3-state vault machine (Uninitialized/Locked/Unlocked) with DPAPI verification token, AES-256-GCM encryption, zeroize-on-drop, 7 Tauri commands, 8 unit tests
-- `src-tauri/src/backend/crypto.rs` — Added `new_from_key()`/`decrypt_with_key()` for vault's direct key operations
-- `src-tauri/src/main.rs` — Added `mod vault`, VaultModule in AppState, registered 7 commands
-- `src-tauri/capabilities/vault.json` — Tauri v2 permissions file
-- **7 vault UI components**: VaultContext, VaultSetupDialog, VaultUnlockScreen, VaultLockedBadge, VaultSettingsPanel, VaultChangePasswordDialog, types.ts
-- `src/lib/tauri-commands.ts` — 8 vault command wrappers
-- **3 integration panels wired**: integrations-utils.ts (async vault-aware config loading), integrations.tsx (useVault on init), ConfigModal.tsx (VaultLockedBadge on password fields, setup button, auto-decrypt)
+**Phase 3 Frontend UI (COMPLETE)**:
+- `src/features/webhook/__TemplateEditor.tsx` (NEW, 129 lines) — Reusable JSON template editor with variable insertion buttons (cursor-aware insert with re-focus, ss.* theme tokens, WCAG AA labels)
+- `src/features/webhook/WebhookConfigPanel.tsx` (NEW, ~610 lines) — Full CRUD panel: AuthSection (none/basic/bearer), HeaderEditor, WebhookCard, WebhookEditModal with TemplateEditor integration, empty state, 2-column responsive grid, inline test results
+- `src/features/webhook/types.ts` (NEW, 78 lines) — StoredWebhook, WebhookTestResult, TemplateVariable, 10 DEFAULT_TEMPLATE_VARIABLES
+- `src/features/webhook/index.ts` — Barrel exports
+- `src/lib/tauri-commands.ts` — Added WebhookSendInput, WebhookTestResult, CustomWebhook interfaces + sendWebhook() + testWebhook() wrappers
+- `src/features/tickets/ticket-types.ts` — Added "webhook" to TicketDestination union
+- `src/features/tickets/components/TicketEditor.tsx` — Wired webhook destination: destination picker, webhook selector, resolvedPayload (10 template variables), sendWebhook integration, onSendWebhook callback
 
-**Phase 3c, 3d, 3e — Ticket Ops + Webhooks (COMPLETE)**:
-- `src-tauri/src/ticket_ops.rs` (NEW, ~450 lines) — 6 Tauri commands:
-  - `search_tickets` — ServiceNow/Jira search via REST API
-  - `get_ticket_status` — Full ticket details with resolution/assignee
-  - `update_ticket` — PATCH/PUT field updates
-  - `close_ticket` — Resolve ServiceNow incidents, transition Jira issues
-  - `send_webhook` — Custom HTTP endpoint with auth (none/basic/bearer)
-  - `test_webhook` — Test endpoint with structured result
-- `CustomWebhook` struct with URL, method, headers, auth, template_id, enabled
-- 4 unit tests (urlencoding + CustomWebhook serialization)
-- All commands registered in main.rs invoke_handler
+**Windows Engineer Agent Skill (COMPLETE)**:
+- `skills/windows-engineer.md` (NEW, ~420 lines) — Full expert prompt covering:
+  - `windows` crate 0.62.x feature flags, WMI vs MI comparison, PDH counter paths, CfgMgr32 DEVPROPKEYs, ETW provider GUIDs, windows-registry patterns
+  - §7 Event Log Analysis: 4 tables mapping 20+ Event IDs (app crashes, hardware failures, security holes, modern operational logs)
+  - §8 Two-Tier Filtering Architecture: FilterHashtable/XPath kernel-level filtering + LLM Context Injector JSON payload pattern
+  - 22-diagnostic query map, ownership boundaries, testing checklist
+- Rule files synced (.clinerules → CLAUDE.md → GEMINI.md)
 
-### Files created (10 new files)
-1. `src-tauri/src/vault.rs` — Complete vault module (~900 lines)
-2. `src-tauri/src/ticket_ops.rs` — Bidirectional ticket ops + webhooks (~450 lines)
-3. `src-tauri/capabilities/vault.json` — Vault permissions
-4. `src/features/vault/types.ts` — Vault types + password strength
-5. `src/features/vault/VaultContext.tsx` — Vault React context
-6. `src/features/vault/VaultSetupDialog.tsx` — Master password creation
-7. `src/features/vault/VaultUnlockScreen.tsx` — Unlock overlay
-8. `src/features/vault/VaultLockedBadge.tsx` — Locked field chip
-9. `src/features/vault/VaultSettingsPanel.tsx` — Vault management
-10. `src/features/vault/VaultChangePasswordDialog.tsx` — Password change
-
-### Files modified (5 existing files)
-1. `src-tauri/src/backend/crypto.rs` — Added new_from_key/decrypt_with_key
-2. `src-tauri/src/main.rs` — Added vault + ticket_ops modules, 13 commands
-3. `src/lib/tauri-commands.ts` — 8 vault wrappers
-4. `src/features/integrations/integrations-utils.ts` — Async vault-aware configToValues/Snow/Jira
-5. `src/features/integrations/integrations.tsx` — useVault init
-6. `src/features/integrations/components/ConfigModal.tsx` — VaultLockedBadge, setup button, auto-decrypt
+**TicketEditor Webhook Destination**:
+- webhooks prop + onSendWebhook callback
+- Webhook dropdown option + webhook picker sub-dropdown
+- resolvedPayload useMemo with 10 template variables (pcName, timestamp, message, ticketId, subject, priority, technician, findings, fixes, body)
+- sendWebhookCmd call in handleSend
 
 ### Build verification
 | Layer | Check | Result |
 |-------|-------|--------|
-| Rust | `cargo check` | ✅ 0 errors (3 dead_code warnings) |
 | TypeScript | `tsc --noEmit` | ✅ 0 errors |
-| Vite | `npm run build` | ✅ 0 errors |
+| Vite | `npm run build` | ✅ 11814 modules, 0 errors |
 
 ### Next priority
-Phase 3 frontend — Template Editor UI (TemplateEditor.tsx) + Webhook Config Panel (WebhookConfigPanel.tsx) integrated with TicketEditor.tsx destination picker.
+Playbook Engine — headless runbook execution layer with JSON API for AI agent orchestration. 20 playbook definitions sourced from existing PS commands + Windows Engineer Event ID mappings. Rust runbook.rs module + React RunbookPanel frontend.
 
 ### Context used
-- ~53% (5:39 PM–6:45 PM, ~66 minutes)
+- ~45% (7:03 PM–9:35 PM, ~2h 30min sessions)
