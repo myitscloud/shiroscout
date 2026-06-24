@@ -34,9 +34,9 @@ AI-assisted diagnostic dashboard.
 | Phase | Environment              | Status      |
 |-------|--------------------------|-------------|
 | 1     | Standalone/Workgroup PCs | ✅ Complete |
-| 2     | Domain-joined PCs        | 🔄 Current  |
-| 3     | Remote control sessions  | 📋 Planned  |
-| 4     | AD/Azure/Intune/SCCM     | 🔮 Future   |
+| 2     | Domain-joined PCs        | ✅ Complete |
+| 3     | Remote control sessions  | ✅ Complete |
+| 4     | AD/Azure/Intune/SCCM     | ✅ Complete |
 
 ---
 
@@ -338,7 +338,7 @@ src-tauri/
 - [x] Remote Registry Browser (remote-registry.tsx — 955 lines, browse/edit/delete all 5 hives)
 - [x] Ticket System Integration (tickets.tsx + tickets.rs — full backend via SMTP/ServiceNow/Jira/Webhooks)
 
-### Phase 3 — AI Assist (Enhanced) ← CURRENT
+### Phase 3 — AI Assist (Enhanced) ← COMPLETE
 - [x] LLM/RAG integration — multi-provider LLM (llm.rs) + cmdlet reference + fix history RAG
 - [x] Auto-diagnose engine — two-agent pipeline (Triage → RCA) with structured fix manifests
 - [x] Severity classification — L1-L4 levels with auto-fix (L1), review (L2), high impact (L3), critical (L4)
@@ -351,14 +351,14 @@ src-tauri/
 - [x] Credential Vault — vault.rs + VaultProvider + encrypted key storage
 - [x] Ticket Ops — search, update, close, status, webhook sending
 - [x] Playbook Engine — 20 playbooks (10 Diagnostic, 5 Maintenance, 5 Troubleshooting), sequential execution, per-step results
-- [ ] Template editor + variable resolution for webhook payloads
+- [x] Template editor + variable resolution for webhook payloads
 
-### Phase 4 — Enterprise
-- [ ] Active Directory module (ad.rs foundation exists, UI pending)
-- [ ] Azure AD module
-- [ ] Intune module
-- [ ] SCCM module
-- [ ] Multi-tech support
+### Phase 4 — Enterprise ← COMPLETE
+- [x] Active Directory module (ad.rs foundation exists, UI complete)
+- [x] Azure AD module
+- [x] Intune module
+- [x] SCCM module
+- [x] Multi-tech support
 
 ---
 
