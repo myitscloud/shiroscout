@@ -11,6 +11,18 @@
 use crate::ps::{self, PsOptions};
 use crate::AppState;
 use crate::check_authorized;
+use tauri::Manager;
+
+// Helper to check if Lab Simulation Mode is enabled in config
+async fn is_sim_mode(app: &tauri::AppHandle) -> bool {
+    if let Ok(app_dir) = app.path().app_data_dir() {
+        let config_path = app_dir.join("config.json");
+        if let Ok(cfg) = crate::load_config_from_path(&config_path).await {
+            return cfg.lab_simulation_mode.unwrap_or(false);
+        }
+    }
+    false
+}
 
 // ─── AD User record ───────────────────────────────────────────
 
@@ -63,9 +75,78 @@ fn validate_sam(sam: &str) -> Result<(), String> {
 /// Returns up to `limit` results (default 50).
 #[tauri::command]
 pub async fn ad_search_users(
+    app: tauri::AppHandle,
     query: String,
     limit: Option<usize>,
 ) -> Result<Vec<ADUserRecord>, String> {
+    if is_sim_mode(&app).await {
+        let mut mock_users = vec![
+            ADUserRecord {
+                sam_account: "john.doe".to_string(),
+                display_name: "John Doe".to_string(),
+                email: "john.doe@lab.shiroscout.com".to_string(),
+                department: "IT Support".to_string(),
+                title: "L1 Support Technician".to_string(),
+                enabled: true,
+                locked: false,
+                password_expired: false,
+                last_logon: "06/23 10:15".to_string(),
+                groups: vec!["Domain Users".to_string(), "IT-Staff".to_string()],
+                ou: "OU=Users,OU=IT,DC=lab,DC=shiroscout,DC=com".to_string(),
+            },
+            ADUserRecord {
+                sam_account: "jane.smith".to_string(),
+                display_name: "Jane Smith".to_string(),
+                email: "jane.smith@lab.shiroscout.com".to_string(),
+                department: "Human Resources".to_string(),
+                title: "HR Specialist".to_string(),
+                enabled: true,
+                locked: true,
+                password_expired: false,
+                last_logon: "06/22 14:30".to_string(),
+                groups: vec!["Domain Users".to_string(), "HR-Staff".to_string()],
+                ou: "OU=Users,OU=HR,DC=lab,DC=shiroscout,DC=com".to_string(),
+            },
+            ADUserRecord {
+                sam_account: "admin.wayne".to_string(),
+                display_name: "Wayne Admin".to_string(),
+                email: "wayne@lab.shiroscout.com".to_string(),
+                department: "Enterprise Security".to_string(),
+                title: "Domain Administrator".to_string(),
+                enabled: true,
+                locked: false,
+                password_expired: true,
+                last_logon: "06/23 08:05".to_string(),
+                groups: vec!["Domain Users".to_string(), "Domain Admins".to_string()],
+                ou: "OU=Admins,DC=lab,DC=shiroscout,DC=com".to_string(),
+            },
+            ADUserRecord {
+                sam_account: "disabled.user".to_string(),
+                display_name: "Disabled User".to_string(),
+                email: "disabled@lab.shiroscout.com".to_string(),
+                department: "Operations".to_string(),
+                title: "Operations Associate".to_string(),
+                enabled: false,
+                locked: false,
+                password_expired: false,
+                last_logon: "Never".to_string(),
+                groups: vec!["Domain Users".to_string()],
+                ou: "OU=Users,OU=Operations,DC=lab,DC=shiroscout,DC=com".to_string(),
+            },
+        ];
+        
+        let q = query.to_lowercase();
+        if !q.is_empty() {
+            mock_users.retain(|u| {
+                u.sam_account.to_lowercase().contains(&q)
+                    || u.display_name.to_lowercase().contains(&q)
+                    || u.email.to_lowercase().contains(&q)
+            });
+        }
+        
+        return Ok(mock_users);
+    }
+
     if query.trim().is_empty() {
         return Err("Search query must not be empty".to_string());
     }
@@ -169,9 +250,13 @@ try {{
 /// Unlock an AD user account.
 #[tauri::command]
 pub async fn ad_unlock_user(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     sam_account: String,
 ) -> Result<(), String> {
+    if is_sim_mode(&app).await {
+        return Ok(());
+    }
     check_authorized(&state)?;
     validate_sam(&sam_account)?;
     let escaped = shell_escape_single(&sam_account);
@@ -194,9 +279,13 @@ pub async fn ad_unlock_user(
 /// Enable an AD user account.
 #[tauri::command]
 pub async fn ad_enable_user(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     sam_account: String,
 ) -> Result<(), String> {
+    if is_sim_mode(&app).await {
+        return Ok(());
+    }
     check_authorized(&state)?;
     validate_sam(&sam_account)?;
     let escaped = shell_escape_single(&sam_account);
@@ -219,9 +308,13 @@ pub async fn ad_enable_user(
 /// Disable an AD user account.
 #[tauri::command]
 pub async fn ad_disable_user(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     sam_account: String,
 ) -> Result<(), String> {
+    if is_sim_mode(&app).await {
+        return Ok(());
+    }
     check_authorized(&state)?;
     validate_sam(&sam_account)?;
     let escaped = shell_escape_single(&sam_account);
@@ -246,10 +339,14 @@ pub async fn ad_disable_user(
 /// it at next logon.
 #[tauri::command]
 pub async fn ad_reset_password(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     sam_account: String,
     new_password: String,
 ) -> Result<(), String> {
+    if is_sim_mode(&app).await {
+        return Ok(());
+    }
     check_authorized(&state)?;
     validate_sam(&sam_account)?;
     if new_password.is_empty() {
@@ -286,8 +383,72 @@ pub async fn ad_reset_password(
 /// Returns a formatted string with all non-empty properties.
 #[tauri::command]
 pub async fn ad_get_user_properties(
+    app: tauri::AppHandle,
     sam_account: String,
 ) -> Result<String, String> {
+    if is_sim_mode(&app).await {
+        let sam_lower = sam_account.to_lowercase();
+        let props = match sam_lower.as_str() {
+            "john.doe" => vec![
+                "DistinguishedName: CN=John Doe,OU=Users,OU=IT,DC=lab,DC=shiroscout,DC=com",
+                "SamAccountName: john.doe",
+                "DisplayName: John Doe",
+                "EmailAddress: john.doe@lab.shiroscout.com",
+                "Department: IT Support",
+                "Title: L1 Support Technician",
+                "Enabled: True",
+                "LockedOut: False",
+                "PasswordExpired: False",
+                "LastLogonDate: 06/23/2026 10:15:22",
+                "MemberOf: CN=Domain Users,CN=Users,DC=lab,DC=shiroscout,DC=com; CN=IT-Staff,OU=Groups,DC=lab,DC=shiroscout,DC=com",
+            ],
+            "jane.smith" => vec![
+                "DistinguishedName: CN=Jane Smith,OU=Users,OU=HR,DC=lab,DC=shiroscout,DC=com",
+                "SamAccountName: jane.smith",
+                "DisplayName: Jane Smith",
+                "EmailAddress: jane.smith@lab.shiroscout.com",
+                "Department: Human Resources",
+                "Title: HR Specialist",
+                "Enabled: True",
+                "LockedOut: True",
+                "PasswordExpired: False",
+                "LastLogonDate: 06/22/2026 14:30:45",
+                "MemberOf: CN=Domain Users,CN=Users,DC=lab,DC=shiroscout,DC=com; CN=HR-Staff,OU=Groups,DC=lab,DC=shiroscout,DC=com",
+            ],
+            "admin.wayne" => vec![
+                "DistinguishedName: CN=Wayne Admin,OU=Admins,DC=lab,DC=shiroscout,DC=com",
+                "SamAccountName: admin.wayne",
+                "DisplayName: Wayne Admin",
+                "EmailAddress: wayne@lab.shiroscout.com",
+                "Department: Enterprise Security",
+                "Title: Domain Administrator",
+                "Enabled: True",
+                "LockedOut: False",
+                "PasswordExpired: True",
+                "LastLogonDate: 06/23/2026 08:05:11",
+                "MemberOf: CN=Domain Users,CN=Users,DC=lab,DC=shiroscout,DC=com; CN=Domain Admins,CN=Users,DC=lab,DC=shiroscout,DC=com",
+            ],
+            "disabled.user" => vec![
+                "DistinguishedName: CN=Disabled User,OU=Users,OU=Operations,DC=lab,DC=shiroscout,DC=com",
+                "SamAccountName: disabled.user",
+                "DisplayName: Disabled User",
+                "EmailAddress: disabled@lab.shiroscout.com",
+                "Department: Operations",
+                "Title: Operations Associate",
+                "Enabled: False",
+                "LockedOut: False",
+                "PasswordExpired: False",
+                "LastLogonDate: Never",
+                "MemberOf: CN=Domain Users,CN=Users,DC=lab,DC=shiroscout,DC=com",
+            ],
+            _ => vec![
+                "SamAccountName: unknown",
+                "DisplayName: Unknown Simulated User",
+                "Enabled: True",
+            ],
+        };
+        return Ok(props.join("\n"));
+    }
     validate_sam(&sam_account)?;
     let escaped = shell_escape_single(&sam_account);
 

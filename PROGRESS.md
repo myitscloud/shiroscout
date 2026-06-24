@@ -4,6 +4,37 @@
 
 ---
 
+## Session 2026-06-23 (Session 16) — GPO Diagnostics UI & Lab Integration
+
+### What was done
+1. **Rule File Synchronization & Custom Updates (COMPLETE)**:
+   - Synchronized guideline files `.clinerules`, `CLAUDE.md`, and `GEMINI.md`.
+   - Updated the context window limit to 45% (down from 60%) to preserve high-level reasoning and prevent Degraded/Hallucinated responses.
+   - Clarified automatic session transitions using `npm run new-task`.
+2. **GPO Simulation Mode Integration (COMPLETE)**:
+   - Added `app: tauri::AppHandle` parameter and checks for `is_sim_mode(&app)` in all 14 Group Policy commands within `src-tauri/src/gp.rs`.
+   - On Workgroup machines running with Lab Simulation Mode enabled, they now return simulated on-premise Active Directory group policies and diagnostic results instantly instead of failing.
+3. **Active Directory Simulation Mode Integration (COMPLETE)**:
+   - Added `is_sim_mode(&app)` checks and `app: tauri::AppHandle` injections to all 6 Active Directory commands inside `src-tauri/src/ad.rs`.
+   - Successfully returns simulated domain users across multiple states (active, locked, password-expired, disabled) and allows full test operations (enable/disable, unlock, reset password).
+4. **SCCM Simulation Mode Integration (COMPLETE)**:
+   - Added `is_sim_mode` helper to `src-tauri/src/main.rs` and added `is_sim_mode(&app)` checks to all 8 SCCM commands.
+   - Safely returns simulated client health, logs, available applications, update status, and allows simulated installations.
+5. **Testing & Validation (COMPLETE)**:
+   - Run compilation checking via `cargo check`. Completed successfully with 0 errors.
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | `cargo check` | ✅ 0 errors (clean) |
+| TypeScript | `tsc --noEmit` | ✅ 0 errors (clean) |
+| Vite | `npm run build` | ✅ 11,819 modules, 0 errors |
+
+### Next priority
+Phase 4 Step 3 — Azure AD/Entra ID integration and simulated cloud environment testing.
+
+---
+
 ## Session 2026-06-23 (Session 15) — Desktop Health Refactor & Lab Simulation Mode
 
 ### What was done

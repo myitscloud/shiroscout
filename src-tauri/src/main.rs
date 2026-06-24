@@ -2393,54 +2393,114 @@ async fn rca_analyze(
 //  SCCM / CONFIGMGR COMMANDS (Phase 2)
 // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
+// Helper to check if Lab Simulation Mode is enabled in config
+async fn is_sim_mode(app: &tauri::AppHandle) -> bool {
+    if let Ok(app_dir) = app.path().app_data_dir() {
+        let config_path = app_dir.join("config.json");
+        if let Ok(cfg) = load_config_from_path(&config_path).await {
+            return cfg.lab_simulation_mode.unwrap_or(false);
+        }
+    }
+    false
+}
+
 /// Trigger a ConfigMgr client schedule by its schedule ID GUID.
 #[tauri::command]
-async fn sccm_trigger_schedule(schedule_id: String) -> Result<String, String> {
+async fn sccm_trigger_schedule(app: tauri::AppHandle, schedule_id: String) -> Result<String, String> {
+    if is_sim_mode(&app).await {
+        return Ok(format!("Triggered schedule {}", schedule_id));
+    }
     sccm::trigger_schedule(&schedule_id).await
 }
 
 /// Get SCCM update status from the ConfigMgr client WMI store.
 #[tauri::command]
-async fn sccm_get_updates() -> Result<Vec<sccm::SccmUpdateInfo>, String> {
+async fn sccm_get_updates(app: tauri::AppHandle) -> Result<Vec<sccm::SccmUpdateInfo>, String> {
+    if is_sim_mode(&app).await {
+        return Ok(vec![
+            sccm::SccmUpdateInfo { kb: "KB5036980".to_string(), title: "2024-05 Cumulative Update".to_string(), category: "Security".to_string(), size: "312 MB".to_string(), status: "Required".to_string(), severity: "Critical".to_string() },
+            sccm::SccmUpdateInfo { kb: "KB5035537".to_string(), title: "2024-05 Defender Platform Update".to_string(), category: "Defender".to_string(), size: "48 MB".to_string(), status: "Required".to_string(), severity: "Important".to_string() },
+            sccm::SccmUpdateInfo { kb: "KB5034441".to_string(), title: "2024-04 Cumulative Update".to_string(), category: "Security".to_string(), size: "298 MB".to_string(), status: "Installed".to_string(), severity: "Critical".to_string() },
+            sccm::SccmUpdateInfo { kb: "KB5031455".to_string(), title: ".NET Framework 4.8.1 Update".to_string(), category: ".NET".to_string(), size: "22 MB".to_string(), status: "Installed".to_string(), severity: "Important".to_string() },
+        ]);
+    }
     sccm::get_update_status().await
 }
 
 /// Get available applications from SCCM Software Center.
 #[tauri::command]
-async fn sccm_get_software_center() -> Result<Vec<sccm::SccmApplication>, String> {
+async fn sccm_get_software_center(app: tauri::AppHandle) -> Result<Vec<sccm::SccmApplication>, String> {
+    if is_sim_mode(&app).await {
+        return Ok(vec![
+            sccm::SccmApplication { name: "Microsoft Office 365".to_string(), version: "16.0.17328".to_string(), status: "Installed".to_string(), app_type: "Application".to_string(), deadline: "—".to_string() },
+            sccm::SccmApplication { name: "Adobe Acrobat Reader DC".to_string(), version: "24.002".to_string(), status: "Available".to_string(), app_type: "Application".to_string(), deadline: "05/30/2024".to_string() },
+            sccm::SccmApplication { name: "7-Zip 23.01".to_string(), version: "23.01".to_string(), status: "Installed".to_string(), app_type: "Application".to_string(), deadline: "—".to_string() },
+            sccm::SccmApplication { name: "Corp VPN Client v5".to_string(), version: "5.2.1".to_string(), status: "Required".to_string(), app_type: "Application".to_string(), deadline: "05/28/2024".to_string() },
+            sccm::SccmApplication { name: "Endpoint Protection".to_string(), version: "4.18.24".to_string(), status: "Installed".to_string(), app_type: "Defender".to_string(), deadline: "—".to_string() },
+            sccm::SccmApplication { name: "Windows 11 23H2".to_string(), version: "22631".to_string(), status: "Available".to_string(), app_type: "OS Upgrade".to_string(), deadline: "06/01/2024".to_string() },
+        ]);
+    }
     sccm::get_software_center().await
 }
 
 /// Install an SCCM application by name.
 #[tauri::command]
-async fn sccm_install_application(state: tauri::State<'_, AppState>, app_name: String) -> Result<String, String> {
+async fn sccm_install_application(app: tauri::AppHandle, state: tauri::State<'_, AppState>, app_name: String) -> Result<String, String> {
+    if is_sim_mode(&app).await {
+        return Ok(format!("Installation initiated for {}", app_name));
+    }
     check_authorized(&state)?;
     sccm::install_application(&app_name).await
 }
 
 /// Restart the CcmExec service.
 #[tauri::command]
-async fn sccm_restart_ccmexec(state: tauri::State<'_, AppState>) -> Result<String, String> {
+async fn sccm_restart_ccmexec(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<String, String> {
+    if is_sim_mode(&app).await {
+        return Ok("CcmExec service restarted successfully".to_string());
+    }
     check_authorized(&state)?;
     sccm::restart_ccmexec().await
 }
 
 /// Get the last N lines from the CcmExec log file.
 #[tauri::command]
-async fn sccm_get_log(tail_lines: Option<u32>) -> Result<String, String> {
+async fn sccm_get_log(app: tauri::AppHandle, tail_lines: Option<u32>) -> Result<String, String> {
+    if is_sim_mode(&app).await {
+        let log_lines = vec![
+            "<![LOG[CcmExec service starting...]LOG]!><time=\"22:15:00.000+300\" date=\"06-23-2026\" component=\"CcmExec\" context=\"\" type=\"1\" thread=\"1234\" file=\"ccmexec.cpp:112\">",
+            "<![LOG[Successfully loaded client configuration.]LOG]!><time=\"22:15:01.000+300\" date=\"06-23-2026\" component=\"CcmExec\" context=\"\" type=\"1\" thread=\"1234\" file=\"config.cpp:322\">",
+            "<![LOG[CCM Task: Triggering Policy Evaluation...]LOG]!><time=\"22:15:02.000+300\" date=\"06-23-2026\" component=\"PolicyAgent\" context=\"\" type=\"1\" thread=\"5678\" file=\"policyagent.cpp:55\">",
+            "<![LOG[Policy request sent successfully to management point LAB-DP-01.LAB.SHIROSCOUT.COM.]LOG]!><time=\"22:15:02.500+300\" date=\"06-23-2026\" component=\"PolicyAgent\" context=\"\" type=\"1\" thread=\"5678\" file=\"policyagent.cpp:102\">",
+            "<![LOG[Evaluation completed for 12 policies. 0 changes detected.]LOG]!><time=\"22:15:05.000+300\" date=\"06-23-2026\" component=\"PolicyEvaluator\" context=\"\" type=\"1\" thread=\"9012\" file=\"policyevaluator.cpp:88\">"
+        ];
+        return Ok(log_lines.join("\n"));
+    }
     sccm::get_ccm_log(tail_lines.unwrap_or(50)).await
 }
 
 /// Run the SCCM client repair tool.
 #[tauri::command]
-async fn sccm_repair_client(state: tauri::State<'_, AppState>) -> Result<String, String> {
+async fn sccm_repair_client(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<String, String> {
+    if is_sim_mode(&app).await {
+        return Ok("SCCM client repair completed".to_string());
+    }
     check_authorized(&state)?;
     sccm::repair_client().await
 }
 
 /// Check SCCM client health status.
 #[tauri::command]
-async fn sccm_check_health() -> Result<sccm::SccmHealthStatus, String> {
+async fn sccm_check_health(app: tauri::AppHandle) -> Result<sccm::SccmHealthStatus, String> {
+    if is_sim_mode(&app).await {
+        return Ok(sccm::SccmHealthStatus {
+            ccm_exec_running: true,
+            wmi_namespace_accessible: true,
+            last_policy_request: "2026-06-23 22:15:00".to_string(),
+            assigned_site: "PS1".to_string(),
+            client_version: "5.00.9068.1026".to_string(),
+        });
+    }
     sccm::check_health().await
 }
 

@@ -460,7 +460,7 @@ When a task is complete, do NOT ask the user to switch tasks manually. Instead:
 
 - **DO NOT USE** `deepseek-v4-pro` (reasoning model) — causes freezing
 - **USE** `deepseek-chat` or `deepseek-v4-flash` (non-reasoning models)
-- Session ends automatically at ~60% context usage to prevent degraded reasoning
+- Session ends automatically at ~45% context usage to prevent degraded reasoning. If context usage approaches 45%, immediately run `npm run new-task` to automatically save work, push to main, and transition to a new task session.
 
 ---
 
@@ -493,7 +493,7 @@ If the agent answers "No" to any checkpoint, or encounters repeated failures:
 
 ### Context Window Guard
 
-- When context usage reaches **~60%**, the agent MUST stop work, update session artifacts, and signal for a fresh session.
+- When context usage reaches **~45%**, the agent MUST immediately wrap up current work, update session artifacts, run the automated `npm run new-task` handoff script, and signal to start a fresh session to seamlessly continue.
 - This prevents degraded reasoning at high context levels.
 
 ---
