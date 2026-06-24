@@ -276,6 +276,12 @@ export const PlaybookIcon = () => (
   </SvgIcon>
 );
 
+export const EntraIntuneIcon = () => (
+  <SvgIcon>
+    <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
+  </SvgIcon>
+);
+
 export const SettingsIcon = () => (
   <SvgIcon>
     <circle cx="12" cy="12" r="3" />

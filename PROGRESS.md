@@ -4,6 +4,36 @@
 
 ---
 
+## Session 2026-06-24 (Session 17) — Azure AD / Entra ID & Intune Diagnostics Module
+
+### What was done
+1. **Registered "Entra & Intune" sidebar menu item (COMPLETE)**:
+   - Added a cloud-inspired `EntraIntuneIcon` inside `src/app/sidenav-icons.tsx`.
+   - Registered the "Entra & Intune" link under the Domain Tools section in `src/app/sidenav-config.tsx`.
+2. **Created backend cloud commands (COMPLETE)**:
+   - Built a brand new backend module `src-tauri/src/entra_intune.rs` supporting three commands: `entra_get_diagnostics`, `intune_sync_policy`, and `entra_test_endpoints`.
+   - Wired up support for parsing `dsregcmd /status` on real systems and reading Intune certificates/registries, with robust mock telemetry on standalone workgroup computers in Lab Simulation Mode.
+   - Declared and registered the commands inside `src-tauri/src/main.rs`.
+3. **Created frontend cloud diagnostics UI (COMPLETE)**:
+   - Outlined state typings inside `src/features/entra-intune/types.ts`.
+   - Created `src/features/entra-intune/EntraIntunePanel.tsx` presenting device identity states (Ad Joined, Domain Joined, WPJ, joinType, deviceId), user account states (UPN, PRT present state), Intune status (compliance State, last Sync Time, MDM cert expiration and thumbprint), action buttons to trigger sync and endpoint connection tests, and an interactive connection log terminal.
+4. **Registered routes (COMPLETE)**:
+   - Created route file `src/app/routes/entra-intune.tsx` and dynamically registered it under the lazy-loading route tree inside `src/app/router.tsx`.
+5. **Validation and Build checks (COMPLETE)**:
+   - Completed compile checking via `cargo check` and TypeScript checks via `npm run typecheck` successfully with 0 errors! Verified production bundle splitting via `npm run build` completed successfully.
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | `cargo check` | ✅ 0 errors (clean) |
+| TypeScript | `tsc --noEmit` | ✅ 0 errors (clean) |
+| Vite | `npm run build` | ✅ 11,821 modules, 0 errors |
+
+### Next priority
+Phase 4 Step 4 — Fleet View / Standalone Workstation Multi-PC Management.
+
+---
+
 ## Session 2026-06-23 (Session 16) — GPO Diagnostics UI & Lab Integration
 
 ### What was done

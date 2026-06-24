@@ -35,6 +35,7 @@ mod ticket_ops;
 mod vault;
 mod playbook;
 mod playbook_definitions;
+mod entra_intune;
 
 
 use ps::{PsOptions, PsResult};
@@ -50,6 +51,7 @@ use crate::gp::{
     gp_dsregcmd_status, gp_whoami_groups, gp_net_config_workstation,
     gp_check_gpo_errors, gp_list_logon_scripts, gp_check_domain_shares,
 };
+use crate::entra_intune::{entra_get_diagnostics, intune_sync_policy, entra_test_endpoints};
 
 use tauri::Manager;
 use std::sync::Mutex;
@@ -2911,6 +2913,10 @@ Write-Output "PS_WARMUP_OK""#;
             sccm_get_log,
             sccm_repair_client,
             sccm_check_health,
+            // ── Entra ID / Intune (Phase 4 — Step 3) ────────────
+            entra_get_diagnostics,
+            intune_sync_policy,
+            entra_test_endpoints,
             // â”€â”€ Session Recording (Phase 2 â€” Item 9) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             session_start,
             session_record_ps_command,

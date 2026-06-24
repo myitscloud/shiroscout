@@ -1,5 +1,22 @@
 # ShiroScout — Modification Log
 
+## 2026-06-24 (Session 17) — Azure AD / Entra ID & Intune Diagnostics Module
+
+### ☁️ Microsoft Entra ID & Intune diagnostics panel
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/src/entra_intune.rs` | 1-245 | **NEW**: Created backend diagnostics module containing commands `entra_get_diagnostics` (gathers join state, PRT status, tenant details, and Intune enrollment status), `intune_sync_policy` (force triggers MDM enrollment sync), and `entra_test_endpoints` (probes MS cloud network connectivity). Added robust simulated/mocked success telemetry under Lab Simulation Mode. |
+| `src-tauri/src/main.rs` | 38, 59, 2445-2454, 2854-2858 | **ADDED**: Declared `mod entra_intune;` and imported and registered all 3 cloud commands in Tauri's main invoke handler. |
+| `src/features/entra-intune/types.ts` | 1-31 | **NEW**: Created TypeScript interfaces for device states, user states, Intune states, and main diagnostics container. |
+| `src/features/entra-intune/EntraIntunePanel.tsx` | 1-540 | **NEW**: Created main cloud diagnostics card deck featuring connection logs, status indicators, action modals for policy sync triggering, Microsoft cloud endpoint connectivity tests, and full Lab Simulation Mode integration. |
+| `src/features/entra-intune/index.ts` | 1-3 | **NEW**: Created barrel exports. |
+| `src/app/routes/entra-intune.tsx` | 1-7 | **NEW**: Created route component mapping. |
+| `src/app/router.tsx` | 114, 360, 448 | **ADDED**: Registered `/tools/entra-intune` route mapped to `EntraIntuneRoute` lazy loading and designated page title. |
+| `src/app/sidenav-icons.tsx` | 275-279 | **ADDED**: Added `EntraIntuneIcon` representing cloud management. |
+| `src/app/sidenav-config.tsx` | 9, 131-134 | **ADDED**: Registered "Entra & Intune" sidebar diagnostic option under Domain Tools category. |
+
+---
+
 ## 2026-06-23 (Session 16) — GPO Diagnostics UI & Lab Integration
 
 ### 🧪 GPO, AD, and SCCM Lab Simulation Mode Integration

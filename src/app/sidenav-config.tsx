@@ -9,6 +9,7 @@ import {
   AiDiagnosticsIcon,
   DashboardIcon,
   DiskIcon,
+  EntraIntuneIcon,
   EventViewerIcon,
   FileExplorerIcon,
   FixHistoryIcon,
@@ -128,6 +129,10 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       item("AD Users", "/tools/ad-users", AdUsersIcon, {
         text: "AD",
         variant: "ad",
+      }),
+      item("Entra & Intune", "/tools/entra-intune", EntraIntuneIcon, {
+        text: "Cloud",
+        variant: "info",
       }),
       item("SCCM Updates", "/sccm/updates", SccmUpdatesIcon, {
         text: "!",

@@ -113,6 +113,9 @@ const TerminalConsoleRoute = React.lazy(() =>
 const AdUsersRoute = React.lazy(() =>
   import("@/app/routes/ad-users").then((m) => ({ default: m.Component }))
 );
+const EntraIntuneRoute = React.lazy(() =>
+  import("@/app/routes/entra-intune").then((m) => ({ default: m.Component }))
+);
 const SccmUpdatesRoute = React.lazy(() =>
   import("@/app/routes/sccm-updates").then((m) => ({ default: m.Component }))
 );
@@ -363,6 +366,7 @@ const routeTitles: Record<string, string> = {
   "/tools/gp": "Group Policy",
   "/tools/terminal-console": "Terminal",
   "/tools/ad-users": "AD Users",
+  "/tools/entra-intune": "Entra & Intune",
   "/sccm/updates": "SCCM Updates",
   "/sccm/actions": "SCCM Actions",
   "/sccm/software-center": "Software Center",
@@ -445,6 +449,7 @@ const createAppRouter = () =>
         route("/tools/gp", GpToolsRoute),
         route("/tools/terminal-console", TerminalConsoleRoute),
         route("/tools/ad-users", AdUsersRoute),
+        route("/tools/entra-intune", EntraIntuneRoute),
 
         // ── SCCM ──────────────────────────────────────────
         route("/sccm/updates", SccmUpdatesRoute),
