@@ -5,6 +5,7 @@
 // Implements #116: Remove PowerShell commands from frontend pages.
 
 use crate::ps::{PsOptions, run_ps};
+use sysinfo::System;
 
 // ═══════════════════════════════════════════════════════════════
 //  DASHBOARD — Machine Stats
@@ -149,7 +150,7 @@ pub struct ProcessInfo {
     pub path: String,
 }
 
-pub async fn get_processes() -> Result<Vec<ProcessInfo>, String> {
+async fn get_processes_fallback() -> Result<Vec<ProcessInfo>, String> {
     let cmd = r#"Get-Process | Select-Object Id,Name,@{n='CPU';e={[math]::Round($_.CPU,2)}},@{n='RamMB';e={[math]::Round($_.WorkingSet64/1MB)}},Path | ConvertTo-Json -Compress -Depth 2"#;
     let opts = PsOptions { target: None, timeout_secs: Some(30) };
     let result = run_ps(cmd, opts).await.map_err(|e| e.message)?;
@@ -178,7 +179,55 @@ pub async fn get_processes() -> Result<Vec<ProcessInfo>, String> {
     }).collect())
 }
 
+pub async fn get_processes() -> Result<Vec<ProcessInfo>, String> {
+    // 1. Native query
+    let mut sys = System::new_all();
+    sys.refresh_all();
+
+    let procs = sys.processes();
+    if !procs.is_empty() {
+        let mut list = Vec::with_capacity(procs.len());
+        for (pid, proc) in procs {
+            let status = match proc.status() {
+                sysinfo::ProcessStatus::Run => "Running",
+                sysinfo::ProcessStatus::Sleep => "Sleeping",
+                sysinfo::ProcessStatus::Idle => "Idle",
+                sysinfo::ProcessStatus::Dead => "Dead",
+                sysinfo::ProcessStatus::Stop => "Stopped",
+                _ => "Running",
+            }.to_string();
+
+            let pid_val = pid.to_string().parse::<i32>().unwrap_or(0);
+
+            list.push(ProcessInfo {
+                pid: pid_val,
+                name: proc.name().to_string_lossy().into_owned(),
+                cpu: (proc.cpu_usage() as f64).round() / 100.0,
+                ram_mb: ((proc.memory() as f64) / (1024.0 * 1024.0) * 100.0).round() / 100.0,
+                status,
+                user: String::new(),
+                path: proc.exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+            });
+        }
+        return Ok(list);
+    }
+
+    // 2. PowerShell Fallback
+    get_processes_fallback().await
+}
+
 pub async fn kill_process(pid: i32) -> Result<(), String> {
+    // 1. Native query
+    let mut sys = System::new_all();
+    sys.refresh_all();
+    let sys_pid = sysinfo::Pid::from(pid as usize);
+    if let Some(proc) = sys.process(sys_pid) {
+        if proc.kill() {
+            return Ok(());
+        }
+    }
+
+    // 2. PowerShell Fallback
     let cmd = format!("Stop-Process -Id {} -Force -ErrorAction Stop", pid);
     let opts = PsOptions { target: None, timeout_secs: Some(10) };
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
@@ -278,7 +327,7 @@ pub struct DriveInfo {
     pub health: String,
 }
 
-pub async fn get_drives() -> Result<Vec<DriveInfo>, String> {
+async fn get_drives_fallback() -> Result<Vec<DriveInfo>, String> {
     let cmd = r#"
 Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -ne $null -and $_.Used -gt 0 } | ForEach-Object {
     $disk = Get-Disk -Number (Get-Partition -DriveLetter $_.Name[0]).DiskNumber -EA 0
@@ -308,6 +357,55 @@ Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -ne $null -and $_.Us
     };
     serde_json::from_str(&json_str)
         .map_err(|e| format!("Failed to parse drives: {e}\nRaw: {}", result.stdout))
+}
+
+pub async fn get_drives() -> Result<Vec<DriveInfo>, String> {
+    // 1. Native query
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    if !disks.is_empty() {
+        let mut list = Vec::new();
+        for disk in &disks {
+            let mount = disk.mount_point().to_string_lossy().to_string();
+            let letter = if mount.ends_with('\\') {
+                mount[..mount.len() - 1].to_string()
+            } else {
+                mount
+            };
+
+            let label = disk.name().to_string_lossy().to_string();
+            let filesystem = disk.file_system().to_string_lossy().to_string();
+
+            let total = disk.total_space() as f64 / (1024.0 * 1024.0 * 1024.0);
+            let free = disk.available_space() as f64 / (1024.0 * 1024.0 * 1024.0);
+            let used = total - free;
+
+            let drive_type = match disk.kind() {
+                sysinfo::DiskKind::SSD => "SSD".to_string(),
+                sysinfo::DiskKind::HDD => "HDD".to_string(),
+                _ => {
+                    if disk.is_removable() {
+                        "USB".to_string()
+                    } else {
+                        "SSD".to_string()
+                    }
+                }
+            };
+
+            list.push(DriveInfo {
+                letter,
+                label,
+                drive_type,
+                total_gb: (total * 10.0).round() / 10.0,
+                used_gb: (used * 10.0).round() / 10.0,
+                filesystem,
+                health: "Healthy".to_string(),
+            });
+        }
+        return Ok(list);
+    }
+
+    // 2. Fallback
+    get_drives_fallback().await
 }
 
 pub async fn get_smart_data() -> Result<serde_json::Value, String> {
