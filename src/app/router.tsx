@@ -116,6 +116,9 @@ const AdUsersRoute = React.lazy(() =>
 const EntraIntuneRoute = React.lazy(() =>
   import("@/app/routes/entra-intune").then((m) => ({ default: m.Component }))
 );
+const FleetRoute = React.lazy(() =>
+  import("@/app/routes/fleet").then((m) => ({ default: m.Component }))
+);
 const SccmUpdatesRoute = React.lazy(() =>
   import("@/app/routes/sccm-updates").then((m) => ({ default: m.Component }))
 );
@@ -367,6 +370,7 @@ const routeTitles: Record<string, string> = {
   "/tools/terminal-console": "Terminal",
   "/tools/ad-users": "AD Users",
   "/tools/entra-intune": "Entra & Intune",
+  "/tools/fleet": "Fleet View",
   "/sccm/updates": "SCCM Updates",
   "/sccm/actions": "SCCM Actions",
   "/sccm/software-center": "Software Center",
@@ -450,6 +454,7 @@ const createAppRouter = () =>
         route("/tools/terminal-console", TerminalConsoleRoute),
         route("/tools/ad-users", AdUsersRoute),
         route("/tools/entra-intune", EntraIntuneRoute),
+        route("/tools/fleet", FleetRoute),
 
         // ── SCCM ──────────────────────────────────────────
         route("/sccm/updates", SccmUpdatesRoute),

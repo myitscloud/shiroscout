@@ -36,6 +36,7 @@ mod vault;
 mod playbook;
 mod playbook_definitions;
 mod entra_intune;
+mod fleet;
 
 
 use ps::{PsOptions, PsResult};
@@ -52,6 +53,7 @@ use crate::gp::{
     gp_check_gpo_errors, gp_list_logon_scripts, gp_check_domain_shares,
 };
 use crate::entra_intune::{entra_get_diagnostics, intune_sync_policy, entra_test_endpoints};
+use crate::fleet::{fleet_get_computers, fleet_add_computer, fleet_remove_computer, fleet_update_computer, fleet_scan_computer};
 
 use tauri::Manager;
 use std::sync::Mutex;
@@ -2917,6 +2919,12 @@ Write-Output "PS_WARMUP_OK""#;
             entra_get_diagnostics,
             intune_sync_policy,
             entra_test_endpoints,
+            // ── Fleet Management (Phase 4 — Step 4) ────────────
+            fleet_get_computers,
+            fleet_add_computer,
+            fleet_remove_computer,
+            fleet_update_computer,
+            fleet_scan_computer,
             // â”€â”€ Session Recording (Phase 2 â€” Item 9) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             session_start,
             session_record_ps_command,

@@ -12,6 +12,7 @@ import {
   EntraIntuneIcon,
   EventViewerIcon,
   FileExplorerIcon,
+  FleetIcon,
   FixHistoryIcon,
   GroupPolicyIcon,
   InstalledSoftwareIcon,
@@ -68,6 +69,10 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     title: "Overview",
     items: [
       item("Dashboard", "/dashboard", DashboardIcon),
+      item("Fleet View", "/tools/fleet", FleetIcon, {
+        text: "New",
+        variant: "new",
+      }),
       item("Desktop Health", "/fix/desktop-health", QuickFixesIcon),
     ],
   },

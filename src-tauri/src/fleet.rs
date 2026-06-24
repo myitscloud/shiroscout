@@ -1,0 +1,349 @@
+// src-tauri/src/fleet.rs
+// Fleet management backend — stores, lists, and scans multiple target computers.
+// Works seamlessly in both Real Connection and Lab Simulation Mode.
+
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use tauri::Manager;
+use rand::Rng;
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct FleetComputer {
+    pub hostname: String,
+    pub group_name: Option<String>,
+    pub status: String,            // "Ready" | "AccessDenied" | "Offline" | "Scanning" | "Idle"
+    pub target_type: String,       // "Local" | "Domain" | "Workgroup" | "Unknown"
+    pub ping_ms: Option<u32>,
+    pub os_name: Option<String>,
+    pub cpu: Option<String>,
+    pub ram_gb: Option<u32>,
+    pub disk_free_pct: Option<u32>,
+    pub last_scan: Option<String>,  // ISO 8601 timestamp string
+}
+
+async fn get_fleet_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let app_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    // Ensure the directory exists
+    tokio::fs::create_dir_all(&app_dir).await.map_err(|e| e.to_string())?;
+    Ok(app_dir.join("fleet.json"))
+}
+
+async fn is_sim_mode(app: &tauri::AppHandle) -> bool {
+    if let Ok(app_dir) = app.path().app_data_dir() {
+        let config_path = app_dir.join("config.json");
+        if let Ok(content) = tokio::fs::read_to_string(&config_path).await {
+            if let Ok(cfg) = serde_json::from_str::<serde_json::Value>(&content) {
+                return cfg.get("labSimulationMode")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+            }
+        }
+    }
+    false
+}
+
+fn get_default_fleet() -> Vec<FleetComputer> {
+    vec![
+        FleetComputer {
+            hostname: "localhost".to_string(),
+            group_name: Some("Local System".to_string()),
+            status: "Ready".to_string(),
+            target_type: "Local".to_string(),
+            ping_ms: Some(0),
+            os_name: Some("Windows 11 Professional".to_string()),
+            cpu: Some("Intel Core i7-12700K".to_string()),
+            ram_gb: Some(32),
+            disk_free_pct: Some(45),
+            last_scan: Some("2026-06-24T09:15:00Z".to_string()),
+        },
+        FleetComputer {
+            hostname: "pc-lab-01".to_string(),
+            group_name: Some("QA Lab".to_string()),
+            status: "Ready".to_string(),
+            target_type: "Workgroup".to_string(),
+            ping_ms: Some(6),
+            os_name: Some("Windows 11 Enterprise".to_string()),
+            cpu: Some("AMD Ryzen 5 5600X".to_string()),
+            ram_gb: Some(16),
+            disk_free_pct: Some(58),
+            last_scan: Some("2026-06-24T09:20:00Z".to_string()),
+        },
+        FleetComputer {
+            hostname: "pc-lab-02".to_string(),
+            group_name: Some("QA Lab".to_string()),
+            status: "AccessDenied".to_string(),
+            target_type: "Workgroup".to_string(),
+            ping_ms: Some(12),
+            os_name: Some("Windows 10 Pro".to_string()),
+            cpu: Some("Intel Core i5-10400".to_string()),
+            ram_gb: Some(8),
+            disk_free_pct: Some(21),
+            last_scan: Some("2026-06-24T09:22:00Z".to_string()),
+        },
+        FleetComputer {
+            hostname: "pc-lab-03".to_string(),
+            group_name: Some("Test Workgroup".to_string()),
+            status: "Offline".to_string(),
+            target_type: "Unknown".to_string(),
+            ping_ms: None,
+            os_name: None,
+            cpu: None,
+            ram_gb: None,
+            disk_free_pct: None,
+            last_scan: Some("2026-06-24T09:25:00Z".to_string()),
+        },
+        FleetComputer {
+            hostname: "pc-lab-04".to_string(),
+            group_name: Some("Developer PCs".to_string()),
+            status: "Ready".to_string(),
+            target_type: "Domain".to_string(),
+            ping_ms: Some(3),
+            os_name: Some("Windows 11 Enterprise".to_string()),
+            cpu: Some("Intel Core i9-12900K".to_string()),
+            ram_gb: Some(64),
+            disk_free_pct: Some(83),
+            last_scan: Some("2026-06-24T09:28:00Z".to_string()),
+        },
+    ]
+}
+
+#[tauri::command]
+pub async fn fleet_get_computers(app: tauri::AppHandle) -> Result<Vec<FleetComputer>, String> {
+    let path = get_fleet_path(&app).await?;
+    if !path.exists() {
+        let default_fleet = get_default_fleet();
+        let content = serde_json::to_string_pretty(&default_fleet)
+            .map_err(|e| format!("Serialization error: {}", e))?;
+        tokio::fs::write(&path, content).await
+            .map_err(|e| format!("Failed to create fleet.json: {}", e))?;
+        return Ok(default_fleet);
+    }
+
+    let content = tokio::fs::read_to_string(&path).await
+        .map_err(|e| format!("Failed to read fleet.json: {}", e))?;
+    let fleet: Vec<FleetComputer> = serde_json::from_str(&content)
+        .map_err(|e| format!("Failed to parse fleet.json: {}", e))?;
+    Ok(fleet)
+}
+
+#[tauri::command]
+pub async fn fleet_add_computer(app: tauri::AppHandle, mut computer: FleetComputer) -> Result<(), String> {
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::fs::create_dir_all(&data_dir).await.map_err(|e| e.to_string())?;
+    let path = data_dir.join("fleet.json");
+
+    let mut fleet = if path.exists() {
+        let content = tokio::fs::read_to_string(&path).await
+            .map_err(|e| format!("Failed to read fleet.json: {}", e))?;
+        serde_json::from_str(&content).unwrap_or_else(|_| get_default_fleet())
+    } else {
+        get_default_fleet()
+    };
+
+    let exists = fleet.iter().any(|c| c.hostname.to_lowercase() == computer.hostname.to_lowercase());
+    if exists {
+        return Err(format!("Computer with hostname '{}' already exists in the fleet.", computer.hostname));
+    }
+
+    // Assign default fields if not set
+    computer.status = "Idle".to_string();
+    computer.target_type = "Unknown".to_string();
+    computer.ping_ms = None;
+    computer.os_name = None;
+    computer.cpu = None;
+    computer.ram_gb = None;
+    computer.disk_free_pct = None;
+    computer.last_scan = None;
+
+    fleet.push(computer);
+    let content = serde_json::to_string_pretty(&fleet)
+        .map_err(|e| format!("Serialization error: {}", e))?;
+    tokio::fs::write(&path, content).await
+        .map_err(|e| format!("Failed to save fleet.json: {}", e))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn fleet_remove_computer(app: tauri::AppHandle, hostname: String) -> Result<(), String> {
+    let path = get_fleet_path(&app).await?;
+    let mut fleet = fleet_get_computers(app.clone()).await?;
+
+    let original_len = fleet.len();
+    fleet.retain(|c| c.hostname.to_lowercase() != hostname.to_lowercase());
+
+    if fleet.len() == original_len {
+        return Err(format!("Computer '{}' not found in the fleet.", hostname));
+    }
+
+    let content = serde_json::to_string_pretty(&fleet)
+        .map_err(|e| format!("Serialization error: {}", e))?;
+    tokio::fs::write(&path, content).await
+        .map_err(|e| format!("Failed to save fleet.json: {}", e))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn fleet_update_computer(app: tauri::AppHandle, computer: FleetComputer) -> Result<(), String> {
+    let path = get_fleet_path(&app).await?;
+    let mut fleet = fleet_get_computers(app.clone()).await?;
+
+    if let Some(pos) = fleet.iter().position(|c| c.hostname.to_lowercase() == computer.hostname.to_lowercase()) {
+        fleet[pos] = computer;
+        let content = serde_json::to_string_pretty(&fleet)
+            .map_err(|e| format!("Serialization error: {}", e))?;
+        tokio::fs::write(&path, content).await
+            .map_err(|e| format!("Failed to save fleet.json: {}", e))?;
+        Ok(())
+    } else {
+        Err(format!("Computer '{}' not found in the fleet.", computer.hostname))
+    }
+}
+
+#[tauri::command]
+pub async fn fleet_scan_computer(app: tauri::AppHandle, hostname: String) -> Result<FleetComputer, String> {
+    let is_sim = is_sim_mode(&app).await;
+    let path = get_fleet_path(&app).await?;
+    
+    // Find current computer details if it exists to preserve its group
+    let fleet = fleet_get_computers(app.clone()).await?;
+    let group_name = fleet.iter()
+        .find(|c| c.hostname.to_lowercase() == hostname.to_lowercase())
+        .and_then(|c| c.group_name.clone());
+
+    let mut scanned = FleetComputer {
+        hostname: hostname.clone(),
+        group_name,
+        status: "Offline".to_string(),
+        target_type: "Unknown".to_string(),
+        ping_ms: None,
+        os_name: None,
+        cpu: None,
+        ram_gb: None,
+        disk_free_pct: None,
+        last_scan: Some(chrono::Utc::now().to_rfc3339()),
+    };
+
+    if is_sim {
+        // Sleep a bit to simulate scanning network delay
+        tokio::time::sleep(tokio::time::Duration::from_millis(600)).await;
+
+        let host_lower = hostname.to_lowercase();
+        if host_lower == "localhost" || host_lower == "." {
+            scanned.status = "Ready".to_string();
+            scanned.target_type = "Local".to_string();
+            scanned.ping_ms = Some(0);
+            scanned.os_name = Some("Windows 11 Professional".to_string());
+            scanned.cpu = Some("Intel Core i7-12700K".to_string());
+            scanned.ram_gb = Some(32);
+            scanned.disk_free_pct = Some(42 + rand::thread_rng().gen_range(0..8));
+        } else if host_lower == "pc-lab-01" {
+            scanned.status = "Ready".to_string();
+            scanned.target_type = "Workgroup".to_string();
+            scanned.ping_ms = Some(5 + rand::thread_rng().gen_range(0..5));
+            scanned.os_name = Some("Windows 11 Enterprise".to_string());
+            scanned.cpu = Some("AMD Ryzen 5 5600X".to_string());
+            scanned.ram_gb = Some(16);
+            scanned.disk_free_pct = Some(55 + rand::thread_rng().gen_range(0..10));
+        } else if host_lower == "pc-lab-02" {
+            scanned.status = "AccessDenied".to_string();
+            scanned.target_type = "Workgroup".to_string();
+            scanned.ping_ms = Some(10 + rand::thread_rng().gen_range(0..5));
+            scanned.os_name = Some("Windows 10 Pro".to_string());
+            scanned.cpu = Some("Intel Core i5-10400".to_string());
+            scanned.ram_gb = Some(8);
+            scanned.disk_free_pct = Some(21);
+        } else if host_lower == "pc-lab-03" {
+            scanned.status = "Offline".to_string();
+            scanned.target_type = "Unknown".to_string();
+            scanned.ping_ms = None;
+        } else if host_lower == "pc-lab-04" {
+            scanned.status = "Ready".to_string();
+            scanned.target_type = "Domain".to_string();
+            scanned.ping_ms = Some(2 + rand::thread_rng().gen_range(0..3));
+            scanned.os_name = Some("Windows 11 Enterprise".to_string());
+            scanned.cpu = Some("Intel Core i9-12900K".to_string());
+            scanned.ram_gb = Some(64);
+            scanned.disk_free_pct = Some(80 + rand::thread_rng().gen_range(0..5));
+        } else {
+            // General randomly simulated host
+            let mut rng = rand::thread_rng();
+            let rand_val = rng.gen_range(0..100);
+            if rand_val < 70 {
+                // Online & Ready
+                scanned.status = "Ready".to_string();
+                let types = ["Domain", "Workgroup"];
+                scanned.target_type = types[rng.gen_range(0..2)].to_string();
+                scanned.ping_ms = Some(rng.gen_range(2..25));
+                let oses = ["Windows 11 Pro", "Windows 11 Enterprise", "Windows 10 Pro"];
+                scanned.os_name = Some(oses[rng.gen_range(0..3)].to_string());
+                let cpus = ["Intel Core i5-11400", "AMD Ryzen 7 5800X", "Intel Core i7-13700"];
+                scanned.cpu = Some(cpus[rng.gen_range(0..3)].to_string());
+                let rams = [8, 16, 32];
+                scanned.ram_gb = Some(rams[rng.gen_range(0..3)]);
+                scanned.disk_free_pct = Some(rng.gen_range(15..95));
+            } else if rand_val < 85 {
+                // Access Denied
+                scanned.status = "AccessDenied".to_string();
+                scanned.target_type = "Workgroup".to_string();
+                scanned.ping_ms = Some(rng.gen_range(5..40));
+                scanned.os_name = Some("Windows 10 Pro".to_string());
+                scanned.disk_free_pct = Some(rng.gen_range(10..60));
+            } else {
+                // Offline
+                scanned.status = "Offline".to_string();
+                scanned.target_type = "Unknown".to_string();
+                scanned.ping_ms = None;
+            }
+        }
+    } else {
+        // Real Scan: ping & check basic ports via native/Powershell fallback
+        // Ping target
+        let opts = crate::ps::PsOptions {
+            target: None,
+            timeout_secs: Some(5),
+        };
+        let script = format!("Test-Connection -ComputerName '{}' -Count 1 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ResponseTime", hostname.replace('\'', "''"));
+        let ping_result = crate::ps::run_ps(&script, opts).await;
+
+        let ping_ms = match ping_result {
+            Ok(res) if res.success => {
+                res.stdout.trim().parse::<u32>().ok()
+            }
+            _ => None
+        };
+
+        if let Some(p) = ping_ms {
+            scanned.ping_ms = Some(p);
+            
+            // Check if standard RPC/WinRM ports are open (e.g. 135 and 445 and 5985)
+            // Let's use `discover_target` command implementation to get real details
+            let discovery = crate::discovery::discover_target(hostname.clone()).await;
+            match discovery {
+                Ok(disc) => {
+                    scanned.status = disc.status;
+                    scanned.target_type = disc.target_type;
+                }
+                Err(_) => {
+                    scanned.status = "Error".to_string();
+                    scanned.target_type = "Unknown".to_string();
+                }
+            }
+        } else {
+            scanned.status = "Offline".to_string();
+            scanned.target_type = "Unknown".to_string();
+        }
+    }
+
+    // Save the updated computer details back to fleet.json
+    let mut updated_fleet = fleet_get_computers(app.clone()).await?;
+    if let Some(pos) = updated_fleet.iter().position(|c| c.hostname.to_lowercase() == hostname.to_lowercase()) {
+        updated_fleet[pos] = scanned.clone();
+        let content = serde_json::to_string_pretty(&updated_fleet)
+            .map_err(|e| format!("Serialization error: {}", e))?;
+        tokio::fs::write(&path, content).await
+            .map_err(|e| format!("Failed to save fleet.json: {}", e))?;
+    }
+
+    Ok(scanned)
+}

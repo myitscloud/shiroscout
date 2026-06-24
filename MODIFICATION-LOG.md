@@ -1,5 +1,22 @@
 # ShiroScout — Modification Log
 
+## 2026-06-24 (Session 18) — Fleet View / Standalone Workstation Multi-PC Management
+
+### 🖥️ Standalone Workstation Multi-PC Fleet Management View
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/src/fleet.rs` | 1-348 | **NEW**: Created backend fleet management module. Manages standard JSON storage `fleet.json` and exposes Tauri commands `fleet_get_computers` (gets computer nodes), `fleet_add_computer` (adds computer node), `fleet_remove_computer` (deletes node), `fleet_update_computer` (modifies group or tags), and `fleet_scan_computer` (executes single or batch telemetry scan via PS or pings). Integrated mock laboratory machines under Lab Simulation Mode. |
+| `src-tauri/src/main.rs` | 38, 54, 2916-2921 | **ADDED**: Registered `mod fleet;` and imported and registered all 5 fleet commands in Tauri's main invoke handler list. |
+| `src/features/fleet/types.ts` | 1-15 | **NEW**: Outlined TypeScript interfaces for `FleetComputer` nodes. |
+| `src/features/fleet/FleetViewPanel.tsx` | 1-610 | **NEW**: Developed main React dashboard panel containing group filter select inputs, system onboarding modals, individual and batch node telemetry scans, remote RDP launching, batch execution toolbar (GPUpdate, Cleanup, Reboot), linear job progress indicators, terminal logs and active workspace target context binding via `useTarget()`. |
+| `src/app/routes/fleet.tsx` | 1-5 | **NEW**: Created route component mapping. |
+| `src/app/router.tsx` | 118, 372, 453 | **ADDED**: Registered `/tools/fleet` route lazy-loaded to `FleetRoute` with page title and error bounds. |
+| `src/app/sidenav-icons.tsx` | 284-289 | **ADDED**: Added `FleetIcon` representing multi-PC node arrays. |
+| `src/app/sidenav-config.tsx` | 7, 71-73 | **ADDED**: Registered "Fleet View" option under the sidebar Overview section for instant visibility. |
+| `src/lib/tauri-commands.ts` | 1864-1891 | **ADDED**: Exposed safe TypeScript invoke wrappers for all 5 fleet backend commands. |
+
+---
+
 ## 2026-06-24 (Session 17) — Azure AD / Entra ID & Intune Diagnostics Module
 
 ### ☁️ Microsoft Entra ID & Intune diagnostics panel

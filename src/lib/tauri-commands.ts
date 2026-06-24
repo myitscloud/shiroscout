@@ -1889,3 +1889,31 @@ export async function playbookGet(
 ): Promise<PlaybookDefinition> {
   return safeInvoke<PlaybookDefinition>("playbook_get", { playbookId });
 }
+
+// ── Fleet Management ──────────────────────────────────────────
+import type { FleetComputer } from "@/features/fleet/types";
+
+/** List all computers in the fleet. */
+export async function fleetGetComputers(): Promise<FleetComputer[]> {
+  return safeInvoke<FleetComputer[]>("fleet_get_computers");
+}
+
+/** Add a computer to the fleet. */
+export async function fleetAddComputer(computer: FleetComputer): Promise<void> {
+  return safeInvoke<void>("fleet_add_computer", { computer });
+}
+
+/** Remove a computer from the fleet. */
+export async function fleetRemoveComputer(hostname: string): Promise<void> {
+  return safeInvoke<void>("fleet_remove_computer", { hostname });
+}
+
+/** Update computer details (group, etc.) in the fleet. */
+export async function fleetUpdateComputer(computer: FleetComputer): Promise<void> {
+  return safeInvoke<void>("fleet_update_computer", { computer });
+}
+
+/** Scan a computer in the fleet (status, type, hardware). */
+export async function fleetScanComputer(hostname: string): Promise<FleetComputer> {
+  return safeInvoke<FleetComputer>("fleet_scan_computer", { hostname });
+}

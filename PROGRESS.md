@@ -4,6 +4,41 @@
 
 ---
 
+## Session 2026-06-24 (Session 18) — Fleet View / Standalone Workstation Multi-PC Management
+
+### What was done
+1. **Registered "Fleet View" Sidenav Icon and Menu item (COMPLETE)**:
+   - Added a computer grid SVG `FleetIcon` in `src/app/sidenav-icons.tsx`.
+   - Registered the "Fleet View" link under the Overview section in `src/app/sidenav-config.tsx`.
+2. **Created backend Fleet commands (COMPLETE)**:
+   - Built a robust backend module `src-tauri/src/fleet.rs` supporting five commands: `fleet_get_computers`, `fleet_add_computer`, `fleet_remove_computer`, `fleet_update_computer`, and `fleet_scan_computer`.
+   - Implemented state persistence to `%APPDATA%/ShiroScout/fleet.json`. Automatically generates default standalone workstation lab mock configs (localhost, pc-lab-01, pc-lab-02, pc-lab-03, pc-lab-04) if the file doesn't exist.
+   - Wired up simulation-mode support in `fleet_scan_computer` to fetch simulated host profiles with realistic RAM speed/slots, CPUs, OS versions, disk usage, and latency.
+   - Declared and registered the commands inside `src-tauri/src/main.rs`.
+3. **Created frontend Fleet Management grid UI (COMPLETE)**:
+   - Created types inside `src/features/fleet/types.ts`.
+   - Created `src/features/fleet/FleetViewPanel.tsx` presenting a complete multi-PC diagnostics dashboard.
+   - Built onboarding modal dialog to add new target hostnames and create groups on the fly.
+   - Implemented individual scan buttons and selection checkboxes.
+   - Built a floating Batch Action Drawer when nodes are selected to run Batch Scan, GPUpdate, Disk Cleanup, or Reboots with a live terminal output progress console.
+   - Integrated contextual target switching: clicking "Set Active" binds the chosen host to ShiroScout's global `useTarget()` context, updating the target bar and unlocking remote diagnostics automatically!
+4. **Registered routes (COMPLETE)**:
+   - Created route file `src/app/routes/fleet.tsx` and dynamically registered it under the route tree inside `src/app/router.tsx` with error bounds.
+5. **Validation and Build checks (COMPLETE)**:
+   - Completed compile checking via `cargo check` and TypeScript checks via `npm run typecheck` successfully with 0 errors! Verified production bundle splitting via `npm run build` completed successfully.
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | `cargo check` | ✅ 0 errors (clean) |
+| TypeScript | `tsc --noEmit` | ✅ 0 errors (clean) |
+| Vite | `npm run build` | ✅ 11,823 modules, 0 errors |
+
+### Next priority
+All Phase 4 enterprise diagnostic features are fully designed, integrated, and verified!
+
+---
+
 ## Session 2026-06-24 (Session 17) — Azure AD / Entra ID & Intune Diagnostics Module
 
 ### What was done

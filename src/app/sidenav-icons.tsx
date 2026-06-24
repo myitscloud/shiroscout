@@ -282,6 +282,19 @@ export const EntraIntuneIcon = () => (
   </SvgIcon>
 );
 
+export const FleetIcon = () => (
+  <SvgIcon>
+    <rect x="2" y="2" width="6" height="5" rx="1" />
+    <path d="M3 10h4M5 7v3" />
+    <rect x="16" y="2" width="6" height="5" rx="1" />
+    <path d="M17 10h4M19 7v3" />
+    <rect x="2" y="14" width="6" height="5" rx="1" />
+    <path d="M3 22h4M5 19v3" />
+    <rect x="16" y="14" width="6" height="5" rx="1" />
+    <path d="M17 22h4M19 19v3" />
+  </SvgIcon>
+);
+
 export const SettingsIcon = () => (
   <SvgIcon>
     <circle cx="12" cy="12" r="3" />
