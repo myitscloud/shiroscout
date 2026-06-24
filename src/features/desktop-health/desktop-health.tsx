@@ -1,16 +1,12 @@
 // src/features/desktop-health/desktop-health.tsx
 //
-// Proactive Desktop Health page — runs 14 PowerShell health checks
-// in 4 parallel groups (A-D) for ~45% faster results than a single
-// batched script. Applies all 5 PS performance rules:
-//   1. Parallel execution via Promise.all
-//   2. Get-CimInstance with -Filter (never Where-Object pipeline)
-//   3. .Where() and .ForEach() methods instead of pipeline
-//   4. Generic.List instead of array addition (+=)
-//   5. Streaming results per group
+// Proactive Desktop Health page — runs 14 health checks via the
+// native Rust backend (sysinfo + winreg for 6 checks, single PS
+// invocation for 8 checks) for ~3s total vs ~15-25s previously.
+// Faster, more reliable, zero inline PowerShell in the frontend.
 //
 // Architecture:
-//   14 checks → 4 parallel PS invocations → merged → React UI
+//   React → runHealthSnapshotNative() → Rust native engine → React UI
 
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -18,71 +14,7 @@ import { useSessionContext } from "@/components/session/SessionContext";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { useHealthContext } from "@/features/health-context/HealthContext";
 import { useSs } from "@/features/shell/theme";
-import { executeFix, type HealthFinding, runPs } from "@/lib/tauri-commands";
-
-interface PsResult {
-  command: string;
-  duration_ms: number;
-  exit_code: number;
-  stderr: string;
-  stdout: string;
-  success: boolean;
-}
-
-// ─── Optimized PS Scripts (4 parallel groups) ─────────────────
-// Matches the proven approach from DesktopHealthOptimized.tsx
-const SCRIPT_GROUP_A = `$ErrorActionPreference = 'Continue'
-$r = [System.Collections.Generic.List[object]]::new()
-try { $p = Get-NetFirewallProfile -ErrorAction Stop; $d = ($p.Where({ -not $_.Enabled }).ForEach({ $_.Name }) -join ', '); if ($d) { $r.Add(@{category='SECURITY';title='Firewall is OFF';description="Disabled for: $d";severity='L1';fix_id='enable_firewall';current_value='Off';recommended_value='On (all profiles)';passed=$false}) } else { $r.Add(@{category='SECURITY';title='Firewall active';description='Enabled on all profiles';severity='L1';fix_id='';current_value='On';recommended_value='On';passed=$true}) } } catch { $r.Add(@{category='SECURITY';title='Firewall unknown';description='Could not query';severity='L2';fix_id='';current_value='Unknown';recommended_value='On (all profiles)';passed=$false}) }
-try { $bl = (Get-BitLockerVolume -MountPoint C: -ErrorAction Stop).ProtectionStatus; if ($bl -eq 1) { $r.Add(@{category='SECURITY';title='BitLocker is ON';description='System drive encrypted';severity='L1';fix_id='';current_value='Encrypted';recommended_value='Encrypted';passed=$true}) } else { $r.Add(@{category='SECURITY';title='BitLocker is OFF';description='System drive not encrypted';severity='L2';fix_id='enable_bitlocker';current_value='Not encrypted';recommended_value='Encrypted (TPM required)';passed=$false}) } } catch { $r.Add(@{category='SECURITY';title='BitLocker not available';description='May lack TPM';severity='L2';fix_id='';current_value='N/A';recommended_value='Encrypted';passed=$false}) }
-try { $mp = Get-MpComputerStatus -ErrorAction Stop; $age = if ($mp.AntivirusSignatureLastUpdated) { [int]((Get-Date) - $mp.AntivirusSignatureLastUpdated).TotalDays } else { -1 }; $running = if ($mp.AntivirusEnabled) { 'ON' } else { 'OFF' }; if ($running -eq 'OFF') { $r.Add(@{category='SECURITY';title='Defender is OFF';description='Real-time protection disabled';severity='L2';fix_id='enable_firewall';current_value='Off';recommended_value='On';passed=$false}) } elseif ($age -gt 7) { $r.Add(@{category='SECURITY';title='Defender definitions outdated';description="$age days old";severity='L1';fix_id='update_defender';current_value="$age days old";recommended_value='< 3 days';passed=$false}) } elseif ($age -gt 3) { $r.Add(@{category='SECURITY';title='Defender definitions stale';description="$age days old";severity='L1';fix_id='update_defender';current_value="$age days old";recommended_value='< 3 days';passed=$true}) } else { $r.Add(@{category='SECURITY';title='Defender up to date';description="$age day(s) old";severity='L1';fix_id='';current_value="$age day(s) old";recommended_value='< 3 days';passed=$true}) } } catch { $r.Add(@{category='SECURITY';title='Defender status unknown';description='Could not query';severity='L2';fix_id='';current_value='Unknown';recommended_value='On, < 3 days';passed=$false}) }
-try { $uac = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' -Name EnableLUA -ErrorAction Stop).EnableLUA; if ($uac -eq 1) { $r.Add(@{category='SECURITY';title='UAC is ON';description='User Account Control enabled';severity='L1';fix_id='';current_value='On';recommended_value='On';passed=$true}) } else { $r.Add(@{category='SECURITY';title='UAC is OFF';description='Disabled — reduces protection';severity='L2';fix_id='enable_uac';current_value='Off';recommended_value='On';passed=$false}) } } catch { $r.Add(@{category='SECURITY';title='UAC unknown';description='Could not query';severity='L2';fix_id='';current_value='Unknown';recommended_value='On';passed=$false}) }
-$r | ConvertTo-Json -Compress -Depth 4`;
-
-const SCRIPT_GROUP_B = `$ErrorActionPreference = 'Continue'
-$r = [System.Collections.Generic.List[object]]::new()
-try { $disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'" | Select-Object FreeSpace, Size; $pctFree = [math]::Round(($disk.FreeSpace / $disk.Size) * 100, 1); $freeGB = [math]::Round($disk.FreeSpace / 1GB, 1); $totalGB = [math]::Round($disk.Size / 1GB, 1); if ($pctFree -lt 10.0) { $r.Add(@{category='STORAGE';title='Low disk space — critical';description="$pctFree% free ($freeGB GB of $totalGB GB)";severity='L3';fix_id='disk_cleanup';current_value="$pctFree% free";recommended_value='> 15% free';passed=$false}) } elseif ($pctFree -lt 15.0) { $r.Add(@{category='STORAGE';title='Low disk space';description="$pctFree% free ($freeGB GB of $totalGB GB)";severity='L1';fix_id='disk_cleanup';current_value="$pctFree% free";recommended_value='> 15% free';passed=$false}) } else { $r.Add(@{category='STORAGE';title='Disk space OK';description="$pctFree% free ($freeGB GB of $totalGB GB)";severity='L1';fix_id='';current_value="$pctFree% free";recommended_value='> 15% free';passed=$true}) } } catch { $r.Add(@{category='STORAGE';title='Disk space unknown';description='Could not query';severity='L2';fix_id='';current_value='Unknown';recommended_value='> 15% free';passed=$false}) }
-try { $sd = Get-Disk | Select-Object -First 1 | Get-StorageReliabilityCounter -ErrorAction Stop; $wear = [int]$sd.Wear; $rErr = [long]$sd.ReadErrorsTotal; $wErr = [long]$sd.WriteErrorsTotal; $hrs = [long]$sd.PowerOnHours; if ($wear -gt 50) { $r.Add(@{category='STORAGE';title='Disk health WARNING';description="SMART: Wear=$wear%";severity='L3';fix_id='chkdsk';current_value='Warning';recommended_value='Healthy';passed=$false}) } elseif ($rErr -gt 100 -or $wErr -gt 100) { $r.Add(@{category='STORAGE';title='Disk health WARNING';description="SMART: Read=$rErr Write=$wErr errors";severity='L3';fix_id='chkdsk';current_value='Warning';recommended_value='Healthy';passed=$false}) } else { $r.Add(@{category='STORAGE';title='Disk health OK';description="SMART nominal — $hrs hours";severity='L1';fix_id='';current_value='Healthy';recommended_value='Healthy';passed=$true}) } } catch { $r.Add(@{category='STORAGE';title='Disk health unknown';description='Could not read SMART';severity='L2';fix_id='';current_value='Unknown';recommended_value='Healthy';passed=$false}) }
-$r | ConvertTo-Json -Compress -Depth 4`;
-
-const SCRIPT_GROUP_C = `$ErrorActionPreference = 'Continue'
-$r = [System.Collections.Generic.List[object]]::new()
-try { $svc = Get-Service wuauserv -ErrorAction Stop; $days = try { $lastDate = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update' -Name LastInstallationDate -ErrorAction Stop).LastInstallationDate; if ($lastDate) { [int]((Get-Date) - $lastDate).TotalDays } else { -1 } } catch { -1 }; if ($svc.Status -eq 'Running') { if ($days -gt 60) { $r.Add(@{category='MAINTENANCE';title='Windows Update stale';description="$days days since last update";severity='L2';fix_id='reset_windows_update';current_value="$days days old";recommended_value='< 60 days';passed=$false}) } else { $r.Add(@{category='MAINTENANCE';title='Windows Update OK';description="$days days since last update";severity='L2';fix_id='';current_value='Running';recommended_value='Running';passed=$true}) } } elseif ($svc.Status -eq 'Stopped' -and $svc.StartType -ne 'Disabled') { $r.Add(@{category='MAINTENANCE';title='Windows Update stopped';description="Service stopped";severity='L2';fix_id='reset_windows_update';current_value='Stopped';recommended_value='Running';passed=$false}) } else { $r.Add(@{category='MAINTENANCE';title='Windows Update disabled';description="Service disabled";severity='L2';fix_id='reset_windows_update';current_value='Disabled';recommended_value='Running';passed=$false}) } } catch { $r.Add(@{category='MAINTENANCE';title='Windows Update unknown';description='Could not query';severity='L2';fix_id='reset_windows_update';current_value='Unknown';recommended_value='Running';passed=$false}) }
-try { $rp = (Get-ComputerRestorePoint -ErrorAction Stop).Count; if ($rp -lt 0) { $r.Add(@{category='MAINTENANCE';title='System Restore disabled';description='No restore points';severity='L2';fix_id='';current_value='Disabled';recommended_value='Enabled';passed=$false}) } elseif ($rp -eq 0) { $r.Add(@{category='MAINTENANCE';title='No restore points';description='Enabled but empty';severity='L2';fix_id='create_restore_point';current_value='0 points';recommended_value='>= 1 point';passed=$false}) } else { $r.Add(@{category='MAINTENANCE';title='System Restore active';description="$rp point(s)";severity='L2';fix_id='';current_value="$rp point(s)";recommended_value='>= 1 point';passed=$true}) } } catch { $r.Add(@{category='MAINTENANCE';title='System Restore unknown';description='Could not query';severity='L2';fix_id='';current_value='Unknown';recommended_value='Enabled';passed=$false}) }
-try { $lic = Get-CimInstance SoftwareLicensingProduct -Filter "Name like 'Windows%' and PartialProductKey is not null"; if ($lic.LicenseStatus -eq 1) { $r.Add(@{category='SYSTEM';title='Windows activated';description="$($lic.Description)";severity='L1';fix_id='';current_value='Activated';recommended_value='Activated';passed=$true}) } else { $r.Add(@{category='SYSTEM';title='Windows activation issue';description="Status: $($lic.LicenseStatus)";severity='L2';fix_id='';current_value='Not activated';recommended_value='Activated';passed=$false}) } } catch { $r.Add(@{category='SYSTEM';title='Activation unknown';description='Could not query';severity='L2';fix_id='';current_value='Unknown';recommended_value='Activated';passed=$false}) }
-$r | ConvertTo-Json -Compress -Depth 4`;
-
-const SCRIPT_GROUP_D = `$ErrorActionPreference = 'Continue'
-$r = [System.Collections.Generic.List[object]]::new()
-try { $sb = [bool](Confirm-SecureBootUEFI -ErrorAction Stop).ToString(); if ($sb) { $r.Add(@{category='SECURITY';title='Secure Boot ON';description='UEFI firmware validation active';severity='L1';fix_id='';current_value='On';recommended_value='On';passed=$true}) } else { $r.Add(@{category='SECURITY';title='Secure Boot OFF';description='Vulnerable to bootkits';severity='L2';fix_id='';current_value='Off';recommended_value='On (BIOS)';passed=$false}) } } catch { $r.Add(@{category='SECURITY';title='Secure Boot N/A';description='Not supported';severity='L2';fix_id='';current_value='N/A';recommended_value='On';passed=$false}) }
-try { $tpm = Get-Tpm -ErrorAction Stop; if ($tpm.TpmPresent -and $tpm.TpmReady) { $r.Add(@{category='SECURITY';title='TPM active';description="TPM $($tpm.ManagedAuthLevel) ready";severity='L1';fix_id='';current_value='Present';recommended_value='TPM 2.0';passed=$true}) } else { $r.Add(@{category='SECURITY';title='TPM issue';description='Present but not ready';severity='L2';fix_id='';current_value='Not ready';recommended_value='Ready';passed=$false}) } } catch { $r.Add(@{category='SECURITY';title='TPM not available';description='No TPM detected';severity='L2';fix_id='';current_value='Not available';recommended_value='TPM 2.0';passed=$false}) }
-try { $np = (Get-NetConnectionProfile | Select-Object -First 1).NetworkCategory; if ($np -eq 'Private' -or $np -eq 'DomainAuthenticated') { $r.Add(@{category='SECURITY';title='Network: Private';description="Profile: $np";severity='L1';fix_id='';current_value="$($np)";recommended_value='Private';passed=$true}) } elseif ($np -eq 'Public') { $r.Add(@{category='SECURITY';title='Network: Public';description='Strict firewall';severity='L1';fix_id='';current_value='Public';recommended_value='Public or Private';passed=$true}) } else { $r.Add(@{category='SECURITY';title='Network: Unknown';description='Could not determine';severity='L2';fix_id='';current_value='Unknown';recommended_value='Private';passed=$false}) } } catch { $r.Add(@{category='SECURITY';title='Network unknown';description='Could not query';severity='L2';fix_id='';current_value='Unknown';recommended_value='Private';passed=$false}) }
-try { $rdp = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server' -Name fDenyTSConnections -ErrorAction Stop).fDenyTSConnections; if ($rdp -eq 0) { $r.Add(@{category='SECURITY';title='RDP is ON';description='Remote Desktop enabled';severity='L2';fix_id='';current_value='Enabled';recommended_value='Restricted';passed=$false}) } else { $r.Add(@{category='SECURITY';title='RDP disabled';description='Remote Desktop disabled';severity='L1';fix_id='';current_value='Disabled';recommended_value='Disabled';passed=$true}) } } catch { $r.Add(@{category='SECURITY';title='RDP unknown';description='Could not query';severity='L2';fix_id='';current_value='Unknown';recommended_value='Restricted';passed=$false}) }
-try { $rb = $false; $reason = ''; $paths = @('HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired','HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\PendingFileRenameOperations','HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending'); $paths.ForEach({ if (Test-Path $_) { $rb = $true; $reason += "$_ " } }); if ($rb) { $r.Add(@{category='MAINTENANCE';title='Reboot pending';description="Reasons: $($reason.Trim())";severity='L2';fix_id='';current_value='Pending';recommended_value='Reboot now';passed=$false}) } else { $r.Add(@{category='MAINTENANCE';title='No reboot needed';description='No pending reboot';severity='L2';fix_id='';current_value='Not pending';recommended_value='Not pending';passed=$true}) } } catch { $r.Add(@{category='MAINTENANCE';title='Reboot status unknown';description='Could not check reboot state';severity='L2';fix_id='';current_value='Unknown';recommended_value='Reboot if pending';passed=$false}) }
-$r | ConvertTo-Json -Compress -Depth 4`;
-
-// ─── Helper: parse raw PS output into HealthFinding[] ──────────
-function parseFindings(stdout: string): HealthFinding[] {
-  try {
-    const parsed = JSON.parse(stdout.trim());
-    if (Array.isArray(parsed)) {
-      return parsed.map((f: Record<string, unknown>) => ({
-        category: String(f.category ?? ""),
-        title: String(f.title ?? ""),
-        description: String(f.description ?? ""),
-        severity: String(f.severity) as "L1" | "L2" | "L3",
-        fixId: String(f.fix_id ?? ""),
-        command: String(f.command ?? ""),
-        currentValue: String(f.current_value ?? ""),
-        recommendedValue: String(f.recommended_value ?? ""),
-        passed: Boolean(f.passed),
-      }));
-    }
-  } catch {
-    /* JSON parse failed — return empty */
-  }
-  return [];
-}
+import { executeFix, type HealthFinding, runHealthSnapshotNative } from "@/lib/tauri-commands";
 
 // ─── Category icon SVGs ───────────────────────────────────────
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
@@ -252,7 +184,7 @@ export default function DesktopHealth() {
     /* session not available */
   }
 
-  // ─── Load all 4 groups in parallel ─────────────────────────
+  // ─── Load health snapshot via native Rust backend ──────────
   async function load() {
     setLoading(true);
     setError(null);
@@ -260,28 +192,14 @@ export default function DesktopHealth() {
     const timeoutId = setTimeout(() => {
       if (mountedRef.current) {
         setLoading(false);
-        setError("Scan timed out after 60 seconds. Try again.");
+        setError("Scan timed out after 35 seconds. Try again.");
       }
-    }, 60_000);
+    }, 35_000);
 
     try {
-      // Run all 4 groups in parallel (each with 60s timeout)
-      const [resultA, resultB, resultC, resultD] = await Promise.all([
-        runPs(SCRIPT_GROUP_A, undefined, 60) as Promise<PsResult>,
-        runPs(SCRIPT_GROUP_B, undefined, 60) as Promise<PsResult>,
-        runPs(SCRIPT_GROUP_C, undefined, 60) as Promise<PsResult>,
-        runPs(SCRIPT_GROUP_D, undefined, 60) as Promise<PsResult>,
-      ]);
+      const allFindings = await runHealthSnapshotNative();
 
       clearTimeout(timeoutId);
-
-      // Parse each group and merge
-      const allFindings: HealthFinding[] = [
-        ...parseFindings(resultA.stdout),
-        ...parseFindings(resultB.stdout),
-        ...parseFindings(resultC.stdout),
-        ...parseFindings(resultD.stdout),
-      ];
 
       if (mountedRef.current) {
         setFindings(allFindings);

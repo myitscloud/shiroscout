@@ -1,5 +1,25 @@
 # ShiroScout — Modification Log
 
+## 2026-06-23 (Session 15) — Desktop Health Upgrades & Lab Simulation Mode Scaffolding
+
+### 🚀 Desktop Health Upgrades (Backend & Frontend)
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/src/health_snapshot_native.rs` | 400-515 | **OPTIMIZED**: Replaced slow PowerShell cmdlets (Get-BitLockerVolume, Get-StorageReliabilityCounter, etc.) with ultra-fast direct `Get-CimInstance` CIM/WMI queries and registry checks. Reduced default timeout from 30s to 15s. |
+| `src/lib/tauri-commands.ts` | 1056-1065 | **ADDED**: `runHealthSnapshotNative` typed command wrapper pointing to backend. |
+| `src/features/desktop-health/desktop-health.tsx` | 1-948 | **REFACTORED**: Completely removed SCRIPT_GROUP_A/B/C/D inline scripts, `PsResult` types, and `parseFindings()`. Replaced load logic with single async `runHealthSnapshotNative()` call. Reduced UI timeout from 60s to 15s (then back to 35s to let Rust handle failures). |
+
+### 🧪 Lab Simulation Mode Scaffolding
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/src/config.rs` | 230-374, 430-440 | **ADDED**: `lab_simulation_mode: Option<bool>` to configuration struct and `merge()` method. Updated config merge unit tests and adjusted length check tests. |
+| `src/lib/tauri-commands.ts` | 1086-1113 | **ADDED**: `labSimulationMode?: boolean;` properties to frontend `AppConfig` interface. |
+| `src/features/settings/settings.tsx` | 328-589 | **ADDED**: State hooks, load/save binding, and a beautifully integrated Toggle Switch for "Lab Simulation Mode" under Detection Settings card. |
+| `src/features/environment/environment-provider.tsx` | 21-152 | **ADDED**: Embedded interception logic—if `labSimulationMode` config is enabled, automatically intercepts `EnvironmentResult` to force AD Domain and active SCCM state reports, completely unlocking the sidebar and tools on standalone dev systems. |
+| `src/app/navbar.tsx` | 1-215 | **ADDED**: Pulsing, animated `🧪 LAB` badge rendered dynamically next to the ShiroScout logo when Lab Simulation Mode is toggled ON. |
+
+---
+
 ## 2026-06-20 (Session 7) — Direction Pivot + Feature Research Sprint
 
 | File | Lines | Change |

@@ -331,6 +331,7 @@ export default function Settings() {
   const [recheckOnChange, setRecheckOnChange] = useState(true);
   const [pingInterval, setPingInterval] = useState(30);
   const [latencyThreshold, setLatencyThreshold] = useState(100);
+  const [labSimulationMode, setLabSimulationMode] = useState(false);
   const [detSaved, setDetSaved] = useState(false);
   const [detErrored, setDetErrored] = useState(false);
   const [detSaving, setDetSaving] = useState(false);
@@ -372,6 +373,9 @@ export default function Settings() {
         if (cfg.latencyThreshold !== undefined) {
           setLatencyThreshold(cfg.latencyThreshold);
         }
+        if (cfg.labSimulationMode !== undefined) {
+          setLabSimulationMode(cfg.labSimulationMode);
+        }
         if (cfg.textPrimary) {
           setTextPrimary(cfg.textPrimary);
         }
@@ -404,6 +408,7 @@ export default function Settings() {
         recheckOnChange,
         pingInterval,
         latencyThreshold,
+        labSimulationMode,
       });
       flashDetSaved();
       addLog("log-ok", "[SETTINGS] Detection settings saved");
@@ -579,6 +584,12 @@ export default function Settings() {
               onChange={setLatencyThreshold}
               value={latencyThreshold}
             />
+          </SettingRow>
+          <SettingRow
+            description="Bypass standalone system gates & simulate domain environment"
+            label="Lab Simulation Mode (Entra/Intune/AD Mock)"
+          >
+            <Toggle onChange={setLabSimulationMode} value={labSimulationMode} />
           </SettingRow>
           <SaveBtn
             errored={detErrored}

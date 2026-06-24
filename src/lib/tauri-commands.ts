@@ -1057,6 +1057,10 @@ export async function runHealthSnapshot(): Promise<HealthFinding[]> {
   return safeInvoke<HealthFinding[]>("run_health_snapshot");
 }
 
+export async function runHealthSnapshotNative(): Promise<HealthFinding[]> {
+  return safeInvoke<HealthFinding[]>("run_health_snapshot_native");
+}
+
 export interface AttestResult {
   authorized: boolean;
   fingerprint: string;
@@ -1106,6 +1110,7 @@ export interface AppConfig {
   textMuted?: string;
   textPrimary?: string;
   textSecondary?: string;
+  labSimulationMode?: boolean;
 }
 export async function loadConfig(): Promise<AppConfig> {
   return safeInvoke<AppConfig>("load_config");

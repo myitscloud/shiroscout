@@ -228,6 +228,8 @@ pub struct AppConfig {
     pub llm_fallback_enabled: Option<bool>,
     /// Seconds to wait before falling back to the next provider.
     pub llm_fallback_timeout_secs: Option<u32>,
+    /// Whether "Lab Simulation Mode" is active to bypass Workgroup locks.
+    pub lab_simulation_mode: Option<bool>,
 }
 
 impl AppConfig {
@@ -266,6 +268,7 @@ impl AppConfig {
             llm_primary_id: incoming.llm_primary_id.or(self.llm_primary_id),
             llm_fallback_enabled: incoming.llm_fallback_enabled.or(self.llm_fallback_enabled),
             llm_fallback_timeout_secs: incoming.llm_fallback_timeout_secs.or(self.llm_fallback_timeout_secs),
+            lab_simulation_mode: incoming.lab_simulation_mode.or(self.lab_simulation_mode),
         }
     }
 }
@@ -338,6 +341,7 @@ mod tests {
             llm_primary_id: Some("anthropic".to_string()),
             llm_fallback_enabled: Some(true),
             llm_fallback_timeout_secs: Some(30),
+            lab_simulation_mode: Some(true),
         };
         let incoming = AppConfig::default();
         let merged = existing.clone().merge(incoming);
@@ -371,6 +375,7 @@ mod tests {
         assert_eq!(merged.llm_primary_id, existing.llm_primary_id);
         assert_eq!(merged.llm_fallback_enabled, existing.llm_fallback_enabled);
         assert_eq!(merged.llm_fallback_timeout_secs, existing.llm_fallback_timeout_secs);
+        assert_eq!(merged.lab_simulation_mode, existing.lab_simulation_mode);
     }
 
     #[test]
@@ -422,13 +427,13 @@ mod tests {
     }
 
     #[test]
-    fn default_provider_catalog_has_nine_entries() {
+    fn default_provider_catalog_has_ten_entries() {
         let catalog = default_provider_catalog();
-        assert_eq!(catalog.len(), 9);
+        assert_eq!(catalog.len(), 10);
         // Verify cloud vs local counts
         let cloud = catalog.iter().filter(|p| p.category == "cloud").count();
         let local = catalog.iter().filter(|p| p.category == "local").count();
-        assert_eq!(cloud, 7);
+        assert_eq!(cloud, 8);
         assert_eq!(local, 2);
     }
 

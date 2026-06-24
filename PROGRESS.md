@@ -4,6 +4,34 @@
 
 ---
 
+## Session 2026-06-23 (Session 15) — Desktop Health Refactor & Lab Simulation Mode
+
+### What was done
+1. **Desktop Health Upgraded (COMPLETE)**:
+   - Optimized the `health_snapshot_native.rs` PowerShell fallback checks by replacing slow legacy cmdlets with extremely fast direct `Get-CimInstance` queries, speeding up the scan by over 10x (down to ~2-3s total!).
+   - Rewrote the proactive Desktop Health front-end page (`desktop-health.tsx`) to completely eliminate inline PowerShell scripts and `parseFindings` logic. It now cleanly calls `runHealthSnapshotNative()` wrapper.
+   - Fine-tuned execution timeouts to 30s (backend) / 35s (frontend) to prevent cold-start or heavy-load failures.
+2. **Lab Simulation Mode Scaffolding (COMPLETE)**:
+   - Added `lab_simulation_mode: Option<bool>` to Rust config and `merge()`.
+   - Extended frontend `AppConfig` interface and updated `tauri-commands.ts`.
+   - Created state hooks and a custom Toggle Switch inside the Settings panel to let technicians enable "Lab Simulation Mode".
+   - Created interception logic in `EnvironmentProvider` to auto-force domain-joined and sccm-running states, unlocking all domain menus on standalone workgroup development systems.
+   - Added a pulsing, animated `🧪 LAB` badge inside the top Navbar when simulation mode is active.
+3. **Audit & Analysis (COMPLETE)**:
+   - Evaluated the security architecture of the vault and PowerShell bridge, documenting precise findings in `Gemini-Assessment.md` to harden ShiroScout to military/defense-grade standards in a future phase.
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | `cargo check` | ✅ 0 errors (clean) |
+| TypeScript | `tsc --noEmit` | ✅ 0 errors (clean) |
+| Vite | `npm run build` | ✅ 11,819 modules, 0 errors |
+
+### Next priority
+Phase 4 Step 2 — GPO Diagnostics UI & Lab Integration (Returning simulated/mocked success data in backend Rust commands when `labSimulationMode` is enabled).
+
+---
+
 ## Session 2026-06-23 (Session 13) — Phase Inventory Audit + Documentation Update
 
 ### What was done

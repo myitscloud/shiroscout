@@ -5,6 +5,18 @@
 // All commands use the PowerShell bridge (ps.rs) for execution.
 
 use crate::ps::{self, shell_escape_single, PsOptions};
+use tauri::Manager;
+
+// Helper to check if Lab Simulation Mode is enabled in config
+async fn is_sim_mode(app: &tauri::AppHandle) -> bool {
+    if let Ok(app_dir) = app.path().app_data_dir() {
+        let config_path = app_dir.join("config.json");
+        if let Ok(cfg) = crate::load_config_from_path(&config_path).await {
+            return cfg.lab_simulation_mode.unwrap_or(false);
+        }
+    }
+    false
+}
 
 // ─── GPO Result ────────────────────────────────────────────────
 

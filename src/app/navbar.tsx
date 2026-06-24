@@ -14,6 +14,7 @@ import { useSs } from "@/features/shell/theme";
 import {
   checkWorkstationFeatures,
   launchRdp,
+  loadConfig,
   saveScreenshot,
   type WorkstationFeatures,
 } from "@/lib/tauri-commands";
@@ -31,6 +32,7 @@ export function ShiroNavbar() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [localPcName, setLocalPcName] = useState(pcName);
   const [showNetPopover, setShowNetPopover] = useState(false);
+  const [labSimulationMode, setLabSimulationMode] = useState(false);
   const [wsFeatures, setWsFeatures] = useState<WorkstationFeatures | null>(
     null
   );
@@ -38,6 +40,14 @@ export function ShiroNavbar() {
   useEffect(() => {
     setLocalPcName(pcName);
   }, [pcName]);
+
+  useEffect(() => {
+    loadConfig()
+      .then((cfg) => {
+        setLabSimulationMode(!!cfg.labSimulationMode);
+      })
+      .catch(() => {});
+  }, [checking]);
 
   // Load workstation features on mount and on re-check
   useEffect(() => {
@@ -229,6 +239,12 @@ export function ShiroNavbar() {
             letterSpacing: "-.2px",
           }}
         >
+          <style>{`
+            @keyframes pulse-lab {
+              0%, 100% { opacity: 0.85; transform: scale(1); }
+              50% { opacity: 1; transform: scale(1.02); }
+            }
+          `}</style>
           <svg
             fill="none"
             height="20"
@@ -244,6 +260,26 @@ export function ShiroNavbar() {
             <path d="M9 8l2 2-2 2M13 10h3" />
           </svg>
           ShiroScout
+          {labSimulationMode && (
+            <span
+              style={{
+                fontSize: 8,
+                fontWeight: 800,
+                color: ss.accentBlue,
+                background: ss.accentBlueBg,
+                border: `1px solid ${ss.accentBlueBorder}`,
+                padding: "1px 6px",
+                borderRadius: 4,
+                letterSpacing: ".04em",
+                marginLeft: 4,
+                fontFamily: ss.fontUI,
+                animation: "pulse-lab 2s infinite ease-in-out",
+              }}
+              title="Lab Simulation Mode is active. Standalone locks bypassed."
+            >
+              🧪 LAB
+            </span>
+          )}
         </div>
 
         <div

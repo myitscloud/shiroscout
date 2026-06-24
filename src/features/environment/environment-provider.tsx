@@ -22,6 +22,7 @@ import {
   detectEnvironment,
   type EnvironmentResult,
   getLocalHostname,
+  loadConfig,
   type NetworkInfo,
   pingHost,
 } from "@/lib/tauri-commands";
@@ -127,9 +128,35 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
         // ── REAL Tauri call ──────────────────────────────────────
         const result = await detectEnvironment(pc, isLocalhost);
 
+        // Inject high-fidelity lab simulation mock states if simulation mode is enabled
+        let labMode = false;
+        try {
+          const config = await loadConfig();
+          labMode = !!config.labSimulationMode;
+        } catch {
+          // ignore
+        }
+
+        if (labMode) {
+          result.env_type = "domain";
+          result.sccm = "running";
+          result.domain_name = "SIMULATED.LAB";
+          if (result.online === "offline") {
+            result.online = "online";
+            result.latency_ms = 1;
+          }
+        }
+
         const state = envResultToState(result);
         setEnv(state);
         setNetworkInfo(result.network);
+
+        if (labMode) {
+          addLog(
+            "log-ai",
+            "🧪 [LAB] Simulation Mode is ACTIVE — AD, GPO, and SCCM tools unlocked"
+          );
+        }
 
         // Log the results
         if (result.online === "offline") {
