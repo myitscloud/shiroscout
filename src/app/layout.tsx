@@ -107,7 +107,7 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
 
   return (
     <TargetProvider>
-      <div className="flex h-screen w-screen flex-col overflow-hidden bg-background">
+      <div className="flex h-screen w-screen flex-col overflow-hidden bg-background pt-2">
         {/* Command Palette overlay (⌘+K) */}
         <CommandPalette
           onClose={() => setPaletteOpen(false)}

@@ -21,6 +21,7 @@ mod audit;
 mod rate_limiter;
 mod cmd_catalog;
 mod health_snapshot;
+mod health_snapshot_native;
 mod screenshot;
 mod session_recorder;
 mod discovery;
@@ -2056,13 +2057,18 @@ async fn run_health_check() -> Result<String, String> {
     Ok(result.stdout)
 }
 
-/// Run the proactive desktop health snapshot.
-/// Returns 8 structured health findings (Firewall, BitLocker, Defender,
-/// Disk Space, SMART, UAC, Windows Update, System Restore) with pass/fail
-/// status and fixIds for any failed checks.
+/// Run the proactive desktop health snapshot (legacy PS version).
 #[tauri::command]
 async fn run_health_snapshot() -> Result<Vec<health_snapshot::HealthFinding>, String> {
     Ok(health_snapshot::run_health_snapshot().await)
+}
+
+/// Run the ultra-fast native desktop health snapshot.
+/// Uses native Rust (sysinfo + winreg) for 6 checks and a single
+/// reduced PS invocation for the remaining 8 WMI-only checks.
+#[tauri::command]
+async fn run_health_snapshot_native() -> Result<Vec<health_snapshot_native::HealthFinding>, String> {
+    Ok(health_snapshot_native::run_health_snapshot_native().await)
 }
 
 // â”€â”€â”€ Environment attestation (Tier 2.1) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -2758,6 +2764,7 @@ Write-Output "PS_WARMUP_OK""#;
             // Health check
             run_health_check,
             run_health_snapshot,
+            run_health_snapshot_native,
             // Attestation
             run_attestation,
             get_attestation_status,
