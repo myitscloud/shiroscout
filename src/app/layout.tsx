@@ -11,6 +11,7 @@ import { useShortcuts } from "@/hooks/shortcutsRegistry";
 import { useCommandPalette } from "@/hooks/useCommandPalette";
 import { ActivityLogBar } from "./activity-log-bar";
 import { ShiroNavbar } from "./navbar";
+import { NetworkPopover } from "./navbar/NetworkPopover";
 import { ShiroSidenav } from "./sidenav";
 import { TerminalPanel } from "./terminal-panel";
 
@@ -23,6 +24,7 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
   const [logExpanded, setLogExpanded] = useState(false);
   const [termExpanded, setTermExpanded] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [trayNetPopover, setTrayNetPopover] = useState(false);
 
   const togglePalette = useCallback(() => setPaletteOpen((p) => !p), []);
 
@@ -59,6 +61,7 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
   useEffect(() => {
     let unlistenNotification: (() => void) | undefined;
     let unlistenNavigate: (() => void) | undefined;
+    let unlistenNetPopover: (() => void) | undefined;
 
     const setupListeners = async () => {
       unlistenNotification = await listen<string>("notification", (event) => {
@@ -70,12 +73,16 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
           navigate(path);
         }
       });
+      unlistenNetPopover = await listen<string>("ss:show-network-popover", () => {
+        setTrayNetPopover(true);
+      });
     };
     setupListeners();
 
     return () => {
       unlistenNotification?.();
       unlistenNavigate?.();
+      unlistenNetPopover?.();
     };
   }, [toast, navigate]);
 
@@ -130,6 +137,26 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
     <TargetProvider>
       {/* Screen Capture & Annotation Overlay */}
       <ScreenCaptureOverlay />
+
+      {/* Tray → Network Info popover (centered overlay) */}
+      {trayNetPopover && (
+        <div
+          onClick={() => setTrayNetPopover(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 99999,
+            background: "rgba(0,0,0,0.5)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <div style={{ position: "relative" }} onClick={(e) => e.stopPropagation()}>
+            <NetworkPopover onClose={() => setTrayNetPopover(false)} />
+          </div>
+        </div>
+      )}
 
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-background pt-2">
         {/* Command Palette overlay (⌘+K) */}

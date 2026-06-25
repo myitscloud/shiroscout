@@ -176,39 +176,10 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 let _ = app.emit("notification", "Opening settings");
             }
 
-            // ── Network Info: emits system network info ──────────
+            // ── Network Info: shows the same mini popup as the navbar button ──
             "network_info" => {
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    let opts = crate::PsOptions {
-                        target: None,
-                        timeout_secs: Some(10),
-                    };
-                    let cmd = r#"
-                        $ErrorActionPreference = 'Stop'
-                        $os = Get-CimInstance Win32_OperatingSystem
-                        $cs = Get-CimInstance Win32_ComputerSystem
-                        $net = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -notlike '*Loopback*' } | Select-Object -First 1
-                        $dns = (Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -notlike '*Loopback*' } | Select-Object -First 1).ServerAddresses -join ', '
-                        @{
-                            hostname = $cs.Name
-                            domain = "$($cs.Domain)"
-                            os = "$($os.Caption) $($os.Version)"
-                            ip = if ($net) { $net.IPAddress } else { 'N/A' }
-                            dns = if ($dns) { $dns } else { 'N/A' }
-                            manufacturer = $cs.Manufacturer
-                            model = $cs.Model
-                        } | ConvertTo-Json -Compress
-                    "#;
-                    match crate::ps::run_ps(cmd, opts).await {
-                        Ok(r) if r.success => {
-                            let _ = app.emit("notification", &format!("Network Info: {}", r.stdout.trim()));
-                        }
-                        _ => {
-                            let _ = app.emit("notification", "Network Info: <unavailable>");
-                        }
-                    }
-                });
+                let _ = app.emit("ss:show-network-popover", "");
+                let _ = app.emit("notification", "Opening Network Info");
             }
 
             // ── About this PC: emits PC hardware summary ─────────
