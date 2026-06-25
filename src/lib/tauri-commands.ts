@@ -333,6 +333,34 @@ export async function testServicenowConnection(
   });
 }
 
+export interface CmdbSyncResult {
+  success: boolean;
+  cmdbType: string;
+  action: string;
+  assetId: string;
+  message: string;
+}
+
+/** Test connection to corporate CMDB (Snipe-IT or ServiceNow) */
+export async function cmdbTestConnection(
+  cmdbType: string,
+  url: string,
+  tokenOrPass: string,
+  username?: string
+): Promise<string> {
+  return safeInvoke<string>("cmdb_test_connection", {
+    cmdbType,
+    url,
+    tokenOrPass,
+    username: username ?? null,
+  });
+}
+
+/** Sync active workstation discoveries natively to configured corporate CMDB */
+export async function cmdbSyncWorkstation(): Promise<CmdbSyncResult> {
+  return safeInvoke<CmdbSyncResult>("cmdb_sync_workstation");
+}
+
 /** Create an incident in ServiceNow. */
 export async function sendToServicenow(
   instance: string,
@@ -1111,6 +1139,13 @@ export interface AppConfig {
   textMuted?: string;
   textPrimary?: string;
   textSecondary?: string;
+  cmdbType?: string;
+  cmdbUrl?: string;
+  cmdbUsername?: string;
+  cmdbPassword?: string;
+  cmdbApiToken?: string;
+  cmdbModelId?: string;
+  cmdbStatusId?: string;
 }
 export async function loadConfig(): Promise<AppConfig> {
   return safeInvoke<AppConfig>("load_config");

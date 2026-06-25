@@ -42,6 +42,8 @@ pub const SECRET_KEYS: &[&str] = &[
     "smtp_username",
     "snow_password",
     "jira_token",
+    "cmdb_api_token",
+    "cmdb_password",
 ];
 
 // ─── Vault State Machine ─────────────────────────────────────────

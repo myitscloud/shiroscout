@@ -9,6 +9,7 @@ import {
   type DashboardData,
   fetchLocalDashboard,
   getAttestationStatus,
+  loadConfig,
 } from "@/lib/tauri-commands";
 import { ActionBtn } from "./components/ActionBtn";
 import { Badge } from "./components/Badge";
@@ -31,6 +32,8 @@ export default function Dashboard() {
   const [dashData, setDashData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [attest, setAttest] = useState<AttestResult | null>(null);
+  const [syncingCmdb, setSyncingCmdb] = useState(false);
+  const [cmdbEnabled, setCmdbEnabled] = useState(false);
   const healthCtx = useHealthContext();
 
   const isOnline = env.online === "online" || env.online === "slow";
@@ -90,10 +93,36 @@ export default function Dashboard() {
     getAttestationStatus()
       .then(setAttest)
       .catch(() => {});
+
+    // Check if CMDB is configured
+    loadConfig()
+      .then((cfg) => {
+        setCmdbEnabled(cfg.cmdbType !== undefined && cfg.cmdbType !== "none");
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
-  }, [pcName, isOnline, isOffline, addLog]);
+  }, [pcName, isOnline, isOffline, addLog, checking]);
+
+  async function handleCmdbSync() {
+    setSyncingCmdb(true);
+    addLog("log-info", "[CMDB] Initiating workstation asset sync…");
+    try {
+      const { cmdbSyncWorkstation } = await import("@/lib/tauri-commands");
+      const result = await cmdbSyncWorkstation();
+      if (result.success) {
+        addLog("log-ok", `[CMDB] Sync succeeded: ${result.message}`);
+      } else {
+        addLog("log-err", `[CMDB] Sync failed: ${result.message}`);
+      }
+    } catch (err) {
+      addLog("log-err", `[CMDB] Sync request failed: ${String(err)}`);
+    } finally {
+      setSyncingCmdb(false);
+    }
+  }
 
   function handleAnalyzeAI() {
     addLog("log-ai", "[AI] Initiating log collection and analysis…");
@@ -184,6 +213,28 @@ export default function Dashboard() {
             </svg>
             Start New Session
           </ActionBtn>
+          {cmdbEnabled && (
+            <ActionBtn
+              onClick={syncingCmdb ? undefined : handleCmdbSync}
+              variant={syncingCmdb ? "checking" : "ghost"}
+              title="Sync workstation hardware discoveries to corporate CMDB"
+            >
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <circle cx="18" cy="18" r="3" />
+                <circle cx="6" cy="6" r="3" />
+                <path d="M13 6h3a2 2 0 012 2v7" />
+                <line x1="6" x2="6" y1="9" y2="21" />
+              </svg>
+              {syncingCmdb ? "Syncing…" : "Sync to CMDB"}
+            </ActionBtn>
+          )}
           <ActionBtn
             onClick={checking ? undefined : () => recheck()}
             variant={checking ? "checking" : "ghost"}

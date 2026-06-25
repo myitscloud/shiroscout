@@ -365,7 +365,7 @@ RETURN: [what to return — module code, Cargo.toml changes, capabilities, main.
 | Driver Info | CfgMgr32: `DEVPKEY_Device_DriverVersion` | `windows` CfgMgr32 | `Get-PnpDevice -PresentOnly \| Select FriendlyName,DriverVersion` |
 | Processes | `sysinfo::System::processes()` | `sysinfo` | `Get-Process` |
 | Services | WMI: `Win32_Service` | `windows` WMI | `Get-Service` / `Get-CimInstance Win32_Service` |
-| Event Logs | See §7 Event ID Reference + §8 Two-Tier Filtering. Use `FilterHashtable` or XPath for kernel-level filtering — never pull all logs into memory | `windows` ETW/WMI or PS with `-FilterHashtable` | `Get-WinEvent -FilterHashtable $Filter -MaxEvents 50` |
+| Event Logs | Win32 Event Log: `EvtQuery` + `EvtNext` + `EvtRenderEventValues` (XPath filtered, background worker threads) | `windows` crate (`Win32_System_EventLog` + `Win32_Foundation`) | `Get-WinEvent -FilterHashtable $Filter -MaxEvents 50` (Powershell 7 fallback) |
 | Windows Updates | WMI: `Win32_QuickFixEngineering` | `windows` WMI | `Get-HotFix` |
 | Firewall Status | `INetFwPolicy2` COM via `windows` crate | `windows` COM | `Get-NetFirewallProfile` |
 | Network Profile | `INetworkListManager` COM via `windows` crate | `windows` COM | `Get-NetConnectionProfile` |

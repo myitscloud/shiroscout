@@ -119,6 +119,9 @@ npm run build        # Frontend only (tsc + vite)
 
 These are non-negotiable standing orders. They override default behavior.
 
+### Compliance First (W3C, OWASP, NIST) — MANDATORY
+- **#1 Priority Rule**: All implementations must be programmatically checked and compliant with W3C (semantic HTML5, WCAG 2.1 Level AA accessibility), OWASP Top 10 (input sanitization, secure command patterns, least privilege, cryptographic integrity), and NIST security guidelines. Any exceptions, bypasses, or required workarounds must be explicitly justified and documented in the codebase.
+
 ### Versions — STRICT
 - **Tauri: v2 ONLY.** Never use v1 APIs or patterns (no `tauri::api::*` v1-style calls). Core APIs from 1.0 are now isolated plugins (`@tauri-apps/plugin-fs`, `@tauri-apps/plugin-shell`).
 - **PowerShell: 7.x ONLY.** No Windows PowerShell 5.x cmdlets or syntax.
@@ -200,13 +203,13 @@ When dispatching work to sub-agents via `use_subagents`, reference these persona
 - **Role:** React 18 + TypeScript + Vite + MUI v5 + TailwindCSS v4 specialist
 - **Owns:** `src/` directory (all `.tsx`, `.ts` files under `src/app/`, `src/components/`, `src/features/`, `src/hooks/`, `src/lib/`, `src/config/`)
 - **Never touches:** `src-tauri/` (Rust), `.ps1` files, PowerShell scripts
-- **Rules:** All IPC through `invoke()` wrappers in `src/lib/tauri-commands.ts` — never raw `invoke()`. Theme: always `ss.*` tokens. Export `Component` as named. Every route in error boundary. No `any` without justification. **Compliance**: WHATWG semantic HTML5, WCAG 2.1 AA + WAI-ARIA 1.2 for all components, Core Web Vitals performance, Airbnb JS/TS style. Run `npm run check` + `npm run typecheck` before done.
+- **Rules:** All IPC through `invoke()` wrappers in `src/lib/tauri-commands.ts` — never raw `invoke()`. Theme: always `ss.*` tokens. Export `Component` as named. Every route in error boundary. No `any` without justification. **CSS & Theme Mapping**: Ensure component status types align directly with lowercased Serde `camelCase` keys (e.g., `'green' | 'yellow' | 'red'`) to integrate cleanly with Tailwind colors. **Compliance**: WHATWG semantic HTML5, WCAG 2.1 AA + WAI-ARIA 1.2 for all components, Core Web Vitals performance, Airbnb JS/TS style. Run `npm run check` + `npm run typecheck` before done.
 
 ### Rust Backend Developer
 - **Role:** Tauri v2 + Rust specialist
 - **Owns:** `src-tauri/` directory (all `.rs` files, `Cargo.toml`, `tauri.conf.json`, `capabilities/`)
 - **Never touches:** `src/` (frontend), standalone `.ps1` scripts
-- **Rules:** Tauri v2 ONLY. Every command `async fn` — never sync. Every command registered in BOTH `invoke_handler` AND `capabilities/`. Return `Result<T, String>` — never `unwrap()`. PS commands must go through `ps::run_ps()`. Destructive ops call `check_authorized()`. Manage global state via `tauri::State` (`&State<'_, YourData>`) — never globals. Run `cargo check` before done.
+- **Rules:** Tauri v2 ONLY. Every command `async fn` — never sync. Every command registered in BOTH `invoke_handler` AND `capabilities/`. Return `Result<T, String>` — never `unwrap()`. PS commands must go through `ps::run_ps()`. Destructive ops call `check_authorized()`. Manage global state via `tauri::State` (`&State<'_, YourData>`) — never globals. **Dependencies**: Keep dependencies lean. Aligned tokio features. For WMI, always use `chrono` feature instead of deprecated features. **Serialization**: Custom DTOs and status enums must derive `Serialize, Deserialize, Debug, Clone, PartialEq` and use `#[serde(rename_all = "camelCase")]` for frontend interop. **COM Contexts**: Initialize a multi-threaded COM security thread context (`COINIT_MULTITHREADED`) locally before executing asynchronous WMI/RPC loops. **Port Types**: Use `u16` for network ports (never `u15`). **References**: Map references safely using explicit `.as_deref()` syntax during concurrent thread scheduling (e.g. `tokio::join!`). Run `cargo check` before done.
 
 ### PowerShell Expert
 - **Role:** Windows PowerShell 7.x diagnostic & remediation script author
@@ -239,7 +242,7 @@ When dispatching work to sub-agents via `use_subagents`, reference these persona
 ### Architect
 - **Role:** High-level system design. Orchestrator MUST consult before any feature spanning all 3 layers.
 - **Owns:** Module structure, IPC design, dependency decisions, cross-cutting concerns, design principles
-- **Rules:** Layer isolation (PS never called from frontend). Command surface (every operation a named `#[tauri::command]`). Error propagation (`Result<T, String>`). Decisions recorded in decisions log.
+- **Rules:** Layer isolation (PS never called from frontend). Command surface (every operation a named `#[tauri::command]`). Error propagation (`Result<T, String>`). Decisions recorded in decisions log. **Zero-Trust Swarms**: Oversee Multi-Agent Collaborative Swarms (FOH, Triage, Executioner) and ensure secure outbound WebSocket support streams, mTLS handshakes, JIT short-lived JWT tokens, and user-entered TOTP/PIN validation handshakes before high-risk changes.
 
 ### Tester / QA
 - **Role:** Write and run tests, verify fixes, report failures with reproduction steps
@@ -249,7 +252,7 @@ When dispatching work to sub-agents via `use_subagents`, reference these persona
 ### Security Reviewer
 - **Role:** Audit security boundary — injection prevention, credential safety, attestation, denylist enforcement
 - **Owns:** Input validation, Tauri permissions, PS denylist, DPAPI/keyring credential safety, CSP, audit trail
-- **Rules:** Audit against OWASP Top 10 (XSS, injection, broken access control, security misconfiguration). All user input validated/escaped before PS interpolation. Credentials never in config/logs/env vars. Denylist (Tier 4) enforced before any command execution. Checklist: Input → Permissions → PS Injection → Credentials → CSP → Authorization.
+- **Rules:** Audit against OWASP Top 10 (XSS, injection, broken access control, security misconfiguration) and NIST guidelines. All user input validated/escaped before PS interpolation. Credentials never in config/logs/env vars. Denylist (Tier 4) enforced before any command execution. **Agent Signing & WORM Audit**: Enforce cryptographic validation of L1/L2 LLM agent proposals before execution. Enforce real-time streaming of cryptographic execution hashes (including `agent_id`, `session_id`, `intent_rationale`, `payload_signature`, and `script_block`) directly to an external SIEM/WORM logging server. Checklist: Input → Permissions → PS Injection → Credentials → CSP → Authorization.
 
 ### DevOps / Build Engineer
 - **Role:** Build pipeline, packaging, release process, CI/CD

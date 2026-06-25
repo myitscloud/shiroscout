@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+import { ScreenCaptureOverlay } from "@/components/common/ScreenCaptureOverlay";
 import { useToast } from "@/components/notifications/useToast";
 import { CommandPalette } from "@/features/command-palette/CommandPalette";
 import { TargetBar } from "@/features/host-management/TargetBar";
@@ -8,7 +9,6 @@ import { TargetProvider } from "@/features/host-management/TargetContext";
 import { QuickActionsToolbar } from "@/features/quick-actions/QuickActionsToolbar";
 import { useShortcuts } from "@/hooks/shortcutsRegistry";
 import { useCommandPalette } from "@/hooks/useCommandPalette";
-import { ScreenCaptureOverlay } from "@/components/common/ScreenCaptureOverlay";
 import { ActivityLogBar } from "./activity-log-bar";
 import { ShiroNavbar } from "./navbar";
 import { ShiroSidenav } from "./sidenav";
@@ -25,6 +25,26 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const togglePalette = useCallback(() => setPaletteOpen((p) => !p), []);
+
+  const toggleTerm = useCallback(() => {
+    setTermExpanded((prev) => {
+      const next = !prev;
+      if (next) {
+        setLogExpanded(false); // Collapses Activity Log when Terminal is expanded
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleLog = useCallback(() => {
+    setLogExpanded((prev) => {
+      const next = !prev;
+      if (next) {
+        setTermExpanded(false); // Collapses Terminal when Activity Log is expanded
+      }
+      return next;
+    });
+  }, []);
 
   // Register Ctrl+K / Cmd+K global shortcut
   useCommandPalette(togglePalette);
@@ -118,9 +138,6 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
           open={paletteOpen}
         />
 
-        {/* Quick Actions Toolbar (Shift+Q) */}
-        <QuickActionsToolbar />
-
         {/* Top Navbar */}
         <ShiroNavbar />
 
@@ -132,26 +149,25 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
           {/* Left Sidenav */}
           <ShiroSidenav />
 
-          {/* Center Content */}
-          <main
-            className="flex-1 overflow-auto bg-background p-4"
-            id="shiroscout-main"
-          >
-            {children}
-          </main>
+          {/* Center Content Wrapper (keeps floating actions visible and non-scrolling) */}
+          <div className="relative flex-1 overflow-hidden">
+            <main
+              className="h-full w-full overflow-auto bg-background p-4"
+              id="shiroscout-main"
+            >
+              {children}
+            </main>
+
+            {/* Quick Actions Toolbar (Shift+Q) — absolute positioned inside center viewport */}
+            <QuickActionsToolbar />
+          </div>
         </div>
 
-        {/* Bottom Terminal Panel — full PS command output */}
-        <TerminalPanel
-          expanded={termExpanded}
-          onToggle={() => setTermExpanded(!termExpanded)}
-        />
+        {/* Bottom Terminal Panel — full PS command output, full-width at the bottom */}
+        <TerminalPanel expanded={termExpanded} onToggle={toggleTerm} />
 
-        {/* Bottom Activity Log — status messages */}
-        <ActivityLogBar
-          expanded={logExpanded}
-          onToggle={() => setLogExpanded(!logExpanded)}
-        />
+        {/* Bottom Activity Log — status messages, full-width at the bottom */}
+        <ActivityLogBar expanded={logExpanded} onToggle={toggleLog} />
       </div>
     </TargetProvider>
   );

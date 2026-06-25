@@ -8,6 +8,8 @@
 
 | Date | Work Done | Next Priority | Context % |
 |------|-----------|---------------|-----------|
+| 2026-06-25 (Session 27) | **CMDB & Asset Sync & Layout Collision Fix (COMPLETE)**: Built a background sync connector in the Rust backend supporting Snipe-IT and ServiceNow. Enabled secure credential storage in the Vault via DPAPI. Configured the Integrations page to support testing, loading, and saving Snipe-IT and ServiceNow CMDB settings. Integrated an intelligent 'Sync to CMDB' top button on the Dashboard with live progress log toasts. Fully resolved layout collisions: decoupled the bottom Terminal and Activity Log panels and placed them outside Sidenav, preventing expand/collapse lockouts and keeping them visually collapsed at 28px by default. All builds and typechecks pass with 0 errors! | Page Customizations | 51% |
+| 2026-06-25 (Session 26) | **Messy Notes Sort & Guide Synthesis (COMPLETE)**: Organized and sorted messy development notes. Integrated Zero-Trust AI Identity, Cryptographic Attestation, and Multi-Agent Swarm (FOH, Triage, Executioner) blueprints. Created dedicated skill files (`skills/zero-trust-ai-security.md`, `skills/playbook-engine.md`) and synchronized coding rules across `.clinerules`, `CLAUDE.md`, and `GEMINI.md`. Restructured `skills/event-log-analysis.md` and `skills/windows-engineer.md` to prioritize native `windows-rs` Event Log queries (`EvtQuery` / `EvtNext`) over slow PowerShell fallback scripts. All compiles and typechecks pass with 0 errors! | CMDB & Asset Inventory Sync | 26% |
 | 2026-06-25 (Session 25) | **Native Screen Capture & Annotation Canvas Overlay (COMPLETE)**: Integrated screen capture library `xcap` and `image` dependencies into the Rust backend. Developed `capture_all_screens` Tauri command to capture display buffers natively, serializing them into high-res Base64 PNG data URLs in memory. Created a beautiful HTML5 `<canvas>` ScreenCaptureOverlay component with smooth drawing tools (freehand brush, pointer arrows, translucent highlights, text annotator labels) and a responsive, glassmorphic layout. Connected Navbar "Snap" to open this annotation canvas natively, and built "Attach & Escalate" to auto-attach the annotated drawing inside TicketEditor drafts. Optimized task-end protocols by fully consolidating `MODIFICATION-LOG.md` into `PROGRESS.md`. All compiles, typechecks, and bundles build successfully! | Next — CMDB & Asset Inventory Sync | 49% |
 | 2026-06-24 (Session 24) | **Dynamic Collapsible Sidenav (COMPLETE)**: Refactored ShiroSidenav component to support collapsing into an elegant 60px icon-only strip. Built-in smooth CSS cubic-bezier width and opacity animations for section headers, labels, and spacers. Integrated the Radix `Tooltip` component to display menu items and badge data seamlessly on hover/focus when collapsed. Developed full keyboard focus navigation support with active focus outlines, and built a fully accessible, ARIA-described bottom expand/collapse chevron toggle. Entire project compiles and builds with 0 errors! | Next — Native Screen Capture & Annotation Overlay | 15% |
 | 2026-06-24 (Session 23) | **Playbook Runbook Scheduler & Maintenance Automation (COMPLETE)**: Integrated a background task scheduler in the Rust backend utilizing `tokio-cron-scheduler`. Coded 6 new Tauri commands for listing, adding, removing, and toggling scheduled jobs, as well as fetching maintenance run reports and report details. Created custom frontend tabs under the Playbooks page showing a beautiful scheduled runbooks table, preset cron configurations, and list of completed report logs. Verified the entire workspace compiles, typechecks, and builds cleanly with 0 errors! | Next — Dynamic Collapsible Sidenav (Maintenance Automation) | 43% |
@@ -93,7 +95,7 @@ All previously pending audit items have been verified as complete:
 
 ---
 
-## 🔄 Remaining Priorities — Top 5 Recommended Features
+## 🔄 Remaining Priorities — Top 6 Recommended Features
 
 Here is the prioritized checklist for the upcoming sessions to work on one-by-one:
 
@@ -109,8 +111,10 @@ Here is the prioritized checklist for the upcoming sessions to work on one-by-on
 *   **[x] 4. Native Screen Capture & Annotation Overlay (P2 — High desirability, Medium effort) — COMPLETE**
     *   Use the Rust `xcap` crate to capture snapshots of the remote or local workspace directly from ShiroScout.
     *   Open an interactive glassmorphic canvas overlay allowing technicians to draw arrows, highlight issues, type notes, and auto-attach the annotated screenshot straight to email or ServiceNow tickets.
-*   **[ ] 5. CMDB & Asset Inventory Sync (P2 — High desirability, Medium-High effort)**
+*   **[x] 5. CMDB & Asset Inventory Sync (P2 — High desirability, Medium-High effort) — COMPLETE**
     *   Build a background sync connector in the Rust backend to automatically push ShiroScout workstation discoveries (CPU, RAM, Disk, MAC, BIOS serial, and OS version) straight to corporate CMDBs (like Snipe-IT or ServiceNow REST APIs).
+*   **[x] 6. Sidenav & Bottom Panels Layout Collision Fix (P0 — High Urgency, Low-Medium effort) — COMPLETE**
+    *   Resolve Sidenav collapse/expand locking, bottom terminal/activity panel vertical compaction, and Quick Actions Toolbar viewport overlapping bugs.
 
 ---
 

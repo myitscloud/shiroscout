@@ -230,6 +230,21 @@ pub struct AppConfig {
     pub llm_fallback_timeout_secs: Option<u32>,
     /// Whether "Lab Simulation Mode" is active to bypass Workgroup locks.
     pub lab_simulation_mode: Option<bool>,
+    // ── CMDB Sync config ──────────────────────────────────────────
+    /// CMDB Integration Type: "none" | "snipeit" | "servicenow"
+    pub cmdb_type: Option<String>,
+    /// CMDB Base URL
+    pub cmdb_url: Option<String>,
+    /// ServiceNow API Username
+    pub cmdb_username: Option<String>,
+    /// ServiceNow API Password (stored in Vault)
+    pub cmdb_password: Option<String>,
+    /// Snipe-IT API Token (stored in Vault)
+    pub cmdb_api_token: Option<String>,
+    /// Snipe-IT Default Model ID (or other general model field)
+    pub cmdb_model_id: Option<String>,
+    /// Snipe-IT Default Status ID (or other general status field)
+    pub cmdb_status_id: Option<String>,
 }
 
 impl AppConfig {
@@ -269,6 +284,13 @@ impl AppConfig {
             llm_fallback_enabled: incoming.llm_fallback_enabled.or(self.llm_fallback_enabled),
             llm_fallback_timeout_secs: incoming.llm_fallback_timeout_secs.or(self.llm_fallback_timeout_secs),
             lab_simulation_mode: incoming.lab_simulation_mode.or(self.lab_simulation_mode),
+            cmdb_type: incoming.cmdb_type.or(self.cmdb_type),
+            cmdb_url: incoming.cmdb_url.or(self.cmdb_url),
+            cmdb_username: incoming.cmdb_username.or(self.cmdb_username),
+            cmdb_password: incoming.cmdb_password.or(self.cmdb_password),
+            cmdb_api_token: incoming.cmdb_api_token.or(self.cmdb_api_token),
+            cmdb_model_id: incoming.cmdb_model_id.or(self.cmdb_model_id),
+            cmdb_status_id: incoming.cmdb_status_id.or(self.cmdb_status_id),
         }
     }
 }
@@ -342,6 +364,13 @@ mod tests {
             llm_fallback_enabled: Some(true),
             llm_fallback_timeout_secs: Some(30),
             lab_simulation_mode: Some(true),
+            cmdb_type: Some("snipeit".to_string()),
+            cmdb_url: Some("https://snipeit.test".to_string()),
+            cmdb_username: Some("user".to_string()),
+            cmdb_password: Some("pass".to_string()),
+            cmdb_api_token: Some("token".to_string()),
+            cmdb_model_id: Some("1".to_string()),
+            cmdb_status_id: Some("2".to_string()),
         };
         let incoming = AppConfig::default();
         let merged = existing.clone().merge(incoming);
@@ -376,6 +405,13 @@ mod tests {
         assert_eq!(merged.llm_fallback_enabled, existing.llm_fallback_enabled);
         assert_eq!(merged.llm_fallback_timeout_secs, existing.llm_fallback_timeout_secs);
         assert_eq!(merged.lab_simulation_mode, existing.lab_simulation_mode);
+        assert_eq!(merged.cmdb_type, existing.cmdb_type);
+        assert_eq!(merged.cmdb_url, existing.cmdb_url);
+        assert_eq!(merged.cmdb_username, existing.cmdb_username);
+        assert_eq!(merged.cmdb_password, existing.cmdb_password);
+        assert_eq!(merged.cmdb_api_token, existing.cmdb_api_token);
+        assert_eq!(merged.cmdb_model_id, existing.cmdb_model_id);
+        assert_eq!(merged.cmdb_status_id, existing.cmdb_status_id);
     }
 
     #[test]

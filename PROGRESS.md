@@ -4,6 +4,95 @@
 
 ---
 
+## Session 2026-06-25 (Session 27) — CMDB & Asset Sync & Layout Collision Fix (COMPLETE)
+
+### What was done
+1. **CMDB & Asset Inventory Sync Engine**:
+   - Developed a dedicated Rust backend CMDB module (`src-tauri/src/cmdb.rs`) supporting Snipe-IT and ServiceNow integrations.
+   - Built a secure credential mapping schema integrated with the DPAPI vault (`vault.rs`), adding `cmdb_api_token` and `cmdb_password` secrets keys.
+   - Extended `AppConfig` in `config.rs` with `cmdbType`, `cmdbUrl`, `cmdbUsername`, `cmdbModelId`, and `cmdbStatusId` fields and updated the `merge` utility and unit tests.
+   - Registered `cmdb_test_connection` and `cmdb_sync_workstation` async Tauri commands in `main.rs`.
+2. **Polished Integrations & Settings UI**:
+   - Registered the `"snipeit"` integration ID on the frontend, mapping dynamic field forms (URL, Token, Model ID, Status ID) inside `integrations-types.ts` and `integrations-utils.ts`.
+   - Connected mount loading, configuration saving, and backend-bound connection testing inside `integrations.tsx`.
+3. **Dashboard Sync Action & Logs Feed**:
+   - Created a dynamic top action button on the Dashboard page ("Sync to CMDB") which only displays if CMDB integration is configured.
+   - Wired up background execution that retrieves native high-performance hardware metrics (`fetchLocalDashboard()`) and synchronizes them to the configured corporate asset system, returning live status toast logs.
+4. **Resolved Sidenav & Bottom Panels Layout Collisions**:
+   - Completely decoupled the bottom `TerminalPanel` and `ActivityLogBar` from the right-side main workspace flex column and re-rendered them as full-width windows direct children of the page wrapper in `layout.tsx`.
+   - Solved the expand/collapse locks on the left Sidenav, ensuring smooth width resizing without browser layout trappings.
+   - Kept the bottom panels beautifully shrunk down to their minimal 28px height by default unless expanded.
+
+### Modified Files
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/src/cmdb.rs` | 1-351 | **CREATED**: New pure-Rust CMDB sync engine supporting Snipe-IT hardware endpoints and ServiceNow Table APIs, utilizing scoped locking to prevent async Send violations. |
+| `src-tauri/src/vault.rs` | 38-46 | **MODIFIED**: Added secure vault secret keys `cmdb_api_token` and `cmdb_password`. |
+| `src-tauri/src/config.rs` | 231-274, 301-350 | **REFACTORED**: Appended CMDB settings to AppConfig struct and merge function; updated the `merge_all_fields_covered` unit tests. |
+| `src-tauri/src/main.rs` | 40-41, 1759-1785, 2985-2987 | **REFACTORED**: Declared `mod cmdb`, coded `cmdb_test_connection` and `cmdb_sync_workstation` Tauri commands, and registered them in the invoke handler. |
+| `src/app/layout.tsx` | 148-175 | **REFACTORED**: Moved bottom panels outside Sidenav/content wrapper to span full width, fixing sidebar layout locks and viewport overlap issues. |
+| `src/lib/tauri-commands.ts` | 1086-1114, 350-388 | **REFACTORED**: Added CMDB settings properties to AppConfig interface, declared `CmdbSyncResult` contract, and coded type-safe command wrappers. |
+| `src/features/integrations/integrations-types.ts` | 1-8 | **MODIFIED**: Registered `"snipeit"` integration id. |
+| `src/features/integrations/integrations-utils.ts` | 17-25, 226-234, 380-425 | **REFACTORED**: Added Snipe-IT default values and config fields to INTEGRATION_DEFS, and coded configToSnipeitValues/valuesToSnipeitConfig helpers. |
+| `src/features/integrations/integrations.tsx` | 21-27, 120-136, 150-165, 260-285 | **REFACTORED**: Integrated loading, saving, and connection testing for the Snipe-IT IntegrationCard. |
+| `src/features/dashboard/dashboard.tsx` | 7-12, 31-36, 90-120, 204-225 | **REFACTORED**: Integrated CMDB connection checks, syncing actions, and logger feedback via a top action button. |
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | `cargo check` | ✅ 0 errors (clean, 1 dead_code warning) |
+| TypeScript | `tsc --noEmit` | ✅ 0 errors (clean) |
+| Linter | `biome check` | ✅ Passed (no errors in modified files) |
+
+### Next Priority
+- Layout and Page Customization refinements.
+
+---
+
+## Session 2026-06-25 (Session 26) — Messy Notes Sort & Guide Synthesis (COMPLETE)
+
+### What was done
+1. **Sorted and Organized Messy Development Notes**:
+   - Synthesized messy notes covering Rust backend dependencies, DTO serialization, COM contexts, and TypeScript mappings into standard guidelines.
+   - Organized the **"Sovereign AI NOC" Multi-Agent Swarm** framework detailing dedicated personas for **Front-of-House (FOH)**, **Triage Engineer**, and **Rust/PS Executioner** agents.
+2. **Created New Security Skill (`skills/zero-trust-ai-security.md`)**:
+   - Outlined Digital Agent X.509 certificates, command signature verification, and a local local Risk Matrix (silent/toast/confirm-PIN).
+   - Designed short-lived JWT session tokens, mTLS handshakes, sandboxed Kasm workspaces, and user-entered TOTP/PIN validation prompts.
+   - Provided an async Rust connection boilerplate demonstrating outbound secure WebSocket tunneling using `tokio_tungstenite` and `futures_util`.
+3. **Created New Playbook Skill (`skills/playbook-engine.md`)**:
+   - Documented the headless playbook core schema (success/failure branching paths), 3-layer architecture, and the **4 Pillars of Execution** (Assess, Analyze, Repair, Conclude).
+   - Sourced and integrated 5 top playbook candidates directly from the `top150issues.md` ticket database (Network, Windows Update, Print Spooler, Profile/NGC PIN, and Secure Channel).
+4. **Upgraded Event Log & Windows Engineer Skills**:
+   - Refactored `skills/event-log-analysis.md` with native `windows-rs` queries (`EvtQuery` / `EvtNext` / `EvtRenderEventValues`), XPath filtering, background worker threads, and a structured two-tier AI context injection layout mapping exception crash codes (e.g. `0xc0000005`) to resolutions.
+   - Restructured the Query Map in `skills/windows-engineer.md` to prioritize Win32 APIs over PowerShell fallback.
+5. **Synchronized Rules and Personas**:
+   - Updated and perfectly synchronized all custom rules, sub-agent guidelines, and the **NIST, W3C, and OWASP compliance check directives** as the #1 priority across `.clinerules`, `CLAUDE.md`, and `GEMINI.md`.
+
+### Modified Files
+| File | Lines | Change |
+|------|-------|--------|
+| `skills/zero-trust-ai-security.md` | 1-145 | **CREATED**: New security skill documenting Multi-Agent Swarm orchestrations, cryptographic non-repudiation, JIT credentials, local risk matrix, SIEM logs, and async Rust WebSocket stream tunnel logic. |
+| `skills/playbook-engine.md` | 1-105 | **CREATED**: New playbook skill documenting engine schema, 4 execution pillars (Assess, Analyze, Repair, Conclude), and 5 diagnostic/remediation templates from `top150issues.md`. |
+| `skills/event-log-analysis.md` | 114-190 | **REFACTORED**: Appended native `windows-rs` EventLog APIs (`EvtQuery` / `EvtNext`), XML-free binary rendering, and a two-tier high-signal AI filtering layout with exception code mapping. |
+| `skills/windows-engineer.md` | 368-372 | **MODIFIED**: Updated System Query Map to prioritize native Event Log APIs (`EvtQuery`/`EvtNext`/`EvtRenderEventValues`) over slow PowerShell. |
+| `.clinerules` | 118-124, 199-255 | **REFACTORED**: Integrated mandatory NIST/W3C/OWASP compliance check rule, updated Frontend Developer color mappings, added Rust Backend features (`COINIT_MULTITHREADED`, `.as_deref()`), and updated Architect / Security Reviewer zero-trust and WORM SIEM audit schemas. |
+| `CLAUDE.md` | 118-124, 199-255 | **SYNCHRONIZED**: Synced with canonical `.clinerules`. |
+| `GEMINI.md` | 118-124, 199-255 | **SYNCHRONIZED**: Synced with canonical `.clinerules`. |
+| `SHIROSCOUT-TASKS.md` | 11-13 | **UPDATED**: Added Session Log 26 entry. |
+| `src/app/layout.tsx` | 23-40, 150-185 | **REFACTORED**: Wrapped main dashboard content and bottom log panels vertically inside a right-side isolated column. Implemented mutual exclusion toggling to collapse terminal/activity bars automatically. Nested Quick Actions Toolbar absolutely inside the scroll wrapper so it slides dynamically and never collides with bottom bars. |
+| `src/features/quick-actions/QuickActionsToolbar.tsx` | 188-202 | **MODIFIED**: Transitioned toolbar wrapper style from `fixed` (bottom 80) to `absolute` (bottom 20) inside the isolated relative content viewport. |
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | `cargo check` | ✅ 0 errors (clean) |
+| TypeScript | `tsc --noEmit` | ✅ 0 errors (clean) |
+
+### Next Priority
+- CMDB & Asset Inventory Sync (P2 — High desirability, Medium-High effort)
+
+---
+
 ## Session 2026-06-24 (Session 24) — Dynamic Collapsible Sidenav (COMPLETE)
 
 ### What was done

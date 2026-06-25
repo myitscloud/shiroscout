@@ -191,8 +191,8 @@ export function QuickActionsToolbar() {
       onMouseMove={handleInteraction}
       role="toolbar"
       style={{
-        position: "fixed",
-        bottom: 80,
+        position: "absolute",
+        bottom: 20,
         right: 20,
         zIndex: 9998,
         display: "flex",

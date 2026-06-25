@@ -38,6 +38,7 @@ mod playbook_definitions;
 mod entra_intune;
 mod fleet;
 mod scheduler;
+mod cmdb;
 
 
 use ps::{PsOptions, PsResult};
@@ -1820,6 +1821,32 @@ async fn send_to_servicenow(
     }
 }
 
+/// Test connection to corporate CMDB (Snipe-IT or ServiceNow)
+#[tauri::command]
+async fn cmdb_test_connection(
+    cmdb_type: String,
+    url: String,
+    token_or_pass: String,
+    username: Option<String>,
+) -> Result<String, String> {
+    if cmdb_type == "snipeit" {
+        cmdb::test_snipeit_connection(&url, &token_or_pass).await
+    } else if cmdb_type == "servicenow" {
+        test_servicenow_connection(url, username.unwrap_or_default(), token_or_pass).await
+    } else {
+        Err(format!("Unknown CMDB type '{}'", cmdb_type))
+    }
+}
+
+/// Sync active workstation discoveries natively to configured corporate CMDB
+#[tauri::command]
+async fn cmdb_sync_workstation(
+    app: tauri::AppHandle,
+) -> Result<cmdb::CmdbSyncResult, String> {
+    let dashboard_data = dashboard_native::fetch_local_dashboard().await?;
+    cmdb::sync_device_to_cmdb(&app, dashboard_data).await
+}
+
 /// Test Jira connection by querying the REST API server info endpoint.
 /// Returns "OK" on success or a descriptive error string on failure.
 #[tauri::command]
@@ -2984,6 +3011,9 @@ Write-Output "PS_WARMUP_OK""#;
             scheduler::scheduler_toggle_job,
             scheduler::scheduler_get_reports,
             scheduler::scheduler_get_report_details,
+            // ── CMDB Sync Connector ──────────────────────────────
+            cmdb_test_connection,
+            cmdb_sync_workstation,
         ])
 
         .run(tauri::generate_context!())

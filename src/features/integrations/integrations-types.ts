@@ -5,7 +5,8 @@ export type IntegrationId =
   | "zendesk"
   | "slack"
   | "teams"
-  | "llm";
+  | "llm"
+  | "snipeit";
 
 export type IntegrationState =
   | "connected"

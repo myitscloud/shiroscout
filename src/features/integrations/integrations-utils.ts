@@ -15,12 +15,18 @@ export const DEFAULT_VALUES: Record<IntegrationId, Record<string, string>> = {
   slack: {},
   teams: {},
   llm: {},
+  snipeit: {
+    url: "https://snipeit.corp.local",
+    modelId: "1",
+    statusId: "1",
+  },
 };
 
 export const WORKING_IDS: Set<IntegrationId> = new Set([
   "smtp",
   "servicenow",
   "jira",
+  "snipeit",
 ]);
 
 export const INTEGRATION_DEFS: Omit<
@@ -385,6 +391,53 @@ export function valuesToJiraConfig(values: Record<string, string>): AppConfig {
   }
   if (values.project) {
     cfg.jiraProject = values.project;
+  }
+  return cfg;
+}
+
+/** Load Snipe-IT config values from AppConfig, optionally decrypting token from vault. */
+export async function configToSnipeitValues(
+  cfg: AppConfig,
+  vaultGetSecret?: (key: string) => Promise<string | null>
+): Promise<Record<string, string>> {
+  const v: Record<string, string> = {};
+  if (cfg.cmdbUrl) {
+    v.url = cfg.cmdbUrl;
+  }
+  if (cfg.cmdbModelId) {
+    v.modelId = cfg.cmdbModelId;
+  }
+  if (cfg.cmdbStatusId) {
+    v.statusId = cfg.cmdbStatusId;
+  }
+  // Load token from vault if available
+  if (vaultGetSecret) {
+    try {
+      const token = await vaultGetSecret("cmdb_api_token");
+      if (token) {
+        v.token = token;
+      }
+    } catch {
+      /* vault locked or unavailable */
+    }
+  }
+  return v;
+}
+
+export function valuesToSnipeitConfig(values: Record<string, string>): AppConfig {
+  const cfg: AppConfig = {};
+  cfg.cmdbType = "snipeit";
+  if (values.url) {
+    cfg.cmdbUrl = values.url;
+  }
+  if (values.modelId) {
+    cfg.cmdbModelId = values.modelId;
+  }
+  if (values.statusId) {
+    cfg.cmdbStatusId = values.statusId;
+  }
+  if (values.token) {
+    cfg.cmdbApiToken = values.token;
   }
   return cfg;
 }

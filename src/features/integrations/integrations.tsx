@@ -18,11 +18,13 @@ import {
   configToJiraValues,
   configToSnowValues,
   configToValues,
+  configToSnipeitValues,
   DEFAULT_VALUES,
   INTEGRATION_DEFS,
   valuesToJiraConfig,
   valuesToSmtpConfig,
   valuesToSnowConfig,
+  valuesToSnipeitConfig,
   WORKING_IDS,
 } from "./integrations-utils";
 
@@ -118,6 +120,22 @@ export default function Integrations() {
           );
           addLog("log-ok", "[INT] Loaded saved Jira configuration from disk");
         }
+
+        const snipeValues = await configToSnipeitValues(cfg, vaultGetSecret);
+        if (snipeValues.url) {
+          setIntegrations((prev) =>
+            prev.map((i) =>
+              i.id === "snipeit"
+                ? {
+                    ...i,
+                    values: { ...i.values, ...snipeValues },
+                    state: "connected",
+                  }
+                : i
+            )
+          );
+          addLog("log-ok", "[INT] Loaded saved Snipe-IT configuration from disk");
+        }
       } catch (e) {
         addLog("log-warn", `[INT] Could not load saved config: ${String(e)}`);
       }
@@ -152,6 +170,8 @@ export default function Integrations() {
         cfg = valuesToSnowConfig(values);
       } else if (id === "jira") {
         cfg = valuesToJiraConfig(values);
+      } else if (id === "snipeit") {
+        cfg = valuesToSnipeitConfig(values);
       }
 
       if (Object.keys(cfg).length > 0) {
@@ -270,6 +290,28 @@ export default function Integrations() {
           return true;
         } catch (e) {
           addLog("log-err", `[INT] Jira test failed: ${String(e)}`);
+          throw e;
+        }
+      }
+
+      if (id === "snipeit") {
+        const url = v.url;
+        const token = v.token;
+        if (!(url && token)) {
+          addLog(
+            "log-warn",
+            "[INT] Snipe-IT test skipped — missing required fields"
+          );
+          throw new Error("Missing required fields: Snipe-IT URL or API Token");
+        }
+        addLog("log-info", `[INT] Testing Snipe-IT ${url}…`);
+        try {
+          const { cmdbTestConnection } = await import("@/lib/tauri-commands");
+          const result = await cmdbTestConnection("snipeit", url, token);
+          addLog("log-ok", `[INT] Snipe-IT test succeeded: ${result}`);
+          return true;
+        } catch (e) {
+          addLog("log-err", `[INT] Snipe-IT test failed: ${String(e)}`);
           throw e;
         }
       }
