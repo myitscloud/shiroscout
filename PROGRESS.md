@@ -4,6 +4,54 @@
 
 ---
 
+## Session 2026-06-25 (Session 28) — Sidenav/Bottom Panels Fix + Settings Tabs + NetworkPopover + Security Hardening (COMPLETE)
+
+### What was done
+1. **Collapsible Sidenav + Bottom Panels Fix**:
+   - Removed `localStorage` persistence (`ss_sidenav_collapsed`) causing sticky collapsed-by-default state
+   - Changed all toggle handlers to functional `setState(prev => !prev)` eliminating stale closure bug
+   - Replaced CSS `height` on Terminal/Activity panels with `flex: 0 0 <size>` to force flexbox to respect explicit sizing — collapsed headers now stay at 34px instead of taking 50% of screen
+
+2. **Settings Page Tabbed Layout**:
+   - Refactored flat 878-line Settings scroll page into organized 6-tab layout: General, AI Providers, Integrations, Shortcuts, Theme, About
+   - Added proper WAI-ARIA role="tablist" with role="tab", aria-selected, tabIndex navigation
+
+3. **NetworkPopover Empty Fields Fix**:
+   - Added `gather_network_info_fallback()` in `environment.rs` using `Get-CimInstance Win32_NetworkAdapterConfiguration` since the primary script's NetTCPIP-dependent cmdlets fail in Tauri's non-interactive PS session
+   - Added frontend fallback in NetworkPopover.tsx: calls `getNetworkAdapters()` when `useEnvironment().networkInfo` returns empty IPv4, merges both sources
+
+4. **Security Hardening**:
+   - CSP in `tauri.conf.json`: added `font-src 'self' data:; media-src 'none'; worker-src 'self'`
+   - Global PS rate limiter in `ps.rs`: every `run_ps()` call now enforces max 10/sec (100ms min interval) via `LAST_PS_TIME` atomic counter covering all 80+ Tauri commands
+
+5. **Tray rework**: Network Info added then removed by request (notification toasts were spammy)
+
+### Modified Files
+| File | Lines | Change |
+|------|-------|--------|
+| `src/app/layout.tsx` | 1-177 | **REFACTORED**: Added minHeight:0 to main content flex container |
+| `src/app/terminal-panel.tsx` | 230-240 | **MODIFIED**: height→flex: 0 0 250px/34px; display:flex; flexDirection:column |
+| `src/app/activity-log-bar.tsx` | 35-45 | **MODIFIED**: height→flex: 0 0 160px/34px; display:flex; flexDirection:column |
+| `src/app/sidenav.tsx` | 162-172 | **FIXED**: Removed localStorage init; functional setState; removed unused toggleCollapse |
+| `src/features/settings/settings.tsx` | 1-550 | **REFACTORED**: 878→~550 lines, 6-tab layout with extracted sub-components |
+| `src-tauri/src/environment.rs` | 366-440 | **ADDED**: gather_network_info_fallback() using CIM Win32_NetworkAdapterConfiguration |
+| `src/app/navbar/NetworkPopover.tsx` | 1-180 | **MODIFIED**: Added getNetworkAdapters() fallback + displayXxx merge variables |
+| `src-tauri/src/tray.rs` | 180-212 | **REMOVED**: network_info handler (added then removed by request) |
+| `src-tauri/tauri.conf.json` | 40 | **MODIFIED**: CSP tightened — added font-src, media-src, worker-src |
+| `src-tauri/src/ps.rs` | 300-315 | **ADDED**: Global PS rate limiter (LAST_PS_TIME atomic, 100ms min interval) |
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | `cargo check` | ✅ 0 errors (6 pre-existing dead_code warnings) |
+| TypeScript | `tsc --noEmit` | ✅ 0 errors |
+| Vite | `npm run build` | ✅ 11,824 modules, 0 errors |
+
+### Next Priority
+- Remaining security items: per-command rate limiter wiring in main.rs, idle session lock
+
+---
+
 ## Session 2026-06-25 (Session 27) — CMDB & Asset Sync & Layout Collision Fix (COMPLETE)
 
 ### What was done
