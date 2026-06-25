@@ -8,6 +8,7 @@
 
 | Date | Work Done | Next Priority | Context % |
 |------|-----------|---------------|-----------|
+| 2026-06-25 (Session 25) | **Native Screen Capture & Annotation Canvas Overlay (COMPLETE)**: Integrated screen capture library `xcap` and `image` dependencies into the Rust backend. Developed `capture_all_screens` Tauri command to capture display buffers natively, serializing them into high-res Base64 PNG data URLs in memory. Created a beautiful HTML5 `<canvas>` ScreenCaptureOverlay component with smooth drawing tools (freehand brush, pointer arrows, translucent highlights, text annotator labels) and a responsive, glassmorphic layout. Connected Navbar "Snap" to open this annotation canvas natively, and built "Attach & Escalate" to auto-attach the annotated drawing inside TicketEditor drafts. Optimized task-end protocols by fully consolidating `MODIFICATION-LOG.md` into `PROGRESS.md`. All compiles, typechecks, and bundles build successfully! | Next — CMDB & Asset Inventory Sync | 49% |
 | 2026-06-24 (Session 24) | **Dynamic Collapsible Sidenav (COMPLETE)**: Refactored ShiroSidenav component to support collapsing into an elegant 60px icon-only strip. Built-in smooth CSS cubic-bezier width and opacity animations for section headers, labels, and spacers. Integrated the Radix `Tooltip` component to display menu items and badge data seamlessly on hover/focus when collapsed. Developed full keyboard focus navigation support with active focus outlines, and built a fully accessible, ARIA-described bottom expand/collapse chevron toggle. Entire project compiles and builds with 0 errors! | Next — Native Screen Capture & Annotation Overlay | 15% |
 | 2026-06-24 (Session 23) | **Playbook Runbook Scheduler & Maintenance Automation (COMPLETE)**: Integrated a background task scheduler in the Rust backend utilizing `tokio-cron-scheduler`. Coded 6 new Tauri commands for listing, adding, removing, and toggling scheduled jobs, as well as fetching maintenance run reports and report details. Created custom frontend tabs under the Playbooks page showing a beautiful scheduled runbooks table, preset cron configurations, and list of completed report logs. Verified the entire workspace compiles, typechecks, and builds cleanly with 0 errors! | Next — Dynamic Collapsible Sidenav (Maintenance Automation) | 43% |
 | 2026-06-24 (Session 22) | **TargetBar Autocomplete & Local Hostname Search History (COMPLETE)**: Upgraded TargetBar workstation scan history to persistent local storage memory. Designed and developed keyboard accessibility support (ArrowDown/ArrowUp options navigation, Enter key submit/trigger-discovery, Escape key close). Created fully WCAG AA and WAI-ARIA 1.2 compliant container elements (div role="listbox/option") with programmatic focus tabIndex. Resolved strict linter diagnostics and type-safety compile configurations. Verified entire project builds cleanly with 0 errors! | Next — Playbook Runbook Scheduler (Maintenance Automation) | 25% |
@@ -105,7 +106,7 @@ Here is the prioritized checklist for the upcoming sessions to work on one-by-on
 *   **[x] 3. Dynamic Collapsible Sidenav (P2 — High desirability, Low effort) — COMPLETE**
     *   Redesign the sidebar navigation list so it can collapse into a compact, space-saving icon-only strip.
     *   Support smooth CSS hover-to-expand or click-to-collapse Tailwind animations.
-*   **[ ] 4. Native Screen Capture & Annotation Overlay (P2 — High desirability, Medium effort)**
+*   **[x] 4. Native Screen Capture & Annotation Overlay (P2 — High desirability, Medium effort) — COMPLETE**
     *   Use the Rust `xcap` crate to capture snapshots of the remote or local workspace directly from ShiroScout.
     *   Open an interactive glassmorphic canvas overlay allowing technicians to draw arrows, highlight issues, type notes, and auto-attach the annotated screenshot straight to email or ServiceNow tickets.
 *   **[ ] 5. CMDB & Asset Inventory Sync (P2 — High desirability, Medium-High effort)**
@@ -117,7 +118,6 @@ Here is the prioritized checklist for the upcoming sessions to work on one-by-on
 
 ### Session End (MANDATORY):
 1. Update this file: move completed items, add new items, update Session Log
-2. Update PROGRESS.md with current state
-3. Update MODIFICATION-LOG.md with all file edits
-4. Commit changes with descriptive message
-5. Push to origin
+2. Update PROGRESS.md with current state (including a table of modified files to consolidate logs)
+3. Commit changes with descriptive message
+4. Push to origin

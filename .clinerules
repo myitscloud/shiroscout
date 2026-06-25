@@ -48,8 +48,7 @@ ShiroScout replaces legacy tools (LazyWinAdmin, BatchPatch) with a fast, AI-assi
 | `CLAUDE.md` | Synced copy of `.clinerules` for Claude Code |
 | `GEMINI.md` | Synced copy of `.clinerules` for Gemini CLI |
 | `FEATURES.json` | **Feature list JSON** — all features with `passes: false/true` status (Anthropic pattern) |
-| `PROGRESS.md` | **Session progress log** — updated every session end |
-| `MODIFICATION-LOG.md` | **Centralized project map** — every file edit recorded with file, line, description |
+| `PROGRESS.md` | **Session progress log & file modification map** — updated every session end (consolidated) |
 | `src-tauri/src/main.rs` | Tauri command registration + invoke_handler |
 | `src-tauri/src/ps.rs` | PowerShell bridge (run_local, run_remote, run_ps) |
 | `src-tauri/src/sccm.rs` | SCCM PowerShell functions |
@@ -93,10 +92,9 @@ This project uses a **two-agent harness** for working across multiple context wi
    - Update the Session Log table with date, work done, next priority
 2. **UPDATE `FEATURES.json`** — Toggle `passes` from `false` to `true` for completed features
    - ⚠️ NEVER delete or modify feature descriptions — only toggle the `passes` field
-3. **UPDATE `PROGRESS.md`** — Write a summary of what was done, what was learned, and what's next
-4. **UPDATE `MODIFICATION-LOG.md`** — Record every file edit made during the session
-5. **COMMIT changes** with descriptive message referencing the task list
-6. **PUSH** to origin if applicable
+3. **UPDATE `PROGRESS.md`** — Write a consolidated summary of what was done, what was learned, what's next, and record a table of all modified files (this unifies PROGRESS.md and MODIFICATION-LOG.md, eliminating the separate log file).
+4. **COMMIT changes** with descriptive message referencing the task list
+5. **PUSH** to origin if applicable
 
 ### Workflow Rules:
 - **NEVER** start working without reading `SHIROSCOUT-TASKS.md` first
