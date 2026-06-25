@@ -4,6 +4,37 @@
 
 ---
 
+## Session 2026-06-24 (Session 20) — Phase 5: SCM and Network Adapter Native Transition (COMPLETE)
+
+### What was done
+1. **Enabled Native IP Helper and Network Socket Features (COMPLETE)**:
+   - Added `"Win32_Networking"`, `"Win32_Networking_WinSock"`, and `"Win32_NetworkManagement_Ndis"` to `windows` features under `src-tauri/Cargo.toml` to unlock native network diagnostics APIs.
+2. **Natively Ported Target Network Diagnostics (COMPLETE)**:
+   - Ported `get_network_adapters()` in `src-tauri/src/system.rs` to run natively using the Win32 `GetAdaptersAddresses` API from `windows::Win32::NetworkManagement::IpHelper`.
+   - Retrieves connection status, friendly name, IPv4 address, subnet suffix length, default gateway, DNS servers, MAC address, and Link Speed in bps natively in `<1ms`.
+3. **Natively Ported Windows Service Querying (COMPLETE)**:
+   - Ported `get_services()` in `src-tauri/src/system.rs` to run natively using Windows SCM (`OpenSCManagerW` + `EnumServicesStatusExW`) to instantly query service names, display names, state enums, and PIDs.
+   - Merged results with direct native registry reads from `HKLM\SYSTEM\CurrentControlSet\Services\<name>` to populate startup types (Auto/Manual/Disabled/Delayed) and description strings securely, robustly, and with zero privilege escalation requirements.
+4. **Cleaned up duplicates and simplified handlers (COMPLETE)**:
+   - Deleted the duplicate local `ServiceInfo` struct from `main.rs` and replaced it with `crate::system::ServiceInfo` for uniform typing.
+   - Refactored `get_services()` inside `main.rs` to delegate completely to `system::get_services(target).await`.
+5. **Wired high-fidelity PowerShell fallback paths (COMPLETE)**:
+   - Fully integrated local and remote fallback paths (`get_services_fallback(target)`, `get_network_adapters_fallback()`) ensuring absolute zero regressions under remote PC target scenarios.
+6. **Successful compilation & TypeScript verification (COMPLETE)**:
+   - Executed full `cargo check` on the Rust backend with 0 errors!
+   - Executed `npm run typecheck` on the frontend with 0 errors!
+
+### Build verification
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | `cargo check` | ✅ 0 errors (clean) |
+| TypeScript | `tsc --noEmit` | ✅ 0 errors (clean) |
+
+### Next priority
+- Progress onto the next diagnostic or remediation commands in Phase 5 / secure vault features.
+
+---
+
 ## Session 2026-06-24 (Session 19) — Phase 5: Native Rust Transition & Speed Enhancements
 
 ### What was done

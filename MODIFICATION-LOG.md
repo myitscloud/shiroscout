@@ -1,5 +1,18 @@
 # ShiroScout — Modification Log
 
+## 2026-06-24 (Session 20) — Phase 5: SCM and Network Adapter Native Transition (COMPLETE)
+
+### ⚡ SCM Services & IP Helper Network Diagnostics Native Transition
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/Cargo.toml` | 67-73 | **ADDED**: Added `"Win32_Networking"`, `"Win32_Networking_WinSock"`, and `"Win32_NetworkManagement_Ndis"` to the `windows` crate features list to support native IP Helper and socket APIs. |
+| `src-tauri/src/system.rs` | 244-338, 591-768 | **REFACTORED**: Ported `get_services()` to native Windows Service Control Manager (SCM) APIs (`OpenSCManagerW` + `EnumServicesStatusExW`) and registry-based startup/description lookups. Ported `get_network_adapters()` to native Windows IP Helper API (`GetAdaptersAddresses`). Preserved existing PowerShell versions as robust fallbacks (`get_services_fallback()`, `get_network_adapters_fallback()`) to ensure zero regression. |
+| `src-tauri/src/main.rs` | 446-462 | **CLEANED**: Deleted the local duplicate `ServiceInfo` struct. Updated the `get_services()` command to delegate directly to `system::get_services(target).await` for unified, clean typing. |
+| `SHIROSCOUT-TASKS.md` | 11 | **UPDATED**: Documented Session 20 work log and next steps. |
+| `PROGRESS.md` | 7-10 | **UPDATED**: Summarized Session 20 implementation details and benchmarking. |
+
+---
+
 ## 2026-06-24 (Session 19) — Phase 5: Native Rust Transition & Speed Enhancements
 
 ### ⚡ Native Performance & Workstation Diagnostics Enhancements

@@ -241,39 +241,199 @@ pub async fn kill_process(pid: i32) -> Result<(), String> {
 //  SERVICES
 // ═══════════════════════════════════════════════════════════════
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-#[allow(dead_code)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ServiceInfo {
     pub name: String,
     pub display: String,
     pub status: String,
     pub startup: String,
+    pub pid: Option<u32>,
+    pub description: String,
+    pub critical: bool,
 }
 
-#[allow(dead_code)]
-pub async fn get_services() -> Result<Vec<ServiceInfo>, String> {
-    let cmd = r#"Get-Service | Select-Object Name,DisplayName,@{n='StatusStr';e={$_.Status.ToString()}},@{n='StartStr';e={$_.StartType.ToString()}} | ConvertTo-Json -Compress"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(20) };
-    let result = run_ps(cmd, opts).await.map_err(|e| e.message)?;
+fn query_service_registry(name: &str) -> Result<(String, String), String> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+
+    let services_key = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(format!(r"SYSTEM\CurrentControlSet\Services\{}", name), KEY_READ)
+        .map_err(|e| e.to_string())?;
+
+    let start_val: u32 = services_key.get_value("Start").unwrap_or(3);
+    let delayed_val: u32 = services_key.get_value("DelayedAutostart").unwrap_or(0);
+
+    let startup = match start_val {
+        0 => "Boot".to_string(),
+        1 => "System".to_string(),
+        2 => {
+            if delayed_val == 1 {
+                "AutomaticDelayedStart".to_string()
+            } else {
+                "Automatic".to_string()
+            }
+        }
+        3 => "Manual".to_string(),
+        4 => "Disabled".to_string(),
+        _ => "Manual".to_string(),
+    };
+
+    let description: String = services_key.get_value("Description").unwrap_or_default();
+
+    Ok((startup, description))
+}
+
+pub async fn get_services_native() -> Result<Vec<ServiceInfo>, String> {
+    use windows::Win32::System::Services::{
+        OpenSCManagerW, EnumServicesStatusExW, SC_MANAGER_CONNECT, SC_MANAGER_ENUMERATE_SERVICE,
+        SERVICE_STATE_ALL, SERVICE_WIN32, SC_ENUM_PROCESS_INFO, ENUM_SERVICE_STATUS_PROCESSW,
+    };
+
+    unsafe {
+        let sc_manager = OpenSCManagerW(
+            None,
+            None,
+            SC_MANAGER_CONNECT | SC_MANAGER_ENUMERATE_SERVICE,
+        ).map_err(|e| format!("Failed to open SC Manager: {e}"))?;
+
+        let mut bytes_needed = 0;
+        let mut services_returned = 0;
+        let mut resume_handle: u32 = 0;
+
+        // First call to get required buffer size
+        let _ = EnumServicesStatusExW(
+            sc_manager,
+            SC_ENUM_PROCESS_INFO,
+            SERVICE_WIN32,
+            SERVICE_STATE_ALL,
+            None,
+            &mut bytes_needed,
+            &mut services_returned,
+            Some(&mut resume_handle as *mut u32),
+            None,
+        );
+
+        if bytes_needed == 0 {
+            return Ok(vec![]);
+        }
+
+        // Allocate buffer
+        let mut buffer = vec![0u8; bytes_needed as usize];
+
+        // Second call to get service status process info
+        EnumServicesStatusExW(
+            sc_manager,
+            SC_ENUM_PROCESS_INFO,
+            SERVICE_WIN32,
+            SERVICE_STATE_ALL,
+            Some(&mut buffer),
+            &mut bytes_needed,
+            &mut services_returned,
+            Some(&mut resume_handle as *mut u32),
+            None,
+        ).map_err(|e| format!("EnumServicesStatusExW failed: {e}"))?;
+
+        let services_ptr = buffer.as_ptr() as *const ENUM_SERVICE_STATUS_PROCESSW;
+        let raw_services = std::slice::from_raw_parts(services_ptr, services_returned as usize);
+
+        let mut list = Vec::new();
+        for s in raw_services {
+            let name = s.lpServiceName.to_string().unwrap_or_default();
+            let display = s.lpDisplayName.to_string().unwrap_or_default();
+
+            // Status mapping
+            let status = match s.ServiceStatusProcess.dwCurrentState {
+                windows::Win32::System::Services::SERVICE_STOPPED => "Stopped".to_string(),
+                windows::Win32::System::Services::SERVICE_START_PENDING => "StartPending".to_string(),
+                windows::Win32::System::Services::SERVICE_STOP_PENDING => "StopPending".to_string(),
+                windows::Win32::System::Services::SERVICE_RUNNING => "Running".to_string(),
+                windows::Win32::System::Services::SERVICE_CONTINUE_PENDING => "ContinuePending".to_string(),
+                windows::Win32::System::Services::SERVICE_PAUSE_PENDING => "PausePending".to_string(),
+                windows::Win32::System::Services::SERVICE_PAUSED => "Paused".to_string(),
+                _ => "Unknown".to_string(),
+            };
+
+            let pid = if s.ServiceStatusProcess.dwProcessId > 0 {
+                Some(s.ServiceStatusProcess.dwProcessId)
+            } else {
+                None
+            };
+
+            // Query registry for Startup Type and Description
+            let (startup, description) = query_service_registry(&name).unwrap_or_else(|_| {
+                ("Manual".to_string(), String::new())
+            });
+
+            // Critical service check
+            let critical_names = [
+                "SamSs", "RpcSs", "LanmanServer", "LanmanWorkstation", "gpsvc", "Themes",
+                "Wlansvc", "Dnscache", "Dhcp", "NlaSvc", "EventLog", "PlugPlay", "Power",
+                "ProfSvc", "Schedule", "SENS", "ShellHWDetection", "SysMain", "W32Time",
+                "Winmgmt", "WdiServiceHost"
+            ];
+            let critical = critical_names.iter().any(|&c| c.eq_ignore_ascii_case(&name));
+
+            list.push(ServiceInfo {
+                name,
+                display,
+                status,
+                startup,
+                pid,
+                description,
+                critical,
+            });
+        }
+
+        Ok(list)
+    }
+}
+
+async fn get_services_fallback(target: Option<String>) -> Result<Vec<ServiceInfo>, String> {
+    let cmd = r#"
+Get-CimInstance -ClassName Win32_Service | ForEach-Object {
+    $critical = $_.Name -match '^(SamSs|RpcSs|LanmanServer|LanmanWorkstation|gpsvc|Themes|Wlansvc|Dnscache|Dhcp|NlaSvc|EventLog|PlugPlay|Power|ProfSvc|Schedule|SENS|ShellHWDetection|SysMain|W32Time|Winmgmt|WdiServiceHost)'
+    [PSCustomObject]@{
+        name        = $_.Name
+        display     = $_.DisplayName
+        status      = $_.State
+        startup     = $_.StartMode
+        pid         = $_.ProcessId
+        description = if ($_.Description) { $_.Description } else { '' }
+        critical    = $critical
+    }
+} | ConvertTo-Json -Compress
+"#;
+    let opts = PsOptions {
+        target,
+        timeout_secs: Some(30),
+    };
+    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
+
     if result.stdout.trim().is_empty() {
         return Ok(vec![]);
     }
-    #[derive(serde::Deserialize)]
-    #[allow(non_snake_case)]
-    struct RawService {
-        Name: String,
-        DisplayName: String,
-        StatusStr: String,
-        StartStr: String,
+
+    let trimmed = result.stdout.trim();
+    let json_str = if trimmed.starts_with('[') {
+        trimmed.to_string()
+    } else {
+        format!("[{}]", trimmed)
+    };
+
+    serde_json::from_str::<Vec<ServiceInfo>>(&json_str)
+        .map_err(|e| format!("Failed to parse service list fallback: {e}\nRaw output: {}", result.stdout))
+}
+
+pub async fn get_services(target: Option<String>) -> Result<Vec<ServiceInfo>, String> {
+    if target.is_none() || target.as_deref() == Some("localhost") || target.as_deref() == Some("") {
+        match get_services_native().await {
+            Ok(list) => return Ok(list),
+            Err(e) => {
+                eprintln!("Native get_services failed, falling back: {e}");
+            }
+        }
     }
-    let raw: Vec<RawService> = serde_json::from_str(result.stdout.trim())
-        .map_err(|e| format!("Failed to parse services: {e}"))?;
-    Ok(raw.into_iter().map(|s| ServiceInfo {
-        name: s.Name,
-        display: s.DisplayName,
-        status: s.StatusStr,
-        startup: s.StartStr,
-    }).collect())
+    get_services_fallback(target).await
 }
 
 #[allow(dead_code)]
@@ -420,7 +580,7 @@ pub async fn get_smart_data() -> Result<serde_json::Value, String> {
 //  NETWORK
 // ═══════════════════════════════════════════════════════════════
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AdapterInfo {
     pub name: String,
     pub status: String,
@@ -432,7 +592,165 @@ pub struct AdapterInfo {
     pub speed: String,
 }
 
-pub async fn get_network_adapters() -> Result<Vec<AdapterInfo>, String> {
+pub async fn get_network_adapters_native() -> Result<Vec<AdapterInfo>, String> {
+    use windows::Win32::NetworkManagement::IpHelper::{
+        GetAdaptersAddresses, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH
+    };
+    use windows::Win32::Networking::WinSock::{AF_UNSPEC, AF_INET, SOCKADDR_IN};
+
+    unsafe {
+        let mut bytes_needed = 15000;
+        let mut buffer = vec![0u8; bytes_needed as usize];
+
+        let flags = GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST;
+
+        let mut status = GetAdaptersAddresses(
+            AF_UNSPEC.0 as u32,
+            flags,
+            None,
+            Some(buffer.as_mut_ptr() as *mut _),
+            &mut bytes_needed,
+        );
+
+        if status == windows::Win32::Foundation::ERROR_BUFFER_OVERFLOW.0 {
+            buffer = vec![0u8; bytes_needed as usize];
+            status = GetAdaptersAddresses(
+                AF_UNSPEC.0 as u32,
+                flags,
+                None,
+                Some(buffer.as_mut_ptr() as *mut _),
+                &mut bytes_needed,
+            );
+        }
+
+        if status != windows::Win32::Foundation::NO_ERROR.0 {
+            return Err(format!("GetAdaptersAddresses failed with status {}", status));
+        }
+
+        let mut list = Vec::new();
+        let mut current_ptr = buffer.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
+
+        while !current_ptr.is_null() {
+            let adapter = &*current_ptr;
+
+            // Only care about standard and physical adapters, skip loopback (IF_TYPE_SOFTWARE_LOOPBACK = 24)
+            if adapter.IfType == 24 {
+                current_ptr = adapter.Next;
+                continue;
+            }
+
+            let name = adapter.FriendlyName.to_string().unwrap_or_default();
+
+            let status_str = match adapter.OperStatus.0 {
+                1 => "Up".to_string(),
+                2 => "Down".to_string(),
+                3 => "Testing".to_string(),
+                4 => "Unknown".to_string(),
+                5 => "Dormant".to_string(),
+                6 => "NotPresent".to_string(),
+                7 => "LowerLayerDown".to_string(),
+                _ => "Unknown".to_string(),
+            };
+
+            let mut ipv4_str = String::new();
+            let mut prefix_len = 0;
+
+            let mut unicast_ptr = adapter.FirstUnicastAddress;
+            while !unicast_ptr.is_null() {
+                let unicast = &*unicast_ptr;
+                let addr = &unicast.Address;
+                if addr.lpSockaddr.is_null() {
+                    unicast_ptr = unicast.Next;
+                    continue;
+                }
+
+                if (*addr.lpSockaddr).sa_family == AF_INET {
+                    let sock_addr_in = &*(addr.lpSockaddr as *const SOCKADDR_IN);
+                    let ip_bytes = sock_addr_in.sin_addr.S_un.S_un_b;
+                    ipv4_str = format!("{}.{}.{}.{}", ip_bytes.s_b1, ip_bytes.s_b2, ip_bytes.s_b3, ip_bytes.s_b4);
+                    prefix_len = unicast.OnLinkPrefixLength;
+                    break;
+                }
+                unicast_ptr = unicast.Next;
+            }
+
+            let mut gateway_str = String::new();
+            let mut gateway_ptr = adapter.FirstGatewayAddress;
+            while !gateway_ptr.is_null() {
+                let gateway = &*gateway_ptr;
+                let addr = &gateway.Address;
+                if addr.lpSockaddr.is_null() {
+                    gateway_ptr = gateway.Next;
+                    continue;
+                }
+
+                if (*addr.lpSockaddr).sa_family == AF_INET {
+                    let sock_addr_in = &*(addr.lpSockaddr as *const SOCKADDR_IN);
+                    let ip_bytes = sock_addr_in.sin_addr.S_un.S_un_b;
+                    gateway_str = format!("{}.{}.{}.{}", ip_bytes.s_b1, ip_bytes.s_b2, ip_bytes.s_b3, ip_bytes.s_b4);
+                    break;
+                }
+                gateway_ptr = gateway.Next;
+            }
+
+            let mut dns_ips = Vec::new();
+            let mut dns_ptr = adapter.FirstDnsServerAddress;
+            while !dns_ptr.is_null() {
+                let dns = &*dns_ptr;
+                let addr = &dns.Address;
+                if addr.lpSockaddr.is_null() {
+                    dns_ptr = dns.Next;
+                    continue;
+                }
+
+                if (*addr.lpSockaddr).sa_family == AF_INET {
+                    let sock_addr_in = &*(addr.lpSockaddr as *const SOCKADDR_IN);
+                    let ip_bytes = sock_addr_in.sin_addr.S_un.S_un_b;
+                    dns_ips.push(format!("{}.{}.{}.{}", ip_bytes.s_b1, ip_bytes.s_b2, ip_bytes.s_b3, ip_bytes.s_b4));
+                }
+                dns_ptr = dns.Next;
+            }
+            let dns_str = dns_ips.join(", ");
+
+            let mac_len = adapter.PhysicalAddressLength as usize;
+            let mac_str = if mac_len > 0 {
+                adapter.PhysicalAddress[..mac_len]
+                    .iter()
+                    .map(|b| format!("{:02X}", b))
+                    .collect::<Vec<String>>()
+                    .join("-")
+            } else {
+                String::new()
+            };
+
+            let speed_bps = adapter.TransmitLinkSpeed;
+            let speed_str = if speed_bps >= 1_000_000_000 {
+                format!("{:.1} Gbps", speed_bps as f64 / 1_000_000_000.0)
+            } else if speed_bps > 0 {
+                format!("{} Mbps", speed_bps / 1_000_000)
+            } else {
+                String::new()
+            };
+
+            list.push(AdapterInfo {
+                name,
+                status: status_str,
+                ipv4: ipv4_str.clone(),
+                subnet: if !ipv4_str.is_empty() { format!("{}/{}", ipv4_str, prefix_len) } else { String::new() },
+                gateway: gateway_str,
+                dns: dns_str,
+                mac: mac_str,
+                speed: speed_str,
+            });
+
+            current_ptr = adapter.Next;
+        }
+
+        Ok(list)
+    }
+}
+
+async fn get_network_adapters_fallback() -> Result<Vec<AdapterInfo>, String> {
     let cmd = r#"
 Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object {
     $ip = Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $_.InterfaceIndex -EA 0 | Select-Object -First 1
@@ -461,7 +779,17 @@ Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object {
         format!("[{}]", trimmed)
     };
     serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse network adapters: {e}"))
+        .map_err(|e| format!("Failed to parse network adapters fallback: {e}"))
+}
+
+pub async fn get_network_adapters() -> Result<Vec<AdapterInfo>, String> {
+    match get_network_adapters_native().await {
+        Ok(list) => Ok(list),
+        Err(e) => {
+            eprintln!("Native get_network_adapters failed, falling back: {e}");
+            get_network_adapters_fallback().await
+        }
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════

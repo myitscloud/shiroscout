@@ -443,55 +443,13 @@ async fn check_ps7() -> Result<bool, String> {
 //  SERVICE MANAGEMENT (local + remote)
 // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-struct ServiceInfo {
-    name: String,
-    display: String,
-    status: String,
-    startup: String,
-    pid: Option<u32>,
-    description: String,
-    critical: bool,
-}
+use crate::system::ServiceInfo;
 
 /// Get services from local or remote PC.
 /// When `target` is Some, uses Invoke-Command -ComputerName.
 #[tauri::command]
 async fn get_services(target: Option<String>) -> Result<Vec<ServiceInfo>, String> {
-    let cmd = r#"
-Get-CimInstance -ClassName Win32_Service | ForEach-Object {
-    $critical = $_.Name -match '^(SamSs|RpcSs|LanmanServer|LanmanWorkstation|gpsvc|Themes|Wlansvc|Dnscache|Dhcp|NlaSvc|EventLog|PlugPlay|Power|ProfSvc|Schedule|SENS|ShellHWDetection|SysMain|W32Time|Winmgmt|WdiServiceHost)'
-    [PSCustomObject]@{
-        name        = $_.Name
-        display     = $_.DisplayName
-        status      = $_.State
-        startup     = $_.StartMode
-        pid         = $_.ProcessId
-        description = if ($_.Description) { $_.Description } else { '' }
-        critical    = $critical
-    }
-} | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions {
-        target,
-        timeout_secs: Some(30),
-    };
-    let result = ps::run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-
-    if result.stdout.trim().is_empty() {
-        return Ok(vec![]);
-    }
-
-    // Handle single-object case (PS returns bare object, not array)
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-
-    serde_json::from_str::<Vec<ServiceInfo>>(&json_str)
-        .map_err(|e| format!("Failed to parse service list: {e}\nRaw output: {}", result.stdout))
+    system::get_services(target).await
 }
 
 /// Start a service on local or remote PC.
