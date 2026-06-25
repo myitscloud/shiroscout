@@ -3,11 +3,9 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::process::Stdio;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
-
-static PS_PATH: OnceLock<(String, Vec<String>)> = OnceLock::new();
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::time::timeout;
@@ -16,32 +14,32 @@ use tokio::sync::Semaphore;
 // ─── Global Limits ────────────────────────────────────────────
 
 /// Maximum number of bytes to read from PowerShell stdout/stderr.
-/// Prevents runaway output from consuming unbounded memory (issue #130).
-#[allow(dead_code)]
 pub const MAX_OUTPUT_SIZE: usize = 1_048_576; // 1 MB
 
 /// Maximum number of concurrent PowerShell executions.
-/// Prevents resource exhaustion from parallel command storms (issue #149).
-#[allow(dead_code)]
 pub const MAX_CONCURRENT_PS: usize = 4;
 
 /// Global semaphore limiting concurrent PowerShell processes.
-#[allow(dead_code)]
 static PS_SEMAPHORE: OnceLock<Arc<Semaphore>> = OnceLock::new();
 
 /// Counter of active PowerShell processes (for monitoring).
-#[allow(dead_code)]
 static ACTIVE_PS_COUNT: AtomicUsize = AtomicUsize::new(0);
 
-/// Get the current number of active PowerShell processes.
-#[allow(dead_code)]
+static PS_PATH: OnceLock<(String, Vec<String>)> = OnceLock::new();
+
+// ─── Global Rate Limiter (unified, protects every PS invocation) ──
+
+/// Minimum interval between successive PS command executions (in milliseconds).
+/// Max 10 commands/second = 100ms between each.
+const MIN_PS_INTERVAL_MS: u64 = 100;
+
+/// Timestamp (ms since program start) of the last PS command execution.
+static LAST_PS_TIME: AtomicU64 = AtomicU64::new(0);
+
 pub fn active_ps_count() -> usize {
     ACTIVE_PS_COUNT.load(Ordering::Relaxed)
 }
 
-/// Acquire a permit from the global PS semaphore.
-/// Returns a permit guard that releases when dropped.
-#[expect(dead_code)]
 pub async fn acquire_ps_permit() -> tokio::sync::OwnedSemaphorePermit {
     let semaphore = PS_SEMAPHORE.get_or_init(|| Arc::new(Semaphore::new(MAX_CONCURRENT_PS)));
     let permit = semaphore
@@ -55,24 +53,15 @@ pub async fn acquire_ps_permit() -> tokio::sync::OwnedSemaphorePermit {
 
 // ─── Output Sanitization ──────────────────────────────────────
 
-/// Patterns that indicate sensitive data in PowerShell output.
-/// Used by `sanitize_output` to redact before returning to the frontend (issue #144).
-#[allow(dead_code)]
 const SENSITIVE_PATTERNS: &[(&str, &str)] = &[
-    // Password-like values in output
     (r#"(?i)(password|passwd|pwd|secret|token|apikey|api_key)\s*[:=]\s*['"]?[^\s'"&|;]{4,}"#, "$1: ***REDACTED***"),
-    // Connection strings with embedded credentials
     (r#"(?i)(connection\s*string\s*[:=]\s*['"]?).*?(user\s*id|uid|password|pwd)\s*=\s*[^;'"]+"#, "$1$2=***REDACTED***"),
-    // Base64-encoded blobs that look like credentials (long base64 strings)
     (r#"(?i)(authorization|basic|bearer)\s+[A-Za-z0-9+/]{40,}(=*)"#, "$1 ***REDACTED***"),
 ];
 
-/// Sanitize PowerShell output by redacting sensitive patterns.
-/// Returns the sanitized string with sensitive data replaced.
 pub fn sanitize_output(output: &str) -> String {
     let mut result = output.to_string();
     for (pattern, replacement) in SENSITIVE_PATTERNS {
-        // Use regex-lite for lightweight pattern matching
         if let Ok(re) = regex_lite::Regex::new(pattern) {
             result = re.replace_all(&result, *replacement).to_string();
         }
@@ -80,8 +69,6 @@ pub fn sanitize_output(output: &str) -> String {
     result
 }
 
-/// Truncate output to MAX_OUTPUT_SIZE bytes.
-/// Returns (truncated_string, was_truncated).
 pub fn truncate_output(output: &str) -> (String, bool) {
     if output.len() <= MAX_OUTPUT_SIZE {
         (output.to_string(), false)
@@ -92,31 +79,12 @@ pub fn truncate_output(output: &str) -> (String, bool) {
     }
 }
 
-/// Maximum length for a single shell-escaped argument before truncation.
-/// PowerShell command-line has a practical limit of ~8191 chars per argument.
-#[allow(dead_code)]
 pub const MAX_SHELL_ARG_LEN: usize = 8192;
 
-/// Shell-escape a value for safe interpolation into a PowerShell command.
-///
-/// Wraps the value in single quotes and doubles any embedded single quotes
-/// (PowerShell's escaping convention: ' -> '').
-///
-/// ## Security hardening (#132):
-/// - Rejects null bytes (`\0`) — they truncate strings at the OS boundary and
-///   can be used to hide malicious suffix content.
-/// - Enforces a maximum length (`MAX_SHELL_ARG_LEN`, 8192 chars). Values
-///   exceeding this limit are truncated with a warning marker.
-/// - Single-quote wrapping prevents variable expansion (`$foo`), subexpression
-///   evaluation (`$(…)`), and command injection via backticks, semicolons,
-///   pipes, etc.
 pub fn shell_escape_single(s: &str) -> String {
-    // Reject null bytes — they truncate strings at the OS process boundary.
     if s.contains('\0') {
-        // Return a safe sentinel rather than the (possibly truncated) value.
         return "''".to_string();
     }
-    // Truncate overlong values with a visible marker.
     let value = if s.len() > MAX_SHELL_ARG_LEN {
         &s[..MAX_SHELL_ARG_LEN]
     } else {
@@ -125,9 +93,6 @@ pub fn shell_escape_single(s: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
-/// Validate that a hostname contains only safe characters.
-/// Accepts letters, digits, dots, hyphens, and underscores; max 253 chars.
-/// Used before embedding a hostname into a PowerShell Invoke-Command string.
 pub fn validate_hostname(hostname: &str) -> bool {
     if hostname.is_empty() || hostname.len() > 253 {
         return false;
@@ -137,27 +102,19 @@ pub fn validate_hostname(hostname: &str) -> bool {
         .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
 }
 
-// Patterns that are never permitted inside a PS command sent through run_ps.
-// Checked case-insensitively via to_ascii_lowercase().
 const DENYLIST: &[&str] = &[
-    // Direct invocation of script evaluation / command execution
     "invoke-expression",
     "downloadstring",
     "-encodedcommand",
     "start-bitstransfer",
-    // Alternate web client methods (bypasses DownloadString detection)
     "downloadfile",
     "downloaddata",
-    // Additional .NET-based execution vectors
     "[net.webclient]",
     "[system.net.webclient]",
     "new-object net.webclient",
-    // PowerShell alternate execution wrappers
     "start-process powershell",
     "start-process pwsh",
-    // Script block invocation (can reconstruct iex)
     "[scriptblock]::create(",
-    // .NET method invocation that bypasses naming checks
     "[reflection.assembly]",
     "::load(",
 ];
@@ -184,9 +141,6 @@ impl fmt::Display for PsError {
     }
 }
 
-/// Options for PowerShell execution.
-/// `run_as` and `elevated` have been removed — they were dead code (issue #11).
-/// Deserialize removed — PsOptions is only constructed from Rust, never from JSON (issue #26).
 #[derive(Debug, Clone)]
 pub struct PsOptions {
     pub target: Option<String>,
@@ -202,15 +156,10 @@ impl Default for PsOptions {
     }
 }
 
-/// Detect the best available PowerShell executable.
-/// Tries `pwsh.exe` (PowerShell 7.x) first, falls back to `powershell.exe` (Windows PowerShell 5.x).
-/// Returns (exe_name, args_prefix) where args_prefix is empty for pwsh or
-/// ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"] for powershell.exe.
 fn detect_powershell() -> (String, Vec<String>) {
     if let Some(cached) = PS_PATH.get() {
         return cached.clone();
     }
-    // Try pwsh.exe first (PowerShell 7.x) — it's the preferred runtime
     let pwsh_check = std::process::Command::new("pwsh.exe")
         .args(["-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"])
         .stdout(std::process::Stdio::piped())
@@ -221,8 +170,6 @@ fn detect_powershell() -> (String, Vec<String>) {
         .unwrap_or(false);
 
     let result = if pwsh_check {
-        // pwsh.exe doesn't need -ExecutionPolicy Bypass (PS7 is more permissive by default)
-        // but we keep -NoProfile and -NonInteractive for consistency
         (
             "pwsh.exe".to_string(),
             vec!["-NoProfile".to_string(), "-NonInteractive".to_string(), "-ExecutionPolicy".to_string(), "Bypass".to_string()],
@@ -252,8 +199,6 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
             command: cmd.to_string(),
         })?;
 
-    // #130: Capture OS PID before the child handle is moved into the timeout
-    // future. On timeout we use this PID to kill the orphaned process tree.
     let child_pid = child.id();
 
     let result = timeout(Duration::from_secs(timeout_secs), async {
@@ -276,7 +221,6 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
             let exit_code = status.map(|s| s.code().unwrap_or(-1)).unwrap_or(-1);
             let raw_stdout = String::from_utf8_lossy(&out).trim().to_string();
             let raw_stderr = String::from_utf8_lossy(&err).trim().to_string();
-            // #131: Apply output size truncation and sensitive data sanitization
             let (sanitized_out, _truncated_out) = truncate_output(&sanitize_output(&raw_stdout));
             let (sanitized_err, _truncated_err) = truncate_output(&sanitize_output(&raw_stderr));
             Ok(PsResult {
@@ -289,10 +233,6 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
             })
         }
         Err(_) => {
-            // #130: Kill the orphaned PowerShell process tree on timeout.
-            // tokio::time::timeout drops the future (and the Child handle)
-            // but does NOT kill the OS process — the PS process would keep
-            // running indefinitely, leaking resources.
             if let Some(pid) = child_pid {
                 let _ = std::process::Command::new("taskkill")
                     .args(["/F", "/T", "/PID", &pid.to_string()])
@@ -309,17 +249,12 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
 }
 
 pub async fn run_remote(cmd: &str, target: &str, timeout_secs: u64) -> Result<PsResult, PsError> {
-    // FIX 1: Validate hostname before embedding in PS command to prevent injection.
     if !validate_hostname(target) {
         return Err(PsError {
             message: "Invalid hostname format".to_string(),
             command: cmd.to_string(),
         });
     }
-    // Prevent ScriptBlock injection: escape any closing braces in `cmd`
-    // before embedding between the ScriptBlock { } delimiters.
-    // A single } in cmd would prematurely close the ScriptBlock and let
-    // subsequent text execute as raw PS code on the remote machine.
     let escaped_cmd = cmd.replace('}', "}}");
     let remote_cmd = format!(
         "Invoke-Command -ComputerName '{}' -ScriptBlock {{ {} }} -ErrorAction Stop",
@@ -328,8 +263,6 @@ pub async fn run_remote(cmd: &str, target: &str, timeout_secs: u64) -> Result<Ps
     run_local(&remote_cmd, timeout_secs).await
 }
 
-/// Check whether a PS command string contains a deny-listed pattern.
-/// Returns the offending pattern string if found, None otherwise.
 pub(crate) fn find_denylist_match(cmd: &str) -> Option<&'static str> {
     let lower = cmd.to_ascii_lowercase();
     for &pattern in DENYLIST {
@@ -337,8 +270,6 @@ pub(crate) fn find_denylist_match(cmd: &str) -> Option<&'static str> {
             return Some(pattern);
         }
     }
-    // "iex" must be a standalone token (not part of another word such as "index").
-    // We look for iex surrounded by non-alphanumeric boundaries.
     let iex_bytes = lower.as_bytes();
     let iex = b"iex";
     let mut i = 0usize;
@@ -356,13 +287,29 @@ pub(crate) fn find_denylist_match(cmd: &str) -> Option<&'static str> {
 }
 
 pub async fn run_ps(cmd: &str, opts: PsOptions) -> Result<PsResult, PsError> {
-    // FIX 3: Reject commands containing disallowed patterns before executing.
+    // Denylist check
     if let Some(pattern) = find_denylist_match(cmd) {
         return Err(PsError {
             message: format!("Command contains disallowed pattern: '{}'", pattern),
             command: cmd.to_string(),
         });
     }
+
+    // Global rate limit: max 10 PS invocations per second
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    let last_ms = LAST_PS_TIME.load(Ordering::Acquire);
+    
+    if now_ms.saturating_sub(last_ms) < MIN_PS_INTERVAL_MS {
+        return Err(PsError {
+            message: format!("Rate limit exceeded. Please wait {}ms between commands.", MIN_PS_INTERVAL_MS),
+            command: cmd.to_string(),
+        });
+    }
+    
+    LAST_PS_TIME.store(now_ms, Ordering::Release);
 
     let timeout_secs = opts.timeout_secs.unwrap_or(60);
     match &opts.target {
@@ -374,14 +321,7 @@ pub async fn run_ps(cmd: &str, opts: PsOptions) -> Result<PsResult, PsError> {
     }
 }
 
-/// Ping a host and return latency in ms. Returns None if unreachable.
-/// Tries ICMP first; falls back to TCP/445 (SMB) when ICMP is blocked by a firewall.
-///
-/// Security: returns `None` immediately without spawning PowerShell if the
-/// hostname fails `validate_hostname`. This prevents a malicious hostname
-/// (e.g. `host;Stop-Computer -Force`) from reaching the PS interpolation below.
 pub async fn ping_host(host: &str) -> Option<u64> {
-    // Security gate: never reach PowerShell with an unvalidated hostname.
     if !validate_hostname(host) {
         return None;
     }
@@ -392,7 +332,6 @@ pub async fn ping_host(host: &str) -> Option<u64> {
     if ($result.Status -eq 'Success') {{
         $result.RoundtripTime
     }} else {{
-        # ICMP blocked — TCP fallback on port 445 (SMB, always open on Windows)
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         $tcp = New-Object System.Net.Sockets.TcpClient
         try {{
@@ -423,8 +362,6 @@ mod tests {
     use super::*;
     #[allow(dead_code)]
 
-    // ── PsOptions struct tests ────────────────────────────────────
-
     #[test]
     fn ps_options_explicit_timeout() {
         let opts = PsOptions { target: None, timeout_secs: Some(30) };
@@ -434,7 +371,6 @@ mod tests {
 
     #[test]
     fn ps_options_none_fields_allowed() {
-        // PsOptions is only constructed from Rust (not JSON), so both fields can be None.
         let opts = PsOptions { target: None, timeout_secs: None };
         assert!(opts.target.is_none());
         assert!(opts.timeout_secs.is_none());
@@ -442,7 +378,6 @@ mod tests {
 
     #[test]
     fn ps_options_default_timeout_is_60() {
-        // Default impl sets timeout_secs to Some(60), target to None (issue #26).
         let opts = PsOptions::default();
         assert_eq!(opts.timeout_secs, Some(60));
         assert!(opts.target.is_none());
@@ -465,8 +400,6 @@ mod tests {
         assert_eq!(cloned.target, opts.target);
         assert_eq!(cloned.timeout_secs, opts.timeout_secs);
     }
-
-    // ── PsResult / PsError field tests ───────────────────────────
 
     #[test]
     fn ps_result_success_flag_reflects_zero_exit_code() {
@@ -521,8 +454,6 @@ mod tests {
         assert_eq!(cloned.exit_code, r.exit_code);
     }
 
-    // ── validate_hostname tests ───────────────────────────────────
-
     #[test]
     fn hostname_valid_simple() {
         assert!(validate_hostname("DESKTOP-ABC123"));
@@ -570,8 +501,6 @@ mod tests {
         assert!(validate_hostname(&exactly_253));
     }
 
-    // ── find_denylist_match tests ─────────────────────────────────
-
     #[test]
     fn denylist_blocks_invoke_expression() {
         assert!(find_denylist_match("Invoke-Expression $x").is_some());
@@ -605,7 +534,6 @@ mod tests {
 
     #[test]
     fn denylist_allows_iex_inside_word() {
-        // "index", "regex", "complex" all contain "iex" as a substring — must pass.
         assert!(find_denylist_match("Get-Content index.txt").is_none());
         assert!(find_denylist_match("Select-String -Pattern regex").is_none());
     }
@@ -615,15 +543,6 @@ mod tests {
         assert!(find_denylist_match("Get-Process -Name notepad").is_none());
         assert!(find_denylist_match("Restart-Service -Name Spooler").is_none());
     }
-
-    // ═══════════════════════════════════════════════════════════════
-    //  Issue #71 — comprehensive validate_hostname injection coverage
-    // ═══════════════════════════════════════════════════════════════
-    //
-    // The existing tests above exercise the obvious cases. The block
-    // below pins every individual shell-special character so a future
-    // refactor that loosens the allowlist (even by one character) is
-    // immediately caught by CI.
 
     fn assert_injection_char_rejected(c: char) {
         let host = format!("host{c}evil");
@@ -654,7 +573,6 @@ mod tests {
     #[test] fn hostname_rejects_at_sign() { assert_injection_char_rejected('@'); }
     #[test] fn hostname_rejects_exclamation() { assert_injection_char_rejected('!'); }
 
-    // Realistic injection payloads — the kind of strings an attacker would actually try.
     #[test]
     fn hostname_rejects_rm_rf_injection() {
         assert!(!validate_hostname("server;rm -rf /"));
@@ -673,12 +591,10 @@ mod tests {
     }
     #[test]
     fn hostname_rejects_backtick_escape() {
-        // Backtick is PowerShell's escape/line-continuation character.
         assert!(!validate_hostname("host`nmalicious"));
     }
     #[test]
     fn hostname_rejects_forward_path_traversal() {
-        // Contains '/', which is not in the allowlist.
         assert!(!validate_hostname("../etc/passwd"));
     }
     #[test]
@@ -686,17 +602,8 @@ mod tests {
         assert!(!validate_hostname(r"..\Windows\system32"));
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    //  Issue #72 — ping_host() must never reach PS with malicious host
-    // ═══════════════════════════════════════════════════════════════
-    //
-    // ping_host returns None on validation failure without spawning PS.
-    // These run against tokio and complete instantly because no process
-    // is launched.
-
     #[tokio::test]
     async fn ping_host_returns_none_for_semicolon_injection() {
-        // Would be "server;Stop-Computer -Force" if it reached PS — must not.
         assert!(ping_host("server;Stop-Computer -Force").await.is_none());
     }
 
