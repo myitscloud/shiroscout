@@ -176,10 +176,40 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 let _ = app.emit("notification", "Opening settings");
             }
 
-            // ── Network Info: shows the same mini popup as the navbar button ──
+            // ── Network Info: shows system info as tray notifications ──
             "network_info" => {
-                let _ = app.emit("ss:show-network-popover", "");
-                let _ = app.emit("notification", "Opening Network Info");
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let opts = crate::PsOptions {
+                        target: None,
+                        timeout_secs: Some(10),
+                    };
+                    let cmd = r#"
+                        $ErrorActionPreference = 'Stop'
+                        $os = Get-CimInstance Win32_OperatingSystem
+                        $cs = Get-CimInstance Win32_ComputerSystem
+                        $net = Get-CimInstance Win32_NetworkAdapterConfiguration |
+                            Where-Object { $_.IPEnabled -eq $true -and $_.DefaultIPGateway -ne $null } |
+                            Select-Object -First 1
+                        $dns = if ($net.DNSServerSearchOrder) { $net.DNSServerSearchOrder -join ', ' } else { 'N/A' }
+                        $disk = Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' |
+                            Select-Object DeviceID, @{N='SizeGB';E={[math]::Round($_.Size/1GB,1)}}, @{N='FreeGB';E={[math]::Round($_.FreeSpace/1GB,1)}}
+                        $diskStr = ($disk | ForEach-Object { "$($_.DeviceID): $($_.FreeGB)/$($_.SizeGB) GB" }) -join ' | '
+                        $line1 = "PC: $($cs.Name)  |  OS: $($os.Caption)"
+                        $line2 = "IP: $(if($net.IPAddress){$net.IPAddress[0]}else{'N/A'})  |  DNS: $dns"
+                        $line3 = "Gateway: $(if($net.DefaultIPGateway){$net.DefaultIPGateway[0]}else{'N/A'})  |  MAC: $(if($net.MacAddress){$net.MacAddress}else{'N/A'})"
+                        $line4 = "RAM: $([math]::Round($cs.TotalPhysicalMemory/1GB,1)) GB  |  Disks: $diskStr"
+                        "$line1`n$line2`n$line3`n$line4"
+                    "#;
+                    match crate::ps::run_ps(cmd, opts).await {
+                        Ok(r) if r.success => {
+                            let _ = app.emit("notification", &format!("{}", r.stdout.trim()));
+                        }
+                        _ => {
+                            let _ = app.emit("notification", "Network Info: <unavailable>");
+                        }
+                    }
+                });
             }
 
             // ── About this PC: emits PC hardware summary ─────────

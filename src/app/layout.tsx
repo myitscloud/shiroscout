@@ -11,7 +11,6 @@ import { useShortcuts } from "@/hooks/shortcutsRegistry";
 import { useCommandPalette } from "@/hooks/useCommandPalette";
 import { ActivityLogBar } from "./activity-log-bar";
 import { ShiroNavbar } from "./navbar";
-import { NetworkPopover } from "./navbar/NetworkPopover";
 import { ShiroSidenav } from "./sidenav";
 import { TerminalPanel } from "./terminal-panel";
 
@@ -24,7 +23,6 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
   const [logExpanded, setLogExpanded] = useState(false);
   const [termExpanded, setTermExpanded] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [trayNetPopover, setTrayNetPopover] = useState(false);
 
   const togglePalette = useCallback(() => setPaletteOpen((p) => !p), []);
 
@@ -32,7 +30,7 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
     setTermExpanded((prev) => {
       const next = !prev;
       if (next) {
-        setLogExpanded(false); // Collapses Activity Log when Terminal is expanded
+        setLogExpanded(false);
       }
       return next;
     });
@@ -42,7 +40,7 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
     setLogExpanded((prev) => {
       const next = !prev;
       if (next) {
-        setTermExpanded(false); // Collapses Terminal when Activity Log is expanded
+        setTermExpanded(false);
       }
       return next;
     });
@@ -61,7 +59,6 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
   useEffect(() => {
     let unlistenNotification: (() => void) | undefined;
     let unlistenNavigate: (() => void) | undefined;
-    let unlistenNetPopover: (() => void) | undefined;
 
     const setupListeners = async () => {
       unlistenNotification = await listen<string>("notification", (event) => {
@@ -73,16 +70,12 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
           navigate(path);
         }
       });
-      unlistenNetPopover = await listen<string>("ss:show-network-popover", () => {
-        setTrayNetPopover(true);
-      });
     };
     setupListeners();
 
     return () => {
       unlistenNotification?.();
       unlistenNavigate?.();
-      unlistenNetPopover?.();
     };
   }, [toast, navigate]);
 
@@ -138,26 +131,6 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
       {/* Screen Capture & Annotation Overlay */}
       <ScreenCaptureOverlay />
 
-      {/* Tray → Network Info popover (centered overlay) */}
-      {trayNetPopover && (
-        <div
-          onClick={() => setTrayNetPopover(false)}
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 99999,
-            background: "rgba(0,0,0,0.5)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <div style={{ position: "relative" }} onClick={(e) => e.stopPropagation()}>
-            <NetworkPopover onClose={() => setTrayNetPopover(false)} />
-          </div>
-        </div>
-      )}
-
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-background pt-2">
         {/* Command Palette overlay (⌘+K) */}
         <CommandPalette
@@ -171,7 +144,7 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
         {/* Target Bar — persistent hostname/discovery bar */}
         <TargetBar />
 
-        {/* Main Content Area — with explicit minHeight: 0 to allow proper shrinking when bottom panels expand */}
+        {/* Main Content Area */}
         <div
           className="flex flex-1 overflow-hidden"
           style={{ minHeight: 0 }}
@@ -179,7 +152,7 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
           {/* Left Sidenav */}
           <ShiroSidenav />
 
-          {/* Center Content Wrapper (keeps floating actions visible and non-scrolling) */}
+          {/* Center Content Wrapper */}
           <div className="relative flex-1 overflow-hidden">
             <main
               className="h-full w-full overflow-auto bg-background p-4"
@@ -188,15 +161,15 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
               {children}
             </main>
 
-            {/* Quick Actions Toolbar (Shift+Q) — absolute positioned inside center viewport */}
+            {/* Quick Actions Toolbar (Shift+Q) */}
             <QuickActionsToolbar />
           </div>
         </div>
 
-        {/* Bottom Terminal Panel — full PS command output, full-width at the bottom with proper flex shrink */}
+        {/* Bottom Terminal Panel */}
         <TerminalPanel expanded={termExpanded} onToggle={toggleTerm} />
 
-        {/* Bottom Activity Log — status messages, full-width at the bottom with proper flex shrink */}
+        {/* Bottom Activity Log */}
         <ActivityLogBar expanded={logExpanded} onToggle={toggleLog} />
       </div>
     </TargetProvider>
