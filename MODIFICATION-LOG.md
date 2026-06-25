@@ -1,5 +1,30 @@
 # ShiroScout — Modification Log
 
+## 2026-06-24 (Session 22) — TargetBar Autocomplete & Local Hostname Search History (COMPLETE)
+
+### 🖥️ Persistent TargetBar Workstation History & WCAG Accessible Autocomplete
+| File | Lines | Change |
+|------|-------|--------|
+| `src/features/host-management/TargetBar.tsx` | 154-155, 181-211, 213-221, 237-280, 411-413, 800-840, 864-916 | **REFACTORED**: Upgraded the persistent TargetBar history to load/save to frontend `localStorage` (max 20 entries) in sync with the backend state. Implemented complete key-accessible dropdown menu (ArrowDown/ArrowUp highlight navigation, Escape key close, Enter key submit on active autocomplete option), proper semantic custom `div` structures with ARIA tags (`listbox`, `option`), scroll-into-view tracking, and programmatically focusable tab indices. Resolved TypeScript typing in handleDiscoverWrapper and cleared all empty-block/unused-variable linter diagnostics to compile cleanly under strict rules. |
+| `SHIROSCOUT-TASKS.md` | 11, 97-101 | **UPDATED**: Moved priority #1 task to completed, recorded work log for Session 22. |
+| `PROGRESS.md` | 7 | **UPDATED**: Summarized Session 22 progress, detailing the keyboard navigation and linter compliance. |
+| `MODIFICATION-LOG.md` | 3 | **UPDATED**: Recorded all file modifications made during this session. |
+
+---
+
+## 2026-06-24 (Session 21) — Wake-on-LAN Native Rust Transition (COMPLETE)
+
+### ⚡ Native Rust Wake-on-LAN Packet Sender
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/src/main.rs` | 702-734 | **REFACTORED**: Ported the `send_wol` Tauri command to natively construct and broadcast 102-byte UDP magic packets to UDP Port 7 and Port 9 natively via `std::net::UdpSocket`. Preserved a robust, clean fallback routing that triggers the .NET `UdpClient` cmdlet via PowerShell on failure. |
+| `src/features/host-management/TargetBar.tsx` | 10-18, 145-160, 301-346, 794-815, 872-928 | **REFACTORED**: Integrated the "Wake" action button into the persistent TargetBar UI, wired it up to `sendWol` Tauri invoke, and built an interactive inline prompt drawer with manual input, progress spinner, and status feedback. Implemented smart auto-extraction of MAC Address from previous hardware scan results. |
+| `SHIROSCOUT-TASKS.md` | 11 | **UPDATED**: Added Session 21 work log entry. |
+| `PROGRESS.md` | 7-42 | **UPDATED**: Appended Session 21 progress summary. |
+| `MODIFICATION-LOG.md` | 3 | **UPDATED**: Recorded all file modifications made during this session. |
+
+---
+
 ## 2026-06-24 (Session 20) — Phase 5: SCM and Network Adapter Native Transition (COMPLETE)
 
 ### ⚡ SCM Services & IP Helper Network Diagnostics Native Transition

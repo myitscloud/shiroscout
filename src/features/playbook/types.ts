@@ -51,7 +51,7 @@ export interface PlaybookSummary {
   name: string;
   description: string;
   category: string;
-  steps: number;
+  steps: PlaybookStep[];
   timeoutSecs: number;
   requiresTarget: boolean;
 }

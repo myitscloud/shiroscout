@@ -708,11 +708,129 @@ $uptime = try { $os = Get-CimInstance Win32_OperatingSystem; ((Get-Date)-$os.Las
     }
 }
 
+/// 21. Security & Hardening Remediation — LLMNR, NetBIOS, Defender Real-Time, UAC registry settings
+fn playbook_security_hardening_remediation() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "security-hardening-remediation".to_string(),
+        name: "Security & Hardening Remediation".to_string(),
+        description: "Apply critical system security hardening: disable LLMNR & NetBIOS, enforce Windows Defender real-time protection, and configure secure UAC policies".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 60,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("disable-llmnr", "Disable LLMNR & NetBIOS", "Modify registry to disable LLMNR and NetBIOS over TCP/IP to prevent spoofing name resolution attacks",
+                r#"$ErrorActionPreference = 'Stop'
+# Disable LLMNR
+$llmnrPath = 'HKLM:\Software\Policies\Microsoft\Windows NT\DNSClient'
+if (-not (Test-Path $llmnrPath)) { New-Item $llmnrPath -Force | Out-Null }
+Set-ItemProperty -Path $llmnrPath -Name 'EnableMulticast' -Value 0 -Force
+# Disable NetBIOS on all adapters
+$regPath = 'HKLM:\System\CurrentControlSet\Services\NetBT\Parameters\Interfaces'
+Get-ChildItem $regPath | ForEach-Object {
+    Set-ItemProperty -Path $_.PSPath -Name 'NetbiosOptions' -Value 2 -Force
+}
+[PSCustomObject]@{ llmnrDisabled = $true; netbiosDisabled = $true } | ConvertTo-Json -Compress"#, true, Some(15)),
+            ps_step("enable-defender", "Enforce Defender Protection", "Enable Windows Defender Real-Time, Behavior Monitoring, and Script Scanning",
+                r#"$ErrorActionPreference = 'Stop'
+Set-MpPreference -DisableRealtimeMonitoring $false -EA SilentlyContinue
+Set-MpPreference -DisableBehaviorMonitoring $false -EA SilentlyContinue
+Set-MpPreference -DisableScriptScanning $false -EA SilentlyContinue
+$status = Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, BehaviorMonitorEnabled
+$status | ConvertTo-Json -Compress"#, true, Some(15)),
+            ps_step("harden-uac", "Configure Secure UAC Policy", "Harden User Account Control (UAC) registry values to prevent silent admin bypasses",
+                r#"$ErrorActionPreference = 'Stop'
+$uacPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+Set-ItemProperty -Path $uacPath -Name 'ConsentPromptBehaviorAdmin' -Value 2 -Force
+Set-ItemProperty -Path $uacPath -Name 'PromptOnSecureDesktop' -Value 1 -Force
+Set-ItemProperty -Path $uacPath -Name 'EnableLUA' -Value 1 -Force
+[PSCustomObject]@{ uacHardened = $true; uacPath = $uacPath } | ConvertTo-Json -Compress"#, true, Some(15)),
+        ],
+    }
+}
+
+/// 22. System Optimization & Bloatware Cleanup — Clear update cache, disable diagnostic telemetry, clean startup
+fn playbook_system_optimization_cleanup() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "system-optimization-cleanup".to_string(),
+        name: "System Optimization & Cleanup".to_string(),
+        description: "Maximize OS performance: clear delivery optimization cache, disable telemetry feedback diagnostic data, and optimize system startup impact".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 90,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("clear-delivery-opt", "Clear Delivery Optimization", "Purge Delivery Optimization cache directory storing gigabytes of P2P update files",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$svc = Get-Service doSvc -EA SilentlyContinue
+if ($svc -and $svc.Status -eq 'Running') { Stop-Service doSvc -Force -EA SilentlyContinue }
+$doPath = "$env:SystemDrive\ProgramData\Microsoft\Network\Downloader"
+if (Test-Path $doPath) { Remove-Item "$doPath\*" -Recurse -Force -EA SilentlyContinue }
+if ($svc) { Start-Service doSvc -EA SilentlyContinue }
+[PSCustomObject]@{ cleared = $true; cachePath = $doPath } | ConvertTo-Json -Compress"#, true, Some(20)),
+            ps_step("disable-telemetry", "Disable Windows Telemetry", "Disable Diagnostic Data/Telemetry collectors and diagnostic log shipping keys",
+                r#"$ErrorActionPreference = 'Stop'
+$telemetryPath = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'
+if (-not (Test-Path $telemetryPath)) { New-Item $telemetryPath -Force | Out-Null }
+Set-ItemProperty -Path $telemetryPath -Name 'AllowTelemetry' -Value 0 -Force
+Get-Service DiagTrack,dmwappushservice -EA SilentlyContinue | Stop-Service -Force -EA SilentlyContinue
+Get-Service DiagTrack,dmwappushservice -EA SilentlyContinue | Set-Service -StartupType Disabled -EA SilentlyContinue
+[PSCustomObject]@{ telemetryDisabled = $true; diagTrackStopped = $true } | ConvertTo-Json -Compress"#, true, Some(15)),
+            ps_step("optimize-dns-cache", "Optimize DNS Cache Settings", "Tune DNS cache ttl and negative response caching registry settings",
+                r#"$ErrorActionPreference = 'Stop'
+$dnsPath = 'HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters'
+if (-not (Test-Path $dnsPath)) { New-Item $dnsPath -Force | Out-Null }
+Set-ItemProperty -Path $dnsPath -Name 'MaxCacheTtl' -Value 86400 -Force
+Set-ItemProperty -Path $dnsPath -Name 'MaxNegativeCacheTtl' -Value 5 -Force
+[PSCustomObject]@{ dnsCacheOptimized = $true } | ConvertTo-Json -Compress"#, true, Some(15)),
+        ],
+    }
+}
+
+/// 23. Domain Trust Secure Channel Repair — Verify and repair domain secure channel, time re-sync, GPO update
+fn playbook_domain_trust_repair() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "domain-trust-repair".to_string(),
+        name: "Domain Trust & Time Repair".to_string(),
+        description: "Fix domain join issues: verify and repair Active Directory secure channel, synchronize clock with DC, and force Group Policy update".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 60,
+        requires_target: true,
+        output_schema: None,
+        steps: vec![
+            ps_step("test-secure-channel", "Test Domain Secure Channel", "Verify secure channel connection state with Active Directory Domain Controller",
+                r#"$ErrorActionPreference = 'Stop'
+$sc = Test-ComputerSecureChannel -Detailed
+[PSCustomObject]@{ secureChannelOk = $sc.ConnectionStatus; dcName = $sc.RespondingDC } | ConvertTo-Json -Compress"#, true, Some(15)),
+            ps_step("sync-domain-time", "Domain Controller Time Sync", "Sync workstation system clock with Active Directory Domain Controller to prevent Kerberos failures",
+                r#"$ErrorActionPreference = 'Stop'
+w32tm /config /syncfromflags:domhier /update | Out-Null
+w32tm /resync /force | Out-Null
+$time = w32tm /query /status
+$offset = if ($time -match 'Phase Offset: ([\d.-]+)s') { $Matches[1] } else { '0' }
+[PSCustomObject]@{ timeSyncOk = $true; phaseOffsetSeconds = $offset } | ConvertTo-Json -Compress"#, true, Some(20)),
+            ps_step("repair-secure-channel", "Repair Secure Channel (If Needed)", "Attempt to repair secure channel trust relation if previously tested as broken",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$sc = Test-ComputerSecureChannel
+if (-not $sc) {
+    $repaired = Test-ComputerSecureChannel -Repair
+    [PSCustomObject]@{ secureChannelRepaired = $repaired; status = if($repaired){'Repaired'}else{'RepairFailed'} } | ConvertTo-Json -Compress
+} else {
+    [PSCustomObject]@{ secureChannelRepaired = $false; status = 'Secure channel already healthy' } | ConvertTo-Json -Compress
+}"#, true, Some(15)),
+            ps_step("force-gpupdate", "Force Group Policy Update", "Apply latest group policies immediately from the DC using gpupdate /force",
+                r#"$ErrorActionPreference = 'Stop'
+gpupdate /force /wait:15 | Out-Null
+[PSCustomObject]@{ gpUpdateOk = $true; message = 'Policy update applied successfully' } | ConvertTo-Json -Compress"#, true, Some(20)),
+        ],
+    }
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  REGISTRY — Full Playbook Catalog
 // ═══════════════════════════════════════════════════════════════
 
-/// Returns the complete catalog of all 20 playbook definitions.
+/// Returns the complete catalog of all 23 playbook definitions.
 pub fn get_all_playbooks() -> Vec<PlaybookDefinition> {
     vec![
         // Diagnostic (10)
@@ -738,6 +856,10 @@ pub fn get_all_playbooks() -> Vec<PlaybookDefinition> {
         playbook_application_crash_triage(),
         playbook_logon_issues_triage(),
         playbook_bsod_analysis(),
+        // Remediation (3)
+        playbook_security_hardening_remediation(),
+        playbook_system_optimization_cleanup(),
+        playbook_domain_trust_repair(),
     ]
 }
 

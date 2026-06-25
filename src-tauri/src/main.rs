@@ -706,11 +706,47 @@ async fn send_wol(state: tauri::State<'_, AppState>, mac_address: String) -> Res
         return Err("MAC address must not be empty".to_string());
     }
     // Basic MAC format validation: 12 hex digits, optionally separated by : or -
-    let clean = mac.replace([':', '-'], "");
+    let clean = mac.replace([':', '-'], "").to_uppercase();
     if clean.len() != 12 || !clean.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(format!("Invalid MAC address format: '{mac}'. Expected 12 hex digits (e.g. AA:BB:CC:DD:EE:FF)"));
     }
-    // Split into 6 bytes and broadcast via .NET UdpClient
+
+    // ─── Native Rust WoL Magic Packet Sender (Primary) ───
+    let mut mac_bytes = [0u8; 6];
+    for i in 0..6 {
+        mac_bytes[i] = u8::from_str_radix(&clean[i * 2..i * 2 + 2], 16)
+            .map_err(|e| format!("Invalid MAC byte parse: {e}"))?;
+    }
+
+    let mut packet = [0u8; 102];
+    packet[0..6].copy_from_slice(&[0xFF; 6]);
+    for i in 0..16 {
+        packet[6 + i * 6..12 + i * 6].copy_from_slice(&mac_bytes);
+    }
+
+    // Try native broadcast via UDP socket
+    match std::net::UdpSocket::bind("0.0.0.0:0") {
+        Ok(socket) => {
+            if let Ok(()) = socket.set_broadcast(true) {
+                let mut sent_any = false;
+                // Send to UDP port 9 (standard)
+                if socket.send_to(&packet, "255.255.255.255:9").is_ok() {
+                    sent_any = true;
+                }
+                // Send to UDP port 7 (alternate)
+                if socket.send_to(&packet, "255.255.255.255:7").is_ok() {
+                    sent_any = true;
+                }
+                
+                if sent_any {
+                    return Ok(format!("Wake-on-LAN magic packet sent natively to {clean} (Ports 7, 9)"));
+                }
+            }
+        }
+        Err(_) => {} // Fall through to PowerShell fallback if socket setup fails
+    }
+
+    // ─── PowerShell Fallback (Backup) ───
     let cmd = format!(
         r#"
 $mac = '{mac}'.Replace(':','').Replace('-','')
@@ -722,7 +758,8 @@ $udp.Connect([System.Net.IPAddress]::Broadcast, 9)
 $udp.Send($packet, $packet.Length)
 $udp.Close()
 "Wake-on-LAN packet sent to {mac}"
-"#
+"#,
+        mac = clean
     );
     let opts = PsOptions { target: None, timeout_secs: Some(10) };
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;

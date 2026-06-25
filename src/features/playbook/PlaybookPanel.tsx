@@ -68,6 +68,8 @@ function PlaybookCard({
   onRun: (id: string) => void;
   running: boolean;
 }) {
+  const [expanded, setExpanded] = useState(false);
+
   return (
     <Card
       sx={{
@@ -109,17 +111,80 @@ function PlaybookCard({
         />
       </Box>
 
-      <Box sx={{ display: "flex", gap: 2, alignItems: "center" }}>
-        <Typography sx={{ color: "#8b949e", fontSize: 11 }}>
-          {pb.steps} step{pb.steps !== 1 ? "s" : ""}
-        </Typography>
-        <Typography sx={{ color: "#8b949e", fontSize: 11 }}>
-          ~{pb.timeoutSecs}s
-        </Typography>
-        {pb.requiresTarget && (
-          <Chip label="Remote" size="small" sx={{ fontSize: 10, color: "#58a6ff", bgcolor: "#58a6ff18", border: "1px solid #58a6ff40", borderRadius: 1, height: 20 }} />
-        )}
+      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <Box sx={{ display: "flex", gap: 2, alignItems: "center" }}>
+          <Typography sx={{ color: "#8b949e", fontSize: 11 }}>
+            {pb.steps.length} step{pb.steps.length !== 1 ? "s" : ""}
+          </Typography>
+          <Typography sx={{ color: "#8b949e", fontSize: 11 }}>
+            ~{pb.timeoutSecs}s
+          </Typography>
+          {pb.requiresTarget && (
+            <Chip label="Remote" size="small" sx={{ fontSize: 10, color: "#58a6ff", bgcolor: "#58a6ff18", border: "1px solid #58a6ff40", borderRadius: 1, height: 20 }} />
+          )}
+        </Box>
+        <Button
+          size="small"
+          onClick={() => setExpanded(!expanded)}
+          sx={{
+            color: "#8b949e",
+            fontSize: 11,
+            textTransform: "none",
+            minWidth: 0,
+            p: 0,
+            "&:hover": { color: "#58a6ff" },
+          }}
+        >
+          {expanded ? "Hide Steps ▲" : "Preview Steps ▼"}
+        </Button>
       </Box>
+
+      {expanded && (
+        <Box
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 1.25,
+            bgcolor: "#0d1117",
+            p: 1.5,
+            borderRadius: 1,
+            border: "1px solid #30363d",
+            mt: 0.5,
+            maxHeight: 250,
+            overflowY: "auto",
+          }}
+        >
+          {pb.steps.map((step, i) => (
+            <Box key={step.id} sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
+              <Typography sx={{ color: "#e5e5e6", fontSize: 12, fontWeight: 600 }}>
+                {i + 1}. {step.name}
+              </Typography>
+              <Typography sx={{ color: "#8b949e", fontSize: 11, lineHeight: 1.4 }}>
+                {step.description}
+              </Typography>
+              <Typography
+                component="pre"
+                sx={{
+                  margin: 0,
+                  p: 1,
+                  bgcolor: "#161b22",
+                  border: "1px solid #21262d",
+                  borderRadius: 0.5,
+                  color: "#79c0ff",
+                  fontSize: 10,
+                  fontFamily: "monospace",
+                  whiteSpace: "pre-wrap",
+                  wordBreak: "break-all",
+                  maxHeight: 120,
+                  overflowY: "auto",
+                }}
+              >
+                {step.command}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+      )}
 
       <Button
         variant="outlined"

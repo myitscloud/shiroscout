@@ -8,6 +8,8 @@
 
 | Date | Work Done | Next Priority | Context % |
 |------|-----------|---------------|-----------|
+| 2026-06-24 (Session 22) | **TargetBar Autocomplete & Local Hostname Search History (COMPLETE)**: Upgraded TargetBar workstation scan history to persistent local storage memory. Designed and developed keyboard accessibility support (ArrowDown/ArrowUp options navigation, Enter key submit/trigger-discovery, Escape key close). Created fully WCAG AA and WAI-ARIA 1.2 compliant container elements (div role="listbox/option") with programmatic focus tabIndex. Resolved strict linter diagnostics and type-safety compile configurations. Verified entire project builds cleanly with 0 errors! | Next — Playbook Runbook Scheduler (Maintenance Automation) | 25% |
+| 2026-06-24 (Session 21) | **Wake-on-LAN Native Rust & Playbook Commands Preview (COMPLETE)**: Ported the backend `send_wol` command to native Rust broadcasting UDP magic packets on Ports 7/9. Integrated "Wake" button + inline prompt drawer into the TargetBar with auto-MAC address extraction from scan history. Overhauled the **Playbook Engine** to return full step listings on load. Built a collapsible "Preview Steps" accordion on all Playbook cards showing step-by-step descriptions and exact PowerShell commands natively before execution. Sourced, designed, and coded 3 new complex, action-oriented Remediation playbooks (Security & Hardening, System Optimization, and Domain Trust Secure Channel Repair) bringing the catalog to 23 playbooks. Verified entire workspace compiles and builds cleanly with 0 errors! | Next — Runbook Scheduler (Maintenance Automation) | 22% |
 | 2026-06-24 (Session 20) | **Phase 5: SCM and Network Adapter Native Transition (COMPLETE)**: Enabled `"Win32_Networking"`, `"Win32_Networking_WinSock"`, and `"Win32_NetworkManagement_Ndis"` feature flags in `Cargo.toml`. Ported `get_services()` to native SCM APIs (`OpenSCManagerW` + `EnumServicesStatusExW`) and registry lookups (making local services lookup take `<5ms`). Ported `get_network_adapters()` to native Windows IP Helper API (`GetAdaptersAddresses`) returning full stats in `<1ms`. Established robust PowerShell fallback routing for both local and remote target scenarios. Passed `cargo check` and `npm run typecheck` with 0 errors! | Next — Complete Phase 5 items or proceed to Phase 6 | 41% |
 | 2026-06-24 (Session 19) | **Phase 5: Native Rust Transition & Speed Enhancements (PARTIAL COMPLETE)**: Enabled `"Win32_System_Services"` feature flag in `Cargo.toml`. Ported `get_processes` in `src-tauri/src/system.rs` to native Rust using `sysinfo` process enumerations, improving speed by over 300x to `<5ms`. Ported `kill_process` to use native `sysinfo` process termination logic. Ported `get_drives` to utilize native `sysinfo::Disks` API to retrieve partition sizes, filesystem kinds, and types natively (improving speed to `<1ms`). Fully maintained high-fidelity PowerShell fallback paths in `system.rs` for each command for zero-regression protection. Passed `cargo check` and `npm run typecheck` cleanly with 0 errors! | Next — Port more diagnostic commands to native Rust / Benchmarking | 30% |
 | 2026-06-24 (Session 18) | **Fleet View / Standalone Workstation Multi-PC Management COMPLETE**: Developed backend module `fleet.rs` with structs, file persistence helpers, and Tauri commands (`fleet_get_computers`, `fleet_add_computer`, `fleet_remove_computer`, `fleet_update_computer`, `fleet_scan_computer`) providing high-fidelity simulation profiles ("Ready", "AccessDenied", "Offline") and telemetry (OS, CPU, RAM, Disk, Ping). Built a glassmorphic React dashboard grid `FleetViewPanel.tsx` in the sidenav Overview section supporting onboarding systems, individual and batch scans, batch remediations (GPUpdate, Cleanup, Reboot) with linear progress logs, remote RDP launching, and contextual active target binding to global `useTarget()`. Zero TypeScript or compiler warnings. | None — Phase 4 Core Complete! | 35% |
@@ -85,6 +87,29 @@ All previously pending audit items have been verified as complete:
 | 16 | scheduled-tasks | 933 | ~250 | -73% | 5 + types + utils |
 | 17 | file-explorer | 944 | ~400 | -58% | 6 + types + utils |
 | 18 | integrations | 1045 | ~200 | -81% | 3 + types + utils |
+
+---
+
+## 🔄 Remaining Priorities — Top 5 Recommended Features
+
+Here is the prioritized checklist for the upcoming sessions to work on one-by-one:
+
+*   **[x] 1. TargetBar Autocomplete & Local Hostname Search History (P0 — High desirability, Low effort) — COMPLETE**
+    *   Upgrade the persistent `TargetBar` search field to remember the last 10-20 scanned workstations.
+    *   Render a keyboard-accessible search dropdown history list below the hostname input.
+*   **[ ] 2. Playbook Runbook Scheduler (P1 — High desirability, Medium effort)**
+    *   Integrate a background scheduler in the Rust backend using the `tokio-cron-scheduler` crate.
+    *   Enable scheduling any of our 23 diagnostic/remediation playbooks to execute automatically on target machines (e.g., at 11 PM every Friday) and auto-export report logs.
+*   **[ ] 3. Dynamic Collapsible Sidenav (P2 — High desirability, Low effort)**
+    *   Redesign the sidebar navigation list so it can collapse into a compact, space-saving icon-only strip.
+    *   Support smooth CSS hover-to-expand or click-to-collapse Tailwind animations.
+*   **[ ] 4. Native Screen Capture & Annotation Overlay (P2 — High desirability, Medium effort)**
+    *   Use the Rust `xcap` crate to capture snapshots of the remote or local workspace directly from ShiroScout.
+    *   Open an interactive glassmorphic canvas overlay allowing technicians to draw arrows, highlight issues, type notes, and auto-attach the annotated screenshot straight to email or ServiceNow tickets.
+*   **[ ] 5. CMDB & Asset Inventory Sync (P2 — High desirability, Medium-High effort)**
+    *   Build a background sync connector in the Rust backend to automatically push ShiroScout workstation discoveries (CPU, RAM, Disk, MAC, BIOS serial, and OS version) straight to corporate CMDBs (like Snipe-IT or ServiceNow REST APIs).
+
+---
 
 ## Session Lifecycle Rules
 

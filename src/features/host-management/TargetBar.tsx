@@ -15,6 +15,7 @@ import {
   getHostHistory,
   runScan,
   type ScanResult,
+  sendWol,
   storeCredential,
 } from "@/lib/tauri-commands";
 import { useTarget } from "./TargetContext";
@@ -152,6 +153,7 @@ export function TargetBar() {
   const [inputVal, setInputVal] = useState("");
   const [history, setHistory] = useState<string[]>([]);
   const [showHistory, setShowHistory] = useState(false);
+  const [activeIndex, setActiveIndex] = useState<number>(-1);
   const [showCreds, setShowCreds] = useState(false);
   const [credsUser, setCredsUser] = useState("");
   const [credsPass, setCredsPass] = useState("");
@@ -162,19 +164,61 @@ export function TargetBar() {
   const [copied, setCopied] = useState(false);
   const [copiedFix, setCopiedFix] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
+
+  // ── Wake-on-LAN state ───────────────────────────────────────
+  const [showWol, setShowWol] = useState(false);
+  const [wolMac, setWolMac] = useState("");
+  const [wolSending, setWolSending] = useState(false);
+  const [wolStatus, setWolStatus] = useState("");
 
   // ── Readiness state ─────────────────────────────────────────
   const [readiness, setReadiness] = useState<ReadinessResult | null>(null);
   const [readinessLoading, setReadinessLoading] = useState(false);
   const [selectedCheck, setSelectedCheck] = useState<string | null>(null);
 
-  // Load history on mount
+  // Load history on mount with LocalStorage persistence
   useEffect(() => {
+    try {
+      const stored = localStorage.getItem("shiroscout-target-history");
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setHistory(parsed);
+          // Sync with backend so backend state has it too
+          for (const host of [...parsed].reverse()) {
+            addHostToHistory(host).catch(() => { /* no-op */ });
+          }
+          return;
+        }
+      }
+    } catch (e) {
+      // ignore
+    }
+
     getHostHistory()
-      .then(setHistory)
-      .catch(() => {});
+      .then((backendHistory) => {
+        setHistory(backendHistory);
+        try {
+          localStorage.setItem(
+            "shiroscout-target-history",
+            JSON.stringify(backendHistory)
+          );
+        } catch { /* ignore */ }
+      })
+      .catch(() => { /* no-op */ });
   }, []);
+
+  // Scroll active autocomplete option into view
+  useEffect(() => {
+    if (activeIndex >= 0 && listRef.current) {
+      const activeEl = listRef.current.children[activeIndex] as HTMLElement;
+      if (activeEl) {
+        activeEl.scrollIntoView({ block: "nearest" });
+      }
+    }
+  }, [activeIndex]);
 
   // Refresh credential status when target changes
   useEffect(() => {
@@ -186,59 +230,70 @@ export function TargetBar() {
             setHasCreds(true);
           }
         })
-        .catch(() => {});
+        .catch(() => { /* no-op */ });
     }
   }, [target.hostname, setCredsUsername, setHasCreds]);
 
-  const handleDiscover = useCallback(async () => {
-    const host = inputVal.trim();
-    if (!host) {
-      return;
-    }
-    setHostname(host);
-    setLoading(true);
-    setError(null);
-    setDiscovery(null);
-    setScanResult(null);
-    setShowCreds(false);
-    setBootstrapConfirm(false);
-    setScanExpanded(false);
-    setReadiness(null);
-    setSelectedCheck(null);
-    setReadinessLoading(true);
-    try {
-      const result = await discoverTarget(host);
-      setDiscovery(result);
-      addHostToHistory(host).catch(() => {});
-      setHistory((prev) => {
-        const next = prev.includes(host) ? prev : [host, ...prev];
-        return next.slice(0, 100);
-      });
-      if (result.RequiresCreds) {
-        setShowCreds(true);
+  const handleDiscover = useCallback(
+    async (overrideHost?: string) => {
+      const host = (
+        overrideHost === undefined ? inputVal : overrideHost
+      ).trim();
+      if (!host) {
+        return;
       }
-
-      // Also run full readiness check
+      if (overrideHost !== undefined) {
+        setInputVal(overrideHost);
+      }
+      setHostname(host);
+      setLoading(true);
+      setError(null);
+      setDiscovery(null);
+      setScanResult(null);
+      setShowCreds(false);
+      setBootstrapConfirm(false);
+      setScanExpanded(false);
+      setReadiness(null);
+      setSelectedCheck(null);
+      setReadinessLoading(true);
       try {
-        const readinessResult = await checkReadiness(host);
-        setReadiness(readinessResult as unknown as ReadinessResult);
-      } catch {
-        // readiness is non-fatal; discovery result is the primary outcome
+        const result = await discoverTarget(host);
+        setDiscovery(result);
+        addHostToHistory(host).catch(() => { /* no-op */ });
+        setHistory((prev) => {
+          const next = [
+            host,
+            ...prev.filter((h) => h.toLowerCase() !== host.toLowerCase()),
+          ];
+          const trimmed = next.slice(0, 20); // Remember last 10-20 workstations
+          try {
+            localStorage.setItem(
+              "shiroscout-target-history",
+              JSON.stringify(trimmed)
+            );
+          } catch { /* ignore */ }
+          return trimmed;
+        });
+        if (result.RequiresCreds) {
+          setShowCreds(true);
+        }
+
+        // Also run full readiness check
+        try {
+          const readinessResult = await checkReadiness(host);
+          setReadiness(readinessResult as unknown as ReadinessResult);
+        } catch {
+          // readiness is non-fatal; discovery result is the primary outcome
+        }
+      } catch (e: unknown) {
+        setError(String(e));
+      } finally {
+        setLoading(false);
+        setReadinessLoading(false);
       }
-    } catch (e: unknown) {
-      setError(String(e));
-    } finally {
-      setLoading(false);
-      setReadinessLoading(false);
-    }
-  }, [
-    inputVal,
-    setHostname,
-    setLoading,
-    setError,
-    setDiscovery,
-    setScanResult,
-  ]);
+    },
+    [inputVal, setHostname, setLoading, setError, setDiscovery, setScanResult]
+  );
 
   const handleScan = useCallback(async () => {
     if (!target.hostname) {
@@ -304,11 +359,58 @@ export function TargetBar() {
     reset();
     setInputVal("");
     setShowCreds(false);
+    setShowWol(false);
     setBootstrapConfirm(false);
     setScanExpanded(false);
     setReadiness(null);
     setSelectedCheck(null);
   }, [target.hostname, reset]);
+
+  const handleWakeClick = useCallback(() => {
+    setShowWol((prev) => !prev);
+    setWolStatus("");
+
+    // Auto-detect MAC address from previous scan results if available
+    if (target.scanResult?.output) {
+      try {
+        const data = JSON.parse(target.scanResult.output);
+        if (data.NetworkAdapters && Array.isArray(data.NetworkAdapters)) {
+          const firstWithMac = data.NetworkAdapters.find(
+            (n: any) => n.MacAddress || n.mac || n.MAC
+          );
+          if (firstWithMac) {
+            const mac =
+              firstWithMac.MacAddress || firstWithMac.mac || firstWithMac.MAC;
+            if (mac) {
+              setWolMac(mac);
+              return;
+            }
+          }
+        }
+      } catch (e) {
+        // parsing failed, no-op
+      }
+    }
+    setWolMac("");
+  }, [target.scanResult]);
+
+  const handleSendWol = useCallback(async () => {
+    const mac = wolMac.trim();
+    if (!mac) {
+      setWolStatus("Please enter a MAC address.");
+      return;
+    }
+    setWolSending(true);
+    setWolStatus("Sending magic packet...");
+    try {
+      const msg = await sendWol(mac);
+      setWolStatus(msg || "Packet sent successfully!");
+    } catch (e: any) {
+      setWolStatus(String(e));
+    } finally {
+      setWolSending(false);
+    }
+  }, [wolMac]);
 
   const handleCopyBootstrap = useCallback(() => {
     navigator.clipboard
@@ -346,7 +448,9 @@ export function TargetBar() {
   }, [target.hostname]);
 
   // Re-run readiness when re-discovering
-  const handleDiscoverWrapper = handleDiscover;
+  const handleDiscoverWrapper = useCallback(() => {
+    handleDiscover();
+  }, [handleDiscover]);
 
   const filteredHistory = inputVal
     ? history.filter((h) => h.toLowerCase().includes(inputVal.toLowerCase()))
@@ -679,19 +783,70 @@ export function TargetBar() {
             style={{ position: "relative", flex: "1 1 180px", minWidth: 130 }}
           >
             <input
-              onBlur={() => setTimeout(() => setShowHistory(false), 200)}
+              aria-activedescendant={
+                activeIndex >= 0
+                  ? `targetbar-history-option-${activeIndex}`
+                  : undefined
+              }
+              aria-autocomplete="list"
+              aria-controls="targetbar-history-listbox"
+              aria-expanded={showHistory && filteredHistory.length > 0}
+              onBlur={() => {
+                setTimeout(() => {
+                  setShowHistory(false);
+                  setActiveIndex(-1);
+                }, 200);
+              }}
               onChange={(e) => {
                 setInputVal(e.target.value);
                 setShowHistory(true);
+                setActiveIndex(-1);
               }}
-              onFocus={() => setShowHistory(true)}
+              onFocus={() => {
+                setShowHistory(true);
+                setActiveIndex(-1);
+              }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  handleDiscoverWrapper();
+                if (e.key === "ArrowDown") {
+                  if (!showHistory) {
+                    setShowHistory(true);
+                  } else if (filteredHistory.length > 0) {
+                    setActiveIndex(
+                      (prev) => (prev + 1) % filteredHistory.length
+                    );
+                  }
+                  e.preventDefault();
+                } else if (e.key === "ArrowUp") {
+                  if (showHistory && filteredHistory.length > 0) {
+                    setActiveIndex((prev) =>
+                      prev <= 0 ? filteredHistory.length - 1 : prev - 1
+                    );
+                  }
+                  e.preventDefault();
+                } else if (e.key === "Enter") {
+                  if (
+                    showHistory &&
+                    activeIndex >= 0 &&
+                    activeIndex < filteredHistory.length
+                  ) {
+                    const host = filteredHistory[activeIndex];
+                    setInputVal(host);
+                    setShowHistory(false);
+                    setActiveIndex(-1);
+                    handleDiscover(host);
+                    e.preventDefault();
+                  } else {
+                    handleDiscover();
+                  }
+                } else if (e.key === "Escape") {
+                  setShowHistory(false);
+                  setActiveIndex(-1);
+                  e.preventDefault();
                 }
               }}
               placeholder="Hostname or IP..."
               ref={inputRef}
+              role="combobox"
               style={{
                 width: "100%",
                 boxSizing: "border-box",
@@ -708,7 +863,11 @@ export function TargetBar() {
             />
             {/* History dropdown */}
             {showHistory && filteredHistory.length > 0 && (
-              <ul
+              <div
+                id="targetbar-history-listbox"
+                onMouseLeave={() => setActiveIndex(-1)}
+                ref={listRef}
+                role="listbox"
                 style={{
                   position: "absolute",
                   top: "100%",
@@ -718,38 +877,41 @@ export function TargetBar() {
                   border: `1px solid ${ss.border}`,
                   borderRadius: 4,
                   zIndex: 100,
-                  listStyle: "none",
                   padding: 0,
-                  margin: "2px 0 0",
+                  marginTop: 2,
                   maxHeight: 150,
                   overflowY: "auto",
                 }}
               >
-                {filteredHistory.map((h) => (
-                  <li
+                {filteredHistory.map((h, index) => (
+                  <div
+                    aria-selected={index === activeIndex}
+                    id={`targetbar-history-option-${index}`}
                     key={h}
-                    onMouseDown={() => {
+                    onMouseDown={(e) => {
+                      e.preventDefault();
                       setInputVal(h);
                       setShowHistory(false);
+                      setActiveIndex(-1);
+                      handleDiscover(h);
                     }}
-                    onMouseEnter={(e) =>
-                      (e.currentTarget.style.background = ss.bgHover)
-                    }
-                    onMouseLeave={(e) =>
-                      (e.currentTarget.style.background = "transparent")
-                    }
+                    onMouseEnter={() => setActiveIndex(index)}
+                    role="option"
                     style={{
                       padding: "4px 8px",
                       cursor: "pointer",
                       color: ss.textPrimary,
                       fontFamily: ss.fontMono,
                       fontSize: 11,
+                      background:
+                        index === activeIndex ? ss.bgHover : "transparent",
                     }}
+                    tabIndex={-1}
                   >
                     {h}
-                  </li>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
           </div>
 
@@ -789,6 +951,22 @@ export function TargetBar() {
                 }}
               >
                 {scanning ? "Scanning..." : "Scan"}
+              </button>
+
+              <button
+                onClick={handleWakeClick}
+                style={{
+                  padding: "4px 10px",
+                  background: showWol ? ss.accentBlue : ss.bgRaised,
+                  border: `1px solid ${showWol ? ss.accentBlue : ss.border}`,
+                  borderRadius: 4,
+                  cursor: "pointer",
+                  fontSize: 11,
+                  color: showWol ? "#fff" : ss.textPrimary,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Wake
               </button>
 
               <button
@@ -924,6 +1102,76 @@ export function TargetBar() {
           >
             Save
           </button>
+        </div>
+      )}
+
+      {/* ── Wake-on-LAN prompt ───────────────────────────────────── */}
+      {showWol && (
+        <div
+          style={{
+            display: "flex",
+            gap: 6,
+            alignItems: "center",
+            padding: "6px 12px",
+            background: "#edf7ed",
+            borderBottom: "1px solid #2e7d32",
+            fontSize: 11,
+            fontFamily: ss.fontUI,
+          }}
+        >
+          <span style={{ color: "#1b5e20", fontSize: 10, fontWeight: 600 }}>
+            Send Wake-on-LAN Packet:
+          </span>
+          <input
+            onChange={(e) => setWolMac(e.target.value)}
+            placeholder="MAC Address (e.g. AA:BB:CC:DD:EE:FF)"
+            style={{
+              padding: "2px 6px",
+              width: 250,
+              border: "1px solid #ccc",
+              borderRadius: 3,
+              fontSize: 11,
+              fontFamily: ss.fontMono,
+            }}
+            value={wolMac}
+          />
+          <button
+            disabled={wolSending}
+            onClick={handleSendWol}
+            style={{
+              padding: "2px 8px",
+              background: "#2e7d32",
+              color: "#fff",
+              border: "none",
+              borderRadius: 3,
+              cursor: "pointer",
+              fontSize: 11,
+              fontWeight: 600,
+            }}
+          >
+            {wolSending ? "Sending..." : "Send Packet"}
+          </button>
+          <button
+            onClick={() => setShowWol(false)}
+            style={{
+              padding: "2px 8px",
+              background: "transparent",
+              border: `1px solid ${ss.border}`,
+              borderRadius: 3,
+              cursor: "pointer",
+              fontSize: 11,
+              color: ss.textMuted,
+            }}
+          >
+            Cancel
+          </button>
+          {wolStatus && (
+            <span
+              style={{ marginLeft: 8, fontSize: 11, color: ss.textSecondary }}
+            >
+              {wolStatus}
+            </span>
+          )}
         </div>
       )}
 
