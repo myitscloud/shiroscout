@@ -12,8 +12,8 @@ import {
   CATEGORY_LABELS,
   extractUsedVariables,
   resolveTemplate,
-  validateTemplate,
   TEMPLATE_VARIABLES,
+  validateTemplate,
 } from "../template-variables";
 import type { SavedTemplate } from "../use-template-library";
 
@@ -34,8 +34,7 @@ const DEMO_CONTEXT: Record<string, string> = {
   timestamp: "6/23/2026, 5:30:00 PM",
   isoTimestamp: "2026-06-23T17:30:00.000Z",
   message: "ShiroScout alert from DESKTOP-ABC123",
-  fixes:
-    "• Flush DNS — Remediated\n• Restart Spooler — Remediated",
+  fixes: "• Flush DNS — Remediated\n• Restart Spooler — Remediated",
   findings: "3 AI findings included",
   cpuModel: "Intel(R) Core(TM) i7-13700K",
   totalRamGb: "32",
@@ -48,16 +47,16 @@ const DEMO_CONTEXT: Record<string, string> = {
 interface TemplateEditorProps {
   /** Initial template body */
   initialBody: string;
-  /** Callback when template body is saved */
-  onSave: (body: string) => void;
   /** Callback to close the editor */
   onClose: () => void;
-  /** Saved templates from the library */
-  savedTemplates?: SavedTemplate[];
-  /** Callback to save a new template to the library */
-  onSaveTemplate?: (name: string, body: string) => void;
   /** Callback to delete a template from the library */
   onDeleteTemplate?: (id: string) => void;
+  /** Callback when template body is saved */
+  onSave: (body: string) => void;
+  /** Callback to save a new template to the library */
+  onSaveTemplate?: (name: string, body: string) => void;
+  /** Saved templates from the library */
+  savedTemplates?: SavedTemplate[];
   /** Title for the editor modal */
   title?: string;
 }
@@ -81,10 +80,7 @@ export function TemplateEditor({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // ── Resolved preview ──────────────────────────────────────
-  const resolved = useMemo(
-    () => resolveTemplate(body, DEMO_CONTEXT),
-    [body]
-  );
+  const resolved = useMemo(() => resolveTemplate(body, DEMO_CONTEXT), [body]);
 
   // ── Variable validation ───────────────────────────────────
   const validation = useMemo(() => validateTemplate(body), [body]);
@@ -144,7 +140,9 @@ export function TemplateEditor({
 
   // ── Filter variables by category ──────────────────────────
   const filteredVars = useMemo(() => {
-    if (activeCategory === "all") return TEMPLATE_VARIABLES;
+    if (activeCategory === "all") {
+      return TEMPLATE_VARIABLES;
+    }
     return TEMPLATE_VARIABLES.filter((v) => v.category === activeCategory);
   }, [activeCategory]);
 
@@ -201,9 +199,7 @@ export function TemplateEditor({
             >
               {title}
             </div>
-            <div
-              style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}
-            >
+            <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
               Insert{" "}
               <code
                 style={{
@@ -216,8 +212,8 @@ export function TemplateEditor({
               >
                 {"{{"}
                 variable{"}}"}
-              </code>
-              {" "}tokens into your template — they resolve at runtime
+              </code>{" "}
+              tokens into your template — they resolve at runtime
             </div>
           </div>
           <button
@@ -272,14 +268,10 @@ export function TemplateEditor({
                     background:
                       activeCategory === cat ? ss.accentBlueBg : ss.bgRaised,
                     border: `1px solid ${
-                      activeCategory === cat
-                        ? ss.accentBlueBorder
-                        : ss.border
+                      activeCategory === cat ? ss.accentBlueBorder : ss.border
                     }`,
                     color:
-                      activeCategory === cat
-                        ? ss.accentBlue
-                        : ss.textSecondary,
+                      activeCategory === cat ? ss.accentBlue : ss.textSecondary,
                     fontSize: 9,
                     cursor: "pointer",
                     fontFamily: ss.fontUI,
@@ -299,7 +291,14 @@ export function TemplateEditor({
                 <button
                   key={v.name}
                   onClick={() => insertVariable(v.name)}
-                  title={`${v.description}\nExample: ${v.example}`}
+                  onMouseEnter={(e) => {
+                    (e.currentTarget as HTMLElement).style.background =
+                      ss.bgRaised;
+                  }}
+                  onMouseLeave={(e) => {
+                    (e.currentTarget as HTMLElement).style.background =
+                      "transparent";
+                  }}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -316,14 +315,7 @@ export function TemplateEditor({
                     transition: "background .1s",
                     width: "100%",
                   }}
-                  onMouseEnter={(e) => {
-                    (e.currentTarget as HTMLElement).style.background =
-                      ss.bgRaised;
-                  }}
-                  onMouseLeave={(e) => {
-                    (e.currentTarget as HTMLElement).style.background =
-                      "transparent";
-                  }}
+                  title={`${v.description}\nExample: ${v.example}`}
                 >
                   <span
                     style={{
@@ -462,7 +454,7 @@ export function TemplateEditor({
                   fontFamily: ss.fontMono,
                 }}
               >
-                {usedVars.length} variable{usedVars.length !== 1 ? "s" : ""}{" "}
+                {usedVars.length} variable{usedVars.length === 1 ? "" : "s"}{" "}
                 used
                 {validation.unknownVariables.length > 0 && (
                   <span
@@ -516,7 +508,7 @@ export function TemplateEditor({
                     value={templateName}
                   />
                   <button
-                    disabled={!templateName.trim() || !body.trim()}
+                    disabled={!(templateName.trim() && body.trim())}
                     onClick={() => {
                       if (templateName.trim() && body.trim()) {
                         onSaveTemplate?.(templateName.trim(), body);
@@ -533,8 +525,7 @@ export function TemplateEditor({
                       cursor: "pointer",
                       fontFamily: ss.fontUI,
                       fontWeight: 600,
-                      opacity:
-                        templateName.trim() && body.trim() ? 1 : 0.5,
+                      opacity: templateName.trim() && body.trim() ? 1 : 0.5,
                     }}
                   >
                     + Save
@@ -596,7 +587,6 @@ export function TemplateEditor({
                     </button>
                     <button
                       onClick={() => onDeleteTemplate?.(tpl.id)}
-                      title="Delete template"
                       style={{
                         background: "none",
                         border: "none",
@@ -606,6 +596,7 @@ export function TemplateEditor({
                         padding: "1px 4px",
                         lineHeight: 1,
                       }}
+                      title="Delete template"
                     >
                       ×
                     </button>
@@ -696,7 +687,6 @@ export function TemplateEditor({
                     )}
                   </div>
                   <textarea
-                    ref={textareaRef}
                     onChange={(e) => setBody(e.target.value)}
                     placeholder='{
   "event": "alert",
@@ -704,6 +694,7 @@ export function TemplateEditor({
   "timestamp": "{{isoTimestamp}}",
   "message": "{{message}}"
 }'
+                    ref={textareaRef}
                     rows={14}
                     style={{
                       width: "100%",
@@ -750,9 +741,15 @@ export function TemplateEditor({
             flexShrink: 0,
           }}
         >
-          <div style={{ fontSize: 10, color: ss.textMuted, fontFamily: ss.fontMono }}>
-            {body.length.toLocaleString()} chars ·{" "}
-            {usedVars.length} variable{usedVars.length !== 1 ? "s" : ""}
+          <div
+            style={{
+              fontSize: 10,
+              color: ss.textMuted,
+              fontFamily: ss.fontMono,
+            }}
+          >
+            {body.length.toLocaleString()} chars · {usedVars.length} variable
+            {usedVars.length === 1 ? "" : "s"}
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <button

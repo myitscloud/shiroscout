@@ -1,9 +1,12 @@
 import { useMemo, useState } from "react";
 import { ss } from "@/features/shell/theme";
-import type { CustomWebhookConfig } from "../webhook-types";
 import { TemplateEditor } from "@/features/tickets/components/TemplateEditor";
-import { extractUsedVariables, TEMPLATE_VARIABLES } from "@/features/tickets/template-variables";
+import {
+  extractUsedVariables,
+  TEMPLATE_VARIABLES,
+} from "@/features/tickets/template-variables";
 import { useTemplateLibrary } from "@/features/tickets/use-template-library";
+import type { CustomWebhookConfig } from "../webhook-types";
 
 // ─── WebhookEditor Component ──────────────────────────────────
 interface WebhookEditorProps {
@@ -26,7 +29,10 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
   const { templates, addTemplate, deleteTemplate } = useTemplateLibrary();
 
   // ── Compute used variables for the info strip ───────────
-  const usedVars = useMemo(() => extractUsedVariables(bodyTemplate), [bodyTemplate]);
+  const usedVars = useMemo(
+    () => extractUsedVariables(bodyTemplate),
+    [bodyTemplate]
+  );
   const unknownVars = useMemo(() => {
     const known = new Set(TEMPLATE_VARIABLES.map((v) => v.name));
     return usedVars.filter((name) => !known.has(name));
@@ -397,8 +403,7 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
                       fontFamily: ss.fontMono,
                     }}
                   >
-                    {usedVars.length} var{usedVars.length !== 1 ? "s" : ""}{" "}
-                    used
+                    {usedVars.length} var{usedVars.length === 1 ? "" : "s"} used
                     {unknownVars.length > 0 && (
                       <span
                         style={{ color: ss.badgeErr, marginLeft: 2 }}
@@ -454,14 +459,14 @@ export function WebhookEditor({ config, onSave, onClose }: WebhookEditorProps) {
           {showTemplateEditor && (
             <TemplateEditor
               initialBody={bodyTemplate}
+              onClose={() => setShowTemplateEditor(false)}
+              onDeleteTemplate={deleteTemplate}
               onSave={(newBody) => {
                 setBodyTemplate(newBody);
                 setShowTemplateEditor(false);
               }}
-              onClose={() => setShowTemplateEditor(false)}
-              savedTemplates={templates}
               onSaveTemplate={addTemplate}
-              onDeleteTemplate={deleteTemplate}
+              savedTemplates={templates}
               title="Webhook Body Template"
             />
           )}

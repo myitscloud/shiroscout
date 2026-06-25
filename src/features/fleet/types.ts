@@ -1,14 +1,14 @@
 // src/features/fleet/types.ts
 
 export interface FleetComputer {
-  hostname: string;
+  cpu?: string | null;
+  diskFreePct?: number | null;
   groupName?: string | null;
+  hostname: string;
+  lastScan?: string | null; // ISO timestamp
+  osName?: string | null;
+  pingMs?: number | null;
+  ramGb?: number | null;
   status: "Ready" | "AccessDenied" | "Offline" | "Scanning" | "Idle" | string;
   targetType: "Local" | "Domain" | "Workgroup" | "Unknown" | string;
-  pingMs?: number | null;
-  osName?: string | null;
-  cpu?: string | null;
-  ramGb?: number | null;
-  diskFreePct?: number | null;
-  lastScan?: string | null; // ISO timestamp
 }

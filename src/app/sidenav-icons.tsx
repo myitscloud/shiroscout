@@ -272,7 +272,7 @@ export const TicketsIcon = () => (
 
 export const PlaybookIcon = () => (
   <SvgIcon>
-    <polygon points="5 3 19 12 5 21 5 3" fill="currentColor" stroke="none" />
+    <polygon fill="currentColor" points="5 3 19 12 5 21 5 3" stroke="none" />
   </SvgIcon>
 );
 
@@ -284,13 +284,13 @@ export const EntraIntuneIcon = () => (
 
 export const FleetIcon = () => (
   <SvgIcon>
-    <rect x="2" y="2" width="6" height="5" rx="1" />
+    <rect height="5" rx="1" width="6" x="2" y="2" />
     <path d="M3 10h4M5 7v3" />
-    <rect x="16" y="2" width="6" height="5" rx="1" />
+    <rect height="5" rx="1" width="6" x="16" y="2" />
     <path d="M17 10h4M19 7v3" />
-    <rect x="2" y="14" width="6" height="5" rx="1" />
+    <rect height="5" rx="1" width="6" x="2" y="14" />
     <path d="M3 22h4M5 19v3" />
-    <rect x="16" y="14" width="6" height="5" rx="1" />
+    <rect height="5" rx="1" width="6" x="16" y="14" />
     <path d="M17 22h4M19 19v3" />
   </SvgIcon>
 );

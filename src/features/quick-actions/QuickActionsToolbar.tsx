@@ -6,26 +6,21 @@
 //
 // z-index: 9998 to stay above most overlays but below Command Palette (9999).
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useSs } from "@/features/shell/theme";
 import { launchRdp } from "@/lib/tauri-commands";
 
 // ─── Types ──────────────────────────────────────────────────────
 interface ActionDef {
-  /** aria-label and title tooltip text */
-  label: string;
-  /** Unique key for iteration */
-  key: string;
-  /** Callback when clicked */
-  onClick: () => void;
   /** SVG icon path or element */
   icon: string;
+  /** Unique key for iteration */
+  key: string;
+  /** aria-label and title tooltip text */
+  label: string;
+  /** Callback when clicked */
+  onClick: () => void;
   /** Visual variant — "danger" gets red accent, "default" uses accentBlue */
   variant?: "default" | "danger";
 }
@@ -233,29 +228,15 @@ export function QuickActionsToolbar() {
           return (
             <button
               aria-label={action.label}
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: trusted SVG
+              dangerouslySetInnerHTML={{ __html: action.icon }}
               key={action.key}
+              onBlur={(e) => {
+                e.currentTarget.style.outline = "";
+              }}
               onClick={action.onClick}
-              title={action.label}
-              type="button"
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: "50%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                background: isDanger
-                  ? ss.badgeErrBg
-                  : ss.bgRaised,
-                border: `1px solid ${
-                  isDanger ? "rgba(248,81,73,0.35)" : ss.border
-                }`,
-                color: isDanger ? ss.badgeErr : ss.accentBlue,
-                cursor: "pointer",
-                transition: "all 0.15s",
-                boxShadow: `0 2px 8px rgba(0,0,0,0.35)`,
-                animation: `qa-fade-in 0.2s ease-out ${delay}ms both`,
-                outlineOffset: 2,
+              onFocus={(e) => {
+                e.currentTarget.style.outline = `2px solid ${ss.accentBlue}`;
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.background = isDanger
@@ -267,14 +248,26 @@ export function QuickActionsToolbar() {
                   ? ss.badgeErrBg
                   : ss.bgRaised;
               }}
-              onFocus={(e) => {
-                e.currentTarget.style.outline = `2px solid ${ss.accentBlue}`;
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: "50%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                background: isDanger ? ss.badgeErrBg : ss.bgRaised,
+                border: `1px solid ${
+                  isDanger ? "rgba(248,81,73,0.35)" : ss.border
+                }`,
+                color: isDanger ? ss.badgeErr : ss.accentBlue,
+                cursor: "pointer",
+                transition: "all 0.15s",
+                boxShadow: "0 2px 8px rgba(0,0,0,0.35)",
+                animation: `qa-fade-in 0.2s ease-out ${delay}ms both`,
+                outlineOffset: 2,
               }}
-              onBlur={(e) => {
-                e.currentTarget.style.outline = "";
-              }}
-              // biome-ignore lint/security/noDangerouslySetInnerHtml: trusted SVG
-              dangerouslySetInnerHTML={{ __html: action.icon }}
+              title={action.label}
+              type="button"
             />
           );
         })}
@@ -284,9 +277,25 @@ export function QuickActionsToolbar() {
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={open ? "Close quick actions" : "Open quick actions"}
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: trusted SVG
+        dangerouslySetInnerHTML={{
+          __html: open ? ICONS.close : ICONS.plus,
+        }}
+        onBlur={(e) => {
+          e.currentTarget.style.outline = "";
+        }}
         onClick={toggle}
-        type="button"
-        title={open ? "Close quick actions (Shift+Q)" : "Quick actions (Shift+Q)"}
+        onFocus={(e) => {
+          e.currentTarget.style.outline = `2px solid ${ss.accentBlue}`;
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.background = "#0d2748";
+          e.currentTarget.style.boxShadow = "0 3px 16px rgba(88,166,255,0.4)";
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.background = ss.accentBlueBg;
+          e.currentTarget.style.boxShadow = "0 3px 12px rgba(88,166,255,0.25)";
+        }}
         style={{
           width: 42,
           height: 42,
@@ -299,7 +308,7 @@ export function QuickActionsToolbar() {
           color: ss.accentBlue,
           cursor: "pointer",
           transition: "all 0.2s",
-          boxShadow: `0 3px 12px rgba(88,166,255,0.25)`,
+          boxShadow: "0 3px 12px rgba(88,166,255,0.25)",
           outlineOffset: 2,
           animation: transitioning
             ? open
@@ -307,24 +316,10 @@ export function QuickActionsToolbar() {
               : "qa-close-btn 0.2s ease-in-out forwards"
             : "none",
         }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.background = "#0d2748";
-          e.currentTarget.style.boxShadow = `0 3px 16px rgba(88,166,255,0.4)`;
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.background = ss.accentBlueBg;
-          e.currentTarget.style.boxShadow = `0 3px 12px rgba(88,166,255,0.25)`;
-        }}
-        onFocus={(e) => {
-          e.currentTarget.style.outline = `2px solid ${ss.accentBlue}`;
-        }}
-        onBlur={(e) => {
-          e.currentTarget.style.outline = "";
-        }}
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: trusted SVG
-        dangerouslySetInnerHTML={{
-          __html: open ? ICONS.close : ICONS.plus,
-        }}
+        title={
+          open ? "Close quick actions (Shift+Q)" : "Quick actions (Shift+Q)"
+        }
+        type="button"
       />
     </div>
   );

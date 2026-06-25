@@ -114,7 +114,9 @@ export function applyTokensAsCssVars(tokens: ThemeTokens): void {
 function getCssVar(key: keyof ThemeTokens): string {
   const root = document.documentElement;
   const raw = getComputedStyle(root).getPropertyValue(cssVar(key)).trim();
-  if (raw) return raw;
+  if (raw) {
+    return raw;
+  }
   // Fallback to DARK
   return String(DARK[key]);
 }
@@ -143,7 +145,11 @@ export function bumpThemeVersion(): void {
 // ─── React hook — reads tokens from CSS custom properties ─────
 export function useSs(): ThemeTokens {
   // Subscribe to version bumps so component re-renders when vars change
-  useSyncExternalStore(subscribeToCssVars, getCssVarsSnapshot, getCssVarsSnapshot);
+  useSyncExternalStore(
+    subscribeToCssVars,
+    getCssVarsSnapshot,
+    getCssVarsSnapshot
+  );
 
   // Read each token from CSS vars (with DARK fallback)
   const keys = Object.keys(DARK) as (keyof ThemeTokens)[];

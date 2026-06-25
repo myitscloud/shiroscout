@@ -9,26 +9,20 @@
 //
 // localStorage key: "shiroduck-shortcuts"
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 // ─── Types ──────────────────────────────────────────────────────
 export interface ShortcutDef {
-  id: string;
-  label: string;
-  description: string;
-  /** Default key combinations e.g. ["Ctrl+K", "Cmd+K"] */
-  defaultKeys: string[];
+  action: () => void;
+  category: "Navigation" | "Actions" | "Global";
   /** Current effective keys (may be overridden) */
   currentKeys: string[];
-  category: "Navigation" | "Actions" | "Global";
-  action: () => void;
+  /** Default key combinations e.g. ["Ctrl+K", "Cmd+K"] */
+  defaultKeys: string[];
+  description: string;
   disabled?: boolean;
+  id: string;
+  label: string;
 }
 
 interface ShortcutOverride {
@@ -48,16 +42,14 @@ function parseKeyCombo(combo: string): {
     meta: parts.includes("cmd") || parts.includes("meta"),
     shift: parts.includes("shift"),
     alt: parts.includes("alt"),
-    key: parts.filter(
-      (p) => !["ctrl", "cmd", "meta", "shift", "alt"].includes(p),
-    )[0] || "",
+    key:
+      parts.filter(
+        (p) => !["ctrl", "cmd", "meta", "shift", "alt"].includes(p)
+      )[0] || "",
   };
 }
 
-function matchCombo(
-  combo: string,
-  event: KeyboardEvent,
-): boolean {
+function matchCombo(combo: string, event: KeyboardEvent): boolean {
   const parsed = parseKeyCombo(combo);
   const pressed = event.key.toLowerCase();
   return (
@@ -94,7 +86,7 @@ function deleteOverrides(): void {
 
 // ─── Create default shortcut list ───────────────────────────────
 export function createDefaultShortcuts(
-  dispatch: (eventName: string, ...args: unknown[]) => void,
+  dispatch: (eventName: string, ...args: unknown[]) => void
 ): ShortcutDef[] {
   return [
     // ── Navigation ──────────────────────────────────────────
@@ -214,7 +206,7 @@ export function createDefaultShortcuts(
 // ─── Apply overrides to shortcuts ───────────────────────────────
 function applyOverrides(
   defaults: ShortcutDef[],
-  overrides: ShortcutOverride,
+  overrides: ShortcutOverride
 ): ShortcutDef[] {
   return defaults.map((s) => {
     const override = overrides[s.id];
@@ -227,7 +219,7 @@ function applyOverrides(
 
 // ─── Validate no duplicate keys across shortcuts ────────────────
 export function findDuplicateKeys(
-  shortcuts: ShortcutDef[],
+  shortcuts: ShortcutDef[]
 ): Map<string, string[]> {
   const keyToIds = new Map<string, string[]>();
   for (const s of shortcuts) {
@@ -265,10 +257,7 @@ export function getShortcutList(): {
 /**
  * Persist user keybinding overrides for a specific shortcut.
  */
-export function saveShortcutOverride(
-  shortcutId: string,
-  keys: string[],
-): void {
+export function saveShortcutOverride(shortcutId: string, keys: string[]): void {
   const overrides = loadOverrides();
   overrides[shortcutId] = keys;
   persistOverrides(overrides);
@@ -315,9 +304,7 @@ export function useShortcuts(): void {
     // Other components listen for these events to perform actions.
     const dispatch = (eventName: string, ...args: unknown[]) => {
       if (args.length > 0) {
-        document.dispatchEvent(
-          new CustomEvent(eventName, { detail: args[0] }),
-        );
+        document.dispatchEvent(new CustomEvent(eventName, { detail: args[0] }));
       } else {
         document.dispatchEvent(new CustomEvent(eventName));
       }
@@ -343,7 +330,11 @@ export function useShortcuts(): void {
           continue;
         }
         // Skip Global category shortcuts that are just Escape when in input fields
-        if (isInputField && s.category === "Global" && s.currentKeys[0] === "Escape") {
+        if (
+          isInputField &&
+          s.category === "Global" &&
+          s.currentKeys[0] === "Escape"
+        ) {
           s.action(); // Escape always works to close overlays
           e.preventDefault();
           return;
@@ -390,7 +381,7 @@ export function useShortcutList() {
       saveShortcutOverride(shortcutId, keys);
       refresh();
     },
-    [refresh],
+    [refresh]
   );
 
   const resetOverride = useCallback(
@@ -398,7 +389,7 @@ export function useShortcutList() {
       resetShortcutOverride(shortcutId);
       refresh();
     },
-    [refresh],
+    [refresh]
   );
 
   const resetAll = useCallback(() => {

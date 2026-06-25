@@ -236,7 +236,7 @@ export const INTEGRATION_DEFS: Omit<
 /** Load SMTP config values from AppConfig, optionally decrypting passwords from vault. */
 export async function configToValues(
   cfg: AppConfig,
-  vaultGetSecret?: (key: string) => Promise<string | null>,
+  vaultGetSecret?: (key: string) => Promise<string | null>
 ): Promise<Record<string, string>> {
   const v: Record<string, string> = {};
   if (cfg.smtpServer) {
@@ -264,8 +264,12 @@ export async function configToValues(
   if (vaultGetSecret) {
     try {
       const pw = await vaultGetSecret("smtp_password");
-      if (pw) v.password = pw;
-    } catch { /* vault locked or unavailable */ }
+      if (pw) {
+        v.password = pw;
+      }
+    } catch {
+      /* vault locked or unavailable */
+    }
   }
   return v;
 }
@@ -273,7 +277,7 @@ export async function configToValues(
 /** Load ServiceNow config values from AppConfig, optionally decrypting passwords from vault. */
 export async function configToSnowValues(
   cfg: AppConfig,
-  vaultGetSecret?: (key: string) => Promise<string | null>,
+  vaultGetSecret?: (key: string) => Promise<string | null>
 ): Promise<Record<string, string>> {
   const v: Record<string, string> = {};
   if (cfg.snowInstance) {
@@ -289,8 +293,12 @@ export async function configToSnowValues(
   if (vaultGetSecret) {
     try {
       const pw = await vaultGetSecret("snow_password");
-      if (pw) v.password = pw;
-    } catch { /* vault locked or unavailable */ }
+      if (pw) {
+        v.password = pw;
+      }
+    } catch {
+      /* vault locked or unavailable */
+    }
   }
   return v;
 }
@@ -298,7 +306,7 @@ export async function configToSnowValues(
 /** Load Jira config values from AppConfig, optionally decrypting token from vault. */
 export async function configToJiraValues(
   cfg: AppConfig,
-  vaultGetSecret?: (key: string) => Promise<string | null>,
+  vaultGetSecret?: (key: string) => Promise<string | null>
 ): Promise<Record<string, string>> {
   const v: Record<string, string> = {};
   if (cfg.jiraUrl) {
@@ -314,8 +322,12 @@ export async function configToJiraValues(
   if (vaultGetSecret) {
     try {
       const token = await vaultGetSecret("jira_token");
-      if (token) v.token = token;
-    } catch { /* vault locked or unavailable */ }
+      if (token) {
+        v.token = token;
+      }
+    } catch {
+      /* vault locked or unavailable */
+    }
   }
   return v;
 }

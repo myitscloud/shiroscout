@@ -2,19 +2,23 @@
 // Full-screen unlock overlay. Shown when vault is locked and the user
 // navigates to a credential-requiring settings page.
 
-import { useState, useRef } from "react";
 import {
-  TextField,
-  Button,
-  Typography,
-  IconButton,
-  InputAdornment,
+  Lock as LockIcon,
+  Visibility,
+  VisibilityOff,
+} from "@mui/icons-material";
+import {
   Alert,
   Box,
+  Button,
+  IconButton,
+  InputAdornment,
+  TextField,
+  Typography,
 } from "@mui/material";
-import { Visibility, VisibilityOff, Lock as LockIcon } from "@mui/icons-material";
-import { useVault } from "./VaultContext";
+import { useRef, useState } from "react";
 import { useSs } from "../../features/shell/theme";
+import { useVault } from "./VaultContext";
 
 interface VaultUnlockScreenProps {
   /**
@@ -55,7 +59,9 @@ export function VaultUnlockScreen({
       onUnlocked?.();
     } catch (err) {
       setAttempts((prev) => prev + 1);
-      setLocalError(err instanceof Error ? err.message : "Invalid master password.");
+      setLocalError(
+        err instanceof Error ? err.message : "Invalid master password."
+      );
       if (inputRef.current) {
         inputRef.current.focus();
         inputRef.current.select();
@@ -103,11 +109,11 @@ export function VaultUnlockScreen({
           }}
         />
 
-        <Typography variant="h6" sx={{ color: ss.textPrimary, mb: 1 }}>
+        <Typography sx={{ color: ss.textPrimary, mb: 1 }} variant="h6">
           Vault Locked
         </Typography>
 
-        <Typography variant="body2" sx={{ color: ss.textSecondary, mb: 3 }}>
+        <Typography sx={{ color: ss.textSecondary, mb: 3 }} variant="body2">
           {description}
         </Typography>
 
@@ -121,29 +127,23 @@ export function VaultUnlockScreen({
         {/* Rate limit warning */}
         {isRateLimited && (
           <Alert severity="warning" sx={{ mb: 2, textAlign: "left" }}>
-            Too many failed attempts. Forgot your password? The vault must be reset,
-            which will permanently delete all encrypted secrets.
+            Too many failed attempts. Forgot your password? The vault must be
+            reset, which will permanently delete all encrypted secrets.
           </Alert>
         )}
 
         {/* Password input */}
         <TextField
-          fullWidth
-          label="Master Password"
-          type={showPassword ? "text" : "password"}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={vault.busy || isRateLimited}
           autoFocus
-          inputRef={inputRef}
+          disabled={vault.busy || isRateLimited}
+          fullWidth
           InputProps={{
             endAdornment: (
               <InputAdornment position="end">
                 <IconButton
-                  onClick={() => setShowPassword(!showPassword)}
-                  edge="end"
                   aria-label={showPassword ? "Hide password" : "Show password"}
+                  edge="end"
+                  onClick={() => setShowPassword(!showPassword)}
                   size="small"
                 >
                   {showPassword ? <VisibilityOff /> : <Visibility />}
@@ -151,15 +151,20 @@ export function VaultUnlockScreen({
               </InputAdornment>
             ),
           }}
+          inputRef={inputRef}
+          label="Master Password"
+          onChange={(e) => setPassword(e.target.value)}
+          onKeyDown={handleKeyDown}
           sx={{ mb: 2 }}
+          type={showPassword ? "text" : "password"}
+          value={password}
         />
 
         {/* Unlock button */}
         <Button
-          fullWidth
-          variant="contained"
-          onClick={handleUnlock}
           disabled={!password || vault.busy || isRateLimited}
+          fullWidth
+          onClick={handleUnlock}
           sx={{
             height: 44,
             bgcolor: ss.accentBlue,
@@ -167,14 +172,15 @@ export function VaultUnlockScreen({
             "&:disabled": { opacity: 0.4 },
             mb: 1,
           }}
+          variant="contained"
         >
           {vault.busy ? "Unlocking..." : "Unlock Vault"}
         </Button>
 
         {/* Reset link */}
         <Button
-          size="small"
           color="error"
+          disabled={vault.busy}
           onClick={() => {
             if (
               window.confirm(
@@ -187,7 +193,7 @@ export function VaultUnlockScreen({
               vault.reset().catch(() => {});
             }
           }}
-          disabled={vault.busy}
+          size="small"
           sx={{ textTransform: "none", mt: 1 }}
         >
           Forgot password? Reset vault

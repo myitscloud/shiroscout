@@ -8,8 +8,8 @@ import {
 import { ConfirmProvider } from "@/components/common/ConfirmDialog";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 import { AiDiagnosticsProvider } from "@/features/ai-diagnostics/ai-diagnostics-context";
-import { VaultProvider } from "@/features/vault/VaultContext";
 import ShiroShell from "@/features/shell/layout";
+import { VaultProvider } from "@/features/vault/VaultContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
 
 // ─── Lazy route imports ──────────────────────────────────────────────────

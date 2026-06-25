@@ -7,20 +7,20 @@ import { ss } from "@/features/shell/theme";
 import type { TemplateVariable } from "./types";
 
 interface TemplateEditorProps {
-  /** The current template textarea value */
-  template: string;
-  /** Called when the template value changes */
-  onChange: (template: string) => void;
-  /** Available variables to show as insertion buttons */
-  variables: TemplateVariable[];
+  /** Optional hint text shown next to the label */
+  hint?: string;
   /** Optional label above the editor */
   label?: string;
+  /** Called when the template value changes */
+  onChange: (template: string) => void;
   /** Placeholder text for the textarea */
   placeholder?: string;
   /** Number of rows for the textarea */
   rows?: number;
-  /** Optional hint text shown next to the label */
-  hint?: string;
+  /** The current template textarea value */
+  template: string;
+  /** Available variables to show as insertion buttons */
+  variables: TemplateVariable[];
 }
 
 export function TemplateEditor({
@@ -74,7 +74,13 @@ export function TemplateEditor({
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <span style={{ fontSize: 11, color: ss.textSecondary }}>{label}</span>
           {hint && (
-            <span style={{ fontSize: 9, color: ss.textMuted, fontFamily: ss.fontMono }}>
+            <span
+              style={{
+                fontSize: 9,
+                color: ss.textMuted,
+                fontFamily: ss.fontMono,
+              }}
+            >
               {hint}
             </span>
           )}
@@ -84,6 +90,8 @@ export function TemplateEditor({
       {/* Variable insertion buttons */}
       {variables.length > 0 && (
         <div
+          aria-label="Template variable insertion buttons"
+          role="toolbar"
           style={{
             display: "flex",
             flexWrap: "wrap",
@@ -94,15 +102,12 @@ export function TemplateEditor({
             borderRadius: 6,
             border: `1px solid ${ss.border}`,
           }}
-          role="toolbar"
-          aria-label="Template variable insertion buttons"
         >
           {variables.map((v) => (
             <button
+              aria-label={`Insert ${v.label}: ${v.value}`}
               key={v.value}
               onClick={() => insertVariable(v.value)}
-              title={v.description ?? v.value}
-              aria-label={`Insert ${v.label}: ${v.value}`}
               style={{
                 padding: "3px 8px",
                 borderRadius: 4,
@@ -115,6 +120,7 @@ export function TemplateEditor({
                 fontWeight: 600,
                 whiteSpace: "nowrap",
               }}
+              title={v.description ?? v.value}
             >
               {v.label}
             </button>
@@ -124,9 +130,9 @@ export function TemplateEditor({
 
       {/* Textarea */}
       <textarea
-        ref={textareaRef}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
+        ref={textareaRef}
         rows={rows}
         style={{
           width: "100%",

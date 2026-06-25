@@ -2,7 +2,6 @@
 // Playbook Runbook Scheduler Component
 // Allows scheduling playbooks, managing cron tasks, and viewing run reports
 
-import { useEffect, useState, useCallback } from "react";
 import {
   Box,
   Button,
@@ -16,30 +15,34 @@ import {
   FormControl,
   InputLabel,
   MenuItem,
+  Paper,
   Select,
   Switch,
-  TextField,
-  Typography,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  Paper,
+  TextField,
+  Typography,
 } from "@mui/material";
-import type { PlaybookSummary, PlaybookResult } from "@/features/playbook/types";
+import { useCallback, useEffect, useState } from "react";
+import { useEnvironment } from "@/features/environment/use-environment";
+import type {
+  PlaybookResult,
+  PlaybookSummary,
+} from "@/features/playbook/types";
 import {
-  schedulerGetJobs,
-  schedulerAddJob,
-  schedulerRemoveJob,
-  schedulerToggleJob,
-  schedulerGetReports,
-  schedulerGetReportDetails,
   type ScheduledJob,
   type SchedulerReportInfo,
+  schedulerAddJob,
+  schedulerGetJobs,
+  schedulerGetReportDetails,
+  schedulerGetReports,
+  schedulerRemoveJob,
+  schedulerToggleJob,
 } from "@/lib/tauri-commands";
-import { useEnvironment } from "@/features/environment/use-environment";
 
 // Cron Presets
 const CRON_PRESETS = [
@@ -52,7 +55,9 @@ const CRON_PRESETS = [
 ];
 
 function formatTimestamp(iso: string | null | undefined): string {
-  if (!iso) return "Never";
+  if (!iso) {
+    return "Never";
+  }
   try {
     const d = new Date(iso);
     return d.toLocaleString("en-US", {
@@ -137,12 +142,19 @@ export default function SchedulerTab({
 
   // Remove scheduled job
   const handleRemove = async (jobId: string, name: string) => {
-    if (!window.confirm(`Are you sure you want to delete the scheduled runbook "${name}"?`)) {
+    if (
+      !window.confirm(
+        `Are you sure you want to delete the scheduled runbook "${name}"?`
+      )
+    ) {
       return;
     }
     try {
       await schedulerRemoveJob(jobId);
-      addLog("log-info", `[Scheduler] Removed scheduled job "${name}" (${jobId})`);
+      addLog(
+        "log-info",
+        `[Scheduler] Removed scheduled job "${name}" (${jobId})`
+      );
       // Reload jobs
       const fetchedJobs = await schedulerGetJobs();
       setJobs(fetchedJobs);
@@ -173,7 +185,12 @@ export default function SchedulerTab({
 
     setSubmitting(true);
     try {
-      await schedulerAddJob(newName.trim(), newPlaybookId, newTarget.trim(), newCron.trim());
+      await schedulerAddJob(
+        newName.trim(),
+        newPlaybookId,
+        newTarget.trim(),
+        newCron.trim()
+      );
       addLog(
         "log-ok",
         `[Scheduler] Created scheduled job "${newName}" for playbook "${newPlaybookId}" on "${newTarget}"`
@@ -206,15 +223,20 @@ export default function SchedulerTab({
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
       {/* Upper Action Bar */}
-      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+      <Box
+        sx={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+        }}
+      >
         <Typography sx={{ color: "#e5e5e6", fontSize: 16, fontWeight: 600 }}>
           Scheduled Runbooks ({jobs.length})
         </Typography>
         <Box sx={{ display: "flex", gap: 1.5 }}>
           <Button
-            variant="outlined"
-            size="small"
             onClick={loadData}
+            size="small"
             sx={{
               color: "#8b949e",
               borderColor: "#30363d",
@@ -222,13 +244,13 @@ export default function SchedulerTab({
               textTransform: "none",
               "&:hover": { color: "#e5e5e6", borderColor: "#8b949e" },
             }}
+            variant="outlined"
           >
             Refresh
           </Button>
           <Button
-            variant="contained"
-            size="small"
             onClick={() => setOpenAddDialog(true)}
+            size="small"
             sx={{
               bgcolor: "#238636",
               color: "#ffffff",
@@ -237,6 +259,7 @@ export default function SchedulerTab({
               textTransform: "none",
               "&:hover": { bgcolor: "#2ea043" },
             }}
+            variant="contained"
           >
             + Add Schedule
           </Button>
@@ -265,32 +288,162 @@ export default function SchedulerTab({
           <CircularProgress size={24} sx={{ color: "#58a6ff" }} />
         </Box>
       ) : (
-        <TableContainer component={Paper} sx={{ bgcolor: "#161b22", border: "1px solid #30363d", borderRadius: 2 }}>
+        <TableContainer
+          component={Paper}
+          sx={{
+            bgcolor: "#161b22",
+            border: "1px solid #30363d",
+            borderRadius: 2,
+          }}
+        >
           <Table size="small">
             <TableHead sx={{ bgcolor: "#0d1117" }}>
               <TableRow>
-                <TableCell sx={{ color: "#8b949e", fontWeight: 600, borderBottom: "1px solid #30363d" }}>Job Name</TableCell>
-                <TableCell sx={{ color: "#8b949e", fontWeight: 600, borderBottom: "1px solid #30363d" }}>Playbook</TableCell>
-                <TableCell sx={{ color: "#8b949e", fontWeight: 600, borderBottom: "1px solid #30363d" }}>Target</TableCell>
-                <TableCell sx={{ color: "#8b949e", fontWeight: 600, borderBottom: "1px solid #30363d" }}>Schedule (Cron)</TableCell>
-                <TableCell sx={{ color: "#8b949e", fontWeight: 600, borderBottom: "1px solid #30363d" }}>Last Run</TableCell>
-                <TableCell sx={{ color: "#8b949e", fontWeight: 600, borderBottom: "1px solid #30363d" }}>Next Run</TableCell>
-                <TableCell sx={{ color: "#8b949e", fontWeight: 600, borderBottom: "1px solid #30363d", textAlign: "center" }}>Status</TableCell>
-                <TableCell sx={{ color: "#8b949e", fontWeight: 600, borderBottom: "1px solid #30363d", textAlign: "right" }}>Actions</TableCell>
+                <TableCell
+                  sx={{
+                    color: "#8b949e",
+                    fontWeight: 600,
+                    borderBottom: "1px solid #30363d",
+                  }}
+                >
+                  Job Name
+                </TableCell>
+                <TableCell
+                  sx={{
+                    color: "#8b949e",
+                    fontWeight: 600,
+                    borderBottom: "1px solid #30363d",
+                  }}
+                >
+                  Playbook
+                </TableCell>
+                <TableCell
+                  sx={{
+                    color: "#8b949e",
+                    fontWeight: 600,
+                    borderBottom: "1px solid #30363d",
+                  }}
+                >
+                  Target
+                </TableCell>
+                <TableCell
+                  sx={{
+                    color: "#8b949e",
+                    fontWeight: 600,
+                    borderBottom: "1px solid #30363d",
+                  }}
+                >
+                  Schedule (Cron)
+                </TableCell>
+                <TableCell
+                  sx={{
+                    color: "#8b949e",
+                    fontWeight: 600,
+                    borderBottom: "1px solid #30363d",
+                  }}
+                >
+                  Last Run
+                </TableCell>
+                <TableCell
+                  sx={{
+                    color: "#8b949e",
+                    fontWeight: 600,
+                    borderBottom: "1px solid #30363d",
+                  }}
+                >
+                  Next Run
+                </TableCell>
+                <TableCell
+                  sx={{
+                    color: "#8b949e",
+                    fontWeight: 600,
+                    borderBottom: "1px solid #30363d",
+                    textAlign: "center",
+                  }}
+                >
+                  Status
+                </TableCell>
+                <TableCell
+                  sx={{
+                    color: "#8b949e",
+                    fontWeight: 600,
+                    borderBottom: "1px solid #30363d",
+                    textAlign: "right",
+                  }}
+                >
+                  Actions
+                </TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {jobs.map((job) => {
-                const pbName = playbooks.find((p) => p.id === job.playbookId)?.name ?? job.playbookId;
+                const pbName =
+                  playbooks.find((p) => p.id === job.playbookId)?.name ??
+                  job.playbookId;
                 return (
-                  <TableRow key={job.id} sx={{ "&:hover": { bgcolor: "#1c2128" } }}>
-                    <TableCell sx={{ color: "#e5e5e6", borderBottom: "1px solid #30363d", fontWeight: 600 }}>{job.name}</TableCell>
-                    <TableCell sx={{ color: "#8b949e", borderBottom: "1px solid #30363d" }}>{pbName}</TableCell>
-                    <TableCell sx={{ color: "#8b949e", borderBottom: "1px solid #30363d", fontFamily: "monospace" }}>{job.targetHostname}</TableCell>
-                    <TableCell sx={{ color: "#79c0ff", borderBottom: "1px solid #30363d", fontFamily: "monospace" }}>{job.cronExpression}</TableCell>
-                    <TableCell sx={{ color: "#8b949e", borderBottom: "1px solid #30363d", fontSize: 11 }}>{formatTimestamp(job.lastRun)}</TableCell>
-                    <TableCell sx={{ color: "#58a6ff", borderBottom: "1px solid #30363d", fontSize: 11 }}>{formatTimestamp(job.nextRun)}</TableCell>
-                    <TableCell sx={{ borderBottom: "1px solid #30363d", textAlign: "center" }}>
+                  <TableRow
+                    key={job.id}
+                    sx={{ "&:hover": { bgcolor: "#1c2128" } }}
+                  >
+                    <TableCell
+                      sx={{
+                        color: "#e5e5e6",
+                        borderBottom: "1px solid #30363d",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {job.name}
+                    </TableCell>
+                    <TableCell
+                      sx={{
+                        color: "#8b949e",
+                        borderBottom: "1px solid #30363d",
+                      }}
+                    >
+                      {pbName}
+                    </TableCell>
+                    <TableCell
+                      sx={{
+                        color: "#8b949e",
+                        borderBottom: "1px solid #30363d",
+                        fontFamily: "monospace",
+                      }}
+                    >
+                      {job.targetHostname}
+                    </TableCell>
+                    <TableCell
+                      sx={{
+                        color: "#79c0ff",
+                        borderBottom: "1px solid #30363d",
+                        fontFamily: "monospace",
+                      }}
+                    >
+                      {job.cronExpression}
+                    </TableCell>
+                    <TableCell
+                      sx={{
+                        color: "#8b949e",
+                        borderBottom: "1px solid #30363d",
+                        fontSize: 11,
+                      }}
+                    >
+                      {formatTimestamp(job.lastRun)}
+                    </TableCell>
+                    <TableCell
+                      sx={{
+                        color: "#58a6ff",
+                        borderBottom: "1px solid #30363d",
+                        fontSize: 11,
+                      }}
+                    >
+                      {formatTimestamp(job.nextRun)}
+                    </TableCell>
+                    <TableCell
+                      sx={{
+                        borderBottom: "1px solid #30363d",
+                        textAlign: "center",
+                      }}
+                    >
                       {job.lastRun ? (
                         <Chip
                           label={job.lastRunSuccess ? "Success" : "Failed"}
@@ -299,30 +452,51 @@ export default function SchedulerTab({
                             fontSize: 10,
                             fontWeight: 600,
                             color: job.lastRunSuccess ? "#3fb950" : "#f85149",
-                            bgcolor: job.lastRunSuccess ? "#3fb95015" : "#f8514915",
+                            bgcolor: job.lastRunSuccess
+                              ? "#3fb95015"
+                              : "#f8514915",
                             border: `1px solid ${job.lastRunSuccess ? "#3fb95040" : "#f8514940"}`,
                             borderRadius: 1,
                             height: 18,
                           }}
                         />
                       ) : (
-                        <Typography sx={{ color: "#8b949e", fontSize: 11 }}>—</Typography>
+                        <Typography sx={{ color: "#8b949e", fontSize: 11 }}>
+                          —
+                        </Typography>
                       )}
                     </TableCell>
-                    <TableCell sx={{ borderBottom: "1px solid #30363d", textAlign: "right" }}>
-                      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1 }}>
+                    <TableCell
+                      sx={{
+                        borderBottom: "1px solid #30363d",
+                        textAlign: "right",
+                      }}
+                    >
+                      <Box
+                        sx={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "flex-end",
+                          gap: 1,
+                        }}
+                      >
                         <Switch
-                          size="small"
                           checked={job.enabled}
-                          onChange={(e) => handleToggle(job.id, e.target.checked)}
+                          onChange={(e) =>
+                            handleToggle(job.id, e.target.checked)
+                          }
+                          size="small"
                           sx={{
-                            "& .MuiSwitch-switchBase.Mui-checked": { color: "#238636" },
-                            "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": { bgcolor: "#2ea043" },
+                            "& .MuiSwitch-switchBase.Mui-checked": {
+                              color: "#238636",
+                            },
+                            "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track":
+                              { bgcolor: "#2ea043" },
                           }}
                         />
                         <Button
-                          size="small"
                           onClick={() => handleRemove(job.id, job.name)}
+                          size="small"
                           sx={{
                             color: "#f85149",
                             fontSize: 11,
@@ -341,8 +515,17 @@ export default function SchedulerTab({
               })}
               {jobs.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={8} sx={{ color: "#8b949e", textAlign: "center", py: 4, borderBottom: "none" }}>
-                    No scheduled runbooks active. Click "+ Add Schedule" above to automate diagnostics or remediation!
+                  <TableCell
+                    colSpan={8}
+                    sx={{
+                      color: "#8b949e",
+                      textAlign: "center",
+                      py: 4,
+                      borderBottom: "none",
+                    }}
+                  >
+                    No scheduled runbooks active. Click "+ Add Schedule" above
+                    to automate diagnostics or remediation!
                   </TableCell>
                 </TableRow>
               )}
@@ -353,7 +536,9 @@ export default function SchedulerTab({
 
       {/* Background Run History Reports */}
       <Box sx={{ mt: 2 }}>
-        <Typography sx={{ color: "#e5e5e6", fontSize: 16, fontWeight: 600, mb: 1.5 }}>
+        <Typography
+          sx={{ color: "#e5e5e6", fontSize: 16, fontWeight: 600, mb: 1.5 }}
+        >
           Maintenance Run History & Reports
         </Typography>
 
@@ -364,7 +549,9 @@ export default function SchedulerTab({
         ) : (
           <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
             {reports.map((report) => {
-              const pbName = playbooks.find((p) => p.id === report.playbookId)?.name ?? report.playbookId;
+              const pbName =
+                playbooks.find((p) => p.id === report.playbookId)?.name ??
+                report.playbookId;
               const statusColor = report.success ? "#3fb950" : "#f85149";
               return (
                 <Card
@@ -391,26 +578,32 @@ export default function SchedulerTab({
                       }}
                     />
                     <Box>
-                      <Typography sx={{ color: "#e5e5e6", fontSize: 13, fontWeight: 600 }}>
+                      <Typography
+                        sx={{ color: "#e5e5e6", fontSize: 13, fontWeight: 600 }}
+                      >
                         {report.jobName}
                       </Typography>
                       <Typography sx={{ color: "#8b949e", fontSize: 11 }}>
-                        Playbook: {pbName} • Completed {formatTimestamp(report.timestamp)}
+                        Playbook: {pbName} • Completed{" "}
+                        {formatTimestamp(report.timestamp)}
                       </Typography>
                     </Box>
                   </Box>
                   <Button
-                    variant="outlined"
-                    size="small"
                     onClick={() => handleViewReport(report.filename)}
+                    size="small"
                     sx={{
                       color: "#58a6ff",
                       borderColor: "#58a6ff30",
                       fontSize: 11,
                       fontWeight: 600,
                       textTransform: "none",
-                      "&:hover": { bgcolor: "#58a6ff10", borderColor: "#58a6ff" },
+                      "&:hover": {
+                        bgcolor: "#58a6ff10",
+                        borderColor: "#58a6ff",
+                      },
                     }}
+                    variant="outlined"
                   >
                     View Report Details
                   </Button>
@@ -418,8 +611,19 @@ export default function SchedulerTab({
               );
             })}
             {reports.length === 0 && (
-              <Typography sx={{ color: "#8b949e", fontSize: 12, textAlign: "center", py: 3, bgcolor: "#161b22", borderRadius: 2, border: "1px solid #30363d" }}>
-                No completed automated run reports yet. Scheduled runbooks will auto-export reports here when triggered.
+              <Typography
+                sx={{
+                  color: "#8b949e",
+                  fontSize: 12,
+                  textAlign: "center",
+                  py: 3,
+                  bgcolor: "#161b22",
+                  borderRadius: 2,
+                  border: "1px solid #30363d",
+                }}
+              >
+                No completed automated run reports yet. Scheduled runbooks will
+                auto-export reports here when triggered.
               </Typography>
             )}
           </Box>
@@ -428,33 +632,62 @@ export default function SchedulerTab({
 
       {/* Add Schedule Dialog */}
       <Dialog
-        open={openAddDialog}
-        onClose={() => setOpenAddDialog(false)}
-        maxWidth="sm"
         fullWidth
+        maxWidth="sm"
+        onClose={() => setOpenAddDialog(false)}
+        open={openAddDialog}
         PaperProps={{
-          sx: { bgcolor: "#161b22", border: "1px solid #30363d", borderRadius: 2, color: "#e5e5e6" },
+          sx: {
+            bgcolor: "#161b22",
+            border: "1px solid #30363d",
+            borderRadius: 2,
+            color: "#e5e5e6",
+          },
         }}
       >
-        <DialogTitle sx={{ borderBottom: "1px solid #30363d", color: "#e5e5e6", fontSize: 16, fontWeight: 600, py: 2 }}>
+        <DialogTitle
+          sx={{
+            borderBottom: "1px solid #30363d",
+            color: "#e5e5e6",
+            fontSize: 16,
+            fontWeight: 600,
+            py: 2,
+          }}
+        >
           Schedule Automated Runbook
         </DialogTitle>
-        <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2.5, mt: 1, py: 2 }}>
+        <DialogContent
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 2.5,
+            mt: 1,
+            py: 2,
+          }}
+        >
           {formError && (
-            <Typography sx={{ color: "#f85149", fontSize: 12, p: 1, bgcolor: "#f8514910", borderRadius: 1, fontFamily: "monospace" }}>
+            <Typography
+              sx={{
+                color: "#f85149",
+                fontSize: 12,
+                p: 1,
+                bgcolor: "#f8514910",
+                borderRadius: 1,
+                fontFamily: "monospace",
+              }}
+            >
               {formError}
             </Typography>
           )}
 
           <TextField
-            label="Schedule Job Name"
-            placeholder="e.g. Weekly Server Health Diagnostics"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
             fullWidth
-            size="small"
             InputLabelProps={{ shrink: true }}
             inputProps={{ style: { color: "#e5e5e6" } }}
+            label="Schedule Job Name"
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="e.g. Weekly Server Health Diagnostics"
+            size="small"
             sx={{
               "& .MuiOutlinedInput-root": {
                 "& fieldset": { borderColor: "#30363d" },
@@ -463,25 +696,46 @@ export default function SchedulerTab({
               },
               "& .MuiInputLabel-root": { color: "#8b949e" },
             }}
+            value={newName}
           />
 
           <FormControl fullWidth size="small">
-            <InputLabel id="select-playbook-label" sx={{ color: "#8b949e" }}>Select Runbook Playbook</InputLabel>
+            <InputLabel id="select-playbook-label" sx={{ color: "#8b949e" }}>
+              Select Runbook Playbook
+            </InputLabel>
             <Select
-              labelId="select-playbook-label"
-              value={newPlaybookId}
               label="Select Runbook Playbook"
+              labelId="select-playbook-label"
+              MenuProps={{
+                PaperProps: {
+                  sx: { bgcolor: "#161b22", border: "1px solid #30363d" },
+                },
+              }}
               onChange={(e) => setNewPlaybookId(e.target.value)}
               sx={{
                 color: "#e5e5e6",
-                "& .MuiOutlinedInput-notchedOutline": { borderColor: "#30363d" },
-                "&:hover .MuiOutlinedInput-notchedOutline": { borderColor: "#8b949e" },
-                "&.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: "#58a6ff" },
+                "& .MuiOutlinedInput-notchedOutline": {
+                  borderColor: "#30363d",
+                },
+                "&:hover .MuiOutlinedInput-notchedOutline": {
+                  borderColor: "#8b949e",
+                },
+                "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
+                  borderColor: "#58a6ff",
+                },
               }}
-              MenuProps={{ PaperProps: { sx: { bgcolor: "#161b22", border: "1px solid #30363d" } } }}
+              value={newPlaybookId}
             >
               {playbooks.map((pb) => (
-                <MenuItem key={pb.id} value={pb.id} sx={{ color: "#e5e5e6", fontSize: 13, "&.Mui-selected": { bgcolor: "#1a3a5c" } }}>
+                <MenuItem
+                  key={pb.id}
+                  sx={{
+                    color: "#e5e5e6",
+                    fontSize: 13,
+                    "&.Mui-selected": { bgcolor: "#1a3a5c" },
+                  }}
+                  value={pb.id}
+                >
                   {pb.name} ({pb.category})
                 </MenuItem>
               ))}
@@ -489,14 +743,13 @@ export default function SchedulerTab({
           </FormControl>
 
           <TextField
-            label="Target Hostname"
-            placeholder="localhost"
-            value={newTarget}
-            onChange={(e) => setNewTarget(e.target.value)}
             fullWidth
-            size="small"
             InputLabelProps={{ shrink: true }}
             inputProps={{ style: { color: "#e5e5e6" } }}
+            label="Target Hostname"
+            onChange={(e) => setNewTarget(e.target.value)}
+            placeholder="localhost"
+            size="small"
             sx={{
               "& .MuiOutlinedInput-root": {
                 "& fieldset": { borderColor: "#30363d" },
@@ -505,18 +758,20 @@ export default function SchedulerTab({
               },
               "& .MuiInputLabel-root": { color: "#8b949e" },
             }}
+            value={newTarget}
           />
 
           <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
             <TextField
-              label="Cron Expression (6-Field)"
-              placeholder="0 0 23 * * FRI"
-              value={newCron}
-              onChange={(e) => setNewCron(e.target.value)}
               fullWidth
-              size="small"
               InputLabelProps={{ shrink: true }}
-              inputProps={{ style: { color: "#e5e5e6", fontFamily: "monospace" } }}
+              inputProps={{
+                style: { color: "#e5e5e6", fontFamily: "monospace" },
+              }}
+              label="Cron Expression (6-Field)"
+              onChange={(e) => setNewCron(e.target.value)}
+              placeholder="0 0 23 * * FRI"
+              size="small"
               sx={{
                 "& .MuiOutlinedInput-root": {
                   "& fieldset": { borderColor: "#30363d" },
@@ -525,15 +780,19 @@ export default function SchedulerTab({
                 },
                 "& .MuiInputLabel-root": { color: "#8b949e" },
               }}
+              value={newCron}
             />
             <Typography sx={{ color: "#8b949e", fontSize: 10, pl: 0.5 }}>
-              6-field syntax: Sec Min Hour DayOfMonth Month DayOfWeek (e.g., <code>0 0 23 * * FRI</code>)
+              6-field syntax: Sec Min Hour DayOfMonth Month DayOfWeek (e.g.,{" "}
+              <code>0 0 23 * * FRI</code>)
             </Typography>
           </Box>
 
           {/* Quick Presets */}
           <Box>
-            <Typography sx={{ color: "#8b949e", fontSize: 11, fontWeight: 600, mb: 1 }}>
+            <Typography
+              sx={{ color: "#8b949e", fontSize: 11, fontWeight: 600, mb: 1 }}
+            >
               Quick Presets
             </Typography>
             <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
@@ -541,8 +800,8 @@ export default function SchedulerTab({
                 <Chip
                   key={p.label}
                   label={p.label}
-                  size="small"
                   onClick={() => setNewCron(p.value)}
+                  size="small"
                   sx={{
                     fontSize: 10,
                     fontWeight: 600,
@@ -557,19 +816,31 @@ export default function SchedulerTab({
             </Box>
           </Box>
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5, gap: 1.5, borderTop: "1px solid #30363d", pt: 2 }}>
+        <DialogActions
+          sx={{
+            px: 3,
+            pb: 2.5,
+            gap: 1.5,
+            borderTop: "1px solid #30363d",
+            pt: 2,
+          }}
+        >
           <Button
-            size="small"
             onClick={() => setOpenAddDialog(false)}
-            sx={{ color: "#8b949e", textTransform: "none", fontSize: 12, "&:hover": { color: "#e5e5e6" } }}
+            size="small"
+            sx={{
+              color: "#8b949e",
+              textTransform: "none",
+              fontSize: 12,
+              "&:hover": { color: "#e5e5e6" },
+            }}
           >
             Cancel
           </Button>
           <Button
-            variant="contained"
-            size="small"
-            onClick={handleAddJob}
             disabled={submitting}
+            onClick={handleAddJob}
+            size="small"
             sx={{
               bgcolor: "#238636",
               color: "#ffffff",
@@ -579,6 +850,7 @@ export default function SchedulerTab({
               "&:hover": { bgcolor: "#2ea043" },
               "&.Mui-disabled": { opacity: 0.5 },
             }}
+            variant="contained"
           >
             {submitting ? "Saving..." : "Create Schedule"}
           </Button>

@@ -6,17 +6,9 @@
 //
 // Follows existing Settings.tsx patterns: Card, CardTitle, SettingRow, SaveBtn.
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSs } from "@/features/shell/theme";
-import {
-  type ShortcutDef,
-  useShortcutList,
-} from "@/hooks/shortcutsRegistry";
+import { type ShortcutDef, useShortcutList } from "@/hooks/shortcutsRegistry";
 
 // ─── Key capture component ─────────────────────────────────────
 function KeyCaptureInput({
@@ -55,9 +47,7 @@ function KeyCaptureInput({
 
       const key = e.key;
       // Ignore modifier-only presses
-      if (
-        ["Control", "Shift", "Alt", "Meta"].includes(key)
-      ) {
+      if (["Control", "Shift", "Alt", "Meta"].includes(key)) {
         setCaptured(parts);
         setCapturing(true);
         return;
@@ -81,7 +71,8 @@ function KeyCaptureInput({
       // Check for conflicts
       const comboKey = combos[0].toLowerCase();
       if (existingShortcutIds.has(comboKey)) {
-        const conflictLabel = existingLabels.get(comboKey) || "another shortcut";
+        const conflictLabel =
+          existingLabels.get(comboKey) || "another shortcut";
         setConflict(`"${combo}" conflicts with "${conflictLabel}"`);
         return;
       }
@@ -91,7 +82,7 @@ function KeyCaptureInput({
       setCapturing(false);
       onSave(combos);
     },
-    [onSave, onCancel, existingShortcutIds, existingLabels],
+    [onSave, onCancel, existingShortcutIds, existingLabels]
   );
 
   useEffect(() => {
@@ -111,6 +102,10 @@ function KeyCaptureInput({
       }}
     >
       <kbd
+        aria-label="Press new shortcut keys"
+        onClick={() => setCapturing(true)}
+        onKeyDown={() => {}}
+        role="button"
         style={{
           display: "inline-flex",
           alignItems: "center",
@@ -121,19 +116,21 @@ function KeyCaptureInput({
           border: `1px solid ${
             conflict ? ss.badgeErr : capturing ? ss.accentBlueBorder : ss.border
           }`,
-          color: conflict ? ss.badgeErr : capturing ? ss.accentBlue : ss.textPrimary,
+          color: conflict
+            ? ss.badgeErr
+            : capturing
+              ? ss.accentBlue
+              : ss.textPrimary,
           fontSize: 11,
           fontFamily: ss.fontMono,
           minWidth: 60,
           textAlign: "center",
           cursor: "pointer",
         }}
-        title={capturing ? "Press the new key combination..." : "Click to change"}
-        onClick={() => setCapturing(true)}
-        onKeyDown={() => {}}
         tabIndex={0}
-        role="button"
-        aria-label="Press new shortcut keys"
+        title={
+          capturing ? "Press the new key combination..." : "Click to change"
+        }
       >
         {capturing ? "..." : displayStr}
       </kbd>
@@ -149,6 +146,7 @@ function KeyCaptureInput({
         </span>
       )}
       <button
+        aria-label="Cancel edit"
         onClick={onCancel}
         style={{
           background: "none",
@@ -160,7 +158,6 @@ function KeyCaptureInput({
           fontFamily: ss.fontUI,
         }}
         type="button"
-        aria-label="Cancel edit"
       >
         Cancel
       </button>
@@ -185,7 +182,7 @@ function ShortcutRow({
 
   const hasDuplicate = Array.from(duplicates.entries()).some(
     ([key, ids]) =>
-      ids.includes(shortcut.id) && shortcut.currentKeys.includes(key),
+      ids.includes(shortcut.id) && shortcut.currentKeys.includes(key)
   );
 
   const displayKeys = shortcut.currentKeys.join(", ");
@@ -195,8 +192,8 @@ function ShortcutRow({
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <KeyCaptureInput
           currentKeys={shortcut.currentKeys}
-          existingShortcutIds={new Set()}
           existingLabels={new Map()}
+          existingShortcutIds={new Set()}
           onCancel={() => setEditing(false)}
           onSave={(keys) => {
             onSave(keys);
@@ -259,6 +256,7 @@ function ShortcutRow({
           {displayKeys}
         </kbd>
         <button
+          aria-label={`Edit shortcut for ${shortcut.label}`}
           onClick={() => setEditing(true)}
           style={{
             background: "none",
@@ -271,11 +269,11 @@ function ShortcutRow({
             whiteSpace: "nowrap",
           }}
           type="button"
-          aria-label={`Edit shortcut for ${shortcut.label}`}
         >
           Edit
         </button>
         <button
+          aria-label={`Reset ${shortcut.label} to default`}
           onClick={onReset}
           style={{
             background: "none",
@@ -286,9 +284,8 @@ function ShortcutRow({
             padding: "2px 4px",
             fontFamily: ss.fontUI,
           }}
-          type="button"
-          aria-label={`Reset ${shortcut.label} to default`}
           title="Reset to default"
+          type="button"
         >
           ↺
         </button>
@@ -300,13 +297,8 @@ function ShortcutRow({
 // ─── Main ShortcutsManager component ────────────────────────────
 export function ShortcutsManager() {
   const ss = useSs();
-  const {
-    shortcuts,
-    duplicates,
-    saveOverride,
-    resetOverride,
-    resetAll,
-  } = useShortcutList();
+  const { shortcuts, duplicates, saveOverride, resetOverride, resetAll } =
+    useShortcutList();
 
   // Group by category
   const grouped = useMemo(() => {
@@ -360,6 +352,12 @@ export function ShortcutsManager() {
         </div>
         <button
           onClick={resetAll}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.color = ss.accentBlue;
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.color = ss.textMuted;
+          }}
           style={{
             background: ss.bgRaised,
             border: `1px solid ${ss.border}`,
@@ -372,12 +370,6 @@ export function ShortcutsManager() {
             transition: "color 0.15s",
           }}
           type="button"
-          onMouseEnter={(e) => {
-            e.currentTarget.style.color = ss.accentBlue;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.color = ss.textMuted;
-          }}
         >
           Reset All to Defaults
         </button>
@@ -390,7 +382,7 @@ export function ShortcutsManager() {
             padding: "6px 10px",
             marginBottom: 8,
             background: ss.badgeErrBg,
-            border: `1px solid rgba(248,81,73,0.35)`,
+            border: "1px solid rgba(248,81,73,0.35)",
             borderRadius: 6,
             fontSize: 11,
             color: ss.badgeErr,

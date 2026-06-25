@@ -2,30 +2,30 @@
 // Vault management panel shown inside Settings when vault is initialized.
 // Displays vault status, encrypted secrets count, and management actions.
 
-import { useState } from "react";
 import {
-  Box,
-  Button,
-  Typography,
-  Chip,
-  Alert,
-  Divider,
-  List,
-  ListItem,
-  ListItemText,
-  ListItemIcon,
-} from "@mui/material";
-import {
+  Key as KeyIcon,
   Lock as LockIcon,
   LockOpen as LockOpenIcon,
-  Key as KeyIcon,
   Refresh as RefreshIcon,
   Warning as WarningIcon,
 } from "@mui/icons-material";
-import { useVault } from "./VaultContext";
-import { VaultChangePasswordDialog } from "./VaultChangePasswordDialog";
-import { VaultUnlockScreen } from "./VaultUnlockScreen";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Divider,
+  List,
+  ListItem,
+  ListItemIcon,
+  ListItemText,
+  Typography,
+} from "@mui/material";
+import { useState } from "react";
 import { useSs } from "../../features/shell/theme";
+import { VaultChangePasswordDialog } from "./VaultChangePasswordDialog";
+import { useVault } from "./VaultContext";
+import { VaultUnlockScreen } from "./VaultUnlockScreen";
 
 const SECRET_LABELS: Record<string, string> = {
   smtp_password: "SMTP Password",
@@ -54,7 +54,10 @@ export function VaultSettingsPanel() {
   return (
     <Box sx={{ mb: 3 }}>
       {/* Change Password Dialog */}
-      <VaultChangePasswordDialog open={showChangePw} onClose={() => setShowChangePw(false)} />
+      <VaultChangePasswordDialog
+        onClose={() => setShowChangePw(false)}
+        open={showChangePw}
+      />
 
       {/* Vault status header */}
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2 }}>
@@ -63,19 +66,22 @@ export function VaultSettingsPanel() {
         ) : (
           <LockIcon sx={{ color: ss.accentBlue }} />
         )}
-        <Typography variant="subtitle1" sx={{ color: ss.textPrimary, fontWeight: 600 }}>
+        <Typography
+          sx={{ color: ss.textPrimary, fontWeight: 600 }}
+          variant="subtitle1"
+        >
           Credential Vault
         </Typography>
         <Chip
+          color={vault.isUnlocked ? "success" : "default"}
           label={vault.isUnlocked ? "Unlocked" : "Locked"}
           size="small"
-          color={vault.isUnlocked ? "success" : "default"}
           variant="outlined"
         />
       </Box>
 
       {/* Status info */}
-      <Typography variant="body2" sx={{ color: ss.textSecondary, mb: 1 }}>
+      <Typography sx={{ color: ss.textSecondary, mb: 1 }} variant="body2">
         {vault.isUnlocked
           ? `${vault.secretCount} secret(s) decrypted in memory.`
           : "Vault is locked. Credentials are encrypted on disk."}
@@ -91,9 +97,15 @@ export function VaultSettingsPanel() {
               </ListItemIcon>
               <ListItemText
                 primary={SECRET_LABELS[key] || key}
-                primaryTypographyProps={{ variant: "body2", color: ss.textPrimary }}
+                primaryTypographyProps={{
+                  variant: "body2",
+                  color: ss.textPrimary,
+                }}
                 secondary="✓ Decrypted in memory"
-                secondaryTypographyProps={{ variant: "caption", color: "#27ae60" }}
+                secondaryTypographyProps={{
+                  variant: "caption",
+                  color: "#27ae60",
+                }}
               />
             </ListItem>
           ))}
@@ -106,34 +118,34 @@ export function VaultSettingsPanel() {
       <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
         {vault.isLocked ? (
           <Button
-            size="small"
-            variant="outlined"
-            startIcon={<LockOpenIcon />}
             onClick={() => setShowUnlockOverlay(true)}
+            size="small"
+            startIcon={<LockOpenIcon />}
             sx={{ borderColor: ss.border, color: ss.textPrimary }}
+            variant="outlined"
           >
             Unlock Vault
           </Button>
         ) : (
           <>
             <Button
-              size="small"
-              variant="outlined"
-              startIcon={<LockIcon />}
-              onClick={() => vault.lock().catch(() => {})}
               disabled={vault.busy}
+              onClick={() => vault.lock().catch(() => {})}
+              size="small"
+              startIcon={<LockIcon />}
               sx={{ borderColor: ss.border, color: ss.textPrimary }}
+              variant="outlined"
             >
               {vault.busy ? "Locking..." : "Lock Vault"}
             </Button>
 
             <Button
-              size="small"
-              variant="outlined"
-              startIcon={<RefreshIcon />}
-              onClick={() => setShowChangePw(true)}
               disabled={vault.busy}
+              onClick={() => setShowChangePw(true)}
+              size="small"
+              startIcon={<RefreshIcon />}
               sx={{ borderColor: ss.border, color: ss.textPrimary }}
+              variant="outlined"
             >
               Change Password
             </Button>
@@ -142,13 +154,13 @@ export function VaultSettingsPanel() {
 
         {/* Reset button (always visible when vault is initialized) */}
         <Button
-          size="small"
           color="error"
-          variant="outlined"
-          startIcon={<WarningIcon />}
-          onClick={() => setShowResetConfirm(true)}
           disabled={vault.busy}
+          onClick={() => setShowResetConfirm(true)}
+          size="small"
+          startIcon={<WarningIcon />}
           sx={{ ml: "auto", borderColor: "#e74c3c44", color: "#e74c3c" }}
+          variant="outlined"
         >
           Reset Vault
         </Button>
@@ -157,29 +169,34 @@ export function VaultSettingsPanel() {
       {/* Reset confirmation */}
       {showResetConfirm && (
         <Alert
-          severity="warning"
-          sx={{ mt: 2 }}
           action={
             <Box sx={{ display: "flex", gap: 1 }}>
-              <Button size="small" onClick={() => setShowResetConfirm(false)} color="inherit">
+              <Button
+                color="inherit"
+                onClick={() => setShowResetConfirm(false)}
+                size="small"
+              >
                 Cancel
               </Button>
               <Button
-                size="small"
                 color="error"
-                variant="contained"
                 onClick={() => {
                   setShowResetConfirm(false);
                   vault.reset().catch(() => {});
                 }}
+                size="small"
+                variant="contained"
               >
                 Confirm Reset
               </Button>
             </Box>
           }
+          severity="warning"
+          sx={{ mt: 2 }}
         >
-          <strong>Warning:</strong> Resetting the vault will permanently delete all encrypted
-          credentials. You will need to re-enter SMTP, ServiceNow, and Jira credentials manually.
+          <strong>Warning:</strong> Resetting the vault will permanently delete
+          all encrypted credentials. You will need to re-enter SMTP, ServiceNow,
+          and Jira credentials manually.
         </Alert>
       )}
     </Box>

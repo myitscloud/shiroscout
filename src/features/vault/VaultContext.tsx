@@ -2,9 +2,21 @@
 // React context for the Credential Vault. Provides vault state and actions
 // to all child components. Auto-checks vault status on mount.
 
-import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from "react";
-import type { VaultStatus, VaultContextValue, VaultStatusResponse } from "./types";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { safeInvoke } from "../../lib/tauri-commands";
+import type {
+  VaultContextValue,
+  VaultStatus,
+  VaultStatusResponse,
+} from "./types";
 
 const VaultContext = createContext<VaultContextValue | null>(null);
 
@@ -52,45 +64,63 @@ export function VaultProvider({ children }: VaultProviderProps) {
     }
   }, []);
 
-  const setup = useCallback(async (masterPassword: string): Promise<string[]> => {
-    setBusy(true);
-    setError(null);
-    try {
-      const keys = await safeInvoke<string[]>("vault_setup", { masterPassword });
-      if (mountedRef.current) {
-        setVaultStatus("unlocked");
-        setSecretKeys(keys);
-        setSecretCount(keys.length);
+  const setup = useCallback(
+    async (masterPassword: string): Promise<string[]> => {
+      setBusy(true);
+      setError(null);
+      try {
+        const keys = await safeInvoke<string[]>("vault_setup", {
+          masterPassword,
+        });
+        if (mountedRef.current) {
+          setVaultStatus("unlocked");
+          setSecretKeys(keys);
+          setSecretCount(keys.length);
+        }
+        return keys;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (mountedRef.current) {
+          setError(msg);
+        }
+        throw err;
+      } finally {
+        if (mountedRef.current) {
+          setBusy(false);
+        }
       }
-      return keys;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (mountedRef.current) setError(msg);
-      throw err;
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }, []);
+    },
+    []
+  );
 
-  const unlock = useCallback(async (masterPassword: string): Promise<string[]> => {
-    setBusy(true);
-    setError(null);
-    try {
-      const keys = await safeInvoke<string[]>("vault_unlock", { masterPassword });
-      if (mountedRef.current) {
-        setVaultStatus("unlocked");
-        setSecretKeys(keys);
-        setSecretCount(keys.length);
+  const unlock = useCallback(
+    async (masterPassword: string): Promise<string[]> => {
+      setBusy(true);
+      setError(null);
+      try {
+        const keys = await safeInvoke<string[]>("vault_unlock", {
+          masterPassword,
+        });
+        if (mountedRef.current) {
+          setVaultStatus("unlocked");
+          setSecretKeys(keys);
+          setSecretCount(keys.length);
+        }
+        return keys;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (mountedRef.current) {
+          setError(msg);
+        }
+        throw err;
+      } finally {
+        if (mountedRef.current) {
+          setBusy(false);
+        }
       }
-      return keys;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (mountedRef.current) setError(msg);
-      throw err;
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }, []);
+    },
+    []
+  );
 
   const lock = useCallback(async () => {
     setBusy(true);
@@ -104,26 +134,40 @@ export function VaultProvider({ children }: VaultProviderProps) {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      if (mountedRef.current) setError(msg);
+      if (mountedRef.current) {
+        setError(msg);
+      }
       throw err;
     } finally {
-      if (mountedRef.current) setBusy(false);
+      if (mountedRef.current) {
+        setBusy(false);
+      }
     }
   }, []);
 
-  const changePassword = useCallback(async (oldPassword: string, newPassword: string) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await safeInvoke<void>("vault_change_master_password", { oldPassword, newPassword });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (mountedRef.current) setError(msg);
-      throw err;
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }, []);
+  const changePassword = useCallback(
+    async (oldPassword: string, newPassword: string) => {
+      setBusy(true);
+      setError(null);
+      try {
+        await safeInvoke<void>("vault_change_master_password", {
+          oldPassword,
+          newPassword,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (mountedRef.current) {
+          setError(msg);
+        }
+        throw err;
+      } finally {
+        if (mountedRef.current) {
+          setBusy(false);
+        }
+      }
+    },
+    []
+  );
 
   const reset = useCallback(async () => {
     setBusy(true);
@@ -137,10 +181,14 @@ export function VaultProvider({ children }: VaultProviderProps) {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      if (mountedRef.current) setError(msg);
+      if (mountedRef.current) {
+        setError(msg);
+      }
       throw err;
     } finally {
-      if (mountedRef.current) setBusy(false);
+      if (mountedRef.current) {
+        setBusy(false);
+      }
     }
   }, []);
 
@@ -161,7 +209,9 @@ export function VaultProvider({ children }: VaultProviderProps) {
     reset,
   };
 
-  return <VaultContext.Provider value={value}>{children}</VaultContext.Provider>;
+  return (
+    <VaultContext.Provider value={value}>{children}</VaultContext.Provider>
+  );
 }
 
 /** Hook to access the vault context. Throws if used outside VaultProvider. */
@@ -176,7 +226,9 @@ export function useVault(): VaultContextValue {
 /** Hook to access vault status shorthand. Returns the status string. */
 export function useVaultStatus(): VaultStatus {
   const ctx = useContext(VaultContext);
-  if (!ctx) return "uninitialized";
+  if (!ctx) {
+    return "uninitialized";
+  }
   return ctx.vaultStatus;
 }
 

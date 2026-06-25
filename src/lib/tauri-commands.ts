@@ -458,77 +458,77 @@ export async function getDashboardIssues(): Promise<DashboardIssue[]> {
 
 // ─── Native Dashboard Metrics (fast, no PowerShell) ────────────
 export interface DashboardData {
-  // Top Bar Metric Row
-  memoryText: string;
-  memorySubtext: string;
-  memoryPercentage: number;
-  diskCText: string;
-  diskCSubtext: string;
+  assetTag: string;
+  biosDate: string;
+  biosVersion: string;
+  cpuBaseSpeed: string;
+  cpuBaseSpeedGhz: number;
+  cpuCores: number;
+  cpuCurrentUsage: number;
+  cpuMaxSpeed: string;
+
+  // CPU Metrics
+  cpuModel: string;
+  cpuThreads: number;
+  cpuUsagePercent: number;
   diskCPercentage: number;
-  uptimeText: string;
-  uptimeSubtext: string;
+  diskCSubtext: string;
+  diskCText: string;
+  domainName: string;
+  domainOrWorkgroup: string;
+  environmentType: string;
+  gpuDriver: string;
+  gpuDriverVersion: string;
+  gpuModel: string;
+
+  // GPU
+  gpuName: string;
+  gpuVram: string;
+  gpuVramMb: number;
+  hardwareSummary: string;
+
+  // Machine Info Card
+  hostname: string;
+  ipAddress: string;
+  isDomain: boolean;
+  lastBootText: string;
+  lastLogon: string;
+  loggedInUser: string;
+  machineSerial: string;
 
   // Motherboard / BIOS
   mbManufacturer: string;
   mbModel: string;
-  biosVersion: string;
-  biosDate: string;
   mbSerial: string;
-  assetTag: string;
-
-  // Machine Info Card
-  hostname: string;
-  hardwareSummary: string;
-  machineSerial: string;
+  memoryPercentage: number;
+  memorySubtext: string;
+  // Top Bar Metric Row
+  memoryText: string;
+  osArchitecture: string;
   osCaption: string;
   osFriendlyName: string;
-  loggedInUser: string;
-  lastLogon: string;
-  ipAddress: string;
-  domainName: string;
-  domainOrWorkgroup: string;
-  isDomain: boolean;
-  environmentType: string;
+  osInstallDate: string;
+  osLastBoot: string;
+  osLicense: string;
 
   // OS Extended
   osName: string;
-  osVersion: string;
-  osArchitecture: string;
-  osInstallDate: string;
-  osLastBoot: string;
-  lastBootText: string;
   osUptimeDetailed: string;
-  osLicense: string;
-
-  // CPU Metrics
-  cpuModel: string;
-  cpuCores: number;
-  cpuThreads: number;
-  cpuBaseSpeed: string;
-  cpuBaseSpeedGhz: number;
-  cpuMaxSpeed: string;
-  cpuCurrentUsage: number;
-  cpuUsagePercent: number;
+  osVersion: string;
+  ramAvailableGb: number;
+  ramAvailableRaw: string;
+  ramInUseGb: number;
+  ramInUseRaw: string;
+  ramSlotsUsed: number;
+  ramSpeed: string;
+  ramSpeedMhz: number;
+  ramTotalGb: number;
 
   // RAM Metrics
   ramTotalRaw: string;
-  ramTotalGb: number;
-  ramInUseRaw: string;
-  ramInUseGb: number;
-  ramAvailableRaw: string;
-  ramAvailableGb: number;
-  ramSpeed: string;
-  ramSpeedMhz: number;
-  ramSlotsUsed: number;
   ramUsagePercentage: number;
-
-  // GPU
-  gpuName: string;
-  gpuVramMb: number;
-  gpuDriver: string;
-  gpuModel: string;
-  gpuVram: string;
-  gpuDriverVersion: string;
+  uptimeSubtext: string;
+  uptimeText: string;
 }
 export async function fetchLocalDashboard(): Promise<DashboardData> {
   return safeInvoke<DashboardData>("fetch_local_dashboard", undefined, {
@@ -1092,6 +1092,7 @@ export interface AppConfig {
   jiraProject?: string;
   jiraToken?: string;
   jiraUrl?: string;
+  labSimulationMode?: boolean;
   latencyThreshold?: number;
   pingInterval?: number;
   recheckOnChange?: boolean;
@@ -1110,7 +1111,6 @@ export interface AppConfig {
   textMuted?: string;
   textPrimary?: string;
   textSecondary?: string;
-  labSimulationMode?: boolean;
 }
 export async function loadConfig(): Promise<AppConfig> {
   return safeInvoke<AppConfig>("load_config");
@@ -1731,15 +1731,15 @@ export async function bootstrapTarget(target: string): Promise<ScanResult> {
 // ─── Ticket System ─────────────────────────────────────────────
 
 export interface TicketEmailInput {
-  server: string;
-  port: number;
-  fromAddr: string;
-  toAddr: string;
-  encryption: string;
-  username?: string | null;
-  password?: string | null;
-  subject: string;
   body: string;
+  encryption: string;
+  fromAddr: string;
+  password?: string | null;
+  port: number;
+  server: string;
+  subject: string;
+  toAddr: string;
+  username?: string | null;
 }
 
 /** Send a ticket email via SMTP. */
@@ -1750,14 +1750,14 @@ export async function sendToSmtp(input: TicketEmailInput): Promise<string> {
 // ─── Webhook Commands ────────────────────────────────────────────────
 
 export interface WebhookSendInput {
-  url: string;
-  method: string;
-  headers: Record<string, string>;
-  authType: string;
-  authUsername?: string | null;
   authPassword?: string | null;
   authToken?: string | null;
+  authType: string;
+  authUsername?: string | null;
+  headers: Record<string, string>;
+  method: string;
   payload: string;
+  url: string;
 }
 
 export interface WebhookTestResult {
@@ -1768,30 +1768,30 @@ export interface WebhookTestResult {
 }
 
 export interface CustomWebhook {
-  id: string;
-  name: string;
-  url: string;
-  method: string;
-  headers: Record<string, string>;
-  authType: string;
-  authUsername: string | null;
   authPassword: string | null;
   authToken: string | null;
-  templateId: string | null;
+  authType: string;
+  authUsername: string | null;
   enabled: boolean;
+  headers: Record<string, string>;
+  id: string;
+  method: string;
+  name: string;
+  templateId: string | null;
+  url: string;
 }
 
 /** Send a payload to a custom webhook. */
 export async function sendWebhook(
   webhook: CustomWebhook,
-  payload: string,
+  payload: string
 ): Promise<string> {
   return safeInvoke<string>("send_webhook", { webhook, payload });
 }
 
 /** Test a webhook configuration with a sample payload. */
 export async function testWebhook(
-  webhook: CustomWebhook,
+  webhook: CustomWebhook
 ): Promise<WebhookTestResult> {
   return safeInvoke<WebhookTestResult>("test_webhook", { webhook });
 }
@@ -1826,7 +1826,7 @@ export async function vaultGetSecret(key: string): Promise<string> {
 /** Change the master password. Re-encrypts all secrets with the new key. */
 export async function vaultChangeMasterPassword(
   oldPassword: string,
-  newPassword: string,
+  newPassword: string
 ): Promise<void> {
   return safeInvoke<void>("vault_change_master_password", {
     oldPassword,
@@ -1847,7 +1847,7 @@ export async function sendToServiceNow(
   shortDescription: string,
   description: string,
   category?: string | null,
-  callerId?: string | null,
+  callerId?: string | null
 ): Promise<string> {
   return safeInvoke<string>("send_to_servicenow", {
     instance,
@@ -1862,15 +1862,15 @@ export async function sendToServiceNow(
 
 // ── Playbook Engine ──────────────────────────────────────────
 import type {
+  PlaybookDefinition,
   PlaybookResult,
   PlaybookSummary,
-  PlaybookDefinition,
 } from "@/features/playbook/types";
 
 /** Execute a playbook by ID with optional variables. */
 export async function playbookExecute(
   playbookId: string,
-  variables?: Record<string, string>,
+  variables?: Record<string, string>
 ): Promise<PlaybookResult> {
   return safeInvoke<PlaybookResult>("playbook_execute", {
     playbookId,
@@ -1885,7 +1885,7 @@ export async function playbookList(): Promise<PlaybookSummary[]> {
 
 /** Get a single playbook definition by ID. */
 export async function playbookGet(
-  playbookId: string,
+  playbookId: string
 ): Promise<PlaybookDefinition> {
   return safeInvoke<PlaybookDefinition>("playbook_get", { playbookId });
 }
@@ -1909,35 +1909,39 @@ export async function fleetRemoveComputer(hostname: string): Promise<void> {
 }
 
 /** Update computer details (group, etc.) in the fleet. */
-export async function fleetUpdateComputer(computer: FleetComputer): Promise<void> {
+export async function fleetUpdateComputer(
+  computer: FleetComputer
+): Promise<void> {
   return safeInvoke<void>("fleet_update_computer", { computer });
 }
 
 /** Scan a computer in the fleet (status, type, hardware). */
-export async function fleetScanComputer(hostname: string): Promise<FleetComputer> {
+export async function fleetScanComputer(
+  hostname: string
+): Promise<FleetComputer> {
   return safeInvoke<FleetComputer>("fleet_scan_computer", { hostname });
 }
 
 // ── Playbook Scheduler ──────────────────────────────────────────
 
 export interface ScheduledJob {
-  id: string;
-  name: string;
-  playbookId: string;
-  targetHostname: string;
   cronExpression: string;
   enabled: boolean;
+  id: string;
   lastRun?: string | null;
   lastRunSuccess?: boolean | null;
+  name: string;
   nextRun?: string | null;
+  playbookId: string;
+  targetHostname: string;
 }
 
 export interface SchedulerReportInfo {
   filename: string;
-  playbookId: string;
   jobName: string;
-  timestamp: string;
+  playbookId: string;
   success: boolean;
+  timestamp: string;
 }
 
 /** Get all scheduled runbook jobs. */
@@ -1950,7 +1954,7 @@ export async function schedulerAddJob(
   name: string,
   playbookId: string,
   targetHostname: string,
-  cronExpression: string,
+  cronExpression: string
 ): Promise<void> {
   return safeInvoke<void>("scheduler_add_job", {
     name,
@@ -1968,7 +1972,7 @@ export async function schedulerRemoveJob(id: string): Promise<void> {
 /** Toggle a scheduled job (enabled/disabled). */
 export async function schedulerToggleJob(
   id: string,
-  enabled: boolean,
+  enabled: boolean
 ): Promise<void> {
   return safeInvoke<void>("scheduler_toggle_job", { id, enabled });
 }
@@ -1979,6 +1983,10 @@ export async function schedulerGetReports(): Promise<SchedulerReportInfo[]> {
 }
 
 /** Get report details by file name. */
-export async function schedulerGetReportDetails(filename: string): Promise<PlaybookResult> {
-  return safeInvoke<PlaybookResult>("scheduler_get_report_details", { filename });
+export async function schedulerGetReportDetails(
+  filename: string
+): Promise<PlaybookResult> {
+  return safeInvoke<PlaybookResult>("scheduler_get_report_details", {
+    filename,
+  });
 }

@@ -18,8 +18,8 @@ import {
   useState,
 } from "react";
 import type { ThemeTokens } from "./theme";
-import { DARK, applyTokensAsCssVars, bumpThemeVersion } from "./theme";
-import { LIGHT, GITHUB_DARK, NORD, DRACULA } from "./themePresets";
+import { applyTokensAsCssVars, bumpThemeVersion, DARK } from "./theme";
+import { DRACULA, GITHUB_DARK, LIGHT, NORD } from "./themePresets";
 
 // ─── Types ──────────────────────────────────────────────────────
 export type ThemePresetName =
@@ -30,20 +30,20 @@ export type ThemePresetName =
   | "dracula";
 
 export interface ThemeContextValue {
-  /** Current preset name (or "custom" if user-modified) */
-  preset: ThemePresetName | "custom";
-  /** Apply a preset theme (applies immediately as CSS vars) */
-  applyPreset: (name: ThemePresetName) => void;
   /** Apply specific overrides on top of current tokens */
   applyOverrides: (overrides: Partial<ThemeTokens>) => void;
-  /** Reset all overrides back to the default dark theme */
-  resetToDefaults: () => void;
+  /** Apply a preset theme (applies immediately as CSS vars) */
+  applyPreset: (name: ThemePresetName) => void;
   /** Export current theme overrides as JSON for download */
   exportTheme: () => string;
   /** Import theme overrides from a JSON string */
   importTheme: (json: string) => boolean;
   /** Whether the current theme has been customized */
   isCustomized: boolean;
+  /** Current preset name (or "custom" if user-modified) */
+  preset: ThemePresetName | "custom";
+  /** Reset all overrides back to the default dark theme */
+  resetToDefaults: () => void;
 }
 
 const STORAGE_KEY = "shiroduck-theme";
@@ -71,15 +71,15 @@ function diffFromDark(tokens: ThemeTokens): Partial<ThemeTokens> {
 // ─── Merge helper: apply overrides on top of a preset ────────────
 function mergeTokens(
   base: ThemeTokens,
-  overrides: Partial<ThemeTokens>,
+  overrides: Partial<ThemeTokens>
 ): ThemeTokens {
   return { ...base, ...overrides };
 }
 
 // ─── Storage helpers ─────────────────────────────────────────────
 interface SavedTheme {
-  preset: ThemePresetName | "custom";
   overrides: Partial<ThemeTokens>;
+  preset: ThemePresetName | "custom";
 }
 
 function loadTheme(): SavedTheme | null {
@@ -150,7 +150,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       saveTheme({ preset: name, overrides });
       refresh();
     },
-    [refresh],
+    [refresh]
   );
 
   const applyOverrides = useCallback(
@@ -162,7 +162,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       saveTheme({ preset: currentPreset, overrides: mergedOverrides });
       refresh();
     },
-    [refresh],
+    [refresh]
   );
 
   const resetToDefaults = useCallback(() => {
@@ -175,7 +175,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return JSON.stringify(
       saved ?? { preset: "shiroscout-dark", overrides: {} },
       null,
-      2,
+      2
     );
   }, []);
 
@@ -193,7 +193,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [refresh],
+    [refresh]
   );
 
   const value = useMemo<ThemeContextValue>(
@@ -214,7 +214,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       exportTheme,
       importTheme,
       isCustomized,
-    ],
+    ]
   );
 
   return (
@@ -228,9 +228,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 export function useThemeContext(): ThemeContextValue {
   const ctx = useContext(ThemeControlContext);
   if (!ctx) {
-    throw new Error(
-      "useThemeContext() must be used within a <ThemeProvider>",
-    );
+    throw new Error("useThemeContext() must be used within a <ThemeProvider>");
   }
   return ctx;
 }

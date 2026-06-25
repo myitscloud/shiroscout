@@ -5,16 +5,16 @@
 // When adding new variables, add them here AND in the resolver.
 
 export interface TemplateVariable {
-  /** The variable name (without brackets) e.g. "pcName" */
-  name: string;
-  /** Human-readable label */
-  label: string;
+  /** Category for grouping in the editor */
+  category: "machine" | "ticket" | "session" | "system" | "custom";
   /** Description of what this variable resolves to */
   description: string;
   /** Example resolved value */
   example: string;
-  /** Category for grouping in the editor */
-  category: "machine" | "ticket" | "session" | "system" | "custom";
+  /** Human-readable label */
+  label: string;
+  /** The variable name (without brackets) e.g. "pcName" */
+  name: string;
 }
 
 /**
@@ -266,7 +266,9 @@ function escapeRegex(s: string): string {
  */
 export function extractUsedVariables(template: string): string[] {
   const matches = template.match(/\{\{(\w+)\}\}/g);
-  if (!matches) return [];
+  if (!matches) {
+    return [];
+  }
   const names = matches.map((m) => m.slice(2, -2));
   return [...new Set(names)];
 }
@@ -274,9 +276,10 @@ export function extractUsedVariables(template: string): string[] {
 /**
  * Validate a template: returns warnings for unknown variables.
  */
-export function validateTemplate(
-  template: string
-): { unknownVariables: string[]; valid: boolean } {
+export function validateTemplate(template: string): {
+  unknownVariables: string[];
+  valid: boolean;
+} {
   const used = extractUsedVariables(template);
   const known = new Set(TEMPLATE_VARIABLES.map((v) => v.name));
   const unknown = used.filter((name) => !known.has(name));

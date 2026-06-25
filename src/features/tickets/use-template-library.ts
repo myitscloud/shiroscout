@@ -5,9 +5,9 @@
 import { useCallback, useEffect, useState } from "react";
 
 export interface SavedTemplate {
+  body: string;
   id: string;
   name: string;
-  body: string;
   updatedAt: string;
 }
 
@@ -16,7 +16,9 @@ const STORAGE_KEY = "shiroscout-template-library";
 function loadTemplates(): SavedTemplate[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      return [];
+    }
     return JSON.parse(raw) as SavedTemplate[];
   } catch {
     return [];
@@ -34,16 +36,19 @@ export function useTemplateLibrary() {
     saveTemplates(templates);
   }, [templates]);
 
-  const addTemplate = useCallback((name: string, body: string): SavedTemplate => {
-    const tpl: SavedTemplate = {
-      id: crypto.randomUUID?.() ?? `tpl-${Date.now()}`,
-      name,
-      body,
-      updatedAt: new Date().toISOString(),
-    };
-    setTemplates((prev) => [tpl, ...prev]);
-    return tpl;
-  }, []);
+  const addTemplate = useCallback(
+    (name: string, body: string): SavedTemplate => {
+      const tpl: SavedTemplate = {
+        id: crypto.randomUUID?.() ?? `tpl-${Date.now()}`,
+        name,
+        body,
+        updatedAt: new Date().toISOString(),
+      };
+      setTemplates((prev) => [tpl, ...prev]);
+      return tpl;
+    },
+    []
+  );
 
   const updateTemplate = useCallback((id: string, body: string): void => {
     setTemplates((prev) =>

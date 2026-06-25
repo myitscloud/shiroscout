@@ -248,14 +248,8 @@ function regEncodeValue(value: string, type: string): string {
   }
 }
 
-function generateRegContent(
-  path: string,
-  values: RegistryValueInfo[]
-): string {
-  const lines: string[] = [
-    "Windows Registry Editor Version 5.00",
-    "",
-  ];
+function generateRegContent(path: string, values: RegistryValueInfo[]): string {
+  const lines: string[] = ["Windows Registry Editor Version 5.00", ""];
   const regPath = path
     .replace(/^HKCR\\/, "HKEY_CLASSES_ROOT\\")
     .replace(/^HKCU\\/, "HKEY_CURRENT_USER\\")
@@ -509,19 +503,14 @@ export default function RegistryBrowserPage() {
 
   // ─── Bookmark toggle ────────────────────────────────────────
 
-  const toggleBookmark = useCallback(
-    (path: string) => {
-      setBookmarks((prev) => {
-        const exists = prev.includes(path);
-        const next = exists
-          ? prev.filter((b) => b !== path)
-          : [...prev, path];
-        saveBookmarks(next);
-        return next;
-      });
-    },
-    []
-  );
+  const toggleBookmark = useCallback((path: string) => {
+    setBookmarks((prev) => {
+      const exists = prev.includes(path);
+      const next = exists ? prev.filter((b) => b !== path) : [...prev, path];
+      saveBookmarks(next);
+      return next;
+    });
+  }, []);
 
   // ─── Export ─────────────────────────────────────────────────
 
@@ -592,7 +581,11 @@ export default function RegistryBrowserPage() {
           <ActionBtn
             label={bookmarks.includes(currentPath) ? "★" : "☆"}
             onClick={() => toggleBookmark(currentPath)}
-            title={bookmarks.includes(currentPath) ? "Remove bookmark" : "Bookmark this path"}
+            title={
+              bookmarks.includes(currentPath)
+                ? "Remove bookmark"
+                : "Bookmark this path"
+            }
             variant={bookmarks.includes(currentPath) ? "primary" : "default"}
           />
         </div>
@@ -1001,7 +994,10 @@ export default function RegistryBrowserPage() {
               }}
             >
               <SectionTitle>Binary Hex Viewer</SectionTitle>
-              <ActionBtn label="Close" onClick={() => setBinaryViewerData(null)} />
+              <ActionBtn
+                label="Close"
+                onClick={() => setBinaryViewerData(null)}
+              />
             </div>
             <pre
               style={{

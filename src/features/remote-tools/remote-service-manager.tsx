@@ -113,7 +113,9 @@ export default function RemoteServiceManager() {
   const pausedCount = services.filter((s) => s.status === "Paused").length;
 
   // ── Startup type stats ───────────────────────────────────────
-  const autoCount = services.filter((s) => s.startup.startsWith("Automatic")).length;
+  const autoCount = services.filter((s) =>
+    s.startup.startsWith("Automatic")
+  ).length;
   const manualCount = services.filter((s) => s.startup === "Manual").length;
   const disabledCount = services.filter((s) => s.startup === "Disabled").length;
 
@@ -236,7 +238,7 @@ export default function RemoteServiceManager() {
     if (autoRefresh && target && isOnline) {
       autoRefreshRef.current = setInterval(() => {
         setRefreshKey((k) => k + 1);
-      }, 10000);
+      }, 10_000);
     }
     return () => {
       if (autoRefreshRef.current) {
@@ -293,7 +295,6 @@ export default function RemoteServiceManager() {
           {/* Auto-refresh toggle */}
           <button
             onClick={() => setAutoRefresh((p) => !p)}
-            title={autoRefresh ? "Auto-refresh ON (10s)" : "Auto-refresh OFF"}
             style={{
               display: "flex",
               alignItems: "center",
@@ -308,6 +309,7 @@ export default function RemoteServiceManager() {
               fontFamily: ss.fontMono,
               transition: "all .15s",
             }}
+            title={autoRefresh ? "Auto-refresh ON (10s)" : "Auto-refresh OFF"}
           >
             {autoRefresh ? "⏳ Auto ON" : "⏸ Auto OFF"}
           </button>
@@ -315,7 +317,10 @@ export default function RemoteServiceManager() {
           <button
             disabled={!(target && isOnline)}
             onClick={() => {
-              addLog("log-info", `[REMOTE-SVC] Refreshing services from ${target}…`);
+              addLog(
+                "log-info",
+                `[REMOTE-SVC] Refreshing services from ${target}…`
+              );
               setRefreshKey((k) => k + 1);
             }}
             style={{
@@ -333,7 +338,14 @@ export default function RemoteServiceManager() {
               opacity: target && isOnline ? 1 : 0.5,
             }}
           >
-            <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="12"
+            >
               <polyline points="23 4 23 10 17 10" />
               <polyline points="1 20 1 14 7 14" />
               <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />

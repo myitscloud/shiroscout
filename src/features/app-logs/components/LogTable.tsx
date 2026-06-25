@@ -471,9 +471,10 @@ export function LogTable({
                                   {"PS>"}{" "}
                                 </span>
                                 <span style={{ color: ss.badgeOk }}>
-                                  Get-WinEvent -LogName {(title ?? "").split(" ")[0]}{" "}
-                                  -MaxEvents 5 | Where-Object Id -eq{" "}
-                                  {evt.eventId} | Format-List
+                                  Get-WinEvent -LogName{" "}
+                                  {(title ?? "").split(" ")[0]} -MaxEvents 5 |
+                                  Where-Object Id -eq {evt.eventId} |
+                                  Format-List
                                 </span>
                               </div>
                             </div>

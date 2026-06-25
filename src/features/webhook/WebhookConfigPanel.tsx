@@ -8,16 +8,19 @@ import { ss } from "@/features/shell/theme";
 import { safeInvoke } from "@/lib/tauri-commands";
 import { TemplateEditor } from "./__TemplateEditor";
 import {
+  DEFAULT_TEMPLATE_VARIABLES,
   type StoredWebhook,
   type WebhookHeader,
   type WebhookTestResult,
-  DEFAULT_TEMPLATE_VARIABLES,
 } from "./types";
 
 // ─── Helpers ────────────────────────────────────────────────────
 
 function generateId(): string {
-  return crypto.randomUUID?.() ?? `wh-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return (
+    crypto.randomUUID?.() ??
+    `wh-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
 }
 
 function defaultWebhook(): StoredWebhook {
@@ -108,6 +111,7 @@ function AuthSection({
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <select
+          aria-label="Authentication type"
           onChange={(e) => onChange({ authType: e.target.value })}
           style={{
             width: "100%",
@@ -121,7 +125,6 @@ function AuthSection({
             outline: "none",
           }}
           value={authType}
-          aria-label="Authentication type"
         >
           <option value="none">No Authentication</option>
           <option value="basic">Basic Auth</option>
@@ -129,9 +132,14 @@ function AuthSection({
         </select>
 
         {authType === "basic" && (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+          <div
+            style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}
+          >
             <input
-              onChange={(e) => onChange({ authUsername: e.target.value || null })}
+              aria-label="Basic auth username"
+              onChange={(e) =>
+                onChange({ authUsername: e.target.value || null })
+              }
               placeholder="Username"
               style={{
                 background: ss.bgRaised,
@@ -144,12 +152,13 @@ function AuthSection({
                 outline: "none",
               }}
               value={authUsername ?? ""}
-              aria-label="Basic auth username"
             />
             <input
-              onChange={(e) => onChange({ authPassword: e.target.value || null })}
+              aria-label="Basic auth password"
+              onChange={(e) =>
+                onChange({ authPassword: e.target.value || null })
+              }
               placeholder="Password"
-              type="password"
               style={{
                 background: ss.bgRaised,
                 border: `1px solid ${ss.border}`,
@@ -160,17 +169,17 @@ function AuthSection({
                 fontFamily: ss.fontMono,
                 outline: "none",
               }}
+              type="password"
               value={authPassword ?? ""}
-              aria-label="Basic auth password"
             />
           </div>
         )}
 
         {authType === "bearer" && (
           <input
+            aria-label="Bearer token"
             onChange={(e) => onChange({ authToken: e.target.value || null })}
             placeholder="Bearer token"
-            type="password"
             style={{
               width: "100%",
               background: ss.bgRaised,
@@ -183,8 +192,8 @@ function AuthSection({
               outline: "none",
               boxSizing: "border-box",
             }}
+            type="password"
             value={authToken ?? ""}
-            aria-label="Bearer token"
           />
         )}
       </div>
@@ -240,8 +249,12 @@ function HeaderEditor({
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {headers.map((h, i) => (
-          <div key={i} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <div
+            key={i}
+            style={{ display: "flex", gap: 6, alignItems: "center" }}
+          >
             <input
+              aria-label={`Header ${i + 1} name`}
               onChange={(e) => updateHeader(i, "key", e.target.value)}
               placeholder="Header name"
               style={{
@@ -256,9 +269,9 @@ function HeaderEditor({
                 outline: "none",
               }}
               value={h.key}
-              aria-label={`Header ${i + 1} name`}
             />
             <input
+              aria-label={`Header ${i + 1} value`}
               onChange={(e) => updateHeader(i, "value", e.target.value)}
               placeholder="Value"
               style={{
@@ -273,9 +286,9 @@ function HeaderEditor({
                 outline: "none",
               }}
               value={h.value}
-              aria-label={`Header ${i + 1} value`}
             />
             <button
+              aria-label={`Remove header ${i + 1}`}
               onClick={() => removeHeader(i)}
               style={{
                 background: "none",
@@ -286,14 +299,15 @@ function HeaderEditor({
                 padding: "2px 4px",
               }}
               title="Remove header"
-              aria-label={`Remove header ${i + 1}`}
             >
               ×
             </button>
           </div>
         ))}
         {headers.length === 0 && (
-          <div style={{ fontSize: 10, color: ss.textMuted, fontStyle: "italic" }}>
+          <div
+            style={{ fontSize: 10, color: ss.textMuted, fontStyle: "italic" }}
+          >
             No custom headers
           </div>
         )}
@@ -305,13 +319,13 @@ function HeaderEditor({
 // ─── WebhookCard (single webhook display) ─────────────────────
 
 interface WebhookCardProps {
-  webhook: StoredWebhook;
-  onEdit: (id: string) => void;
-  onDelete: (id: string) => void;
-  onToggle: (id: string) => void;
-  onTest: (id: string) => Promise<void>;
   isTesting: boolean;
+  onDelete: (id: string) => void;
+  onEdit: (id: string) => void;
+  onTest: (id: string) => Promise<void>;
+  onToggle: (id: string) => void;
   testResult: WebhookTestResult | null;
+  webhook: StoredWebhook;
 }
 
 function WebhookCard({
@@ -337,7 +351,13 @@ function WebhookCard({
       }}
     >
       {/* Top row: name + toggle */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <div
             style={{
@@ -345,17 +365,21 @@ function WebhookCard({
               height: 8,
               borderRadius: "50%",
               background: webhook.enabled ? ss.ledGreen : ss.textMuted,
-              boxShadow: webhook.enabled ? `0 0 5px ${ss.ledGreenGlow}` : "none",
+              boxShadow: webhook.enabled
+                ? `0 0 5px ${ss.ledGreenGlow}`
+                : "none",
               flexShrink: 0,
             }}
           />
-          <span style={{ fontSize: 12, fontWeight: 600, color: ss.textPrimary }}>
+          <span
+            style={{ fontSize: 12, fontWeight: 600, color: ss.textPrimary }}
+          >
             {webhook.name}
           </span>
         </div>
         <button
+          aria-label={webhook.enabled ? "Disable webhook" : "Enable webhook"}
           onClick={() => onToggle(webhook.id)}
-          title={webhook.enabled ? "Disable webhook" : "Enable webhook"}
           style={{
             width: 32,
             height: 18,
@@ -367,7 +391,7 @@ function WebhookCard({
             transition: "background .2s",
             flexShrink: 0,
           }}
-          aria-label={webhook.enabled ? "Disable webhook" : "Enable webhook"}
+          title={webhook.enabled ? "Disable webhook" : "Enable webhook"}
         >
           <div
             style={{
@@ -407,7 +431,8 @@ function WebhookCard({
             fontSize: 9,
             padding: "1px 6px",
             borderRadius: 3,
-            background: webhook.authType === "none" ? ss.bgRaised : ss.badgeInfoBg,
+            background:
+              webhook.authType === "none" ? ss.bgRaised : ss.badgeInfoBg,
             color: webhook.authType === "none" ? ss.textMuted : ss.badgeInfo,
             fontFamily: ss.fontMono,
           }}
@@ -511,9 +536,9 @@ function WebhookCard({
 // ─── WebhookEditModal ─────────────────────────────────────────
 
 interface WebhookEditModalProps {
-  webhook: StoredWebhook;
-  onSave: (wh: StoredWebhook) => void;
   onClose: () => void;
+  onSave: (wh: StoredWebhook) => void;
+  webhook: StoredWebhook;
 }
 
 function WebhookEditModal({ webhook, onSave, onClose }: WebhookEditModalProps) {
@@ -524,8 +549,12 @@ function WebhookEditModal({ webhook, onSave, onClose }: WebhookEditModalProps) {
   const [authUsername, setAuthUsername] = useState(webhook.authUsername);
   const [authPassword, setAuthPassword] = useState(webhook.authPassword);
   const [authToken, setAuthToken] = useState(webhook.authToken);
-  const [headers, setHeaders] = useState<WebhookHeader[]>(() => headersToArray(webhook.headers));
-  const [bodyTemplate, setBodyTemplate] = useState(() => bodyTemplateFromWebhook(webhook));
+  const [headers, setHeaders] = useState<WebhookHeader[]>(() =>
+    headersToArray(webhook.headers)
+  );
+  const [bodyTemplate, setBodyTemplate] = useState(() =>
+    bodyTemplateFromWebhook(webhook)
+  );
 
   function handleSave() {
     onSave({
@@ -543,10 +572,18 @@ function WebhookEditModal({ webhook, onSave, onClose }: WebhookEditModalProps) {
   }
 
   function handlePatch(patch: Partial<StoredWebhook>) {
-    if (patch.authType !== undefined) setAuthType(patch.authType);
-    if (patch.authUsername !== undefined) setAuthUsername(patch.authUsername);
-    if (patch.authPassword !== undefined) setAuthPassword(patch.authPassword);
-    if (patch.authToken !== undefined) setAuthToken(patch.authToken);
+    if (patch.authType !== undefined) {
+      setAuthType(patch.authType);
+    }
+    if (patch.authUsername !== undefined) {
+      setAuthUsername(patch.authUsername);
+    }
+    if (patch.authPassword !== undefined) {
+      setAuthPassword(patch.authPassword);
+    }
+    if (patch.authToken !== undefined) {
+      setAuthToken(patch.authToken);
+    }
   }
 
   return (
@@ -584,14 +621,19 @@ function WebhookEditModal({ webhook, onSave, onClose }: WebhookEditModalProps) {
           }}
         >
           <div>
-            <div style={{ fontSize: 14, fontWeight: 600, color: ss.textPrimary }}>
-              {webhook.id.startsWith("wh-") && !webhook.url ? "Create Webhook" : "Edit Webhook"}
+            <div
+              style={{ fontSize: 14, fontWeight: 600, color: ss.textPrimary }}
+            >
+              {webhook.id.startsWith("wh-") && !webhook.url
+                ? "Create Webhook"
+                : "Edit Webhook"}
             </div>
             <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
               Configure webhook endpoint for ticket delivery
             </div>
           </div>
           <button
+            aria-label="Close"
             onClick={onClose}
             style={{
               background: "none",
@@ -600,7 +642,6 @@ function WebhookEditModal({ webhook, onSave, onClose }: WebhookEditModalProps) {
               cursor: "pointer",
               fontSize: 20,
             }}
-            aria-label="Close"
           >
             ×
           </button>
@@ -617,7 +658,9 @@ function WebhookEditModal({ webhook, onSave, onClose }: WebhookEditModalProps) {
         >
           {/* Name */}
           <div>
-            <div style={{ fontSize: 11, color: ss.textSecondary, marginBottom: 4 }}>
+            <div
+              style={{ fontSize: 11, color: ss.textSecondary, marginBottom: 4 }}
+            >
               Webhook Name <span style={{ color: ss.badgeErr }}>*</span>
             </div>
             <input
@@ -640,9 +683,21 @@ function WebhookEditModal({ webhook, onSave, onClose }: WebhookEditModalProps) {
           </div>
 
           {/* URL + Method */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 110px", gap: 10 }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 110px",
+              gap: 10,
+            }}
+          >
             <div>
-              <div style={{ fontSize: 11, color: ss.textSecondary, marginBottom: 4 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textSecondary,
+                  marginBottom: 4,
+                }}
+              >
                 Webhook URL <span style={{ color: ss.badgeErr }}>*</span>
               </div>
               <input
@@ -664,10 +719,17 @@ function WebhookEditModal({ webhook, onSave, onClose }: WebhookEditModalProps) {
               />
             </div>
             <div>
-              <div style={{ fontSize: 11, color: ss.textSecondary, marginBottom: 4 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: ss.textSecondary,
+                  marginBottom: 4,
+                }}
+              >
                 Method
               </div>
               <select
+                aria-label="HTTP method"
                 onChange={(e) => setMethod(e.target.value)}
                 style={{
                   width: "100%",
@@ -681,7 +743,6 @@ function WebhookEditModal({ webhook, onSave, onClose }: WebhookEditModalProps) {
                   outline: "none",
                 }}
                 value={method}
-                aria-label="HTTP method"
               >
                 <option value="GET">GET</option>
                 <option value="POST">POST</option>
@@ -694,26 +755,23 @@ function WebhookEditModal({ webhook, onSave, onClose }: WebhookEditModalProps) {
 
           {/* Auth section */}
           <AuthSection
-            authType={authType}
-            authUsername={authUsername}
             authPassword={authPassword}
             authToken={authToken}
+            authType={authType}
+            authUsername={authUsername}
             onChange={handlePatch}
           />
 
           {/* Headers */}
-          <HeaderEditor
-            headers={headers}
-            onChange={setHeaders}
-          />
+          <HeaderEditor headers={headers} onChange={setHeaders} />
 
           {/* Body template with variable insertion buttons */}
           <TemplateEditor
-            template={bodyTemplate}
+            hint="{&#123;variable}}"
             onChange={setBodyTemplate}
-            variables={DEFAULT_TEMPLATE_VARIABLES}
-            hint='{&#123;variable}}'
             rows={8}
+            template={bodyTemplate}
+            variables={DEFAULT_TEMPLATE_VARIABLES}
           />
         </div>
 
@@ -767,12 +825,12 @@ function WebhookEditModal({ webhook, onSave, onClose }: WebhookEditModalProps) {
 // ─── Main WebhookConfigPanel ──────────────────────────────────
 
 export interface WebhookConfigPanelProps {
+  /** Callback log messages */
+  addLog?: (cls: string, msg: string) => void;
   /** Optional list of webhooks to initialize with */
   initialWebhooks?: StoredWebhook[];
   /** Callback when webhooks change (for parent state sync) */
   onWebhooksChange?: (webhooks: StoredWebhook[]) => void;
-  /** Callback log messages */
-  addLog?: (cls: string, msg: string) => void;
 }
 
 export function WebhookConfigPanel({
@@ -783,7 +841,9 @@ export function WebhookConfigPanel({
   const [webhooks, setWebhooks] = useState<StoredWebhook[]>(initialWebhooks);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
-  const [testResults, setTestResults] = useState<Record<string, WebhookTestResult>>({});
+  const [testResults, setTestResults] = useState<
+    Record<string, WebhookTestResult>
+  >({});
 
   const editingWebhook = webhooks.find((w) => w.id === editingId);
 
@@ -800,7 +860,7 @@ export function WebhookConfigPanel({
     const wh = defaultWebhook();
     updateWebhooks([...webhooks, wh]);
     setEditingId(wh.id);
-    log("log-info", `[WEBHOOK] New webhook created`);
+    log("log-info", "[WEBHOOK] New webhook created");
   }
 
   const handleSave = useCallback(
@@ -835,7 +895,10 @@ export function WebhookConfigPanel({
       );
       const wh = webhooks.find((w) => w.id === id);
       if (wh) {
-        log("log-info", `[WEBHOOK] Webhook "${wh.name}" ${wh.enabled ? "disabled" : "enabled"}`);
+        log(
+          "log-info",
+          `[WEBHOOK] Webhook "${wh.name}" ${wh.enabled ? "disabled" : "enabled"}`
+        );
       }
     },
     [webhooks]
@@ -844,7 +907,7 @@ export function WebhookConfigPanel({
   const handleTest = useCallback(
     async (id: string) => {
       const wh = webhooks.find((w) => w.id === id);
-      if (!wh || !wh.url) {
+      if (!(wh && wh.url)) {
         log("log-warn", "[WEBHOOK] Cannot test — URL not configured");
         return;
       }
@@ -930,7 +993,8 @@ export function WebhookConfigPanel({
             Webhooks
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            Custom HTTP endpoints for ticket delivery · {enabledCount}/{webhooks.length} enabled
+            Custom HTTP endpoints for ticket delivery · {enabledCount}/
+            {webhooks.length} enabled
           </div>
         </div>
         <button
@@ -1003,8 +1067,9 @@ export function WebhookConfigPanel({
               lineHeight: 1.7,
             }}
           >
-            Create custom HTTP webhooks to send ticket notifications to any endpoint.
-            Supports template variables, custom headers, auth, and all HTTP methods.
+            Create custom HTTP webhooks to send ticket notifications to any
+            endpoint. Supports template variables, custom headers, auth, and all
+            HTTP methods.
           </div>
           <button
             onClick={handleAdd}
@@ -1032,14 +1097,14 @@ export function WebhookConfigPanel({
         >
           {webhooks.map((wh) => (
             <WebhookCard
-              key={wh.id}
-              webhook={wh}
-              onEdit={(id) => setEditingId(id)}
-              onDelete={handleDelete}
-              onToggle={handleToggle}
-              onTest={handleTest}
               isTesting={testingId === wh.id}
+              key={wh.id}
+              onDelete={handleDelete}
+              onEdit={(id) => setEditingId(id)}
+              onTest={handleTest}
+              onToggle={handleToggle}
               testResult={testResults[wh.id] ?? null}
+              webhook={wh}
             />
           ))}
         </div>
@@ -1048,9 +1113,9 @@ export function WebhookConfigPanel({
       {/* Edit modal */}
       {editingWebhook && (
         <WebhookEditModal
-          webhook={editingWebhook}
-          onSave={handleSave}
           onClose={() => setEditingId(null)}
+          onSave={handleSave}
+          webhook={editingWebhook}
         />
       )}
     </div>

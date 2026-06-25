@@ -2,35 +2,35 @@
 
 export interface EntraDeviceState {
   azureAdJoined: boolean;
-  enterpriseJoined: boolean;
-  domainJoined: boolean;
+  deviceDisplayName: string;
   deviceId: string;
+  domainJoined: boolean;
+  enterpriseJoined: boolean;
+  joinType: string;
   tenantId: string;
   tenantName: string;
-  joinType: string;
-  deviceDisplayName: string;
 }
 
 export interface EntraUserState {
-  userPrincipalName: string;
   azureAdPrt: boolean;
+  userPrincipalName: string;
   userWorkplaceJoined: boolean;
   workplaceJoinedAccount: string;
 }
 
 export interface IntuneState {
-  enrolled: boolean;
-  lastSyncTime: string;
-  mdmAuthority: string;
-  complianceState: "Compliant" | "Not Compliant" | "Unknown";
   certExpiry: string;
   certThumbprint: string;
+  complianceState: "Compliant" | "Not Compliant" | "Unknown";
+  enrolled: boolean;
   isManagedByIntune: boolean;
+  lastSyncTime: string;
+  mdmAuthority: string;
 }
 
 export interface EntraIntuneDiagnostics {
-  deviceState: EntraDeviceState;
-  userState: EntraUserState;
-  intuneState: IntuneState;
   connectionLogs: string[];
+  deviceState: EntraDeviceState;
+  intuneState: IntuneState;
+  userState: EntraUserState;
 }

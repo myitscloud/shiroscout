@@ -5,22 +5,18 @@
 // Solid hex colors use <input type="color">; alpha/glow colors use text input.
 // Import/export saves/loads theme configuration as JSON.
 
-import {
-  useCallback,
-  useRef,
-  useState,
-} from "react";
-import { useSs, type ThemeTokens } from "@/features/shell/theme";
+import { useCallback, useRef, useState } from "react";
 import {
   type ThemePresetName,
   useThemeContext,
 } from "@/features/shell/ThemeProvider";
+import { type ThemeTokens, useSs } from "@/features/shell/theme";
 
 // ─── Preset display metadata ────────────────────────────────────
 interface PresetMeta {
-  name: ThemePresetName;
-  label: string;
   colors: string[];
+  label: string;
+  name: ThemePresetName;
 }
 
 const PRESET_META: PresetMeta[] = [
@@ -56,13 +52,13 @@ const PRESET_META: PresetMeta[] = [
 // "alpha" colors get only a text input (rgba() can't go in color picker)
 interface ColorItem {
   key: keyof ThemeTokens;
-  label: string;
   kind: "solid" | "alpha";
+  label: string;
 }
 
 interface ColorSection {
-  title: string;
   items: ColorItem[];
+  title: string;
 }
 
 const COLOR_SECTIONS: ColorSection[] = [
@@ -175,8 +171,6 @@ function ColorRow({
           <input
             aria-label={`${label} color`}
             onChange={(e) => onChange(e.target.value)}
-            type="color"
-            value={value}
             style={{
               width: 26,
               height: 26,
@@ -187,6 +181,8 @@ function ColorRow({
               background: "none",
               flexShrink: 0,
             }}
+            type="color"
+            value={value}
           />
         ) : (
           <div
@@ -386,7 +382,7 @@ export function ThemeStudio() {
     (key: keyof ThemeTokens, value: string) => {
       applyOverrides({ [key]: value });
     },
-    [applyOverrides],
+    [applyOverrides]
   );
 
   // Preset picker
@@ -395,7 +391,7 @@ export function ThemeStudio() {
       applyPreset(name);
       flash(`Applied "${name}" theme`);
     },
-    [applyPreset, flash],
+    [applyPreset, flash]
   );
 
   // Export
@@ -419,7 +415,9 @@ export function ThemeStudio() {
   const handleFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (!file) return;
+      if (!file) {
+        return;
+      }
       const reader = new FileReader();
       reader.onload = (ev) => {
         const text = ev.target?.result as string;
@@ -435,7 +433,7 @@ export function ThemeStudio() {
       reader.readAsText(file);
       e.target.value = "";
     },
-    [importTheme, flash],
+    [importTheme, flash]
   );
 
   return (
@@ -447,7 +445,7 @@ export function ThemeStudio() {
             padding: "6px 10px",
             marginBottom: 8,
             background: ss.badgeOkBg,
-            border: `1px solid rgba(63,185,80,0.35)`,
+            border: "1px solid rgba(63,185,80,0.35)",
             borderRadius: 6,
             fontSize: 11,
             color: ss.badgeOk,
@@ -479,21 +477,6 @@ export function ThemeStudio() {
                 aria-label={`Apply ${p.label} theme`}
                 key={p.name}
                 onClick={() => handlePreset(p.name)}
-                type="button"
-                style={{
-                  padding: "8px 10px",
-                  borderRadius: 8,
-                  background: isActive ? ss.bgActive : ss.bgRaised,
-                  border: `1px solid ${
-                    isActive ? ss.accentBlue : ss.border
-                  }`,
-                  cursor: "pointer",
-                  textAlign: "left",
-                  transition: "all 0.15s",
-                  boxShadow: isActive
-                    ? `0 0 0 1px ${ss.accentBlue}40`
-                    : "none",
-                }}
                 onMouseEnter={(e) => {
                   if (!isActive) {
                     e.currentTarget.style.borderColor = ss.accentBlueBorder;
@@ -504,6 +487,17 @@ export function ThemeStudio() {
                     e.currentTarget.style.borderColor = ss.border;
                   }
                 }}
+                style={{
+                  padding: "8px 10px",
+                  borderRadius: 8,
+                  background: isActive ? ss.bgActive : ss.bgRaised,
+                  border: `1px solid ${isActive ? ss.accentBlue : ss.border}`,
+                  cursor: "pointer",
+                  textAlign: "left",
+                  transition: "all 0.15s",
+                  boxShadow: isActive ? `0 0 0 1px ${ss.accentBlue}40` : "none",
+                }}
+                type="button"
               >
                 <div style={{ display: "flex", gap: 3, marginBottom: 4 }}>
                   {p.colors.map((c, i) => (
@@ -587,8 +581,8 @@ export function ThemeStudio() {
                     key={item.key}
                     kind={item.kind}
                     label={item.label}
-                    value={currentValue}
                     onChange={(v) => commitColor(item.key, v)}
+                    value={currentValue}
                   />
                 );
               })}
@@ -618,6 +612,14 @@ export function ThemeStudio() {
               <div style={{ display: "flex", gap: 6 }}>
                 <button
                   onClick={handleExport}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = ss.accentBlueBorder;
+                    e.currentTarget.style.color = ss.accentBlue;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = ss.border;
+                    e.currentTarget.style.color = ss.textSecondary;
+                  }}
                   style={{
                     flex: 1,
                     padding: "6px 10px",
@@ -629,14 +631,6 @@ export function ThemeStudio() {
                     cursor: "pointer",
                     fontFamily: ss.fontUI,
                     transition: "all 0.15s",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = ss.accentBlueBorder;
-                    e.currentTarget.style.color = ss.accentBlue;
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = ss.border;
-                    e.currentTarget.style.color = ss.textSecondary;
                   }}
                   type="button"
                 >
@@ -644,6 +638,14 @@ export function ThemeStudio() {
                 </button>
                 <button
                   onClick={handleImport}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = ss.accentBlueBorder;
+                    e.currentTarget.style.color = ss.accentBlue;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = ss.border;
+                    e.currentTarget.style.color = ss.textSecondary;
+                  }}
                   style={{
                     flex: 1,
                     padding: "6px 10px",
@@ -656,20 +658,20 @@ export function ThemeStudio() {
                     fontFamily: ss.fontUI,
                     transition: "all 0.15s",
                   }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = ss.accentBlueBorder;
-                    e.currentTarget.style.color = ss.accentBlue;
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = ss.border;
-                    e.currentTarget.style.color = ss.textSecondary;
-                  }}
                   type="button"
                 >
                   Import Theme
                 </button>
                 <button
                   onClick={resetToDefaults}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.color = ss.badgeErr;
+                    e.currentTarget.style.borderColor = "rgba(248,81,73,0.35)";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.color = ss.textMuted;
+                    e.currentTarget.style.borderColor = ss.border;
+                  }}
                   style={{
                     flex: 1,
                     padding: "6px 10px",
@@ -681,14 +683,6 @@ export function ThemeStudio() {
                     cursor: "pointer",
                     fontFamily: ss.fontUI,
                     transition: "all 0.15s",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.color = ss.badgeErr;
-                    e.currentTarget.style.borderColor = "rgba(248,81,73,0.35)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.color = ss.textMuted;
-                    e.currentTarget.style.borderColor = ss.border;
                   }}
                   type="button"
                 >

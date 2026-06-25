@@ -14,7 +14,11 @@ import { useSessionContext } from "@/components/session/SessionContext";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { useHealthContext } from "@/features/health-context/HealthContext";
 import { useSs } from "@/features/shell/theme";
-import { executeFix, type HealthFinding, runHealthSnapshotNative } from "@/lib/tauri-commands";
+import {
+  executeFix,
+  type HealthFinding,
+  runHealthSnapshotNative,
+} from "@/lib/tauri-commands";
 
 // ─── Category icon SVGs ───────────────────────────────────────
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {

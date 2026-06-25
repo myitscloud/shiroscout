@@ -1,13 +1,13 @@
+import { listen } from "@tauri-apps/api/event";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { listen } from "@tauri-apps/api/event";
 import { useToast } from "@/components/notifications/useToast";
 import { CommandPalette } from "@/features/command-palette/CommandPalette";
-import { QuickActionsToolbar } from "@/features/quick-actions/QuickActionsToolbar";
 import { TargetBar } from "@/features/host-management/TargetBar";
 import { TargetProvider } from "@/features/host-management/TargetContext";
-import { useCommandPalette } from "@/hooks/useCommandPalette";
+import { QuickActionsToolbar } from "@/features/quick-actions/QuickActionsToolbar";
 import { useShortcuts } from "@/hooks/shortcutsRegistry";
+import { useCommandPalette } from "@/hooks/useCommandPalette";
 import { ActivityLogBar } from "./activity-log-bar";
 import { ShiroNavbar } from "./navbar";
 import { ShiroSidenav } from "./sidenav";

@@ -44,7 +44,9 @@ export default function Dashboard() {
   const issues: Issue[] = (() => {
     const merged: Issue[] = [];
     for (const f of healthCtx.findings) {
-      if (f.passed) continue;
+      if (f.passed) {
+        continue;
+      }
       const label = `${f.title} — ${f.description.substring(0, 60)}`;
       const isReview = f.severity === "L3";
       merged.push({
@@ -62,8 +64,12 @@ export default function Dashboard() {
   }, [pcName]);
 
   useEffect(() => {
-    if (!pcName) return;
-    if (!isOnline && isOffline) return;
+    if (!pcName) {
+      return;
+    }
+    if (!isOnline && isOffline) {
+      return;
+    }
     let cancelled = false;
     async function load() {
       try {
@@ -76,11 +82,17 @@ export default function Dashboard() {
       } catch (err) {
         addLog("log-err", `[DASH] Native metrics failed: ${err}`);
       }
-      if (!cancelled) setLoading(false);
+      if (!cancelled) {
+        setLoading(false);
+      }
     }
     load();
-    getAttestationStatus().then(setAttest).catch(() => {});
-    return () => { cancelled = true; };
+    getAttestationStatus()
+      .then(setAttest)
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [pcName, isOnline, isOffline, addLog]);
 
   function handleAnalyzeAI() {
@@ -96,8 +108,11 @@ export default function Dashboard() {
     healthCtx.clearFindings();
   }
 
-  const ramPct = dashData ? Math.round((dashData.ramInUseGb / dashData.ramTotalGb) * 100) : 0;
-  const ramColor = ramPct > 90 ? ss.ledRed : ramPct > 80 ? ss.ledYellow : ss.ledGreen;
+  const ramPct = dashData
+    ? Math.round((dashData.ramInUseGb / dashData.ramTotalGb) * 100)
+    : 0;
+  const ramColor =
+    ramPct > 90 ? ss.ledRed : ramPct > 80 ? ss.ledYellow : ss.ledGreen;
   const envLabel = {
     checking: "Checking…",
     workgroup: "Workgroup",
@@ -113,12 +128,37 @@ export default function Dashboard() {
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: 14,
+        }}
+      >
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600, color: ss.textPrimary }}>
-            <svg fill="none" height="18" stroke={ss.accentBlue} strokeWidth="2" viewBox="0 0 24 24" width="18">
-              <rect height="7" width="7" x="3" y="3" /><rect height="7" width="7" x="14" y="3" />
-              <rect height="7" width="7" x="14" y="14" /><rect height="7" width="7" x="3" y="14" />
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 15,
+              fontWeight: 600,
+              color: ss.textPrimary,
+            }}
+          >
+            <svg
+              fill="none"
+              height="18"
+              stroke={ss.accentBlue}
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="18"
+            >
+              <rect height="7" width="7" x="3" y="3" />
+              <rect height="7" width="7" x="14" y="3" />
+              <rect height="7" width="7" x="14" y="14" />
+              <rect height="7" width="7" x="3" y="14" />
             </svg>
             Dashboard
           </div>
@@ -127,15 +167,37 @@ export default function Dashboard() {
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <ActionBtn onClick={handleStartNewSession} title="Clear all data and start fresh" variant="ghost">
-            <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+          <ActionBtn
+            onClick={handleStartNewSession}
+            title="Clear all data and start fresh"
+            variant="ghost"
+          >
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="12"
+            >
               <path d="M3 12a9 9 0 119 9M3 3v6h6" />
             </svg>
             Start New Session
           </ActionBtn>
-          <ActionBtn onClick={checking ? undefined : () => recheck()} variant={checking ? "checking" : "ghost"}>
-            <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
-              <polyline points="23 4 23 10 17 10" /><polyline points="1 20 1 14 7 14" />
+          <ActionBtn
+            onClick={checking ? undefined : () => recheck()}
+            variant={checking ? "checking" : "ghost"}
+          >
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="12"
+            >
+              <polyline points="23 4 23 10 17 10" />
+              <polyline points="1 20 1 14 7 14" />
               <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
             </svg>
             {checking ? "Checking…" : "Refresh"}
@@ -144,58 +206,151 @@ export default function Dashboard() {
       </div>
 
       {isConnecting && !connectError && (
-        <div style={{ marginBottom: 14, background: "rgba(88,166,255,.1)", border: "1px solid rgba(88,166,255,.25)", borderRadius: 8, padding: "12px 14px", display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: ss.accentBlue }}>Connecting to {pcName}…</div>
+        <div
+          style={{
+            marginBottom: 14,
+            background: "rgba(88,166,255,.1)",
+            border: "1px solid rgba(88,166,255,.25)",
+            borderRadius: 8,
+            padding: "12px 14px",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <div style={{ fontSize: 12, fontWeight: 600, color: ss.accentBlue }}>
+            Connecting to {pcName}…
+          </div>
         </div>
       )}
 
       {connectError && (
-        <div style={{ marginBottom: 14, background: "rgba(248,81,73,.1)", border: "1px solid rgba(248,81,73,.25)", borderRadius: 8, padding: "14px" }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledRed }}>Could not connect to {pcName}</div>
-          <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>{connectError}</div>
-          <div style={{ marginTop: 8 }}><ActionBtn onClick={() => recheck()} variant="ghost">Retry</ActionBtn></div>
+        <div
+          style={{
+            marginBottom: 14,
+            background: "rgba(248,81,73,.1)",
+            border: "1px solid rgba(248,81,73,.25)",
+            borderRadius: 8,
+            padding: "14px",
+          }}
+        >
+          <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledRed }}>
+            Could not connect to {pcName}
+          </div>
+          <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
+            {connectError}
+          </div>
+          <div style={{ marginTop: 8 }}>
+            <ActionBtn onClick={() => recheck()} variant="ghost">
+              Retry
+            </ActionBtn>
+          </div>
         </div>
       )}
 
       {!connectError && (
         <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 14 }}>
-            <StatCard alert={ramPct > 80} color={ramColor} label="Memory" progress={ramPct}
-              sub={dashData ? `${ramPct}% used of ${dashData.ramTotalGb} GB total` : "Loading…"}
-              value={dashData ? `${dashData.ramInUseGb} GB` : "…"} />
-            <StatCard alert={false} color={ss.textSecondary} label="Disk C:" progress={0}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(3,1fr)",
+              gap: 12,
+              marginBottom: 14,
+            }}
+          >
+            <StatCard
+              alert={ramPct > 80}
+              color={ramColor}
+              label="Memory"
+              progress={ramPct}
+              sub={
+                dashData
+                  ? `${ramPct}% used of ${dashData.ramTotalGb} GB total`
+                  : "Loading…"
+              }
+              value={dashData ? `${dashData.ramInUseGb} GB` : "…"}
+            />
+            <StatCard
+              alert={false}
+              color={ss.textSecondary}
+              label="Disk C:"
+              progress={0}
               sub={dashData?.diskCText ?? "Loading…"}
-              value={(dashData?.diskCText ?? "").split(" ")[0] || "…"} />
-            <StatCard color={ss.textSecondary} label="Uptime" progress={0}
+              value={(dashData?.diskCText ?? "").split(" ")[0] || "…"}
+            />
+            <StatCard
+              color={ss.textSecondary}
+              label="Uptime"
+              progress={0}
               sub={dashData ? dashData.uptimeText : "Loading…"}
-              value={dashData ? dashData.uptimeText : "…"} />
+              value={dashData ? dashData.uptimeText : "…"}
+            />
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "2fr 2fr 2.5fr", gap: 12 }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "2fr 2fr 2.5fr",
+              gap: 12,
+            }}
+          >
             {/* Motherboard / BIOS */}
             <Card>
               <CardTitle color={ss.badgeWarn}>Motherboard / BIOS</CardTitle>
-              <InfoRow label="Manufacturer" value={dashData?.mbManufacturer || "—"} />
+              <InfoRow
+                label="Manufacturer"
+                value={dashData?.mbManufacturer || "—"}
+              />
               <InfoRow label="Model" value={dashData?.mbModel || "—"} />
               <InfoRow label="Asset Tag" value={dashData?.assetTag || "—"} />
               <InfoRow label="Serial" value={dashData?.machineSerial || "—"} />
-              <InfoRow label="BIOS Version" value={dashData?.biosVersion || "—"} />
+              <InfoRow
+                label="BIOS Version"
+                value={dashData?.biosVersion || "—"}
+              />
               <InfoRow label="BIOS Date" value={dashData?.biosDate || "—"} />
             </Card>
 
             {/* Machine Info */}
             <Card>
               <CardTitle>Machine Info</CardTitle>
-              <InfoRow label="Hostname" value={dashData?.hostname || pcName || "—"} />
-              <InfoRow label="Hardware" value={dashData?.hardwareSummary || "—"} />
-              <InfoRow label="Serial No." value={dashData?.machineSerial || "—"} />
+              <InfoRow
+                label="Hostname"
+                value={dashData?.hostname || pcName || "—"}
+              />
+              <InfoRow
+                label="Hardware"
+                value={dashData?.hardwareSummary || "—"}
+              />
+              <InfoRow
+                label="Serial No."
+                value={dashData?.machineSerial || "—"}
+              />
               <InfoRow label="OS" value={dashData?.osFriendlyName || "—"} />
-              <InfoRow label="Logged-in User" value={dashData?.loggedInUser || "—"} />
+              <InfoRow
+                label="Logged-in User"
+                value={dashData?.loggedInUser || "—"}
+              />
               <InfoRow label="Last Logon" value={dashData?.lastLogon || "—"} />
-              <InfoRow label="IP Address" value={dashData?.ipAddress || networkInfo.ipv4 || "—"} />
-              <InfoRow label="Domain" value={dashData?.domainOrWorkgroup || env.domainName || "—"} />
-              <div style={{ padding: "5px 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ color: ss.textSecondary, fontSize: 11 }}>Environment</span>
+              <InfoRow
+                label="IP Address"
+                value={dashData?.ipAddress || networkInfo.ipv4 || "—"}
+              />
+              <InfoRow
+                label="Domain"
+                value={dashData?.domainOrWorkgroup || env.domainName || "—"}
+              />
+              <div
+                style={{
+                  padding: "5px 0",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <span style={{ color: ss.textSecondary, fontSize: 11 }}>
+                  Environment
+                </span>
                 <Badge text={envLabel} variant={envBadgeVariant} />
               </div>
             </Card>
@@ -204,39 +359,86 @@ export default function Dashboard() {
             <Card>
               <CardTitle color={ss.accentBlue}>System Pulse</CardTitle>
               {loading ? (
-                <div style={{ color: ss.textMuted, fontSize: 11, padding: "8px 0" }}>Loading…</div>
+                <div
+                  style={{
+                    color: ss.textMuted,
+                    fontSize: 11,
+                    padding: "8px 0",
+                  }}
+                >
+                  Loading…
+                </div>
               ) : issues.length === 0 ? (
                 <InfoRow label="No active issues" value="" />
               ) : (
                 issues.map((issue) => {
                   const path = issueNavPath(issue.label);
                   return (
-                    <InfoRow badge={{ text: issue.badge, variant: issue.variant }} key={issue.label}
-                      label={issue.label} onNav={path ? () => navigate(path) : undefined} />
+                    <InfoRow
+                      badge={{ text: issue.badge, variant: issue.variant }}
+                      key={issue.label}
+                      label={issue.label}
+                      onNav={path ? () => navigate(path) : undefined}
+                    />
                   );
                 })
               )}
               <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
-                <ActionBtn onClick={handleAnalyzeAI} variant="primary">Analyze with AI</ActionBtn>
-                <ActionBtn onClick={() => navigate("/fix/quick-fixes")} variant="ghost">Quick Fix</ActionBtn>
+                <ActionBtn onClick={handleAnalyzeAI} variant="primary">
+                  Analyze with AI
+                </ActionBtn>
+                <ActionBtn
+                  onClick={() => navigate("/fix/quick-fixes")}
+                  variant="ghost"
+                >
+                  Quick Fix
+                </ActionBtn>
               </div>
             </Card>
           </div>
 
           {/* Hardware Details — OS, CPU, RAM, GPU */}
           <div style={{ marginTop: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 600, color: ss.textSecondary, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 10, fontFamily: ss.fontUI }}>
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 600,
+                color: ss.textSecondary,
+                textTransform: "uppercase",
+                letterSpacing: ".05em",
+                marginBottom: 10,
+                fontFamily: ss.fontUI,
+              }}
+            >
               Hardware Details
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12 }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(4,1fr)",
+                gap: 12,
+              }}
+            >
               {/* Operating System */}
               <Card>
                 <CardTitle color={ss.accentBlue}>Operating System</CardTitle>
-                <InfoRow label="OS Name" value={dashData?.osFriendlyName || "—"} />
+                <InfoRow
+                  label="OS Name"
+                  value={dashData?.osFriendlyName || "—"}
+                />
                 <InfoRow label="Version" value={dashData?.osVersion || "—"} />
-                <InfoRow label="Architecture" value={dashData?.osArchitecture || "—"} />
-                <InfoRow label="Install Date" value={dashData?.osInstallDate || "—"} />
-                <InfoRow label="Last Boot" value={dashData?.lastBootText || "—"} />
+                <InfoRow
+                  label="Architecture"
+                  value={dashData?.osArchitecture || "—"}
+                />
+                <InfoRow
+                  label="Install Date"
+                  value={dashData?.osInstallDate || "—"}
+                />
+                <InfoRow
+                  label="Last Boot"
+                  value={dashData?.lastBootText || "—"}
+                />
                 <InfoRow label="Uptime" value={dashData?.uptimeText || "—"} />
                 <InfoRow label="License" value={dashData?.osLicense || "—"} />
               </Card>
@@ -245,28 +447,79 @@ export default function Dashboard() {
               <Card>
                 <CardTitle color={ss.accentBlue}>Processor (CPU)</CardTitle>
                 <HwRow label="Model" value={dashData?.cpuModel || "—"} />
-                <HwRow label="Cores" value={dashData ? String(dashData.cpuCores) : "—"} />
-                <HwRow label="Threads" value={dashData ? String(dashData.cpuThreads) : "—"} />
-                <HwRow label="Base Speed" value={dashData?.cpuBaseSpeedGhz ? `${dashData.cpuBaseSpeedGhz.toFixed(2)} GHz` : "—"} />
-                <HwProgressBar color={ss.accentBlue} label="Current Usage" value={dashData?.cpuUsagePercent != null ? Math.round(dashData.cpuUsagePercent) : 0} />
+                <HwRow
+                  label="Cores"
+                  value={dashData ? String(dashData.cpuCores) : "—"}
+                />
+                <HwRow
+                  label="Threads"
+                  value={dashData ? String(dashData.cpuThreads) : "—"}
+                />
+                <HwRow
+                  label="Base Speed"
+                  value={
+                    dashData?.cpuBaseSpeedGhz
+                      ? `${dashData.cpuBaseSpeedGhz.toFixed(2)} GHz`
+                      : "—"
+                  }
+                />
+                <HwProgressBar
+                  color={ss.accentBlue}
+                  label="Current Usage"
+                  value={
+                    dashData?.cpuUsagePercent == null
+                      ? 0
+                      : Math.round(dashData.cpuUsagePercent)
+                  }
+                />
               </Card>
 
               {/* Memory (RAM) */}
               <Card>
                 <CardTitle color={ss.ledGreen}>Memory (RAM)</CardTitle>
-                <HwRow label="Total RAM" value={dashData ? `${dashData.ramTotalGb} GB` : "—"} />
-                <HwRow label="In Use" value={dashData ? `${dashData.ramInUseGb} GB` : "—"} />
-                <HwRow label="Available" value={dashData ? `${dashData.ramAvailableGb} GB` : "—"} />
-                <HwRow label="Speed" value={dashData?.ramSpeedMhz ? `${dashData.ramSpeedMhz} MHz DDR` : "—"} />
-                <HwRow label="Slots Used" value={dashData ? String(dashData.ramSlotsUsed || 0) : "—"} />
-                <HwProgressBar color={ss.ledGreen} label="Memory Usage" value={ramPct} />
+                <HwRow
+                  label="Total RAM"
+                  value={dashData ? `${dashData.ramTotalGb} GB` : "—"}
+                />
+                <HwRow
+                  label="In Use"
+                  value={dashData ? `${dashData.ramInUseGb} GB` : "—"}
+                />
+                <HwRow
+                  label="Available"
+                  value={dashData ? `${dashData.ramAvailableGb} GB` : "—"}
+                />
+                <HwRow
+                  label="Speed"
+                  value={
+                    dashData?.ramSpeedMhz
+                      ? `${dashData.ramSpeedMhz} MHz DDR`
+                      : "—"
+                  }
+                />
+                <HwRow
+                  label="Slots Used"
+                  value={dashData ? String(dashData.ramSlotsUsed || 0) : "—"}
+                />
+                <HwProgressBar
+                  color={ss.ledGreen}
+                  label="Memory Usage"
+                  value={ramPct}
+                />
               </Card>
 
               {/* Graphics (GPU) */}
               <Card>
                 <CardTitle color={ss.badgePurple}>Graphics (GPU)</CardTitle>
                 <InfoRow label="GPU Model" value={dashData?.gpuName || "—"} />
-                <InfoRow label="VRAM" value={dashData?.gpuVramMb ? `${(dashData.gpuVramMb / 1024 / 1024 / 1024).toFixed(1)} GB` : "—"} />
+                <InfoRow
+                  label="VRAM"
+                  value={
+                    dashData?.gpuVramMb
+                      ? `${(dashData.gpuVramMb / 1024 / 1024 / 1024).toFixed(1)} GB`
+                      : "—"
+                  }
+                />
                 <InfoRow label="Driver" value={dashData?.gpuDriver || "—"} />
               </Card>
             </div>
@@ -275,22 +528,57 @@ export default function Dashboard() {
       )}
 
       {attest && (
-        <div style={{ marginTop: 14, padding: "12px 14px", borderRadius: 8, display: "flex", alignItems: "center", gap: 10,
-          background: attest.authorized ? "rgba(40,167,69,.12)" : ss.badgeWarnBg,
-          border: attest.authorized ? "1px solid rgba(40,167,69,.25)" : "1px solid rgba(210,153,34,.25)" }}>
-          <div style={{ width: 10, height: 10, borderRadius: "50%", background: attest.authorized ? ss.ledGreen : ss.ledYellow,
-            boxShadow: attest.authorized ? `0 0 6px ${ss.ledGreen}` : `0 0 6px ${ss.ledYellowGlow}`, flexShrink: 0 }} />
+        <div
+          style={{
+            marginTop: 14,
+            padding: "12px 14px",
+            borderRadius: 8,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            background: attest.authorized
+              ? "rgba(40,167,69,.12)"
+              : ss.badgeWarnBg,
+            border: attest.authorized
+              ? "1px solid rgba(40,167,69,.25)"
+              : "1px solid rgba(210,153,34,.25)",
+          }}
+        >
+          <div
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: "50%",
+              background: attest.authorized ? ss.ledGreen : ss.ledYellow,
+              boxShadow: attest.authorized
+                ? `0 0 6px ${ss.ledGreen}`
+                : `0 0 6px ${ss.ledYellowGlow}`,
+              flexShrink: 0,
+            }}
+          />
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 12, fontWeight: 600, color: attest.authorized ? ss.ledGreen : ss.ledYellow }}>
-              {attest.authorized ? "Machine Authenticated ✅" : "Machine Not Authenticated ⚠️"}
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 600,
+                color: attest.authorized ? ss.ledGreen : ss.ledYellow,
+              }}
+            >
+              {attest.authorized
+                ? "Machine Authenticated ✅"
+                : "Machine Not Authenticated ⚠️"}
             </div>
-            <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>{attest.reason}</div>
+            <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
+              {attest.reason}
+            </div>
           </div>
           {!attest.authorized && (
             <ActionBtn
               onClick={async () => {
                 try {
-                  const { runAttestation } = await import("@/lib/tauri-commands");
+                  const { runAttestation } = await import(
+                    "@/lib/tauri-commands"
+                  );
                   const r = await runAttestation();
                   setAttest(r);
                 } catch {
@@ -307,24 +595,75 @@ export default function Dashboard() {
 
       {/* Workgroup warning banner */}
       {env.envType === "workgroup" && (
-        <div style={{ marginTop: 14, background: ss.badgeWarnBg, border: "1px solid rgba(210,153,34,.25)", borderRadius: 8, padding: "12px 14px", display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{ width: 10, height: 10, borderRadius: "50%", background: ss.ledYellow, boxShadow: `0 0 6px ${ss.ledYellowGlow}`, flexShrink: 0 }} />
+        <div
+          style={{
+            marginTop: 14,
+            background: ss.badgeWarnBg,
+            border: "1px solid rgba(210,153,34,.25)",
+            borderRadius: 8,
+            padding: "12px 14px",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <div
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: "50%",
+              background: ss.ledYellow,
+              boxShadow: `0 0 6px ${ss.ledYellowGlow}`,
+              flexShrink: 0,
+            }}
+          />
           <div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}>Workgroup detected — domain-only tools are locked</div>
-            <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>Group Policy, AD Users, and SCCM features require an Active Directory or Azure AD environment.</div>
+            <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}>
+              Workgroup detected — domain-only tools are locked
+            </div>
+            <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
+              Group Policy, AD Users, and SCCM features require an Active
+              Directory or Azure AD environment.
+            </div>
           </div>
         </div>
       )}
 
       {/* SCCM degraded banner */}
       {env.sccm === "stopped" && env.envType !== "workgroup" && (
-        <div style={{ marginTop: 14, background: ss.badgeWarnBg, border: "1px solid rgba(210,153,34,.25)", borderRadius: 8, padding: "12px 14px", display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{ width: 10, height: 10, borderRadius: "50%", background: ss.ledYellow, boxShadow: `0 0 6px ${ss.ledYellowGlow}`, flexShrink: 0 }} />
+        <div
+          style={{
+            marginTop: 14,
+            background: ss.badgeWarnBg,
+            border: "1px solid rgba(210,153,34,.25)",
+            borderRadius: 8,
+            padding: "12px 14px",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <div
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: "50%",
+              background: ss.ledYellow,
+              boxShadow: `0 0 6px ${ss.ledYellowGlow}`,
+              flexShrink: 0,
+            }}
+          />
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}>CcmExec service installed but not running — SCCM tools degraded</div>
-            <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>Start the service to restore full ConfigMgr access.</div>
+            <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}>
+              CcmExec service installed but not running — SCCM tools degraded
+            </div>
+            <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
+              Start the service to restore full ConfigMgr access.
+            </div>
           </div>
-          <ActionBtn onClick={() => navigate("/fix/services")} variant="ghost">Fix Now</ActionBtn>
+          <ActionBtn onClick={() => navigate("/fix/services")} variant="ghost">
+            Fix Now
+          </ActionBtn>
         </div>
       )}
     </div>

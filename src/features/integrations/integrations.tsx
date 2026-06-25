@@ -43,15 +43,19 @@ export default function Integrations() {
   // Helper to get secret from vault if unlocked
   const vaultGetSecret = useCallback(
     async (key: string): Promise<string | null> => {
-      if (!vault.isUnlocked) return null;
+      if (!vault.isUnlocked) {
+        return null;
+      }
       try {
-        const { vaultGetSecret: getSecret } = await import("@/lib/tauri-commands");
+        const { vaultGetSecret: getSecret } = await import(
+          "@/lib/tauri-commands"
+        );
         return await getSecret(key);
       } catch {
         return null;
       }
     },
-    [vault.isUnlocked],
+    [vault.isUnlocked]
   );
 
   useEffect(() => {

@@ -1,9 +1,9 @@
 // src/features/entra-intune/EntraIntunePanel.tsx
 
+import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
-import { invoke } from "@tauri-apps/api/core";
 import type { EntraIntuneDiagnostics } from "./types";
 
 type ActionStatus = "idle" | "running" | "done" | "error";
@@ -17,7 +17,7 @@ export function EntraIntunePanel() {
   // Action states
   const [syncStatus, setSyncStatus] = useState<ActionStatus>("idle");
   const [syncOutput, setSyncOutput] = useState<string | null>(null);
-  
+
   const [testStatus, setTestStatus] = useState<ActionStatus>("idle");
   const [testOutput, setTestOutput] = useState<string | null>(null);
 
@@ -26,7 +26,9 @@ export function EntraIntunePanel() {
     setError(null);
     addLog("log-info", "[Entra] Gathering cloud identity & MDM diagnostics...");
     try {
-      const result = await invoke<EntraIntuneDiagnostics>("entra_get_diagnostics");
+      const result = await invoke<EntraIntuneDiagnostics>(
+        "entra_get_diagnostics"
+      );
       setData(result);
       addLog("log-ok", "[OK] Entra & Intune diagnostics loaded successfully");
     } catch (err) {
@@ -45,7 +47,10 @@ export function EntraIntunePanel() {
   const triggerSync = async () => {
     setSyncStatus("running");
     setSyncOutput(null);
-    addLog("log-info", "[Intune] Force triggering MDM policy synchronization...");
+    addLog(
+      "log-info",
+      "[Intune] Force triggering MDM policy synchronization..."
+    );
     try {
       const result = await invoke<string>("intune_sync_policy");
       setSyncStatus("done");
@@ -63,7 +68,10 @@ export function EntraIntunePanel() {
   const testEndpoints = async () => {
     setTestStatus("running");
     setTestOutput(null);
-    addLog("log-info", "[Entra] Probing Microsoft cloud authentication and management endpoints...");
+    addLog(
+      "log-info",
+      "[Entra] Probing Microsoft cloud authentication and management endpoints..."
+    );
     try {
       const result = await invoke<string>("entra_test_endpoints");
       setTestStatus("done");
@@ -85,7 +93,9 @@ export function EntraIntunePanel() {
         height: 8,
         borderRadius: "50%",
         backgroundColor: active ? ss.ledGreen : ss.ledRed,
-        boxShadow: active ? "0 0 6px rgba(63,185,80,0.6)" : "0 0 6px rgba(248,81,73,0.6)",
+        boxShadow: active
+          ? "0 0 6px rgba(63,185,80,0.6)"
+          : "0 0 6px rgba(248,81,73,0.6)",
         marginRight: 6,
       }}
     />
@@ -95,7 +105,15 @@ export function EntraIntunePanel() {
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
       {/* Header */}
       <div style={{ marginBottom: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16, fontWeight: 600 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            fontSize: 16,
+            fontWeight: 600,
+          }}
+        >
           <svg
             fill="none"
             height="18"
@@ -121,13 +139,24 @@ export function EntraIntunePanel() {
             Cloud Management
           </span>
         </div>
-        <p style={{ fontSize: 11, color: ss.textSecondary, margin: "4px 0 0 0" }}>
-          Analyze Azure Active Directory Join State, Primary Refresh Tokens (PRT), and Intune MDM configuration.
+        <p
+          style={{ fontSize: 11, color: ss.textSecondary, margin: "4px 0 0 0" }}
+        >
+          Analyze Azure Active Directory Join State, Primary Refresh Tokens
+          (PRT), and Intune MDM configuration.
         </p>
       </div>
 
       {loading && !data ? (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 200, gap: 8 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            height: 200,
+            gap: 8,
+          }}
+        >
           <svg
             fill="none"
             height="24"
@@ -139,7 +168,9 @@ export function EntraIntunePanel() {
           >
             <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
           </svg>
-          <span style={{ fontSize: 13, color: ss.textSecondary }}>Gathering Cloud status...</span>
+          <span style={{ fontSize: 13, color: ss.textSecondary }}>
+            Gathering Cloud status...
+          </span>
         </div>
       ) : error ? (
         <div
@@ -153,7 +184,9 @@ export function EntraIntunePanel() {
             marginBottom: 16,
           }}
         >
-          <div style={{ fontWeight: 600, marginBottom: 4 }}>Failed to load cloud diagnostics</div>
+          <div style={{ fontWeight: 600, marginBottom: 4 }}>
+            Failed to load cloud diagnostics
+          </div>
           <div>{error}</div>
           <button
             onClick={loadDiagnostics}
@@ -172,8 +205,14 @@ export function EntraIntunePanel() {
           </button>
         </div>
       ) : data ? (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
-          
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: 16,
+            marginBottom: 16,
+          }}
+        >
           {/* Column 1 - Join & User States */}
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             {/* Device Identity State */}
@@ -185,13 +224,30 @@ export function EntraIntunePanel() {
                 padding: 12,
               }}
             >
-              <div style={{ fontSize: 13, fontWeight: 600, borderBottom: `1px solid ${ss.border}`, paddingBottom: 6, marginBottom: 8, color: ss.textPrimary }}>
+              <div
+                style={{
+                  fontSize: 13,
+                  fontWeight: 600,
+                  borderBottom: `1px solid ${ss.border}`,
+                  paddingBottom: 6,
+                  marginBottom: 8,
+                  color: ss.textPrimary,
+                }}
+              >
                 Device Identity State
               </div>
-              <table style={{ width: "100%", fontSize: 11, borderCollapse: "collapse" }}>
+              <table
+                style={{
+                  width: "100%",
+                  fontSize: 11,
+                  borderCollapse: "collapse",
+                }}
+              >
                 <tbody>
                   <tr style={{ height: 26 }}>
-                    <td style={{ color: ss.textSecondary, width: "40%" }}>Azure AD Joined</td>
+                    <td style={{ color: ss.textSecondary, width: "40%" }}>
+                      Azure AD Joined
+                    </td>
                     <td style={{ fontWeight: 500 }}>
                       {renderStatusDot(data.deviceState.azureAdJoined)}
                       {data.deviceState.azureAdJoined ? "YES" : "NO"}
@@ -205,7 +261,9 @@ export function EntraIntunePanel() {
                     </td>
                   </tr>
                   <tr style={{ height: 26 }}>
-                    <td style={{ color: ss.textSecondary }}>Enterprise Joined</td>
+                    <td style={{ color: ss.textSecondary }}>
+                      Enterprise Joined
+                    </td>
                     <td style={{ fontWeight: 500 }}>
                       {renderStatusDot(data.deviceState.enterpriseJoined)}
                       {data.deviceState.enterpriseJoined ? "YES" : "NO"}
@@ -213,19 +271,39 @@ export function EntraIntunePanel() {
                   </tr>
                   <tr style={{ height: 26 }}>
                     <td style={{ color: ss.textSecondary }}>Join Type</td>
-                    <td style={{ fontWeight: 600, color: ss.accentBlue }}>{data.deviceState.joinType}</td>
+                    <td style={{ fontWeight: 600, color: ss.accentBlue }}>
+                      {data.deviceState.joinType}
+                    </td>
                   </tr>
                   <tr style={{ height: 26 }}>
                     <td style={{ color: ss.textSecondary }}>Device ID</td>
-                    <td style={{ fontFamily: ss.fontMono, fontSize: 10, wordBreak: "break-all" }}>{data.deviceState.deviceId || "—"}</td>
+                    <td
+                      style={{
+                        fontFamily: ss.fontMono,
+                        fontSize: 10,
+                        wordBreak: "break-all",
+                      }}
+                    >
+                      {data.deviceState.deviceId || "—"}
+                    </td>
                   </tr>
                   <tr style={{ height: 26 }}>
                     <td style={{ color: ss.textSecondary }}>Tenant ID</td>
-                    <td style={{ fontFamily: ss.fontMono, fontSize: 10, wordBreak: "break-all" }}>{data.deviceState.tenantId || "—"}</td>
+                    <td
+                      style={{
+                        fontFamily: ss.fontMono,
+                        fontSize: 10,
+                        wordBreak: "break-all",
+                      }}
+                    >
+                      {data.deviceState.tenantId || "—"}
+                    </td>
                   </tr>
                   <tr style={{ height: 26 }}>
                     <td style={{ color: ss.textSecondary }}>Tenant Name</td>
-                    <td style={{ fontWeight: 500 }}>{data.deviceState.tenantName || "—"}</td>
+                    <td style={{ fontWeight: 500 }}>
+                      {data.deviceState.tenantName || "—"}
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -240,24 +318,49 @@ export function EntraIntunePanel() {
                 padding: 12,
               }}
             >
-              <div style={{ fontSize: 13, fontWeight: 600, borderBottom: `1px solid ${ss.border}`, paddingBottom: 6, marginBottom: 8, color: ss.textPrimary }}>
+              <div
+                style={{
+                  fontSize: 13,
+                  fontWeight: 600,
+                  borderBottom: `1px solid ${ss.border}`,
+                  paddingBottom: 6,
+                  marginBottom: 8,
+                  color: ss.textPrimary,
+                }}
+              >
                 User Cloud Account State
               </div>
-              <table style={{ width: "100%", fontSize: 11, borderCollapse: "collapse" }}>
+              <table
+                style={{
+                  width: "100%",
+                  fontSize: 11,
+                  borderCollapse: "collapse",
+                }}
+              >
                 <tbody>
                   <tr style={{ height: 26 }}>
-                    <td style={{ color: ss.textSecondary, width: "40%" }}>User Principal Name</td>
-                    <td style={{ fontWeight: 600, color: ss.badgePurple }}>{data.userState.userPrincipalName || "—"}</td>
-                  </tr>
-                  <tr style={{ height: 26 }}>
-                    <td style={{ color: ss.textSecondary }}>Primary Refresh Token (PRT)</td>
-                    <td style={{ fontWeight: 500 }}>
-                      {renderStatusDot(data.userState.azureAdPrt)}
-                      {data.userState.azureAdPrt ? "Valid & Present" : "Missing / Expired"}
+                    <td style={{ color: ss.textSecondary, width: "40%" }}>
+                      User Principal Name
+                    </td>
+                    <td style={{ fontWeight: 600, color: ss.badgePurple }}>
+                      {data.userState.userPrincipalName || "—"}
                     </td>
                   </tr>
                   <tr style={{ height: 26 }}>
-                    <td style={{ color: ss.textSecondary }}>Workplace Joined</td>
+                    <td style={{ color: ss.textSecondary }}>
+                      Primary Refresh Token (PRT)
+                    </td>
+                    <td style={{ fontWeight: 500 }}>
+                      {renderStatusDot(data.userState.azureAdPrt)}
+                      {data.userState.azureAdPrt
+                        ? "Valid & Present"
+                        : "Missing / Expired"}
+                    </td>
+                  </tr>
+                  <tr style={{ height: 26 }}>
+                    <td style={{ color: ss.textSecondary }}>
+                      Workplace Joined
+                    </td>
                     <td style={{ fontWeight: 500 }}>
                       {renderStatusDot(data.userState.userWorkplaceJoined)}
                       {data.userState.userWorkplaceJoined ? "YES" : "NO"}
@@ -266,7 +369,9 @@ export function EntraIntunePanel() {
                   {data.userState.userWorkplaceJoined && (
                     <tr style={{ height: 26 }}>
                       <td style={{ color: ss.textSecondary }}>WPJ Account</td>
-                      <td style={{ fontWeight: 500 }}>{data.userState.workplaceJoinedAccount}</td>
+                      <td style={{ fontWeight: 500 }}>
+                        {data.userState.workplaceJoinedAccount}
+                      </td>
                     </tr>
                   )}
                 </tbody>
@@ -311,10 +416,18 @@ export function EntraIntunePanel() {
                 </svg>
                 Intune MDM Management
               </div>
-              <table style={{ width: "100%", fontSize: 11, borderCollapse: "collapse" }}>
+              <table
+                style={{
+                  width: "100%",
+                  fontSize: 11,
+                  borderCollapse: "collapse",
+                }}
+              >
                 <tbody>
                   <tr style={{ height: 26 }}>
-                    <td style={{ color: ss.textSecondary, width: "40%" }}>MDM Enrolled</td>
+                    <td style={{ color: ss.textSecondary, width: "40%" }}>
+                      MDM Enrolled
+                    </td>
                     <td style={{ fontWeight: 500 }}>
                       {renderStatusDot(data.intuneState.enrolled)}
                       {data.intuneState.enrolled ? "YES" : "NO"}
@@ -322,14 +435,21 @@ export function EntraIntunePanel() {
                   </tr>
                   <tr style={{ height: 26 }}>
                     <td style={{ color: ss.textSecondary }}>MDM Authority</td>
-                    <td style={{ fontWeight: 500 }}>{data.intuneState.mdmAuthority || "—"}</td>
+                    <td style={{ fontWeight: 500 }}>
+                      {data.intuneState.mdmAuthority || "—"}
+                    </td>
                   </tr>
                   <tr style={{ height: 26 }}>
-                    <td style={{ color: ss.textSecondary }}>Compliance Status</td>
+                    <td style={{ color: ss.textSecondary }}>
+                      Compliance Status
+                    </td>
                     <td style={{ fontWeight: 600 }}>
                       <span
                         style={{
-                          color: data.intuneState.complianceState === "Compliant" ? ss.ledGreen : ss.ledRed,
+                          color:
+                            data.intuneState.complianceState === "Compliant"
+                              ? ss.ledGreen
+                              : ss.ledRed,
                         }}
                       >
                         {data.intuneState.complianceState}
@@ -337,16 +457,32 @@ export function EntraIntunePanel() {
                     </td>
                   </tr>
                   <tr style={{ height: 26 }}>
-                    <td style={{ color: ss.textSecondary }}>Last Policy Sync</td>
-                    <td style={{ fontWeight: 500 }}>{data.intuneState.lastSyncTime || "—"}</td>
+                    <td style={{ color: ss.textSecondary }}>
+                      Last Policy Sync
+                    </td>
+                    <td style={{ fontWeight: 500 }}>
+                      {data.intuneState.lastSyncTime || "—"}
+                    </td>
                   </tr>
                   <tr style={{ height: 26 }}>
-                    <td style={{ color: ss.textSecondary }}>MDM Certificate Expiry</td>
-                    <td style={{ fontWeight: 500 }}>{data.intuneState.certExpiry || "—"}</td>
+                    <td style={{ color: ss.textSecondary }}>
+                      MDM Certificate Expiry
+                    </td>
+                    <td style={{ fontWeight: 500 }}>
+                      {data.intuneState.certExpiry || "—"}
+                    </td>
                   </tr>
                   <tr style={{ height: 26 }}>
-                    <td style={{ color: ss.textSecondary }}>MDM Cert Thumbprint</td>
-                    <td style={{ fontFamily: ss.fontMono, fontSize: 10, wordBreak: "break-all" }}>
+                    <td style={{ color: ss.textSecondary }}>
+                      MDM Cert Thumbprint
+                    </td>
+                    <td
+                      style={{
+                        fontFamily: ss.fontMono,
+                        fontSize: 10,
+                        wordBreak: "break-all",
+                      }}
+                    >
                       {data.intuneState.certThumbprint || "—"}
                     </td>
                   </tr>
@@ -354,7 +490,14 @@ export function EntraIntunePanel() {
               </table>
 
               {/* Actions list */}
-              <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 6 }}>
+              <div
+                style={{
+                  marginTop: 12,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                }}
+              >
                 <button
                   disabled={syncStatus === "running"}
                   onClick={triggerSync}
@@ -364,7 +507,8 @@ export function EntraIntunePanel() {
                     justifyContent: "center",
                     gap: 6,
                     padding: "6px 12px",
-                    background: syncStatus === "running" ? ss.bgActive : ss.accentBlueBg,
+                    background:
+                      syncStatus === "running" ? ss.bgActive : ss.accentBlueBg,
                     border: `1px solid ${ss.accentBlueBorder}`,
                     borderRadius: 6,
                     color: ss.accentBlue,
@@ -464,7 +608,9 @@ export function EntraIntunePanel() {
                       <polygon points="12 2 2 22 22 22 12 2" />
                     </svg>
                   )}
-                  {testStatus === "running" ? "Probing endpoints..." : "Test Microsoft Cloud Endpoints"}
+                  {testStatus === "running"
+                    ? "Probing endpoints..."
+                    : "Test Microsoft Cloud Endpoints"}
                 </button>
                 {testOutput && (
                   <div
@@ -498,7 +644,16 @@ export function EntraIntunePanel() {
             padding: 12,
           }}
         >
-          <div style={{ fontSize: 12, fontWeight: 600, color: ss.textSecondary, marginBottom: 8, textTransform: "uppercase", letterSpacing: ".05em" }}>
+          <div
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              color: ss.textSecondary,
+              marginBottom: 8,
+              textTransform: "uppercase",
+              letterSpacing: ".05em",
+            }}
+          >
             Diagnostic Connection Log
           </div>
           <div

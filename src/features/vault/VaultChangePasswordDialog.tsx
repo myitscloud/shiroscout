@@ -1,31 +1,34 @@
 // src/features/vault/VaultChangePasswordDialog.tsx
 // Dialog to change the master password. Re-encrypts all secrets with the new key.
 
-import { useState } from "react";
+import { Visibility, VisibilityOff } from "@mui/icons-material";
 import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  Button,
   Alert,
-  LinearProgress,
-  Typography,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   IconButton,
   InputAdornment,
+  LinearProgress,
+  TextField,
+  Typography,
 } from "@mui/material";
-import { Visibility, VisibilityOff } from "@mui/icons-material";
-import { useVault } from "./VaultContext";
-import { evaluatePasswordStrength } from "./types";
+import { useState } from "react";
 import { useSs } from "../../features/shell/theme";
+import { evaluatePasswordStrength } from "./types";
+import { useVault } from "./VaultContext";
 
 interface VaultChangePasswordDialogProps {
-  open: boolean;
   onClose: () => void;
+  open: boolean;
 }
 
-export function VaultChangePasswordDialog({ open, onClose }: VaultChangePasswordDialogProps) {
+export function VaultChangePasswordDialog({
+  open,
+  onClose,
+}: VaultChangePasswordDialogProps) {
   const ss = useSs();
   const vault = useVault();
   const [oldPassword, setOldPassword] = useState("");
@@ -83,71 +86,100 @@ export function VaultChangePasswordDialog({ open, onClose }: VaultChangePassword
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
+    <Dialog fullWidth maxWidth="sm" onClose={handleClose} open={open}>
       <DialogTitle>Change Master Password</DialogTitle>
 
       <DialogContent sx={{ pb: 1 }}>
         {vault.busy && <LinearProgress sx={{ mb: 2 }} />}
 
-        <Typography variant="body2" sx={{ color: ss.textSecondary, mb: 2 }}>
+        <Typography sx={{ color: ss.textSecondary, mb: 2 }} variant="body2">
           Enter your current master password, then set a new one. All encrypted
           credentials will be re-encrypted with the new password.
         </Typography>
 
         {localError && (
-          <Alert severity="error" sx={{ mb: 2 }} onClose={() => setLocalError(null)}>
+          <Alert
+            onClose={() => setLocalError(null)}
+            severity="error"
+            sx={{ mb: 2 }}
+          >
             {localError}
           </Alert>
         )}
 
         {/* Old password */}
         <TextField
-          fullWidth
-          label="Current Master Password"
-          type={showOld ? "text" : "password"}
-          value={oldPassword}
-          onChange={(e) => setOldPassword(e.target.value)}
-          disabled={vault.busy}
           autoFocus
-          sx={{ mb: 2 }}
+          disabled={vault.busy}
+          fullWidth
           InputProps={{
             endAdornment: (
               <InputAdornment position="end">
-                <IconButton onClick={() => setShowOld(!showOld)} edge="end" size="small" aria-label={showOld ? "Hide" : "Show"}>
+                <IconButton
+                  aria-label={showOld ? "Hide" : "Show"}
+                  edge="end"
+                  onClick={() => setShowOld(!showOld)}
+                  size="small"
+                >
                   {showOld ? <VisibilityOff /> : <Visibility />}
                 </IconButton>
               </InputAdornment>
             ),
           }}
+          label="Current Master Password"
+          onChange={(e) => setOldPassword(e.target.value)}
+          sx={{ mb: 2 }}
+          type={showOld ? "text" : "password"}
+          value={oldPassword}
         />
 
         {/* New password */}
         <TextField
-          fullWidth
-          label="New Master Password"
-          type={showNew ? "text" : "password"}
-          value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
           disabled={vault.busy}
-          sx={{ mb: 1.5 }}
+          fullWidth
           InputProps={{
             endAdornment: (
               <InputAdornment position="end">
-                <IconButton onClick={() => setShowNew(!showNew)} edge="end" size="small" aria-label={showNew ? "Hide" : "Show"}>
+                <IconButton
+                  aria-label={showNew ? "Hide" : "Show"}
+                  edge="end"
+                  onClick={() => setShowNew(!showNew)}
+                  size="small"
+                >
                   {showNew ? <VisibilityOff /> : <Visibility />}
                 </IconButton>
               </InputAdornment>
             ),
           }}
+          label="New Master Password"
+          onChange={(e) => setNewPassword(e.target.value)}
+          sx={{ mb: 1.5 }}
+          type={showNew ? "text" : "password"}
+          value={newPassword}
         />
 
         {/* Strength meter */}
         {newPassword.length > 0 && (
           <div style={{ marginBottom: 16 }}>
-            <div style={{ height: 4, borderRadius: 2, background: "#333", overflow: "hidden", marginBottom: 4 }}>
-              <div style={{ height: "100%", width: `${strength.score}%`, background: strength.color, transition: "width 0.3s" }} />
+            <div
+              style={{
+                height: 4,
+                borderRadius: 2,
+                background: "#333",
+                overflow: "hidden",
+                marginBottom: 4,
+              }}
+            >
+              <div
+                style={{
+                  height: "100%",
+                  width: `${strength.score}%`,
+                  background: strength.color,
+                  transition: "width 0.3s",
+                }}
+              />
             </div>
-            <Typography variant="caption" sx={{ color: strength.color }}>
+            <Typography sx={{ color: strength.color }} variant="caption">
               {strength.label} — {strength.score}/100
             </Typography>
           </div>
@@ -155,35 +187,48 @@ export function VaultChangePasswordDialog({ open, onClose }: VaultChangePassword
 
         {/* Confirm new password */}
         <TextField
-          fullWidth
-          label="Confirm New Password"
-          type={showConfirm ? "text" : "password"}
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
           disabled={vault.busy}
           error={confirmPassword.length > 0 && !passwordsMatch}
-          helperText={confirmPassword.length > 0 && !passwordsMatch ? "Passwords do not match" : " "}
+          fullWidth
+          helperText={
+            confirmPassword.length > 0 && !passwordsMatch
+              ? "Passwords do not match"
+              : " "
+          }
           InputProps={{
             endAdornment: (
               <InputAdornment position="end">
-                <IconButton onClick={() => setShowConfirm(!showConfirm)} edge="end" size="small" aria-label={showConfirm ? "Hide" : "Show"}>
+                <IconButton
+                  aria-label={showConfirm ? "Hide" : "Show"}
+                  edge="end"
+                  onClick={() => setShowConfirm(!showConfirm)}
+                  size="small"
+                >
                   {showConfirm ? <VisibilityOff /> : <Visibility />}
                 </IconButton>
               </InputAdornment>
             ),
           }}
+          label="Confirm New Password"
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          type={showConfirm ? "text" : "password"}
+          value={confirmPassword}
         />
       </DialogContent>
 
       <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={handleClose} disabled={vault.busy} color="inherit">
+        <Button color="inherit" disabled={vault.busy} onClick={handleClose}>
           Cancel
         </Button>
         <Button
-          onClick={handleSubmit}
-          variant="contained"
           disabled={!canSubmit}
-          sx={{ bgcolor: ss.accentBlue, "&:hover": { opacity: 0.9 }, "&:disabled": { opacity: 0.4 } }}
+          onClick={handleSubmit}
+          sx={{
+            bgcolor: ss.accentBlue,
+            "&:hover": { opacity: 0.9 },
+            "&:disabled": { opacity: 0.4 },
+          }}
+          variant="contained"
         >
           {vault.busy ? "Re-encrypting..." : "Change Password"}
         </Button>

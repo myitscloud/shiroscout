@@ -2,56 +2,56 @@
 // TypeScript types matching the Rust playbook.rs structs
 
 export interface PlaybookStep {
-  id: string;
-  name: string;
-  description: string;
-  type: "ps" | "catalog" | "native";
   command: string;
-  inline: boolean;
-  timeoutSecs?: number;
-  required: boolean;
   condition?: string;
+  description: string;
+  id: string;
+  inline: boolean;
+  name: string;
+  required: boolean;
+  timeoutSecs?: number;
+  type: "ps" | "catalog" | "native";
 }
 
 export interface PlaybookDefinition {
+  category: "Diagnostic" | "Maintenance" | "Troubleshooting" | "Remediation";
+  description: string;
   id: string;
   name: string;
-  description: string;
-  category: "Diagnostic" | "Maintenance" | "Troubleshooting" | "Remediation";
+  outputSchema?: Record<string, unknown>;
+  requiresTarget: boolean;
   steps: PlaybookStep[];
   timeoutSecs: number;
-  requiresTarget: boolean;
-  outputSchema?: Record<string, unknown>;
 }
 
 export interface StepResult {
-  stepId: string;
-  name: string;
-  success: boolean;
   durationMs: number;
+  error?: string;
+  name: string;
   output?: Record<string, unknown>;
   rawOutput?: string;
-  error?: string;
+  stepId: string;
+  success: boolean;
   warnings?: string[];
 }
 
 export interface PlaybookResult {
-  playbookId: string;
-  success: boolean;
-  startedAt: string;
   completedAt: string;
   durationMs: number;
+  playbookId: string;
+  startedAt: string;
   steps: StepResult[];
+  success: boolean;
   summary: string;
   warnings?: string[];
 }
 
 export interface PlaybookSummary {
+  category: string;
+  description: string;
   id: string;
   name: string;
-  description: string;
-  category: string;
+  requiresTarget: boolean;
   steps: PlaybookStep[];
   timeoutSecs: number;
-  requiresTarget: boolean;
 }

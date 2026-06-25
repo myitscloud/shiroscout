@@ -188,7 +188,9 @@ export function TargetBar() {
           setHistory(parsed);
           // Sync with backend so backend state has it too
           for (const host of [...parsed].reverse()) {
-            addHostToHistory(host).catch(() => { /* no-op */ });
+            addHostToHistory(host).catch(() => {
+              /* no-op */
+            });
           }
           return;
         }
@@ -205,9 +207,13 @@ export function TargetBar() {
             "shiroscout-target-history",
             JSON.stringify(backendHistory)
           );
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
       })
-      .catch(() => { /* no-op */ });
+      .catch(() => {
+        /* no-op */
+      });
   }, []);
 
   // Scroll active autocomplete option into view
@@ -230,7 +236,9 @@ export function TargetBar() {
             setHasCreds(true);
           }
         })
-        .catch(() => { /* no-op */ });
+        .catch(() => {
+          /* no-op */
+        });
     }
   }, [target.hostname, setCredsUsername, setHasCreds]);
 
@@ -259,7 +267,9 @@ export function TargetBar() {
       try {
         const result = await discoverTarget(host);
         setDiscovery(result);
-        addHostToHistory(host).catch(() => { /* no-op */ });
+        addHostToHistory(host).catch(() => {
+          /* no-op */
+        });
         setHistory((prev) => {
           const next = [
             host,
@@ -271,7 +281,9 @@ export function TargetBar() {
               "shiroscout-target-history",
               JSON.stringify(trimmed)
             );
-          } catch { /* ignore */ }
+          } catch {
+            /* ignore */
+          }
           return trimmed;
         });
         if (result.RequiresCreds) {

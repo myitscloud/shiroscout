@@ -2,28 +2,32 @@
 // First-time vault setup dialog. Shown when vault is uninitialized and user
 // navigates to Settings. Creates the master password and encrypts secrets.
 
-import { useState } from "react";
 import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  Button,
+  Lock as LockIcon,
+  Visibility,
+  VisibilityOff,
+} from "@mui/icons-material";
+import {
   Alert,
-  LinearProgress,
-  Typography,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   IconButton,
   InputAdornment,
+  LinearProgress,
+  TextField,
+  Typography,
 } from "@mui/material";
-import { Visibility, VisibilityOff, Lock as LockIcon } from "@mui/icons-material";
-import { useVault } from "./VaultContext";
-import { evaluatePasswordStrength } from "./types";
+import { useState } from "react";
 import { useSs } from "../../features/shell/theme";
+import { evaluatePasswordStrength } from "./types";
+import { useVault } from "./VaultContext";
 
 interface VaultSetupDialogProps {
-  open: boolean;
   onClose?: () => void;
+  open: boolean;
 }
 
 const SECRET_DESCRIPTIONS: Record<string, string> = {
@@ -45,7 +49,10 @@ export function VaultSetupDialog({ open, onClose }: VaultSetupDialogProps) {
   const strength = evaluatePasswordStrength(password);
   const passwordsMatch = password === confirmPassword;
   const canSubmit =
-    password.length >= 8 && confirmPassword.length >= 8 && passwordsMatch && !vault.busy;
+    password.length >= 8 &&
+    confirmPassword.length >= 8 &&
+    passwordsMatch &&
+    !vault.busy;
 
   const handleSubmit = async () => {
     setLocalError(null);
@@ -77,14 +84,17 @@ export function VaultSetupDialog({ open, onClose }: VaultSetupDialogProps) {
 
   return (
     <Dialog
-      open={open}
-      onClose={handleClose}
-      maxWidth="sm"
-      fullWidth
-      disableEscapeKeyDown={vault.busy}
       aria-labelledby="vault-setup-title"
+      disableEscapeKeyDown={vault.busy}
+      fullWidth
+      maxWidth="sm"
+      onClose={handleClose}
+      open={open}
     >
-      <DialogTitle id="vault-setup-title" sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+      <DialogTitle
+        id="vault-setup-title"
+        sx={{ display: "flex", alignItems: "center", gap: 1.5 }}
+      >
         <LockIcon sx={{ color: ss.accentBlue }} />
         <span>Set Up Credential Vault</span>
       </DialogTitle>
@@ -92,9 +102,10 @@ export function VaultSetupDialog({ open, onClose }: VaultSetupDialogProps) {
       <DialogContent sx={{ pb: 1 }}>
         {vault.busy && <LinearProgress sx={{ mb: 2 }} />}
 
-        <Typography variant="body2" sx={{ color: ss.textSecondary, mb: 2 }}>
-          Create a master password to encrypt your stored credentials. This password
-          will be required to access sensitive settings like SMTP, ServiceNow, and Jira credentials.
+        <Typography sx={{ color: ss.textSecondary, mb: 2 }} variant="body2">
+          Create a master password to encrypt your stored credentials. This
+          password will be required to access sensitive settings like SMTP,
+          ServiceNow, and Jira credentials.
         </Typography>
 
         <Alert severity="info" sx={{ mb: 2, fontSize: 13 }}>
@@ -109,74 +120,116 @@ export function VaultSetupDialog({ open, onClose }: VaultSetupDialogProps) {
                 ))}
           </ul>
           <div style={{ marginTop: 8, fontSize: 12 }}>
-            Encryption: <strong>AES-256-GCM</strong> + <strong>Windows DPAPI</strong>.
-            The master password is never stored.
+            Encryption: <strong>AES-256-GCM</strong> +{" "}
+            <strong>Windows DPAPI</strong>. The master password is never stored.
           </div>
         </Alert>
 
         {(localError || vault.error) && (
-          <Alert severity="error" sx={{ mb: 2 }} onClose={() => setLocalError(null)}>
+          <Alert
+            onClose={() => setLocalError(null)}
+            severity="error"
+            sx={{ mb: 2 }}
+          >
             {localError || vault.error}
           </Alert>
         )}
 
         <TextField
-          fullWidth
-          label="Master Password"
-          type={showPassword ? "text" : "password"}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          disabled={vault.busy}
           autoFocus
-          sx={{ mb: 1.5 }}
+          disabled={vault.busy}
+          fullWidth
           InputProps={{
             endAdornment: (
               <InputAdornment position="end">
-                <IconButton onClick={() => setShowPassword(!showPassword)} edge="end" size="small" aria-label={showPassword ? "Hide" : "Show"}>
+                <IconButton
+                  aria-label={showPassword ? "Hide" : "Show"}
+                  edge="end"
+                  onClick={() => setShowPassword(!showPassword)}
+                  size="small"
+                >
                   {showPassword ? <VisibilityOff /> : <Visibility />}
                 </IconButton>
               </InputAdornment>
             ),
           }}
+          label="Master Password"
+          onChange={(e) => setPassword(e.target.value)}
+          sx={{ mb: 1.5 }}
+          type={showPassword ? "text" : "password"}
+          value={password}
         />
 
         {password.length > 0 && (
           <div style={{ marginBottom: 16 }}>
-            <div style={{ height: 4, borderRadius: 2, background: "#333", overflow: "hidden", marginBottom: 4 }}>
-              <div style={{ height: "100%", width: `${strength.score}%`, background: strength.color, transition: "width 0.3s" }} />
+            <div
+              style={{
+                height: 4,
+                borderRadius: 2,
+                background: "#333",
+                overflow: "hidden",
+                marginBottom: 4,
+              }}
+            >
+              <div
+                style={{
+                  height: "100%",
+                  width: `${strength.score}%`,
+                  background: strength.color,
+                  transition: "width 0.3s",
+                }}
+              />
             </div>
-            <Typography variant="caption" sx={{ color: strength.color }}>
+            <Typography sx={{ color: strength.color }} variant="caption">
               {strength.label} — {strength.score}/100
             </Typography>
           </div>
         )}
 
         <TextField
-          fullWidth
-          label="Confirm Master Password"
-          type={showConfirm ? "text" : "password"}
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
           disabled={vault.busy}
           error={confirmPassword.length > 0 && !passwordsMatch}
-          helperText={confirmPassword.length > 0 && !passwordsMatch ? "Passwords do not match" : " "}
+          fullWidth
+          helperText={
+            confirmPassword.length > 0 && !passwordsMatch
+              ? "Passwords do not match"
+              : " "
+          }
           InputProps={{
             endAdornment: (
               <InputAdornment position="end">
-                <IconButton onClick={() => setShowConfirm(!showConfirm)} edge="end" size="small" aria-label={showConfirm ? "Hide" : "Show"}>
+                <IconButton
+                  aria-label={showConfirm ? "Hide" : "Show"}
+                  edge="end"
+                  onClick={() => setShowConfirm(!showConfirm)}
+                  size="small"
+                >
                   {showConfirm ? <VisibilityOff /> : <Visibility />}
                 </IconButton>
               </InputAdornment>
             ),
           }}
+          label="Confirm Master Password"
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          type={showConfirm ? "text" : "password"}
+          value={confirmPassword}
         />
       </DialogContent>
 
       <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={handleClose} disabled={vault.busy} color="inherit">
+        <Button color="inherit" disabled={vault.busy} onClick={handleClose}>
           Cancel
         </Button>
-        <Button onClick={handleSubmit} variant="contained" disabled={!canSubmit} sx={{ bgcolor: ss.accentBlue, "&:hover": { opacity: 0.9 }, "&:disabled": { opacity: 0.4 } }}>
+        <Button
+          disabled={!canSubmit}
+          onClick={handleSubmit}
+          sx={{
+            bgcolor: ss.accentBlue,
+            "&:hover": { opacity: 0.9 },
+            "&:disabled": { opacity: 0.4 },
+          }}
+          variant="contained"
+        >
           {vault.busy ? "Encrypting..." : "Set Up Vault"}
         </Button>
       </DialogActions>

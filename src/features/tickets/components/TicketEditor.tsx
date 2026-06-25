@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { ss } from "@/features/shell/theme";
+import { friendlySmtpError } from "@/lib/smtp-errors";
 import {
-  sendToJira,
-  sendToSmtp,
-  sendToServicenow,
   type CustomWebhook,
+  sendToJira,
+  sendToServicenow,
+  sendToSmtp,
   sendWebhook as sendWebhookCmd,
 } from "@/lib/tauri-commands";
 import type {
@@ -15,21 +16,20 @@ import type {
   TicketDestination,
   TicketPriority,
 } from "../ticket-types";
-import { friendlySmtpError } from "@/lib/smtp-errors";
 
 // ─── TicketEditor Component ───────────────────────────────────
 interface TicketEditorProps {
   jiraConfig: JiraConfig | null;
   onClose: () => void;
   onSend: (t: Ticket) => void;
+  /** Callback when a webhook send completes */
+  onSendWebhook?: (webhook: CustomWebhook, result: string) => void;
   onSkip: (id: string) => void;
   smtpConfig: SmtpConfig | null;
   snowConfig: SnowConfig | null;
   ticket: Ticket;
   /** Webhooks configured for delivery */
   webhooks?: CustomWebhook[];
-  /** Callback when a webhook send completes */
-  onSendWebhook?: (webhook: CustomWebhook, result: string) => void;
 }
 
 export function TicketEditor({
@@ -66,12 +66,12 @@ export function TicketEditor({
 
   /** Resolve template variables in body for webhook payload */
   const resolvedPayload = useMemo(() => {
-    const fixes = ticket.fixes.length > 0
-      ? ticket.fixes.join("\n")
-      : "No fixes applied";
-    const findingsText = ticket.aiFindings > 0
-      ? `${ticket.aiFindings} AI finding${ticket.aiFindings > 1 ? "s" : ""} included`
-      : "No AI findings";
+    const fixes =
+      ticket.fixes.length > 0 ? ticket.fixes.join("\n") : "No fixes applied";
+    const findingsText =
+      ticket.aiFindings > 0
+        ? `${ticket.aiFindings} AI finding${ticket.aiFindings > 1 ? "s" : ""} included`
+        : "No AI findings";
     return body
       .replace(/\{\{pcName\}\}/g, ticket.machine)
       .replace(/\{\{timestamp\}\}/g, new Date().toLocaleString())
@@ -296,14 +296,16 @@ export function TicketEditor({
               {webhooks.filter((w) => w.enabled).length > 0 && (
                 <option value="webhook">🔗 Webhook</option>
               )}
-              {!(smtpConfig || snowConfig || jiraConfig) && (!webhooks.some((w) => w.enabled)) && (
-                <option value="smtp">📧 Email / SMTP (not configured)</option>
-              )}
+              {!(smtpConfig || snowConfig || jiraConfig) &&
+                !webhooks.some((w) => w.enabled) && (
+                  <option value="smtp">📧 Email / SMTP (not configured)</option>
+                )}
             </select>
 
             {/* Webhook picker shown when webhook destination selected */}
             {destination === "webhook" && webhooks.length > 0 && (
               <select
+                aria-label="Select webhook endpoint"
                 onChange={(e) => setSelectedWebhookId(e.target.value)}
                 style={{
                   width: "100%",
@@ -318,9 +320,8 @@ export function TicketEditor({
                   marginTop: 6,
                 }}
                 value={selectedWebhookId}
-                aria-label="Select webhook endpoint"
               >
-                <option value="" disabled>
+                <option disabled value="">
                   Select webhook…
                 </option>
                 {webhooks

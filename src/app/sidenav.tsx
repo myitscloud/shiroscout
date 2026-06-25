@@ -5,6 +5,11 @@
 
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useSs } from "@/features/shell/theme";
 import type { NavItemDef } from "./sidenav-config";
 import { NAV_SECTIONS } from "./sidenav-config";
@@ -40,11 +45,12 @@ function NavBadge({ text, variant }: { text: string; variant: string }) {
 // ─── Individual nav item ──────────────────────────────────────
 interface NavItemProps {
   active: boolean;
+  collapsed: boolean;
   item: NavItemDef;
   onClick: () => void;
 }
 
-function NavItem({ item, active, onClick }: NavItemProps) {
+function NavItem({ item, active, onClick, collapsed }: NavItemProps) {
   const ss = useSs();
   const [hovered, setHovered] = useState(false);
 
@@ -56,32 +62,96 @@ function NavItem({ item, active, onClick }: NavItemProps) {
       ? ss.textPrimary
       : ss.textSecondary;
 
-  return (
+  const content = (
     <div
+      aria-label={item.label}
+      onBlur={() => setHovered(false)}
       onClick={onClick}
+      onFocus={() => setHovered(true)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick();
+        }
+      }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      role="link"
       style={{
         display: "flex",
         alignItems: "center",
-        gap: 8,
-        padding: "6px 14px",
+        gap: collapsed ? 0 : 10,
+        padding: collapsed ? "10px 0" : "8px 14px",
         background: bg,
         color,
         cursor: "pointer",
         borderLeft: `2px solid ${active ? ss.accentBlue : "transparent"}`,
-        transition: "all .12s",
+        transition: "all 0.15s ease",
         userSelect: "none",
         position: "relative",
+        justifyContent: collapsed ? "center" : "flex-start",
+        width: "100%",
+        outline: "none",
       }}
+      tabIndex={0}
     >
-      {item.icon}
-      <span style={{ flex: 1, fontSize: 12 }}>{item.label}</span>
-      {item.badge && (
+      {/* Icon wrapper to ensure centered and consistent size */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: 24,
+          height: 24,
+          flexShrink: 0,
+        }}
+      >
+        {item.icon}
+      </div>
+
+      {/* Label with scale/opacity/width transition */}
+      <span
+        style={{
+          flex: collapsed ? "0 0 0px" : "1 1 auto",
+          fontSize: 12,
+          opacity: collapsed ? 0 : 1,
+          transform: collapsed
+            ? "scale(0.9) translateX(-6px)"
+            : "scale(1) translateX(0)",
+          transition:
+            "opacity 0.15s ease, transform 0.15s ease, flex 0.15s ease",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          marginLeft: collapsed ? 0 : 2,
+        }}
+      >
+        {item.label}
+      </span>
+
+      {/* Badge */}
+      {item.badge && !collapsed && (
         <NavBadge text={item.badge.text} variant={item.badge.variant} />
       )}
     </div>
   );
+
+  if (collapsed) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>{content}</TooltipTrigger>
+        <TooltipContent side="right" sideOffset={12}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span>{item.label}</span>
+            {item.badge && (
+              <NavBadge text={item.badge.text} variant={item.badge.variant} />
+            )}
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+
+  return content;
 }
 
 export function ShiroSidenav() {
@@ -89,10 +159,20 @@ export function ShiroSidenav() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const [collapsed, setCollapsed] = useState(() => {
+    return localStorage.getItem("ss_sidenav_collapsed") === "true";
+  });
+
+  const toggleCollapse = () => {
+    const nextValue = !collapsed;
+    setCollapsed(nextValue);
+    localStorage.setItem("ss_sidenav_collapsed", String(nextValue));
+  };
+
   return (
     <nav
       style={{
-        width: ss.navWidth,
+        width: collapsed ? 60 : ss.navWidth,
         background: "rgba(22, 27, 34, 0.75)",
         backdropFilter: "blur(16px)",
         WebkitBackdropFilter: "blur(16px)",
@@ -100,53 +180,156 @@ export function ShiroSidenav() {
         boxShadow: "4px 0 24px rgba(0,0,0,0.3)",
         display: "flex",
         flexDirection: "column",
-        overflowY: "auto",
         flexShrink: 0,
         fontFamily: ss.fontUI,
+        transition: "width 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
+        overflow: "hidden",
       }}
     >
-      {NAV_SECTIONS.map((section, si) => (
-        <div key={si}>
-          {/* Section header */}
-          {section.title && (
-            <div
-              style={{
-                padding: "14px 14px 4px",
-                fontSize: 10,
-                fontWeight: 600,
-                color: ss.textMuted,
-                letterSpacing: ".09em",
-                textTransform: "uppercase",
-              }}
-            >
-              {section.title}
-            </div>
-          )}
+      {/* Scrollable Nav Area */}
+      <div style={{ flex: 1, overflowY: "auto", overflowX: "hidden" }}>
+        {NAV_SECTIONS.map((section, si) => (
+          <div key={si}>
+            {/* Section header */}
+            {section.title && (
+              <div
+                style={{
+                  padding: collapsed ? "10px 0 0 0" : "14px 14px 4px",
+                  fontSize: 10,
+                  fontWeight: 600,
+                  color: ss.textMuted,
+                  letterSpacing: ".09em",
+                  textTransform: "uppercase",
+                  opacity: collapsed ? 0 : 1,
+                  height: collapsed ? 10 : "auto",
+                  transition:
+                    "opacity 0.15s ease, height 0.15s ease, padding 0.15s ease",
+                  whiteSpace: "nowrap",
+                  textAlign: collapsed ? "center" : "left",
+                  overflow: "hidden",
+                }}
+              >
+                {collapsed ? "—" : section.title}
+              </div>
+            )}
 
-          {/* Items */}
-          {section.items.map((item) => {
-            const active =
-              location.pathname === item.path ||
-              (item.path === "/dashboard" && location.pathname === "/");
+            {/* Items */}
+            {section.items.map((item) => {
+              const active =
+                location.pathname === item.path ||
+                (item.path === "/dashboard" && location.pathname === "/");
 
-            return (
-              <NavItem
-                active={active}
-                item={item}
-                key={item.path}
-                onClick={() => navigate(item.path)}
+              return (
+                <NavItem
+                  active={active}
+                  collapsed={collapsed}
+                  item={item}
+                  key={item.path}
+                  onClick={() => navigate(item.path)}
+                />
+              );
+            })}
+
+            {/* Section separator */}
+            {si < NAV_SECTIONS.length - 1 && (
+              <div
+                style={{
+                  height: 1,
+                  background: ss.border,
+                  margin: collapsed ? "6px 12px" : "6px 14px",
+                  transition: "margin 0.15s ease",
+                }}
               />
-            );
-          })}
+            )}
+          </div>
+        ))}
+      </div>
 
-          {/* Section separator */}
-          {si < NAV_SECTIONS.length - 1 && (
-            <div
-              style={{ height: 1, background: ss.border, margin: "6px 14px" }}
-            />
-          )}
-        </div>
-      ))}
+      {/* Sidenav Footer Toggle */}
+      <div style={{ height: 1, background: ss.border }} />
+      <div
+        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        onBlur={(e) => {
+          e.currentTarget.style.boxShadow = "none";
+        }}
+        onClick={toggleCollapse}
+        onFocus={(e) => {
+          e.currentTarget.style.boxShadow = `inset 0 0 0 2px ${ss.accentBlue}`;
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggleCollapse();
+          }
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.color = ss.textPrimary;
+          e.currentTarget.style.background = ss.bgHover;
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.color = ss.textSecondary;
+          e.currentTarget.style.background = "transparent";
+        }}
+        role="button"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: collapsed ? "center" : "flex-end",
+          padding: "10px 14px",
+          cursor: "pointer",
+          color: ss.textSecondary,
+          background: "transparent",
+          transition: "all 0.15s ease",
+          userSelect: "none",
+          outline: "none",
+        }}
+        tabIndex={0}
+      >
+        {collapsed ? (
+          <svg
+            fill="none"
+            height="16"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="16"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <title>Expand</title>
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        ) : (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              width: "100%",
+              justifyContent: "space-between",
+            }}
+          >
+            <span style={{ fontSize: 11, color: ss.textMuted }}>
+              Collapse Sidenav
+            </span>
+            <svg
+              fill="none"
+              height="16"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="16"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <title>Collapse</title>
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </div>
+        )}
+      </div>
     </nav>
   );
 }

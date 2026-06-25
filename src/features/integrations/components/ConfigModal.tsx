@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { ss } from "@/features/shell/theme";
+import { useVault } from "@/features/vault/VaultContext";
+import { VaultLockedBadge } from "@/features/vault/VaultLockedBadge";
+import { VaultSetupDialog } from "@/features/vault/VaultSetupDialog";
+import { VaultUnlockScreen } from "@/features/vault/VaultUnlockScreen";
 import { friendlySmtpError } from "@/lib/smtp-errors";
 import {
   deleteSmtpPassword,
   saveSmtpPassword,
   smtpPasswordExists,
 } from "@/lib/tauri-commands";
-import { useVault } from "@/features/vault/VaultContext";
-import { VaultLockedBadge } from "@/features/vault/VaultLockedBadge";
-import { VaultSetupDialog } from "@/features/vault/VaultSetupDialog";
-import { VaultUnlockScreen } from "@/features/vault/VaultUnlockScreen";
 import type { IntegrationConfig, IntegrationId } from "../integrations-types";
 import { WORKING_IDS } from "../integrations-utils";
 
@@ -44,7 +44,9 @@ export function ConfigModal({
 
   // When vault is unlocked, try to decrypt passwords into the form
   useEffect(() => {
-    if (!vault.isUnlocked || integration.id === "llm") return;
+    if (!vault.isUnlocked || integration.id === "llm") {
+      return;
+    }
     const decryptFields = async () => {
       const secretMap: Record<string, string[]> = {
         smtp: ["smtp_password"],
@@ -54,14 +56,18 @@ export function ConfigModal({
       const keys = secretMap[integration.id] || [];
       for (const key of keys) {
         try {
-          const { vaultGetSecret: getSecret } = await import("@/lib/tauri-commands");
+          const { vaultGetSecret: getSecret } = await import(
+            "@/lib/tauri-commands"
+          );
           const val = await getSecret(key);
           if (val && !values.password && !values.token) {
             // Only fill if the form field is empty
             const fieldKey = key === "jira_token" ? "token" : "password";
             setValues((prev) => ({ ...prev, [fieldKey]: val }));
           }
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
       }
     };
     decryptFields();
@@ -288,8 +294,15 @@ export function ConfigModal({
                         ))}
                       </select>
                     ) : field.type === "password" && vault.isLocked ? (
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                        }}
+                      >
                         <input
+                          disabled
                           onChange={(e) =>
                             setValues((p) => ({
                               ...p,
@@ -312,9 +325,10 @@ export function ConfigModal({
                           }}
                           type="password"
                           value={values[field.key] ?? ""}
-                          disabled
                         />
-                        <VaultLockedBadge onClick={() => setShowUnlockOverlay(true)} />
+                        <VaultLockedBadge
+                          onClick={() => setShowUnlockOverlay(true)}
+                        />
                       </div>
                     ) : (
                       <input
@@ -469,8 +483,8 @@ export function ConfigModal({
               {vault.isUninitialized && (
                 <div style={{ marginTop: 12 }}>
                   <VaultSetupDialog
-                    open={showSetupDialog}
                     onClose={() => setShowSetupDialog(false)}
+                    open={showSetupDialog}
                   />
                   <button
                     onClick={() => setShowSetupDialog(true)}
@@ -497,7 +511,7 @@ export function ConfigModal({
 
               {/* Unlock overlay */}
               {vault.isLocked && showUnlockOverlay && (
-                <div style={{ position: "fixed", inset: 0, zIndex: 99999 }}>
+                <div style={{ position: "fixed", inset: 0, zIndex: 99_999 }}>
                   <VaultUnlockScreen
                     description="Unlock the credential vault to access saved passwords."
                     onUnlocked={() => setShowUnlockOverlay(false)}
