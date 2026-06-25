@@ -34,12 +34,14 @@ export function ActivityLogBar({ expanded, onToggle }: ActivityLogBarProps) {
   return (
     <div
       style={{
-        height: expanded ? 160 : ss.logBarH,
+        flex: expanded ? "0 0 160px" : "0 0 34px",
+        minHeight: 0,
+        display: "flex",
+        flexDirection: "column",
         background: ss.bgSurface,
         borderTop: `1px solid ${ss.border}`,
-        flexShrink: 0,
         overflow: "hidden",
-        transition: "height .2s ease",
+        transition: "flex .2s ease",
         fontFamily: ss.fontUI,
       }}
     >

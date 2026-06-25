@@ -2,6 +2,9 @@
 //
 // Collapsible left sidebar navigation.
 // Config lives in sidenav-config.tsx — this file handles rendering only.
+//
+// ⚠️ CRITICAL: toggleCollapse MUST use functional setState(prev => !prev)
+// to avoid stale closure bug that causes "collapses once, never re-expands".
 
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -159,20 +162,18 @@ export function ShiroSidenav() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [collapsed, setCollapsed] = useState(() => {
-    return localStorage.getItem("ss_sidenav_collapsed") === "true";
-  });
+  // Start EXPANDED (false = expanded). No localStorage - that was causing sticky "collapsed by default".
+  const [collapsed, setCollapsed] = useState(false);
 
-  const toggleCollapse = () => {
-    const nextValue = !collapsed;
-    setCollapsed(nextValue);
-    localStorage.setItem("ss_sidenav_collapsed", String(nextValue));
-  };
+  const width = collapsed ? 60 : ss.navWidth;
 
   return (
     <nav
+      key={width} // Force re-render when width changes
       style={{
-        width: collapsed ? 60 : ss.navWidth,
+        width,
+        position: "relative",
+        zIndex: 50,
         background: "rgba(22, 27, 34, 0.75)",
         backdropFilter: "blur(16px)",
         WebkitBackdropFilter: "blur(16px)",
@@ -245,21 +246,15 @@ export function ShiroSidenav() {
         ))}
       </div>
 
-      {/* Sidenav Footer Toggle */}
-      <div style={{ height: 1, background: ss.border }} />
+      {/* Sidenav Footer Toggle — must be clickable at ALL sizes */}
+      <div style={{ height: 1, background: ss.border, flexShrink: 0 }} />
       <div
         aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        onBlur={(e) => {
-          e.currentTarget.style.boxShadow = "none";
-        }}
-        onClick={toggleCollapse}
-        onFocus={(e) => {
-          e.currentTarget.style.boxShadow = `inset 0 0 0 2px ${ss.accentBlue}`;
-        }}
+        onClick={() => setCollapsed((prev) => !prev)}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            toggleCollapse();
+            setCollapsed((prev) => !prev);
           }
         }}
         onMouseEnter={(e) => {
@@ -282,6 +277,7 @@ export function ShiroSidenav() {
           transition: "all 0.15s ease",
           userSelect: "none",
           outline: "none",
+          flexShrink: 0,
         }}
         tabIndex={0}
       >

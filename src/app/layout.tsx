@@ -144,8 +144,11 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
         {/* Target Bar — persistent hostname/discovery bar */}
         <TargetBar />
 
-        {/* Main Content Area */}
-        <div className="flex flex-1 overflow-hidden">
+        {/* Main Content Area — with explicit minHeight: 0 to allow proper shrinking when bottom panels expand */}
+        <div
+          className="flex flex-1 overflow-hidden"
+          style={{ minHeight: 0 }}
+        >
           {/* Left Sidenav */}
           <ShiroSidenav />
 
@@ -163,10 +166,10 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
           </div>
         </div>
 
-        {/* Bottom Terminal Panel — full PS command output, full-width at the bottom */}
+        {/* Bottom Terminal Panel — full PS command output, full-width at the bottom with proper flex shrink */}
         <TerminalPanel expanded={termExpanded} onToggle={toggleTerm} />
 
-        {/* Bottom Activity Log — status messages, full-width at the bottom */}
+        {/* Bottom Activity Log — status messages, full-width at the bottom with proper flex shrink */}
         <ActivityLogBar expanded={logExpanded} onToggle={toggleLog} />
       </div>
     </TargetProvider>
