@@ -2030,3 +2030,147 @@ export async function schedulerGetReportDetails(
     filename,
   });
 }
+
+// ─── Rate Limit Info (Per-Command Rate Limiter) ────────────────
+
+export interface RateLimitInfo {
+  command: string;
+  maxPerSec: number;
+  currentRate: number;
+  blocked: boolean;
+}
+
+/** Get current rate limit info for all tracked commands. */
+export async function getRateLimits(): Promise<RateLimitInfo[]> {
+  return safeInvoke<RateLimitInfo[]>("get_rate_limits");
+}
+
+// ─── Idle Session Lock ─────────────────────────────────────────
+
+export interface IdleStatus {
+  idle: boolean;
+  locked: boolean;
+  idleSecs: number;
+  timeoutSecs: number;
+}
+
+/** Record user activity (call on any click/keypress). */
+export async function idleTouch(): Promise<void> {
+  return safeInvoke<void>("idle_touch");
+}
+
+/** Check current idle/lock status. */
+export async function idleCheck(): Promise<IdleStatus> {
+  return safeInvoke<IdleStatus>("idle_check");
+}
+
+/** Manually lock the session. */
+export async function idleLock(): Promise<void> {
+  return safeInvoke<void>("idle_lock");
+}
+
+/** Unlock the session by verifying PIN. */
+export async function idleUnlock(pin: string): Promise<boolean> {
+  return safeInvoke<boolean>("idle_unlock", { pin });
+}
+
+/** Set idle timeout in seconds. */
+export async function idleSetTimeout(secs: number): Promise<void> {
+  return safeInvoke<void>("idle_set_timeout", { secs });
+}
+
+/** Set or change the unlock PIN. */
+export async function idleSetPin(pin: string): Promise<void> {
+  return safeInvoke<void>("idle_set_pin", { pin });
+}
+
+// ─── Compliance Engine ─────────────────────────────────────────
+
+export interface ComplianceCheck {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  command: string;
+  expectedValue: string;
+  severity: string;
+}
+
+export interface ComplianceResult {
+  checkId: string;
+  name: string;
+  passed: boolean;
+  actualValue: string;
+  expectedValue: string;
+  severity: string;
+  error: string | null;
+}
+
+export interface ComplianceReport {
+  computerName: string;
+  timestamp: string;
+  totalChecks: number;
+  passed: number;
+  failed: number;
+  results: ComplianceResult[];
+}
+
+/** List all default compliance checks. */
+export async function complianceListChecks(): Promise<ComplianceCheck[]> {
+  return safeInvoke<ComplianceCheck[]>("compliance_list_checks");
+}
+
+/** Run all compliance checks and return the report. */
+export async function complianceRunAll(
+  computerName?: string
+): Promise<ComplianceReport> {
+  return safeInvoke<ComplianceReport>("compliance_run_all", {
+    computerName: computerName ?? null,
+  });
+}
+
+/** Run compliance checks filtered by category. */
+export async function complianceRunCategory(
+  category: string,
+  computerName?: string
+): Promise<ComplianceReport> {
+  return safeInvoke<ComplianceReport>("compliance_run_category", {
+    category,
+    computerName: computerName ?? null,
+  });
+}
+
+// ─── KB Integration (Confluence/ServiceNow KB) ────────────────
+
+export interface KbSearchQuery {
+  query: string;
+  provider: string;
+  maxResults?: number;
+  spaceKey?: string;
+  category?: string;
+}
+
+export interface KbSearchResult {
+  title: string;
+  url: string;
+  excerpt: string;
+  source: string;
+  score: number;
+  id: string;
+  updated: string;
+}
+
+export interface KbSearchResponse {
+  results: KbSearchResult[];
+  total: number;
+  provider: string;
+  query: string;
+  error: string | null;
+}
+
+/** Search Confluence or ServiceNow Knowledge Base. */
+export async function kbSearch(
+  query: KbSearchQuery
+): Promise<KbSearchResponse> {
+  return safeInvoke<KbSearchResponse>("kb_search", { query });
+}

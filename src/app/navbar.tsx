@@ -9,6 +9,7 @@ import { useNavigate } from "react-router";
 import { SessionExportButton } from "@/components/session";
 import { useSessionContext } from "@/components/session/SessionContext";
 import { UpdateBadge, useUpdateChecker } from "@/components/update-checker";
+import { NotificationCenter } from "@/features/notifications/NotificationCenter";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { useSs } from "@/features/shell/theme";
 import {
@@ -444,6 +445,13 @@ export function ShiroNavbar() {
           </svg>
           {checking ? "Checking..." : "Re-check"}
         </button>
+
+        <div
+          style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }}
+        />
+
+        {/* Notification Center */}
+        <NotificationCenter />
 
         <div
           style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }}

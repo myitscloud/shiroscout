@@ -19,6 +19,7 @@ import {
   IntegrationsIcon,
   NetworkIcon,
   PerformanceIcon,
+  PlaybackIcon,
   PlaybookIcon,
   PsConsoleIcon,
   QuickFixesIcon,
@@ -102,6 +103,10 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     title: "Tools",
     items: [
       item("Playbooks", "/tools/playbooks", PlaybookIcon),
+      item("Session Playback", "/tools/session-playback", PlaybackIcon, {
+        text: "New",
+        variant: "new",
+      }),
       item("Remote Tools", "/tools/remote", RemoteToolsIcon),
       item("RDM", "/tools/rdm", RdmIcon, { text: "New", variant: "new" }),
       item("File Explorer", "/tools/file-explorer", FileExplorerIcon, {

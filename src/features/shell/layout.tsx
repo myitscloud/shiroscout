@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import ShiroLayout from "@/app/layout";
 import { SessionProvider } from "@/components/session";
 import { EnvironmentProvider } from "@/features/environment/environment-provider";
+import { NotificationProvider } from "@/features/notifications/useNotifications";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { TerminalProvider } from "@/features/terminal/terminal-context";
 
@@ -19,13 +20,15 @@ interface ShiroShellProps {
  */
 export default function ShiroShell({ children }: ShiroShellProps) {
   return (
-    <EnvironmentProvider>
-      <TerminalProvider>
-        <SessionAwareShell>
-          <ShiroLayout>{children}</ShiroLayout>
-        </SessionAwareShell>
-      </TerminalProvider>
-    </EnvironmentProvider>
+    <NotificationProvider>
+      <EnvironmentProvider>
+        <TerminalProvider>
+          <SessionAwareShell>
+            <ShiroLayout>{children}</ShiroLayout>
+          </SessionAwareShell>
+        </TerminalProvider>
+      </EnvironmentProvider>
+    </NotificationProvider>
   );
 }
 

@@ -245,6 +245,19 @@ pub struct AppConfig {
     pub cmdb_model_id: Option<String>,
     /// Snipe-IT Default Status ID (or other general status field)
     pub cmdb_status_id: Option<String>,
+    // ── KB Integration config ──────────────────────────────────
+    /// Confluence base URL (e.g. "https://corp.atlassian.net/wiki")
+    pub kb_confluence_url: Option<String>,
+    /// Confluence user email for basic auth
+    pub kb_confluence_email: Option<String>,
+    /// Confluence API token
+    pub kb_confluence_token: Option<String>,
+    /// ServiceNow instance URL for KB search
+    pub kb_servicenow_url: Option<String>,
+    /// ServiceNow KB username
+    pub kb_servicenow_username: Option<String>,
+    /// ServiceNow KB password
+    pub kb_servicenow_password: Option<String>,
 }
 
 impl AppConfig {
@@ -291,6 +304,13 @@ impl AppConfig {
             cmdb_api_token: incoming.cmdb_api_token.or(self.cmdb_api_token),
             cmdb_model_id: incoming.cmdb_model_id.or(self.cmdb_model_id),
             cmdb_status_id: incoming.cmdb_status_id.or(self.cmdb_status_id),
+            // KB Integration
+            kb_confluence_url: incoming.kb_confluence_url.or(self.kb_confluence_url),
+            kb_confluence_email: incoming.kb_confluence_email.or(self.kb_confluence_email),
+            kb_confluence_token: incoming.kb_confluence_token.or(self.kb_confluence_token),
+            kb_servicenow_url: incoming.kb_servicenow_url.or(self.kb_servicenow_url),
+            kb_servicenow_username: incoming.kb_servicenow_username.or(self.kb_servicenow_username),
+            kb_servicenow_password: incoming.kb_servicenow_password.or(self.kb_servicenow_password),
         }
     }
 }
@@ -371,6 +391,12 @@ mod tests {
             cmdb_api_token: Some("token".to_string()),
             cmdb_model_id: Some("1".to_string()),
             cmdb_status_id: Some("2".to_string()),
+            kb_confluence_url: Some("https://confluence.test".to_string()),
+            kb_confluence_email: Some("admin@test.com".to_string()),
+            kb_confluence_token: Some("token".to_string()),
+            kb_servicenow_url: Some("https://sn.test".to_string()),
+            kb_servicenow_username: Some("user".to_string()),
+            kb_servicenow_password: Some("pass".to_string()),
         };
         let incoming = AppConfig::default();
         let merged = existing.clone().merge(incoming);
@@ -412,6 +438,12 @@ mod tests {
         assert_eq!(merged.cmdb_api_token, existing.cmdb_api_token);
         assert_eq!(merged.cmdb_model_id, existing.cmdb_model_id);
         assert_eq!(merged.cmdb_status_id, existing.cmdb_status_id);
+        assert_eq!(merged.kb_confluence_url, existing.kb_confluence_url);
+        assert_eq!(merged.kb_confluence_email, existing.kb_confluence_email);
+        assert_eq!(merged.kb_confluence_token, existing.kb_confluence_token);
+        assert_eq!(merged.kb_servicenow_url, existing.kb_servicenow_url);
+        assert_eq!(merged.kb_servicenow_username, existing.kb_servicenow_username);
+        assert_eq!(merged.kb_servicenow_password, existing.kb_servicenow_password);
     }
 
     #[test]

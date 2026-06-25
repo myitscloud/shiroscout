@@ -295,6 +295,13 @@ export const FleetIcon = () => (
   </SvgIcon>
 );
 
+export const PlaybackIcon = () => (
+  <SvgIcon>
+    <circle cx="12" cy="12" r="10" />
+    <polygon points="10 8 16 12 10 16 10 8" />
+  </SvgIcon>
+);
+
 export const SettingsIcon = () => (
   <SvgIcon>
     <circle cx="12" cy="12" r="3" />

@@ -151,6 +151,9 @@ const SettingsRoute = React.lazy(() =>
 const PlaybookRoute = React.lazy(() =>
   import("@/app/routes/playbook").then((m) => ({ default: m.Component }))
 );
+const SessionPlaybackRoute = React.lazy(() =>
+  import("@/app/routes/session-playback").then((m) => ({ default: m.Component }))
+);
 
 function ShiroLoadingScreen() {
   return (
@@ -381,6 +384,7 @@ const routeTitles: Record<string, string> = {
   "/integrations/custom-webhooks": "Custom Webhooks",
   "/settings": "Settings",
   "/tools/playbooks": "Playbook Engine",
+  "/tools/session-playback": "Session Playback",
 };
 
 // ─── Wrapper that sets page title ─────────────────────────────────────────
@@ -472,6 +476,7 @@ const createAppRouter = () =>
 
         // ── Playbook Engine ───────────────────────────────
         route("/tools/playbooks", PlaybookRoute),
+        route("/tools/session-playback", SessionPlaybackRoute),
 
         // ── Settings ──────────────────────────────────────
         route("/settings", SettingsRoute),

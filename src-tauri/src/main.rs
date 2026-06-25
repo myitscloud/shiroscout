@@ -39,6 +39,9 @@ mod entra_intune;
 mod fleet;
 mod scheduler;
 mod cmdb;
+mod idle_lock;
+mod compliance;
+mod kb;
 
 
 use ps::{PsOptions, PsResult};
@@ -78,7 +81,7 @@ pub struct LogEntry {
 pub(crate) struct AppState {
     attestation: Mutex<Option<AttestResult>>,
     pub(crate) audit_logger: audit::AuditLogger,
-    pub(crate) rate_limiter: rate_limiter::RateLimiter,
+    pub(crate) rate_limiter: rate_limiter::CommandRateLimiter,
     pub(crate) session_recorder: session_recorder::SessionRecorder,
     pub(crate) vault: Mutex<vault::VaultModule>,
 }
@@ -2733,7 +2736,7 @@ fn main() {
             audit_logger: audit::AuditLogger::new(
                 std::path::PathBuf::from("C:\\ShiroScout_Logs"),
             ),
-            rate_limiter: rate_limiter::RateLimiter::new(),
+            rate_limiter: rate_limiter::CommandRateLimiter::new(),
             session_recorder: session_recorder::SessionRecorder::new(
                 std::path::PathBuf::from("C:\\ShiroScout_Logs"),
             ),
@@ -2744,6 +2747,7 @@ fn main() {
         .manage(credentials::CredentialStore::new())
         .manage(discovery::HostHistory::new())
         .manage(crate::scheduler::SchedulerState::new())
+        .manage(idle_lock::IdleLockState::new())
 
         .on_window_event(|window, event| {
             tray::handle_window_event(&window, &event);
@@ -2769,6 +2773,13 @@ fn main() {
                 eprintln!("Warning: Could not initialize cmdlet_reference: {}", e);
             }
             app.manage(Mutex::new(conn));
+
+            // ── Initialize per-command rate limiter ────────────────────
+            rate_limiter::init_rate_limiter();
+
+            // ── Spawn idle session lock checker ───────────────────────
+            let idle_handle = app.handle().clone();
+            idle_lock::spawn_idle_checker(idle_handle);
 
             // ── PS provider warm-up ───────────────────────────────────
             // Fire a trivial CIM query in the background at startup to
@@ -3014,6 +3025,21 @@ Write-Output "PS_WARMUP_OK""#;
             // ── CMDB Sync Connector ──────────────────────────────
             cmdb_test_connection,
             cmdb_sync_workstation,
+            // ── Per-Command Rate Limiter ────────────────────────────
+            rate_limiter::get_rate_limits,
+            // ── Idle Session Lock ──────────────────────────────────
+            idle_lock::idle_touch,
+            idle_lock::idle_check,
+            idle_lock::idle_lock,
+            idle_lock::idle_unlock,
+            idle_lock::idle_set_timeout,
+            idle_lock::idle_set_pin,
+            // ── Compliance Engine ──────────────────────────────────
+            compliance::compliance_list_checks,
+            compliance::compliance_run_all,
+            compliance::compliance_run_category,
+            // ── KB Integration ────────────────────────────────────
+            kb::kb_search,
         ])
 
         .run(tauri::generate_context!())
