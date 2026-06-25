@@ -37,6 +37,7 @@ mod playbook;
 mod playbook_definitions;
 mod entra_intune;
 mod fleet;
+mod scheduler;
 
 
 use ps::{PsOptions, PsResult};
@@ -2715,6 +2716,7 @@ fn main() {
         })
         .manage(credentials::CredentialStore::new())
         .manage(discovery::HostHistory::new())
+        .manage(crate::scheduler::SchedulerState::new())
 
         .on_window_event(|window, event| {
             tray::handle_window_event(&window, &event);
@@ -2722,6 +2724,15 @@ fn main() {
         .setup(|app| {
             // Build the system tray (need to convert &mut App → AppHandle)
             let _ = tray::build_tray(&app.handle());
+
+            // Initialize the background scheduler
+            let app_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let scheduler_state = app_handle.state::<crate::scheduler::SchedulerState>();
+                if let Err(e) = scheduler_state.init(app_handle.clone()).await {
+                    eprintln!("Warning: Failed to initialize Playbook Scheduler: {}", e);
+                }
+            });
 
             let db_path = std::path::PathBuf::from("C:\\ShiroScout_Logs\\db\\shiroscout.db");
             std::fs::create_dir_all(db_path.parent().unwrap()).ok();
@@ -2965,6 +2976,13 @@ Write-Output "PS_WARMUP_OK""#;
             playbook_execute,
             playbook_list,
             playbook_get,
+            // ── Playbook Scheduler ───────────────────────────────
+            scheduler::scheduler_get_jobs,
+            scheduler::scheduler_add_job,
+            scheduler::scheduler_remove_job,
+            scheduler::scheduler_toggle_job,
+            scheduler::scheduler_get_reports,
+            scheduler::scheduler_get_report_details,
         ])
 
         .run(tauri::generate_context!())

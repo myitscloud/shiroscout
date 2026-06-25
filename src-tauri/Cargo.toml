@@ -107,4 +107,9 @@ aes-gcm       = "0.10"
 # Lazy initialization for global statics
 once_cell     = "1"
 
+# Background task scheduler
+tokio-cron-scheduler = "0.10"
+uuid = { version = "1", features = ["v4"] }
+cron = "0.12"
+
 

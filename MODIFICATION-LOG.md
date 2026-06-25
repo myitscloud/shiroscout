@@ -1,5 +1,19 @@
 # ShiroScout — Modification Log
 
+## 2026-06-24 (Session 23) — Playbook Runbook Scheduler & Maintenance Automation (COMPLETE)
+
+### ⏱️ Background Task Scheduler & Automated Maintenance Run Reports
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/Cargo.toml` | 108-111 | **ADDED**: Added `tokio-cron-scheduler = "0.10"`, `uuid = { version = "1", features = ["v4"] }`, and `cron = "0.12"` to direct dependencies to support background cron task loop and scheduler operations. |
+| `src-tauri/src/scheduler.rs` | 1-384 | **NEW**: Created Playbook Runbook Scheduler backend module. Exposes 6 Tauri commands (`scheduler_get_jobs`, `scheduler_add_job`, `scheduler_remove_job`, `scheduler_toggle_job`, `scheduler_get_reports`, `scheduler_get_report_details`) to list/create/delete/toggle cron jobs and view run history reports. Manages async cron execution of 23 diagnostic/remediation playbooks, updating status and auto-exporting detailed run report JSONs. |
+| `src-tauri/src/main.rs` | 39, 2718, 2728-2735, 2977-2987 | **REFACTORED**: Declared `mod scheduler;` module and registered `SchedulerState` in AppState. Wired up automatic async initialization loop of saved schedules on app launch. Registered all 6 scheduler commands in the main invoke handler. |
+| `src/lib/tauri-commands.ts` | 1920-1970 | **ADDED**: Declared TypeScript interfaces (`ScheduledJob`, `SchedulerReportInfo`) and safe invoke bindings for all 6 scheduler Tauri commands. |
+| `src/features/playbook/components/SchedulerTab.tsx` | 1-460 | **NEW**: Created beautiful, keyboard-accessible scheduled runbooks list table. Implemented inline toggle switch to enable/disable jobs, delete action, preset cron syntax helpers, an "Add Runbook Schedule" dialog form, and a collapsible completed report history feed. |
+| `src/features/playbook/PlaybookPanel.tsx` | 16-17, 390-391, 464-553 | **REFACTORED**: Integrated a gorgeous tabbed navigation system ("Playbooks Catalog" and "Runbook Scheduler & Reports") to seamlessly link SchedulerTab and display completed scheduled run details natively inside the existing inspect ResultPanel. |
+
+---
+
 ## 2026-06-24 (Session 22) — TargetBar Autocomplete & Local Hostname Search History (COMPLETE)
 
 ### 🖥️ Persistent TargetBar Workstation History & WCAG Accessible Autocomplete

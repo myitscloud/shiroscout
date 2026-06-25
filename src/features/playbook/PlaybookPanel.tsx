@@ -19,6 +19,7 @@ import type {
 import { playbookExecute, playbookList } from "@/lib/tauri-commands";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { useTerminal } from "@/features/terminal/terminal-context";
+import SchedulerTab from "./components/SchedulerTab";
 
 // ─── Color maps ────────────────────────────────────────────────
 
@@ -388,6 +389,7 @@ export default function PlaybookPanel() {
   const [runningId, setRunningId] = useState<string | null>(null);
   const [result, setResult] = useState<PlaybookResult | null>(null);
   const [filter, setFilter] = useState<string>("All");
+  const [activeTab, setActiveTab] = useState<"catalog" | "scheduler">("catalog");
   const { addLog } = useEnvironment();
   const { startEntry, finishEntry, failEntry } = useTerminal();
 
@@ -464,90 +466,149 @@ export default function PlaybookPanel() {
     <Box sx={{ p: 3, maxWidth: 960, mx: "auto" }}>
       {/* Header */}
       <Typography sx={{ color: "#e5e5e6", fontSize: 20, fontWeight: 700, mb: 0.5 }}>
-        Playbook Engine
+        Playbook Engine & Scheduled Automation
       </Typography>
-      <Typography sx={{ color: "#8b949e", fontSize: 13, mb: 2 }}>
-        Structured diagnostic and remediation playbooks — run one to check system health, diagnose issues, or apply fixes
+      <Typography sx={{ color: "#8b949e", fontSize: 13, mb: 3 }}>
+        Structured diagnostic and remediation playbooks — execute on demand or schedule cron maintenance tasks across target systems
       </Typography>
 
-      {/* Filter chips */}
-      <Box sx={{ display: "flex", gap: 1, mb: 2, flexWrap: "wrap" }}>
-        {categories.map((cat) => (
-          <Chip
-            key={cat}
-            label={cat}
-            size="small"
-            onClick={() => setFilter(cat)}
-            sx={{
-              fontSize: 11,
-              fontWeight: 600,
-              color: filter === cat ? "#e5e5e6" : "#8b949e",
-              bgcolor: filter === cat ? "#1a3a5c" : "#1c2128",
-              border: `1px solid ${filter === cat ? "#388bfd" : "#30363d"}`,
-              borderRadius: 1,
-              cursor: "pointer",
-              "&:hover": { borderColor: "#388bfd" },
-            }}
-          />
-        ))}
+      {/* Tab Navigation */}
+      <Box sx={{ display: "flex", gap: 3, borderBottom: "1px solid #30363d", mb: 3 }}>
         <Button
-          size="small"
-          onClick={loadPlaybooks}
-          disabled={loading}
+          onClick={() => setActiveTab("catalog")}
           sx={{
-            ml: "auto",
-            color: "#8b949e",
-            fontSize: 11,
+            color: activeTab === "catalog" ? "#e5e5e6" : "#8b949e",
+            borderBottom: activeTab === "catalog" ? "2px solid #f78166" : "none",
+            borderRadius: 0,
             textTransform: "none",
+            fontWeight: 600,
+            fontSize: 14,
+            pb: 1,
+            px: 1,
             minWidth: 0,
             "&:hover": { color: "#e5e5e6" },
           }}
         >
-          {loading ? "..." : "↻"}
+          Playbooks Catalog
+        </Button>
+        <Button
+          onClick={() => {
+            setActiveTab("scheduler");
+            setResult(null); // Clear active playbook result view
+          }}
+          sx={{
+            color: activeTab === "scheduler" ? "#e5e5e6" : "#8b949e",
+            borderBottom: activeTab === "scheduler" ? "2px solid #f78166" : "none",
+            borderRadius: 0,
+            textTransform: "none",
+            fontWeight: 600,
+            fontSize: 14,
+            pb: 1,
+            px: 1,
+            minWidth: 0,
+            "&:hover": { color: "#e5e5e6" },
+          }}
+        >
+          Runbook Scheduler & Reports
         </Button>
       </Box>
 
-      {/* Error */}
-      {error && (
-        <Typography sx={{ color: "#f85149", fontSize: 12, mb: 2, p: 1, bgcolor: "#f8514910", borderRadius: 1, fontFamily: "monospace" }}>
-          {error}
-        </Typography>
-      )}
+      {activeTab === "catalog" ? (
+        <>
+          {/* Filter chips */}
+          <Box sx={{ display: "flex", gap: 1, mb: 2, flexWrap: "wrap" }}>
+            {categories.map((cat) => (
+              <Chip
+                key={cat}
+                label={cat}
+                size="small"
+                onClick={() => setFilter(cat)}
+                sx={{
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: filter === cat ? "#e5e5e6" : "#8b949e",
+                  bgcolor: filter === cat ? "#1a3a5c" : "#1c2128",
+                  border: `1px solid ${filter === cat ? "#388bfd" : "#30363d"}`,
+                  borderRadius: 1,
+                  cursor: "pointer",
+                  "&:hover": { borderColor: "#388bfd" },
+                }}
+              />
+            ))}
+            <Button
+              size="small"
+              onClick={loadPlaybooks}
+              disabled={loading}
+              sx={{
+                ml: "auto",
+                color: "#8b949e",
+                fontSize: 11,
+                textTransform: "none",
+                minWidth: 0,
+                "&:hover": { color: "#e5e5e6" },
+              }}
+            >
+              {loading ? "..." : "↻"}
+            </Button>
+          </Box>
 
-      {/* Loading */}
-      {loading && (
-        <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
-          <CircularProgress size={24} sx={{ color: "#58a6ff" }} />
-        </Box>
-      )}
-
-      {/* Playbook Grid */}
-      {!loading && !error && (
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
-            gap: 2,
-          }}
-        >
-          {filtered.map((pb) => (
-            <PlaybookCard
-              key={pb.id}
-              pb={pb}
-              onRun={handleRun}
-              running={runningId === pb.id}
-            />
-          ))}
-          {filtered.length === 0 && (
-            <Typography sx={{ color: "#8b949e", fontSize: 13, gridColumn: "1 / -1", textAlign: "center", py: 4 }}>
-              No playbooks match the selected filter.
+          {/* Error */}
+          {error && (
+            <Typography sx={{ color: "#f85149", fontSize: 12, mb: 2, p: 1, bgcolor: "#f8514910", borderRadius: 1, fontFamily: "monospace" }}>
+              {error}
             </Typography>
           )}
-        </Box>
-      )}
 
-      {/* Result Panel */}
-      {result && <ResultPanel result={result} onClose={() => setResult(null)} />}
+          {/* Loading */}
+          {loading && (
+            <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
+              <CircularProgress size={24} sx={{ color: "#58a6ff" }} />
+            </Box>
+          )}
+
+          {/* Playbook Grid */}
+          {!loading && !error && (
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
+                gap: 2,
+              }}
+            >
+              {filtered.map((pb) => (
+                <PlaybookCard
+                  key={pb.id}
+                  pb={pb}
+                  onRun={handleRun}
+                  running={runningId === pb.id}
+                />
+              ))}
+              {filtered.length === 0 && (
+                <Typography sx={{ color: "#8b949e", fontSize: 13, gridColumn: "1 / -1", textAlign: "center", py: 4 }}>
+                  No playbooks match the selected filter.
+                </Typography>
+              )}
+            </Box>
+          )}
+
+          {/* Result Panel */}
+          {result && <ResultPanel result={result} onClose={() => setResult(null)} />}
+        </>
+      ) : (
+        <>
+          <SchedulerTab playbooks={playbooks} onViewReportDetails={setResult} />
+          
+          {/* Reuse the existing result panel if a user clicks on "View Report Details" */}
+          {result && (
+            <Box sx={{ mt: 4 }}>
+              <Typography sx={{ color: "#e5e5e6", fontSize: 15, fontWeight: 600, mb: 1.5 }}>
+                Selected Report Run Inspection
+              </Typography>
+              <ResultPanel result={result} onClose={() => setResult(null)} />
+            </Box>
+          )}
+        </>
+      )}
     </Box>
   );
 }

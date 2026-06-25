@@ -1917,3 +1917,68 @@ export async function fleetUpdateComputer(computer: FleetComputer): Promise<void
 export async function fleetScanComputer(hostname: string): Promise<FleetComputer> {
   return safeInvoke<FleetComputer>("fleet_scan_computer", { hostname });
 }
+
+// ── Playbook Scheduler ──────────────────────────────────────────
+
+export interface ScheduledJob {
+  id: string;
+  name: string;
+  playbookId: string;
+  targetHostname: string;
+  cronExpression: string;
+  enabled: boolean;
+  lastRun?: string | null;
+  lastRunSuccess?: boolean | null;
+  nextRun?: string | null;
+}
+
+export interface SchedulerReportInfo {
+  filename: string;
+  playbookId: string;
+  jobName: string;
+  timestamp: string;
+  success: boolean;
+}
+
+/** Get all scheduled runbook jobs. */
+export async function schedulerGetJobs(): Promise<ScheduledJob[]> {
+  return safeInvoke<ScheduledJob[]>("scheduler_get_jobs");
+}
+
+/** Add a new scheduled runbook job. */
+export async function schedulerAddJob(
+  name: string,
+  playbookId: string,
+  targetHostname: string,
+  cronExpression: string,
+): Promise<void> {
+  return safeInvoke<void>("scheduler_add_job", {
+    name,
+    playbookId,
+    targetHostname,
+    cronExpression,
+  });
+}
+
+/** Remove a scheduled job by ID. */
+export async function schedulerRemoveJob(id: string): Promise<void> {
+  return safeInvoke<void>("scheduler_remove_job", { id });
+}
+
+/** Toggle a scheduled job (enabled/disabled). */
+export async function schedulerToggleJob(
+  id: string,
+  enabled: boolean,
+): Promise<void> {
+  return safeInvoke<void>("scheduler_toggle_job", { id, enabled });
+}
+
+/** Get all run reports. */
+export async function schedulerGetReports(): Promise<SchedulerReportInfo[]> {
+  return safeInvoke<SchedulerReportInfo[]>("scheduler_get_reports");
+}
+
+/** Get report details by file name. */
+export async function schedulerGetReportDetails(filename: string): Promise<PlaybookResult> {
+  return safeInvoke<PlaybookResult>("scheduler_get_report_details", { filename });
+}
