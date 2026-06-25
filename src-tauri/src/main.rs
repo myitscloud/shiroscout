@@ -2840,6 +2840,7 @@ Write-Output "PS_WARMUP_OK""#;
             get_attestation_status,
             // Screenshot
             screenshot::save_screenshot,
+            screenshot::capture_all_screens,
             // Log export
             export_logs,
             // Cmdlet reference (Tier 3)

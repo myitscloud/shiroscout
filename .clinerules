@@ -83,6 +83,7 @@ This project uses a **two-agent harness** for working across multiple context wi
 9. **TEST basic functionality** — Verify the app still works before making changes
 10. **IDENTIFY** the next uncompleted task from `SHIROSCOUT-TASKS.md`
 11. **PROCEED** with implementation — ONE feature/issue at a time
+12. **PRESENT WHITEBOARD (MANDATORY)** — As the final step of the start ritual, before beginning actual development, ALWAYS print a comprehensive list of all project phases, clearly showing which are fully completed, which are partially completed, and which have not been started yet. This ensures the user always has a clear view of current project choices.
 
 ### On Every Session End (MANDATORY):
 

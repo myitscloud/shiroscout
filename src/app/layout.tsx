@@ -8,6 +8,7 @@ import { TargetProvider } from "@/features/host-management/TargetContext";
 import { QuickActionsToolbar } from "@/features/quick-actions/QuickActionsToolbar";
 import { useShortcuts } from "@/hooks/shortcutsRegistry";
 import { useCommandPalette } from "@/hooks/useCommandPalette";
+import { ScreenCaptureOverlay } from "@/components/common/ScreenCaptureOverlay";
 import { ActivityLogBar } from "./activity-log-bar";
 import { ShiroNavbar } from "./navbar";
 import { ShiroSidenav } from "./sidenav";
@@ -107,6 +108,9 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
 
   return (
     <TargetProvider>
+      {/* Screen Capture & Annotation Overlay */}
+      <ScreenCaptureOverlay />
+
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-background pt-2">
         {/* Command Palette overlay (⌘+K) */}
         <CommandPalette

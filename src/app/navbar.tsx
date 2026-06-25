@@ -15,7 +15,6 @@ import {
   checkWorkstationFeatures,
   launchRdp,
   loadConfig,
-  saveScreenshot,
   type WorkstationFeatures,
 } from "@/lib/tauri-commands";
 import { Led, LedSep } from "./navbar/Led";
@@ -503,86 +502,10 @@ export function ShiroNavbar() {
         {/* Screenshot */}
         <NavBtn
           onClick={() => {
-            const main = document.getElementById("shiroscout-main");
-            if (!main) {
-              addLog("log-err", "[Screenshot] Main content area not found");
-              return;
-            }
-            addLog("log-info", "[Screenshot] Capturing full page...");
-            import("html2canvas").then(({ default: html2canvas }) => {
-              html2canvas(main, {
-                scrollY: 0,
-                windowWidth: main.scrollWidth,
-                windowHeight: main.scrollHeight,
-                useCORS: true,
-                allowTaint: true,
-                backgroundColor: "#0d1117",
-                onclone: (clonedDoc) => {
-                  const clonedMain =
-                    clonedDoc.getElementById("shiroscout-main");
-                  if (clonedMain) {
-                    clonedMain.style.overflow = "visible";
-                    clonedMain.style.maxHeight = "none";
-                    clonedMain.style.height = "auto";
-                  }
-                  const flexParent = clonedMain?.parentElement;
-                  if (
-                    flexParent &&
-                    flexParent.className.includes("overflow-hidden")
-                  ) {
-                    flexParent.style.overflow = "visible";
-                    flexParent.style.height = "auto";
-                  }
-                  clonedDoc.querySelectorAll("style").forEach((el) => {
-                    if (el.textContent?.includes("oklch(")) {
-                      el.textContent = el.textContent.replace(
-                        /oklch\([^)]+\)/g,
-                        "#4a5568"
-                      );
-                    }
-                  });
-                  clonedDoc.querySelectorAll("[style]").forEach((el) => {
-                    const s = (el as HTMLElement).style.cssText;
-                    if (s.includes("oklch(")) {
-                      (el as HTMLElement).style.cssText = s.replace(
-                        /oklch\([^)]+\)/g,
-                        "#4a5568"
-                      );
-                    }
-                  });
-                },
-              })
-                .then((canvas) => {
-                  const dataUrl = canvas.toDataURL("image/png");
-                  canvas.toBlob((blob) => {
-                    if (blob) {
-                      navigator.clipboard
-                        .write([new ClipboardItem({ "image/png": blob })])
-                        .then(() =>
-                          addLog("log-info", "[Screenshot] Copied to clipboard")
-                        )
-                        .catch(() =>
-                          addLog(
-                            "log-warn",
-                            "[Screenshot] Clipboard copy failed (saved to disk)"
-                          )
-                        );
-                    }
-                  }, "image/png");
-                  saveScreenshot(dataUrl)
-                    .then((path) =>
-                      addLog("log-ok", `[Screenshot] Saved: ${path}`)
-                    )
-                    .catch((err) =>
-                      addLog("log-err", `[Screenshot] Save failed: ${err}`)
-                    );
-                })
-                .catch((err) =>
-                  addLog("log-err", `[Screenshot] Capture failed: ${err}`)
-                );
-            });
+            addLog("log-info", "[Screenshot] Triggering native display buffer capture...");
+            document.dispatchEvent(new CustomEvent("ss:capture-screen"));
           }}
-          title="Screenshot full scroll area"
+          title="Capture and annotate screens natively"
         >
           <svg
             fill="none"

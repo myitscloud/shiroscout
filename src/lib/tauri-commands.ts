@@ -1486,6 +1486,11 @@ export async function moveFile(
   return safeInvoke<void>("move_file", { source, destination });
 }
 
+/** Capture all connected monitors and return them as base64-encoded PNG data URLs. */
+export async function captureAllScreens(): Promise<string[]> {
+  return safeInvoke<string[]>("capture_all_screens");
+}
+
 /** Save a screenshot (base64 PNG data URL) to C:\ShiroScout_Logs\screenshots\ */
 export async function saveScreenshot(dataUrl: string): Promise<string> {
   return safeInvoke<string>("save_screenshot", { dataUrl });

@@ -112,4 +112,8 @@ tokio-cron-scheduler = "0.10"
 uuid = { version = "1", features = ["v4"] }
 cron = "0.12"
 
+# Screen capture and image processing
+xcap = "0.0.14"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
 

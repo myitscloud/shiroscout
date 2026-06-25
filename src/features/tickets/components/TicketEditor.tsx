@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ss } from "@/features/shell/theme";
 import { friendlySmtpError } from "@/lib/smtp-errors";
 import {
@@ -45,6 +45,21 @@ export function TicketEditor({
 }: TicketEditorProps) {
   const [subject, setSubject] = useState(ticket.subject);
   const [body, setBody] = useState(ticket.body);
+  const [attachment, setAttachment] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleAttach = (e: Event) => {
+      const dataUrl = (e as CustomEvent).detail;
+      if (typeof dataUrl === "string") {
+        setAttachment(dataUrl);
+      }
+    };
+    document.addEventListener("ss:attach-screenshot", handleAttach);
+    return () => {
+      document.removeEventListener("ss:attach-screenshot", handleAttach);
+    };
+  }, []);
+
   const [priority, setPriority] = useState<TicketPriority>(ticket.priority);
   const [sending, setSending] = useState(false);
   const [sendErr, setSendErr] = useState<string | null>(null);
@@ -415,6 +430,52 @@ export function TicketEditor({
               value={body}
             />
           </div>
+
+          {attachment && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ fontSize: 11, color: ss.textMuted }}>
+                Attached Annotated Screenshot
+              </div>
+              <div
+                style={{
+                  position: "relative",
+                  width: 160,
+                  height: 100,
+                  borderRadius: 6,
+                  border: `1px solid ${ss.border}`,
+                  background: `url(${attachment}) no-repeat center/cover`,
+                  overflow: "hidden",
+                  boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setAttachment(null)}
+                  style={{
+                    position: "absolute",
+                    top: 6,
+                    right: 6,
+                    background: "rgba(10,15,20,0.85)",
+                    border: `1px solid ${ss.border}`,
+                    borderRadius: "50%",
+                    width: 22,
+                    height: 22,
+                    color: ss.badgeErr,
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 13,
+                    fontWeight: "bold",
+                    outline: "none",
+                  }}
+                  title="Remove screenshot"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          )}
 
           {ticket.aiFindings > 0 && (
             <div
