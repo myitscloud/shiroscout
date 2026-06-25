@@ -291,8 +291,15 @@ if ($adapters -eq $null -or @($adapters).Count -eq 0) {
         _ => Vec::new(),
     };
 
+    // ── Fallback: if primary PS script failed (no adapters found), try
+    //    Win32_NetworkAdapterConfiguration which is available everywhere
+    //    without requiring the NetTCPIP module.
     if rows.is_empty() {
-        return empty_network_info(hostname, ping_ms, is_localhost);
+        let fallback = gather_network_info_fallback(hostname, is_localhost, ping_ms).await;
+        if fallback.ipv4.is_empty() {
+            return empty_network_info(hostname, ping_ms, is_localhost);
+        }
+        return fallback;
     }
 
     // ── Score: physical adapters only, sorted by composite metric ─
@@ -354,6 +361,80 @@ if ($adapters -eq $null -or @($adapters).Count -eq 0) {
         ping_ms,
         is_localhost,
     }
+}
+
+/// Fallback network info gathering using Win32_NetworkAdapterConfiguration (CIM/WMI).
+/// This works everywhere without needing the NetTCPIP PowerShell module.
+async fn gather_network_info_fallback(hostname: &str, is_localhost: bool, ping_ms: u64) -> NetworkInfo {
+    let cmd = r#"
+$fqdn = try { [System.Net.Dns]::GetHostEntry($env:COMPUTERNAME).HostName } catch { "$env:COMPUTERNAME" }
+$nic = Get-CimInstance Win32_NetworkAdapterConfiguration |
+    Where-Object { $_.IPEnabled -eq $true -and $_.DefaultIPGateway -ne $null } |
+    Select-Object -First 1
+if (-not $nic) {
+    Write-Output "{}"
+    return
+}
+$out = [PSCustomObject]@{
+    Name          = $nic.Description
+    Description   = $nic.Description
+    MacAddress    = $nic.MacAddress
+    Speed         = ""
+    Metric        = 0
+    IPAddress     = $nic.IPAddress[0]
+    PrefixLength  = try { [int](((Get-CimInstance Win32_NetworkAdapterConfiguration | Where-Object { $_.Index -eq $nic.Index } | Select-Object -First 1).IPSubnet[0] -split '\.' | ForEach-Object { [convert]::ToString([int]$_, 2).PadLeft(8,'0') }) -join '').TrimEnd('0').Length } catch { 24 }
+    Gateway       = $nic.DefaultIPGateway[0]
+    DNS1          = if ($nic.DNSServerSearchOrder -and $nic.DNSServerSearchOrder.Count -gt 0) { $nic.DNSServerSearchOrder[0] } else { "" }
+    DNS2          = if ($nic.DNSServerSearchOrder -and $nic.DNSServerSearchOrder.Count -gt 1) { $nic.DNSServerSearchOrder[1] } else { "" }
+    FQDN          = $fqdn
+}
+$out | ConvertTo-Json -Compress
+"#;
+
+    let result = if is_localhost {
+        run_local(cmd, 15).await
+    } else {
+        run_remote(cmd, hostname, 15).await
+    };
+
+    match result {
+        Ok(r) if r.success && !r.stdout.trim().is_empty() && r.stdout.trim() != "{}" => {
+            let text = r.stdout.trim();
+            // Parse as AdapterRow (same struct, Description maps to name field)
+            let parsed = if text.starts_with('{') {
+                serde_json::from_str::<AdapterRow>(text).ok()
+            } else {
+                None
+            };
+            if let Some(winner) = parsed {
+                let ip = winner.ip_address.as_deref().unwrap_or("").to_string();
+                let gateway = winner.gateway.as_deref().unwrap_or("").to_string();
+                // Try to extract subnet mask from prefix (or use the raw value)
+                let subnet_str = winner.prefix_length.map(|p| prefix_to_mask(p as u8)).unwrap_or_default();
+                let fqdn_val = if winner.fqdn.is_empty() {
+                    hostname.to_string()
+                } else {
+                    winner.fqdn.clone()
+                };
+                return NetworkInfo {
+                    hostname:    hostname.to_string(),
+                    fqdn:        fqdn_val,
+                    ipv4:        ip,
+                    subnet:      format!("/{}", subnet_str),
+                    gateway,
+                    dns1:        winner.dns1.clone(),
+                    dns2:        winner.dns2.clone(),
+                    mac:         winner.mac_address.clone(),
+                    adapter:     winner.name.clone(),
+                    ping_ms,
+                    is_localhost,
+                };
+            }
+        }
+        _ => {}
+    }
+
+    empty_network_info(hostname, ping_ms, is_localhost)
 }
 
 /// Return an empty / fallback NetworkInfo on total failure.

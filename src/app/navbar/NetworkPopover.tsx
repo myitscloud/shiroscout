@@ -1,10 +1,20 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import { getNetworkAdapters } from "@/lib/tauri-commands";
 
 // ─── NetworkPopover Component ─────────────────────────────────
 interface NetworkPopoverProps {
   onClose: () => void;
+}
+
+interface SimpleAdapter {
+  ipv4: string;
+  subnet: string;
+  gateway: string;
+  dns: string;
+  mac: string;
+  adapter: string;
 }
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -38,7 +48,42 @@ function Row({ label, value }: { label: string; value: string }) {
 
 export function NetworkPopover({ onClose }: NetworkPopoverProps) {
   const { networkInfo, env, checking } = useEnvironment();
+  const [fallbackAdapter, setFallbackAdapter] = useState<SimpleAdapter | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+
+  // If environment detection returned empty network fields, try getNetworkAdapters()
+  // (which uses a reliable CIM-based PS command) as fallback.
+  useEffect(() => {
+    if (!checking && !networkInfo.ipv4 && !fallbackAdapter) {
+      getNetworkAdapters()
+        .then((adapters) => {
+          const up = adapters.find((a) => a.status === "Up");
+          if (up) {
+            setFallbackAdapter({
+              ipv4: up.ipv4 || "",
+              subnet: up.subnet || "",
+              gateway: up.gateway || "",
+              dns: up.dns || "",
+              mac: up.mac || "",
+              adapter: up.name || "",
+            });
+          }
+        })
+        .catch(() => {
+          // Silently fail — popover will just show "—" for network fields
+        });
+    }
+  }, [checking, networkInfo.ipv4, fallbackAdapter]);
+
+  // Merge: prefer networkInfo from environment detection, fall back to adapter fetch
+  const displayIpv4 = networkInfo.ipv4 || fallbackAdapter?.ipv4 || "";
+  const displaySubnet = networkInfo.subnet || fallbackAdapter?.subnet || "";
+  const displayGateway = networkInfo.gateway || fallbackAdapter?.gateway || "";
+  const fallbackDns = fallbackAdapter?.dns?.split(",") ?? [];
+  const displayDns1 = networkInfo.dns1 || (fallbackDns[0] ?? "");
+  const displayDns2 = networkInfo.dns2 || (fallbackDns[1] ?? "");
+  const displayAdapter = networkInfo.adapter || fallbackAdapter?.adapter || "";
+  const displayMac = networkInfo.mac || fallbackAdapter?.mac || "";
 
   useEffect(() => {
     function handler(e: MouseEvent) {
@@ -169,15 +214,15 @@ export function NetworkPopover({ onClose }: NetworkPopoverProps) {
           <Row label="FQDN" value={networkInfo.fqdn} />
 
           <SectionLabel label="Network" />
-          <Row label="IPv4" value={networkInfo.ipv4} />
-          <Row label="Subnet" value={networkInfo.subnet} />
-          <Row label="Gateway" value={networkInfo.gateway} />
-          <Row label="DNS 1" value={networkInfo.dns1} />
-          <Row label="DNS 2" value={networkInfo.dns2} />
+          <Row label="IPv4" value={displayIpv4} />
+          <Row label="Subnet" value={displaySubnet} />
+          <Row label="Gateway" value={displayGateway} />
+          <Row label="DNS 1" value={displayDns1} />
+          <Row label="DNS 2" value={displayDns2} />
 
           <SectionLabel label="Adapter" />
-          <Row label="Adapter" value={networkInfo.adapter} />
-          <Row label="MAC" value={networkInfo.mac} />
+          <Row label="Adapter" value={displayAdapter} />
+          <Row label="MAC" value={displayMac} />
 
           <SectionLabel label="Connectivity" />
           <div
