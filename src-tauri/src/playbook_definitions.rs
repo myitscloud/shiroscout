@@ -878,7 +878,7 @@ pub fn list_playbooks_summary() -> Vec<serde_json::Value> {
                 "name": p.name,
                 "description": p.description,
                 "category": p.category,
-                "steps": p.steps.len(),
+                "steps": p.steps,
                 "timeoutSecs": p.timeout_secs,
                 "requiresTarget": p.requires_target,
             })
