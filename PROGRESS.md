@@ -6,6 +6,29 @@
 
 ---
 
+## Session 2026-06-26 (Session 33) — Security Audit + F-1 Blind Casts + Q-1 Tests
+
+### What was done
+1. **Security Audit (P-1, P-2/P-3, C-4)** — All 3 items **verified already implemented**:
+   - **P-1 RCE via hostname**: `validate_hostname()` → `run_remote()` both enforce `[a-zA-Z0-9._-]` only; 30+ injection test vectors pass
+   - **P-2/P-3 Timeout & Output Limits**: `tokio::time::timeout` wraps every `run_local()` call; `truncate_output()` at 1 MB runs on every stdout/stderr result
+   - **C-4 SMTP Vault**: `smtp_password` in `SECRET_KEYS`; `save_smtp_password()` → DPAPI vault; config field `#[serde(skip_serializing_if)]` with deprecated comment
+2. **F-1 Blind Cast Fixes**: Replaced `Record<string, unknown>` → `Record<string, unknown>` consistency in `rbac.ts` (`ExecutionTicket.parameters` + `createExecutionTicket` signature)
+3. **Q-1 Frontend Tests**: Created `src/components/ErrorBoundary.test.tsx` with 6 vitest tests covering render, error state, custom fallback, error message, onError callback, and recovery button presence.
+
+### Modified Files
+| File | Lines | Change |
+|------|-------|--------|
+| `src/components/ErrorBoundary.test.tsx` | 107 | **CREATED**: 6 vitest tests for ErrorBoundary component (Q-1) |
+| `src/types/rbac.ts` | 3 | **FIXED**: Replaced `Record<string, any>` with `Record<string, unknown>` |
+
+### Verification
+- `npx vitest run` ✅ 35 tests, 4 files, 0 failures
+- `npm run build` ✅ 13,568 modules, 0 errors
+- `git commit` ✅ `ff56ab6` — Audit batch
+
+---
+
 ## Session 2026-06-26 (Session 32) — F-7 Sidenav Monolith Code Splitting
 
 ### What was done
