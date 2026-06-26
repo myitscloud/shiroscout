@@ -670,3 +670,10 @@ Added the final 5 suggested playbooks from the original top 150 issues list into
 
 - Addressed an edge case where entering the local machine's hostname into the Target Bar and pressing "Scan" would attempt to establish a remote CIM/DCOM network session back to itself, which is blocked by Windows 10/11 defaults, causing an error.
 - Refactored `scan.ps1` to perform a `$isLocal` hostname validation check. If the target is local, it completely bypasses `New-CimSession` and `Invoke-Command` network boundaries, pulling local WMI and Registry metrics directly for an instant, successful scan.
+---
+
+## Session 29 (Part 10): Removed Localhost Bypass from Target Scanner
+
+- The user requested strict adherence to Windows WSMan/PSRemoting rules. By bypassing the CIM constraints for localhost to "make it work", the app lost its ability to legitimately test local WinRM configurations.
+- I reverted the `scan.ps1` bypass so all scans strictly use `New-CimSession`.
+- I also completely stripped the `TargetType "Local"` bypass block from `discover.ps1`. Now, if a user enters their own hostname, it will accurately route through the network loopback. If it fails, it will correctly trigger the credential prompt flow (`RequiresCreds = $true`), giving the user the "KEY" icon they needed.

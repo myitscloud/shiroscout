@@ -18,18 +18,7 @@ function Write-Result {
     exit
 }
 
-# 1. Local machine check (including IPv6 loopback)
-$localNames = @(
-    "localhost", "127.0.0.1", "::1", ".", "",
-    $env:COMPUTERNAME,
-    [System.Net.Dns]::GetHostName()
-)
-if ($localNames -contains $TargetHost -or $TargetHost -eq $env:COMPUTERNAME -or $TargetHost -ieq "local") {
-    Write-Result -TargetType "Local" -Status "Ready" -RequiresCreds $false `
-        -Message "Target is the local machine." -DomainName $env:USERDOMAIN -OpenPorts @()
-}
-
-# 2. Online check — ping first, fallback to TCP port 445 (SMB)
+# 1. Online check — ping first, fallback to TCP port 445 (SMB)
 $online = Test-Connection -ComputerName $TargetHost -Count 1 -Quiet -ErrorAction SilentlyContinue
 if (-not $online) {
     # Fast TCP connect test
@@ -46,7 +35,7 @@ if (-not $online) {
         -Message "Cannot reach target machine (ping + port 445 failed)." -DomainName $null -OpenPorts @()
 }
 
-# 3. Port probing — test common management ports
+# 2. Port probing — test common management ports
 $portsToTest = @(135, 445, 5985, 5986, 3389)
 $openPorts = @()
 foreach ($port in $portsToTest) {
@@ -59,7 +48,7 @@ foreach ($port in $portsToTest) {
     $tcp.Dispose()
 }
 
-# 4. Environment detection — try WinRM (CIM) first, then DCOM fallback
+# 3. Environment detection — try WinRM (CIM) first, then DCOM fallback
 $computerInfo = $null
 $usedDcom = $false
 $errorMsg = $null
