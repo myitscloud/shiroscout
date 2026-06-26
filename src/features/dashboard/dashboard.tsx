@@ -9,7 +9,6 @@ import {
   type DashboardData,
   fetchLocalDashboard,
   getAttestationStatus,
-  loadConfig,
 } from "@/lib/tauri-commands";
 import { ActionBtn } from "./components/ActionBtn";
 import { Badge } from "./components/Badge";
@@ -31,7 +30,7 @@ export default function Dashboard() {
   const { reset: resetTarget } = useTarget();
   const [dashData, setDashData] = useState<DashboardData | null>(null);
   const [attest, setAttest] = useState<AttestResult | null>(null);
-  const [cmdbEnabled, setCmdbEnabled] = useState(false);
+  const [cmdbError, setCmdbError] = useState<string | null>(null);
   const [syncingCmdb, setSyncingCmdb] = useState(false);
   const [copiedSysInfo, setCopiedSysInfo] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -90,45 +89,41 @@ export default function Dashboard() {
         setLoading(false);
       }
     }
-    load();
-    getAttestationStatus()
-      .then(setAttest)
-      .catch(() => {});
-
-    // Check if CMDB is configured
-    loadConfig()
-      .then((cfg) => {
-        setCmdbEnabled(cfg.cmdbType !== undefined && cfg.cmdbType !== "none");
-      })
-      .catch(() => {});
-
-    return () => {
-      cancelled = true;
-    };
-  }, [pcName, isOnline, isOffline, addLog, checking]);
-
+      load();
+      getAttestationStatus()
+        .then(setAttest)
+        .catch(() => {});
+  
+      return () => {
+        cancelled = true;
+      };
+    }, [pcName, isOnline, isOffline, addLog, checking]);
+  
     async function handleCmdbSync() {
-      if (!cmdbEnabled) {
-        addLog("log-warn", "[CMDB] Sync aborted: Integration is not configured.");
-        window.alert("You need to configure this in Integrations");
-        return;
-      }
+      setCmdbError(null);
       setSyncingCmdb(true);
-      addLog("log-info", "[CMDB] Initiating workstation asset sync?");
+      addLog("log-info", "[CMDB] Initiating workstation asset sync…");
       try {
         const { cmdbSyncWorkstation } = await import("@/lib/tauri-commands");
-      const result = await cmdbSyncWorkstation();
-      if (result.success) {
-        addLog("log-ok", `[CMDB] Sync succeeded: ${result.message}`);
-      } else {
-        addLog("log-err", `[CMDB] Sync failed: ${result.message}`);
+        const result = await cmdbSyncWorkstation();
+        if (result.success) {
+          addLog("log-ok", `[CMDB] Sync succeeded: ${result.message}`);
+        } else {
+          addLog("log-err", `[CMDB] Sync failed: ${result.message}`);
+          if (result.message.includes("disabled") || result.message.includes("none")) {
+            setCmdbError("CMDB integration is disabled or not configured. Please set it up in the Integrations tab.");
+          }
+        }
+      } catch (err) {
+        const errStr = String(err);
+        addLog("log-err", `[CMDB] Sync request failed: ${errStr}`);
+        if (errStr.includes("disabled") || errStr.includes("none") || errStr.includes("not configured")) {
+          setCmdbError("CMDB integration is not configured. Please set it up in the Integrations tab.");
+        }
+      } finally {
+        setSyncingCmdb(false);
       }
-    } catch (err) {
-      addLog("log-err", `[CMDB] Sync request failed: ${String(err)}`);
-    } finally {
-      setSyncingCmdb(false);
     }
-  }
 
   function handleAnalyzeAI() {
     addLog("log-ai", "[AI] Initiating log collection and analysis…");
@@ -165,9 +160,11 @@ export default function Dashboard() {
   function handleStartNewSession() {
     setDashData(null);
     setAttest(null);
+    setCmdbError(null);
     resetTarget();
     setPcName("");
     healthCtx.clearFindings();
+    addLog("log-info", "Started new session. Enter a new local or remote hostname to find.");
   }
 
   const ramPct = dashData
@@ -344,6 +341,33 @@ export default function Dashboard() {
           <div style={{ marginTop: 8 }}>
             <ActionBtn onClick={() => recheck()} variant="ghost">
               Retry
+            </ActionBtn>
+          </div>
+        </div>
+      )}
+
+      {cmdbError && (
+        <div
+          style={{
+            marginBottom: 14,
+            background: ss.badgeWarnBg,
+            border: "1px solid rgba(210,153,34,.25)",
+            borderRadius: 8,
+            padding: "14px",
+          }}
+        >
+          <div style={{ fontSize: 12, fontWeight: 600, color: ss.ledYellow }}>
+            CMDB Configuration Required
+          </div>
+          <div style={{ fontSize: 11, color: ss.textMuted, marginTop: 2 }}>
+            {cmdbError}
+          </div>
+          <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
+            <ActionBtn onClick={() => navigate("/settings")} variant="ghost">
+              Open Settings
+            </ActionBtn>
+            <ActionBtn onClick={() => setCmdbError(null)} variant="ghost">
+              Dismiss
             </ActionBtn>
           </div>
         </div>

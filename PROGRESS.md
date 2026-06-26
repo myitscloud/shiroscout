@@ -622,3 +622,15 @@ Added the final 5 suggested playbooks from the original top 150 issues list into
 | Layer | Check | Result |
 |-------|-------|--------|
 | TypeScript | tsc --noEmit | 0 errors |
+---
+
+## Session 29 (Part 5): Final Dashboard Polish
+
+- Resolved TypeScript linter warnings on `dashboard.tsx`.
+- Refactored CMDB alert to an inline dismissible orange banner instead of a blocking `window.alert()`.
+- Enhanced `handleStartNewSession()` so that clicking "Start New Session" now displays an actionable prompt inside the Activity Log, instructing the user to "Enter a new local or remote hostname to find."
+
+**Build verification**:
+| Layer | Check | Result |
+|-------|-------|--------|
+| TypeScript | tsc --noEmit | 0 errors |
