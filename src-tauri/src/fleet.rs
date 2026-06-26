@@ -302,23 +302,11 @@ pub async fn fleet_scan_computer(
         }
     } else {
         // Real Scan: ping & check basic ports via native/Powershell fallback
-        // Ping target
-        let opts = crate::ps::PsOptions {
-            target: None,
-            timeout_secs: Some(5),
-        };
-        let script = format!("Test-Connection -ComputerName '{}' -Count 1 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ResponseTime", hostname.replace('\'', "''"));
-        let ping_result = crate::ps::run_ps(&script, opts).await;
+        // Ping target using robust ping_host which handles PS 5/7 and TCP fallbacks
+        let ping_result = crate::ps::ping_host(&hostname).await;
 
-        let ping_ms = match ping_result {
-            Ok(res) if res.success => {
-                res.stdout.trim().parse::<u32>().ok()
-            }
-            _ => None
-        };
-
-        if let Some(p) = ping_ms {
-            scanned.ping_ms = Some(p);
+        if let Some(p) = ping_result {
+            scanned.ping_ms = Some(p as u32);
             
             // Check if standard RPC/WinRM ports are open (e.g. 135 and 445 and 5985)
             // Let's use `discover_target` command implementation to get real details

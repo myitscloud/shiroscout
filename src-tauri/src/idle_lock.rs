@@ -27,8 +27,6 @@ pub struct IdleLockState {
     timeout_secs: Mutex<u64>,
     /// Whether the session is currently locked.
     locked: AtomicBool,
-    /// Unlock PIN (stored in memory, not persisted).
-    pin: Mutex<String>,
 }
 
 impl IdleLockState {
@@ -37,7 +35,6 @@ impl IdleLockState {
             last_activity: AtomicU64::new(now_ms()),
             timeout_secs: Mutex::new(DEFAULT_TIMEOUT_SECS),
             locked: AtomicBool::new(false),
-            pin: Mutex::new(DEFAULT_PIN.to_string()),
         }
     }
 
@@ -80,20 +77,6 @@ impl IdleLockState {
 
     pub fn get_timeout(&self) -> u64 {
         self.timeout_secs.lock().map(|g| *g).unwrap_or(DEFAULT_TIMEOUT_SECS)
-    }
-
-    pub fn verify_pin(&self, input: &str) -> bool {
-        if let Ok(pin) = self.pin.lock() {
-            *pin == input
-        } else {
-            false
-        }
-    }
-
-    pub fn set_pin(&self, new_pin: &str) {
-        if let Ok(mut pin) = self.pin.lock() {
-            *pin = new_pin.to_string();
-        }
     }
 }
 
@@ -174,12 +157,55 @@ pub fn idle_lock(state: tauri::State<'_, IdleLockState>, app: tauri::AppHandle) 
 
 /// Unlock the session by verifying PIN.
 #[tauri::command]
-pub fn idle_unlock(
+pub async fn idle_unlock(
     state: tauri::State<'_, IdleLockState>,
     pin: String,
     app: tauri::AppHandle,
 ) -> Result<bool, String> {
-    if state.verify_pin(&pin) {
+    // Hash the input pin to compare with the one in config
+    use sha2::{Sha256, Digest};
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    let mut hasher = Sha256::new();
+    hasher.update(pin.as_bytes());
+    let input_hash = STANDARD.encode(hasher.finalize());
+
+    let config_path = app.path().app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("config.json");
+        
+    let config: crate::config::AppConfig = crate::load_config_from_path(&config_path)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let valid = if let Some(stored_hash) = config.app_pin {
+        stored_hash == input_hash
+    } else {
+        // If no PIN set, default "0000" hash is used
+        let mut def_hasher = Sha256::new();
+        def_hasher.update(b"0000");
+        let def_hash = STANDARD.encode(def_hasher.finalize());
+        input_hash == def_hash
+    };
+
+    if valid {
+        state.unlock();
+        let _ = app.emit("idle:unlock", serde_json::json!({
+            "timestamp": now_ms(),
+        }));
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
+/// Reset PIN / Unlock via Windows OS Authentication
+#[tauri::command]
+pub async fn idle_unlock_with_os(
+    state: tauri::State<'_, IdleLockState>,
+    app: tauri::AppHandle,
+) -> Result<bool, String> {
+    let authed = crate::security::prompt_windows_hello().await?;
+    if authed {
         state.unlock();
         let _ = app.emit("idle:unlock", serde_json::json!({
             "timestamp": now_ms(),
@@ -199,10 +225,9 @@ pub fn idle_set_timeout(state: tauri::State<'_, IdleLockState>, secs: u64) -> Re
 
 /// Set or change the unlock PIN.
 #[tauri::command]
-pub fn idle_set_pin(state: tauri::State<'_, IdleLockState>, pin: String) -> Result<(), String> {
+pub async fn idle_set_pin(app: tauri::AppHandle, pin: String) -> Result<(), String> {
     if pin.len() < 4 || pin.len() > 10 {
         return Err("PIN must be 4-10 characters".to_string());
     }
-    state.set_pin(&pin);
-    Ok(())
+    crate::security::set_app_pin(app, pin).await
 }

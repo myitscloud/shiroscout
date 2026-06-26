@@ -57,6 +57,16 @@ const TABS: TabDef[] = [
     ),
   },
   {
+    id: "security",
+    label: "Security",
+    icon: (
+      <svg fill="none" height="14" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="14">
+        <title>Security</title>
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+      </svg>
+    ),
+  },
+  {
     id: "shortcuts",
     label: "Shortcuts",
     icon: (
@@ -531,6 +541,50 @@ function ThemeTab() {
   );
 }
 
+import { idleSetPin } from "@/lib/tauri-commands";
+
+function SecurityTab({
+  idleTimeoutMinutes,
+  setIdleTimeoutMinutes,
+  secSaved,
+  secErrored,
+  secSaving,
+  saveSecSection,
+}: {
+  idleTimeoutMinutes: number;
+  setIdleTimeoutMinutes: (v: number) => void;
+  secSaved: boolean;
+  secErrored: boolean;
+  secSaving: boolean;
+  saveSecSection: (pin: string) => void;
+}) {
+  const [pin, setPin] = useState("");
+
+  return (
+    <Card>
+      <CardTitle>
+        <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+          <title>Security</title>
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        </svg>
+        Session Security
+      </CardTitle>
+      <SettingRow description="How many minutes of inactivity before the app locks" label="Idle Timeout (minutes)">
+        <NumberInput max={120} min={1} onChange={setIdleTimeoutMinutes} value={idleTimeoutMinutes} />
+      </SettingRow>
+      <SettingRow description="Set a 4 to 8-digit PIN to unlock the app when idle" label="Application PIN">
+        <TextInput maxLength={10} onChange={setPin} placeholder="Enter new PIN" type="password" value={pin} wide={false} />
+      </SettingRow>
+      <div style={{ marginTop: 10 }}>
+        <div style={{ fontSize: 11, color: ss.textMuted, marginBottom: 8 }}>
+          Setting a new PIN will overwrite your old one immediately. If you forget your PIN, you can use Windows Hello / Windows Password to unlock.
+        </div>
+        <SaveBtn errored={secErrored} onClick={() => saveSecSection(pin)} saved={secSaved} saving={secSaving} />
+      </div>
+    </Card>
+  );
+}
+
 function AboutTab() {
   return (
     <Card>
@@ -627,6 +681,13 @@ export default function Settings() {
   const [intSaving, setIntSaving] = useState(false);
   const { flashSaved: flashIntSaved, flashError: flashIntError } = useSaveTimer(setIntSaved, setIntErrored);
 
+  // Security settings state
+  const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState(15);
+  const [secSaved, setSecSaved] = useState(false);
+  const [secErrored, setSecErrored] = useState(false);
+  const [secSaving, setSecSaving] = useState(false);
+  const { flashSaved: flashSecSaved, flashError: flashSecError } = useSaveTimer(setSecSaved, setSecErrored);
+
   // Load config on mount
   useEffect(() => {
     loadConfig()
@@ -639,6 +700,7 @@ export default function Settings() {
         if (cfg.smtpServer) setSmtpServer(cfg.smtpServer);
         if (cfg.smtpFrom) setSmtpFrom(cfg.smtpFrom);
         if (cfg.snowInstance) setSnowInstance(cfg.snowInstance);
+        if (cfg.idleTimeoutMinutes !== undefined) setIdleTimeoutMinutes(cfg.idleTimeoutMinutes);
       })
       .catch((err) => addLog("log-err", `[ERR] Failed to load config: ${String(err)}`));
   }, [addLog]);
@@ -668,6 +730,23 @@ export default function Settings() {
       addLog("log-err", `[ERR] Save integration settings: ${String(err)}`);
     } finally {
       setIntSaving(false);
+    }
+  }
+
+  async function saveSecSection(pin: string) {
+    setSecSaving(true);
+    try {
+      if (pin && pin.length >= 4) {
+        await idleSetPin(pin);
+      }
+      await saveConfig({ idleTimeoutMinutes });
+      flashSecSaved();
+      addLog("log-ok", "[SETTINGS] Security settings saved");
+    } catch (err) {
+      flashSecError();
+      addLog("log-err", `[ERR] Save security settings: ${String(err)}`);
+    } finally {
+      setSecSaving(false);
     }
   }
 
@@ -773,6 +852,18 @@ export default function Settings() {
           <div style={{ marginBottom: 14 }}>
             <LlmProvidersPanel />
           </div>
+        )}
+
+        {/* ═══ SECURITY ═══ */}
+        {activeTab === "security" && (
+          <SecurityTab
+            idleTimeoutMinutes={idleTimeoutMinutes}
+            setIdleTimeoutMinutes={setIdleTimeoutMinutes}
+            secErrored={secErrored}
+            secSaved={secSaved}
+            secSaving={secSaving}
+            saveSecSection={saveSecSection}
+          />
         )}
 
         {/* ═══ INTEGRATIONS ═══ */}

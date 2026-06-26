@@ -1,24 +1,14 @@
 import "./global.css";
 
-import { useCallback, useState } from "react";
 import AppProvider from "@/app/provider";
 import AppRouter from "@/app/router";
 import { HealthProvider } from "@/features/health-context/HealthContext";
-import { IdleLockOverlay } from "@/features/shell/IdleLockOverlay";
-import { useIdleTimeout } from "@/hooks/useIdleTimeout";
+import { useIdleTimer } from "@/hooks/useIdleTimer";
+import { LockScreen } from "@/components/LockScreen";
 
 function AppShell() {
-  const [locked, setLocked] = useState(false);
-
-  const handleIdle = useCallback(() => setLocked(true), []);
-  const handleUnlock = useCallback(() => setLocked(false), []);
-
-  // #143 C-10: Lock screen after 15 minutes of inactivity
-  useIdleTimeout({
-    timeoutMs: 15 * 60 * 1000,
-    onIdle: handleIdle,
-    locked,
-  });
+  // Drives the Rust idle session lock by touching the API on interaction
+  useIdleTimer();
 
   return (
     <>
@@ -27,7 +17,7 @@ function AppShell() {
           <AppRouter />
         </HealthProvider>
       </AppProvider>
-      <IdleLockOverlay locked={locked} onUnlock={handleUnlock} />
+      <LockScreen />
     </>
   );
 }

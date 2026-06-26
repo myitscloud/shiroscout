@@ -1115,6 +1115,8 @@ export async function smtpPasswordExists(): Promise<boolean> {
 }
 
 export interface AppConfig {
+  appPin?: string;
+  idleTimeoutMinutes?: number;
   aiModel?: string;
   aiProvider?: string;
   autoAnalyze?: boolean;
@@ -2075,6 +2077,11 @@ export async function idleLock(): Promise<void> {
 /** Unlock the session by verifying PIN. */
 export async function idleUnlock(pin: string): Promise<boolean> {
   return safeInvoke<boolean>("idle_unlock", { pin });
+}
+
+/** Reset PIN / Unlock via Windows OS Authentication. */
+export async function idleUnlockWithOs(): Promise<boolean> {
+  return safeInvoke<boolean>("idle_unlock_with_os");
 }
 
 /** Set idle timeout in seconds. */

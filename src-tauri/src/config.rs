@@ -258,6 +258,11 @@ pub struct AppConfig {
     pub kb_servicenow_username: Option<String>,
     /// ServiceNow KB password
     pub kb_servicenow_password: Option<String>,
+    // ── Security config ──────────────────────────────────────────
+    /// Application PIN hash (SHA-256)
+    pub app_pin: Option<String>,
+    /// Idle timeout in minutes before app locks
+    pub idle_timeout_minutes: Option<u32>,
 }
 
 impl AppConfig {
@@ -311,6 +316,8 @@ impl AppConfig {
             kb_servicenow_url: incoming.kb_servicenow_url.or(self.kb_servicenow_url),
             kb_servicenow_username: incoming.kb_servicenow_username.or(self.kb_servicenow_username),
             kb_servicenow_password: incoming.kb_servicenow_password.or(self.kb_servicenow_password),
+            app_pin: incoming.app_pin.or(self.app_pin),
+            idle_timeout_minutes: incoming.idle_timeout_minutes.or(self.idle_timeout_minutes),
         }
     }
 }
@@ -397,6 +404,8 @@ mod tests {
             kb_servicenow_url: Some("https://sn.test".to_string()),
             kb_servicenow_username: Some("user".to_string()),
             kb_servicenow_password: Some("pass".to_string()),
+            app_pin: Some("hashedpin".to_string()),
+            idle_timeout_minutes: Some(5),
         };
         let incoming = AppConfig::default();
         let merged = existing.clone().merge(incoming);
@@ -444,6 +453,8 @@ mod tests {
         assert_eq!(merged.kb_servicenow_url, existing.kb_servicenow_url);
         assert_eq!(merged.kb_servicenow_username, existing.kb_servicenow_username);
         assert_eq!(merged.kb_servicenow_password, existing.kb_servicenow_password);
+        assert_eq!(merged.app_pin, existing.app_pin);
+        assert_eq!(merged.idle_timeout_minutes, existing.idle_timeout_minutes);
     }
 
     #[test]

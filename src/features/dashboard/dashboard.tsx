@@ -123,7 +123,7 @@ export default function Dashboard() {
               disk_c_subtext: "—",
               disk_c_percentage: remoteData.Disks && remoteData.Disks.length > 0 ? 100 - remoteData.Disks[0].FreePct : 0,
               mb_serial: "—",
-            } as DashboardData);
+            } as unknown as DashboardData);
             setLoading(false);
           }
         } catch (e) {
