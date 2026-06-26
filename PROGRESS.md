@@ -664,3 +664,9 @@ Added the final 5 suggested playbooks from the original top 150 issues list into
 
 - Fixed an issue where the `runScan` command (`scan.ps1`) would dump the entire script source code into the error output if `New-CimSession` failed.
 - Replaced `Write-Error` with `[Console]::Error.WriteLine` to ensure clean, human-readable strings are written to `stderr` without triggering PowerShell's default verbose `ErrorRecord` location reporting.
+---
+
+## Session 29 (Part 9): Localhost Support in Remote Scanner
+
+- Addressed an edge case where entering the local machine's hostname into the Target Bar and pressing "Scan" would attempt to establish a remote CIM/DCOM network session back to itself, which is blocked by Windows 10/11 defaults, causing an error.
+- Refactored `scan.ps1` to perform a `$isLocal` hostname validation check. If the target is local, it completely bypasses `New-CimSession` and `Invoke-Command` network boundaries, pulling local WMI and Registry metrics directly for an instant, successful scan.

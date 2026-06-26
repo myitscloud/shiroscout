@@ -4,38 +4,46 @@
 
 $ErrorActionPreference = "Stop"
 
-$sessionParams = @{ ComputerName = $TargetHost }
-if ($Credential) { $sessionParams.Credential = $Credential }
+$localNames = @("localhost", "127.0.0.1", "::1", ".", "", $env:COMPUTERNAME, [System.Net.Dns]::GetHostName())
+$isLocal = ($localNames -contains $TargetHost -or $TargetHost -ieq "local")
 
-# Attempt CIM session with DCOM fallback
 $cimSession = $null
-try {
-    $cimSession = New-CimSession @sessionParams -ErrorAction Stop
-} catch {
+$cimParams = @{}
+
+if (-not $isLocal) {
+    $sessionParams = @{ ComputerName = $TargetHost }
+    if ($Credential) { $sessionParams.Credential = $Credential }
+    
+    # Attempt CIM session with DCOM fallback
     try {
-        $option = New-CimSessionOption -Protocol Dcom
-        $cimSession = New-CimSession @sessionParams -SessionOption $option -ErrorAction Stop
+        $cimSession = New-CimSession @sessionParams -ErrorAction Stop
     } catch {
-        [Console]::Error.WriteLine("Failed to connect via CIM or DCOM. Ensure WinRM/DCOM is enabled and credentials are correct. Detail: $($_.Exception.Message)")
-        exit 1
+        try {
+            $option = New-CimSessionOption -Protocol Dcom
+            $cimSession = New-CimSession @sessionParams -SessionOption $option -ErrorAction Stop
+        } catch {
+            [Console]::Error.WriteLine("Failed to connect via CIM or DCOM. Ensure WinRM/DCOM is enabled and credentials are correct. Detail: $($_.Exception.Message)")
+            exit 1
+        }
     }
+    $cimParams.CimSession = $cimSession
 }
 
 $result = @{}
 
 try {
     # System info
-    $cs = Get-CimInstance -ClassName Win32_ComputerSystem -CimSession $cimSession
+    $cs = Get-CimInstance -ClassName Win32_ComputerSystem @cimParams
     $result["Manufacturer"] = $cs.Manufacturer
     $result["Model"] = $cs.Model
     $result["TotalRAM"] = [math]::Round($cs.TotalPhysicalMemory / 1GB, 2)
 
     # CPU
-    $cpu = Get-CimInstance -ClassName Win32_Processor -CimSession $cimSession | Select-Object -First 1
+    $cpu = Get-CimInstance -ClassName Win32_Processor @cimParams | Select-Object -First 1
     $result["CPU"] = $cpu.Name.Trim()
 
     # Disks (logical drives with DriveType=3)
-    $disks = Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DriveType=3" -CimSession $cimSession | ForEach-Object {
+    $disks = Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DriveType=3" @cimParams | ForEach-Object {
         @{
             Drive     = $_.DeviceID
             SizeGB    = [math]::Round($_.Size / 1GB, 1)
@@ -47,14 +55,14 @@ try {
     $result["Disks"] = $disks
 
     # OS
-    $os = Get-CimInstance -ClassName Win32_OperatingSystem -CimSession $cimSession
+    $os = Get-CimInstance -ClassName Win32_OperatingSystem @cimParams
     $result["OS"] = $os.Caption.Trim()
     $result["OSVersion"] = $os.Version
     $result["Architecture"] = $os.OSArchitecture
     $result["LastBoot"] = $os.LastBootUpTime.ToString("yyyy-MM-dd HH:mm:ss")
 
     # Network adapters (IP-enabled)
-    $net = Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filter "IPEnabled=True" -CimSession $cimSession | Select-Object -First 5
+    $net = Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filter "IPEnabled=True" @cimParams | Select-Object -First 5
     $result["NetworkAdapters"] = $net | ForEach-Object {
         @{
             Description = $_.Description
@@ -64,7 +72,14 @@ try {
     }
 
     # Software inventory (only via WinRM/Invoke-Command — DCOM can't read registry remotely)
-    if ($Credential) {
+    if ($isLocal) {
+        $software = Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName } |
+            Select-Object DisplayName, DisplayVersion, Publisher |
+            Sort-Object DisplayName -Unique
+        
+        $result["Software"] = $software | ForEach-Object { "$($_.DisplayName) $($_.DisplayVersion)" }
+    } elseif ($Credential) {
         try {
             $software = Invoke-Command -ComputerName $TargetHost -Credential $Credential -ScriptBlock {
                 Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*,
@@ -73,9 +88,7 @@ try {
                 Select-Object DisplayName, DisplayVersion, Publisher |
                 Sort-Object DisplayName -Unique
             } -ErrorAction SilentlyContinue
-            $result["Software"] = $software | ForEach-Object {
-                "$($_.DisplayName) $($_.DisplayVersion)"
-            }
+            $result["Software"] = $software | ForEach-Object { "$($_.DisplayName) $($_.DisplayVersion)" }
         } catch {
             $result["Software"] = @()
             $result["SoftwareNote"] = "Software inventory requires WinRM (Invoke-Command). Not available via DCOM."
