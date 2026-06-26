@@ -102,7 +102,10 @@ pub async fn check_readiness(target: String) -> Result<serde_json::Value, String
 }
 
 #[tauri::command]
-pub async fn discover_target(target: String) -> Result<DiscoveryResult, String> {
+pub async fn discover_target(
+    target: String,
+    cred_store: State<'_, crate::credentials::CredentialStore>,
+) -> Result<DiscoveryResult, String> {
     let target = target.trim().to_string();
     let target_arg = if target.is_empty() || target == "." {
         ".".to_string()
@@ -110,20 +113,53 @@ pub async fn discover_target(target: String) -> Result<DiscoveryResult, String> 
         target
     };
 
-    let script = format!(
-        "$TargetHost = '{}'; {}",
-        target_arg.replace('\'', "''"),
-        DISCOVER_SCRIPT
-    );
+    let cred = cred_store.get(&target_arg);
 
-    let output = Command::new("powershell.exe")
-        .args(&[
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy", "Bypass",
-            "-OutputFormat", "Text",
-            "-Command", &script,
-        ])
+    let mut full_script = String::from("$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n");
+    full_script.push_str(&format!(
+        "$TargetHost = '{}'\n",
+        target_arg.replace('\'', "''")
+    ));
+
+    if let Some(c) = &cred {
+        full_script.push_str(
+            "$securePass = New-Object System.Security.SecureString\n$env:SHIRO_PASS.ToCharArray() | ForEach-Object { $securePass.AppendChar($_) }\n"
+        );
+        full_script.push_str(&format!(
+            "$Credential = New-Object System.Management.Automation.PSCredential ('{}', $securePass)\n",
+            c.username.replace('\'', "''")
+        ));
+    } else {
+        full_script.push_str("$Credential = $null\n");
+    }
+
+    full_script.push_str(DISCOVER_SCRIPT);
+
+    // Encode as base64 for -EncodedCommand (avoid quoting issues with -Command)
+    use std::io::Write;
+    let utf16le: Vec<u16> = full_script.encode_utf16().collect();
+    let bytes: Vec<u8> = utf16le
+        .iter()
+        .flat_map(|c| c.to_le_bytes())
+        .collect();
+    let mut encoder = base64::write::EncoderStringWriter::new(&base64::engine::general_purpose::STANDARD);
+    encoder.write_all(&bytes).expect("base64 encoding failed");
+    let encoded = encoder.into_inner();
+
+    let mut cmd = Command::new("powershell.exe");
+    cmd.args(&[
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy", "Bypass",
+        "-OutputFormat", "Text",
+        "-EncodedCommand", &encoded,
+    ]);
+
+    if let Some(c) = &cred {
+        cmd.env("SHIRO_PASS", &c.password);
+    }
+
+    let output = cmd
         .output()
         .map_err(|e| format!("Failed to run PowerShell: {}", e))?;
 

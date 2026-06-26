@@ -157,6 +157,7 @@ export function TargetBar() {
   const [showCreds, setShowCreds] = useState(false);
   const [credsUser, setCredsUser] = useState("");
   const [credsPass, setCredsPass] = useState("");
+  const [showPass, setShowPass] = useState(false);
   const [bootstrapConfirm, setBootstrapConfirm] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [bootstrapping, setBootstrapping] = useState(false);
@@ -1087,27 +1088,54 @@ export function TargetBar() {
             onChange={(e) => setCredsUser(e.target.value)}
             placeholder={`${target.hostname}\\Administrator`}
             style={{
-              padding: "2px 6px",
-              width: 120,
+              padding: "4px 8px",
+              width: 160,
+              background: "#ffffff",
+              color: "#000000",
               border: "1px solid #ccc",
-              borderRadius: 3,
+              borderRadius: 4,
               fontSize: 11,
             }}
+            type="text"
             value={credsUser}
           />
-          <input
-            onChange={(e) => setCredsPass(e.target.value)}
-            placeholder="Password"
-            style={{
-              padding: "2px 6px",
-              width: 100,
-              border: "1px solid #ccc",
-              borderRadius: 3,
-              fontSize: 11,
-            }}
-            type="password"
-            value={credsPass}
-          />
+          <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+            <input
+              onChange={(e) => setCredsPass(e.target.value)}
+              placeholder="Password"
+              style={{
+                padding: "4px 24px 4px 8px",
+                width: 140,
+                background: "#ffffff",
+                color: "#000000",
+                border: "1px solid #ccc",
+                borderRadius: 4,
+                fontSize: 11,
+              }}
+              type={showPass ? "text" : "password"}
+              value={credsPass}
+            />
+            <button
+              onClick={() => setShowPass((prev) => !prev)}
+              type="button"
+              style={{
+                position: "absolute",
+                right: 4,
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                padding: 0,
+                color: "#6b7280",
+                fontSize: 12,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+              title={showPass ? "Hide Password" : "Show Password"}
+            >
+              {showPass ? "👁️" : "👁️‍🗨️"}
+            </button>
+          </div>
           <button
             onClick={handleSaveCreds}
             style={{

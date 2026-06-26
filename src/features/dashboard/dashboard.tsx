@@ -67,37 +67,98 @@ export default function Dashboard() {
   }, [pcName]);
 
   useEffect(() => {
-    if (!pcName) {
+    if (!pcName && !target.hostname) {
       return;
     }
     if (!isOnline && isOffline) {
       return;
     }
+
     let cancelled = false;
+
     async function load() {
-      try {
-        addLog("log-info", "[DASH] Loading native metrics…");
-        const data = await fetchLocalDashboard();
-        if (!cancelled) {
-          setDashData(data);
-          addLog("log-ok", "[DASH] Dashboard loaded (<1ms)");
+      // If we have a remote target and a scan result, map it to dashboard data
+      if (target.hostname && target.scanResult?.success) {
+        try {
+          const remoteData = JSON.parse(target.scanResult.output);
+          if (!cancelled) {
+            setDashData({
+              hostname: target.hostname,
+              osFriendlyName: remoteData.OS || "—",
+              osVersion: remoteData.OSVersion || "—",
+              osArchitecture: remoteData.Architecture || "—",
+              osInstallDate: remoteData.InstallDate || "—",
+              osLicense: "—",
+              lastBootText: remoteData.LastBoot || "—",
+              uptimeText: remoteData.Uptime || "—",
+              loggedInUser: remoteData.LoggedInUser || "—",
+              lastLogon: "—",
+              cpuModel: remoteData.CPU || "—",
+              cpuCores: remoteData.CPUCores || 0,
+              cpuThreads: remoteData.CPUThreads || 0,
+              cpuBaseSpeedGhz: remoteData.CPUBaseSpeed ? (remoteData.CPUBaseSpeed / 1000) : 0,
+              cpuUsagePercent: remoteData.CPUUsage || 0,
+              ramTotalGb: remoteData.TotalRAM || 0,
+              ramInUseGb: remoteData.UsedRAM || 0,
+              ramAvailableGb: remoteData.FreeRAM ? (remoteData.FreeRAM / 1024) : 0,
+              ramSpeedMhz: remoteData.RAMSpeed || 0,
+              ramSlotsUsed: remoteData.RAMSlots || 0,
+              mbManufacturer: remoteData.Manufacturer || "—",
+              mbModel: remoteData.Model || "—",
+              assetTag: "—",
+              machineSerial: remoteData.Serial || "—",
+              biosVersion: remoteData.BIOSVersion || "—",
+              biosDate: remoteData.BIOSDate || "—",
+              gpuName: remoteData.GPUName || "—",
+              gpuVramMb: remoteData.GPUVramMB || 0,
+              gpuDriver: remoteData.GPUDriver || "—",
+              diskCText: remoteData.Disks && remoteData.Disks.length > 0 ? `${remoteData.Disks[0].FreePct}% free` : "—",
+              ipAddress: remoteData.NetworkAdapters && remoteData.NetworkAdapters.length > 0 ? remoteData.NetworkAdapters[0].IP : "—",
+              domainOrWorkgroup: remoteData.Domain || (remoteData.PartOfDomain ? "Domain" : "Workgroup"),
+              hardwareSummary: `${remoteData.Manufacturer || ""} ${remoteData.Model || ""}`.trim(),
+              memory_text: "—",
+              memory_subtext: "—",
+              memory_percentage: 0,
+              disk_c_text: remoteData.Disks && remoteData.Disks.length > 0 ? `${remoteData.Disks[0].FreePct}% free` : "—",
+              disk_c_subtext: "—",
+              disk_c_percentage: remoteData.Disks && remoteData.Disks.length > 0 ? 100 - remoteData.Disks[0].FreePct : 0,
+              mb_serial: "—",
+            } as DashboardData);
+            setLoading(false);
+          }
+        } catch (e) {
+          // parse failed
         }
-      } catch (err) {
-        addLog("log-err", `[DASH] Native metrics failed: ${err}`);
+        return;
       }
-      if (!cancelled) {
-        setLoading(false);
+
+      // Otherwise fetch local native dashboard
+      if (pcName) {
+        try {
+          addLog("log-info", "[DASH] Loading native metrics…");
+          const data = await fetchLocalDashboard();
+          if (!cancelled) {
+            setDashData(data);
+            addLog("log-ok", "[DASH] Dashboard loaded (<1ms)");
+          }
+        } catch (err) {
+          addLog("log-err", `[DASH] Native metrics failed: ${err}`);
+        }
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
-      load();
-      getAttestationStatus()
-        .then(setAttest)
-        .catch(() => {});
-  
-      return () => {
-        cancelled = true;
-      };
-    }, [pcName, isOnline, isOffline, addLog, checking]);
+
+    load();
+    getAttestationStatus()
+      .then(setAttest)
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pcName, target.hostname, target.scanResult, isOnline, isOffline, addLog, checking]);
   
     async function handleCmdbSync() {
       setCmdbError(null);
@@ -404,7 +465,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {!pcName && target.hostname && (
+      {!pcName && target.hostname && !dashData && (
         <div
           style={{
             marginTop: 60,
@@ -430,12 +491,12 @@ export default function Dashboard() {
             Remote Target: {target.hostname}
           </div>
           <div style={{ fontSize: 13, marginTop: 8 }}>
-            Use the Target Bar above to run readiness scans, or select a diagnostic tool from the sidebar.
+            Run a Scan via the Target Bar to populate the dashboard, or select a diagnostic tool from the sidebar.
           </div>
         </div>
       )}
 
-      {pcName && !connectError && (
+      {(pcName || target.hostname) && dashData && !connectError && (
         <>
           <div
             style={{
@@ -714,7 +775,7 @@ export default function Dashboard() {
         </>
       )}
 
-      {pcName && attest && (
+      {(pcName || target.hostname) && attest && (
         <div
           style={{
             marginTop: 14,

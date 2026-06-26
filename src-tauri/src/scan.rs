@@ -50,7 +50,7 @@ fn run_ps_with_creds(
 
     if let Some(cred) = credential {
         full_script.push_str(
-            "$securePass = ConvertTo-SecureString $env:SHIRO_PASS -AsPlainText -Force\n"
+            "$securePass = New-Object System.Security.SecureString\n$env:SHIRO_PASS.ToCharArray() | ForEach-Object { $securePass.AppendChar($_) }\n"
         );
         full_script.push_str(&format!(
             "$Credential = New-Object System.Management.Automation.PSCredential ('{}', $securePass)\n",
@@ -81,14 +81,21 @@ fn run_ps_with_creds(
 
     let output = cmd.output().map_err(|e| format!("Failed to run PowerShell: {}", e))?;
 
+    let stderr_str = String::from_utf8_lossy(&output.stderr).to_string();
+    
+    // Filter out CLIXML progress streams which clutter the UI
+    let clean_error = if stderr_str.trim().is_empty() {
+        None
+    } else if stderr_str.contains("#< CLIXML") && !stderr_str.contains("Exception") && !stderr_str.contains("AccessDenied") {
+        None
+    } else {
+        Some(stderr_str.trim().to_string())
+    };
+
     Ok(ScanResult {
         success: output.status.success(),
         output: String::from_utf8_lossy(&output.stdout).to_string(),
-        error: if output.stderr.is_empty() {
-            None
-        } else {
-            Some(String::from_utf8_lossy(&output.stderr).to_string())
-        },
+        error: clean_error,
     })
 }
 

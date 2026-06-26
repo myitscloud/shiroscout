@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSessionContext } from "@/components/session/SessionContext";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ConfirmModal } from "@/features/quick-fixes/quick-fixes-confirm-modal";
+import { useTarget } from "@/features/host-management/TargetContext";
 import { ss } from "@/features/shell/theme";
 import { useTrackPs } from "@/hooks/use-track-ps";
 
@@ -574,6 +575,12 @@ const FIX_GROUPS: FixGroup[] = [
       </svg>
     ),
     buttons: [
+      {
+        label: "Send Desktop Popup",
+        cmd: "msg * /TIME:15 \"ShiroScout Connection Test! This command successfully executed on: $env:COMPUTERNAME\"; Write-Output \"Popup message sent successfully to active users on $env:COMPUTERNAME\"",
+        variant: "success",
+        info: "Sends a visible popup message box to all logged-in users on the target machine. Perfect for verifying remote execution instantly.",
+      },
       {
         label: "System Configuration",
         cmd: "Start-Process msconfig.exe",
@@ -1210,15 +1217,16 @@ function FixGroupCard({
 // ─── Main Fix Library page ────────────────────────────────────
 export default function FixLibrary() {
   const { pcName, addLog } = useEnvironment();
+  const { target } = useTarget();
   const [runMap, setRunMap] = useState<RunMap>({});
 
   useEffect(() => {
     setRunMap({});
-  }, [pcName]);
+  }, [pcName, target.hostname]);
   // Default 600s timeout — accommodates .NET 3.5 install (~5 min downloading from WU),
   // DISM RestoreHealth (10-30 min), SFC /scannow (~15 min), powercfg /energy (~60s).
   // Most quick commands finish in 1-3s.
-  const trackPs = useTrackPs({ page: "fix-library", timeoutSecs: 600 });
+  const trackPs = useTrackPs({ page: "fix-library", timeoutSecs: 600, target: target.hostname });
 
   // Session recorder — may be null if SessionProvider not mounted
   let sessionCtx: ReturnType<typeof useSessionContext> | null = null;

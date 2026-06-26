@@ -201,7 +201,11 @@ pub async fn fleet_update_computer(app: tauri::AppHandle, computer: FleetCompute
 }
 
 #[tauri::command]
-pub async fn fleet_scan_computer(app: tauri::AppHandle, hostname: String) -> Result<FleetComputer, String> {
+pub async fn fleet_scan_computer(
+    app: tauri::AppHandle, 
+    hostname: String,
+    cred_store: tauri::State<'_, crate::credentials::CredentialStore>,
+) -> Result<FleetComputer, String> {
     let is_sim = is_sim_mode(&app).await;
     let path = get_fleet_path(&app).await?;
     
@@ -318,11 +322,37 @@ pub async fn fleet_scan_computer(app: tauri::AppHandle, hostname: String) -> Res
             
             // Check if standard RPC/WinRM ports are open (e.g. 135 and 445 and 5985)
             // Let's use `discover_target` command implementation to get real details
-            let discovery = crate::discovery::discover_target(hostname.clone()).await;
+            let discovery = crate::discovery::discover_target(hostname.clone(), cred_store.clone()).await;
             match discovery {
                 Ok(disc) => {
-                    scanned.status = disc.status;
-                    scanned.target_type = disc.target_type;
+                    scanned.status = disc.status.clone();
+                    scanned.target_type = disc.target_type.clone();
+
+                    // If discovery passes, run the deep hardware scan to pull metrics for the Fleet View grid
+                    if disc.status == "Ready" {
+                        if let Ok(scan_res) = crate::scan::run_scan(hostname.clone(), cred_store).await {
+                            if scan_res.success {
+                                if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&scan_res.output) {
+                                    if let Some(os) = parsed.get("OS").and_then(|v| v.as_str()) {
+                                        scanned.os_name = Some(os.to_string());
+                                    }
+                                    if let Some(cpu) = parsed.get("CPU").and_then(|v| v.as_str()) {
+                                        scanned.cpu = Some(cpu.to_string());
+                                    }
+                                    if let Some(ram) = parsed.get("TotalRAM").and_then(|v| v.as_f64()) {
+                                        scanned.ram_gb = Some(ram.round() as u32);
+                                    }
+                                    if let Some(disks) = parsed.get("Disks").and_then(|v| v.as_array()) {
+                                        if let Some(c_drive) = disks.first() {
+                                            if let Some(free_pct) = c_drive.get("FreePct").and_then(|v| v.as_f64()) {
+                                                scanned.disk_free_pct = Some(free_pct.round() as u32);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 Err(_) => {
                     scanned.status = "Error".to_string();

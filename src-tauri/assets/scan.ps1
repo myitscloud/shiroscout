@@ -29,10 +29,42 @@ try {
     $result["Manufacturer"] = $cs.Manufacturer
     $result["Model"] = $cs.Model
     $result["TotalRAM"] = [math]::Round($cs.TotalPhysicalMemory / 1GB, 2)
+    $result["LoggedInUser"] = $cs.UserName
+    $result["Domain"] = $cs.Domain
+    $result["PartOfDomain"] = $cs.PartOfDomain
+
+    # BIOS
+    $bios = Get-CimInstance -ClassName Win32_BIOS -CimSession $cimSession
+    $result["Serial"] = $bios.SerialNumber
+    $result["BIOSVersion"] = $bios.SMBIOSBIOSVersion
+    if ($bios.ReleaseDate) { $result["BIOSDate"] = $bios.ReleaseDate.ToString("yyyy-MM-dd") }
 
     # CPU
     $cpu = Get-CimInstance -ClassName Win32_Processor -CimSession $cimSession | Select-Object -First 1
     $result["CPU"] = $cpu.Name.Trim()
+    $result["CPUCores"] = $cpu.NumberOfCores
+    $result["CPUThreads"] = $cpu.NumberOfLogicalProcessors
+    $result["CPUBaseSpeed"] = $cpu.MaxClockSpeed
+    $result["CPUUsage"] = $cpu.LoadPercentage
+
+    # Memory details
+    $mem = Get-CimInstance -ClassName Win32_OperatingSystem -CimSession $cimSession
+    $result["FreeRAM"] = [math]::Round($mem.FreePhysicalMemory / 1MB, 2)
+    $result["UsedRAM"] = [math]::Round(($cs.TotalPhysicalMemory / 1GB) - ($mem.FreePhysicalMemory / 1MB), 2)
+    
+    $physMem = Get-CimInstance -ClassName Win32_PhysicalMemory -CimSession $cimSession
+    $result["RAMSlots"] = @($physMem).Count
+    if ($physMem -and $physMem.Count -gt 0) {
+        $result["RAMSpeed"] = $physMem[0].Speed
+    }
+
+    # GPU
+    $gpu = Get-CimInstance -ClassName Win32_VideoController -CimSession $cimSession | Select-Object -First 1
+    if ($gpu) {
+        $result["GPUName"] = $gpu.Name
+        $result["GPUDriver"] = $gpu.DriverVersion
+        $result["GPUVramMB"] = [math]::Round($gpu.AdapterRAM / 1MB, 0)
+    }
 
     # Disks (logical drives with DriveType=3)
     $disks = Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DriveType=3" -CimSession $cimSession | ForEach-Object {
@@ -47,11 +79,15 @@ try {
     $result["Disks"] = $disks
 
     # OS
-    $os = Get-CimInstance -ClassName Win32_OperatingSystem -CimSession $cimSession
-    $result["OS"] = $os.Caption.Trim()
-    $result["OSVersion"] = $os.Version
-    $result["Architecture"] = $os.OSArchitecture
-    $result["LastBoot"] = $os.LastBootUpTime.ToString("yyyy-MM-dd HH:mm:ss")
+    $result["OS"] = $mem.Caption.Trim()
+    $result["OSVersion"] = $mem.Version
+    $result["Architecture"] = $mem.OSArchitecture
+    if ($mem.InstallDate) { $result["InstallDate"] = $mem.InstallDate.ToString("yyyy-MM-dd HH:mm:ss") }
+    if ($mem.LastBootUpTime) {
+        $result["LastBoot"] = $mem.LastBootUpTime.ToString("yyyy-MM-dd HH:mm:ss")
+        $uptime = (Get-Date) - $mem.LastBootUpTime
+        $result["Uptime"] = "$($uptime.Days)d $($uptime.Hours)h"
+    }
 
     # Network adapters (IP-enabled)
     $net = Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filter "IPEnabled=True" -CimSession $cimSession | Select-Object -First 5
@@ -67,6 +103,7 @@ try {
     if ($Credential) {
         try {
             $software = Invoke-Command -ComputerName $TargetHost -Credential $Credential -ScriptBlock {
+                $ProgressPreference = 'SilentlyContinue'
                 Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*,
                                  HKLM:\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* |
                 Where-Object { $_.DisplayName } |
