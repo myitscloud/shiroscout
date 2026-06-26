@@ -11,7 +11,7 @@ export enum AgentRole {
 export interface ExecutionTicket {
   ticket_id: string;
   command: string;
-  parameters: Record<string, any>;
+  parameters: Record<string, unknown>;
   issued_by: AgentRole;
   target_layer: AgentRole;
   signature: string;
@@ -24,7 +24,7 @@ export interface ExecutionTicket {
  */
 export async function createExecutionTicket(
   command: string, 
-  parameters: Record<string, any>, 
+  parameters: Record<string, unknown>, 
   issuedBy: AgentRole, 
   targetLayer: AgentRole
 ): Promise<ExecutionTicket> {
