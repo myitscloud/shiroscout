@@ -1,3 +1,4 @@
+import type { ADUserRecord } from "@/lib/tauri-commands";
 import type { ADUser } from "./ad-users-types";
 
 export const AD_USERS: ADUser[] = [
@@ -108,19 +109,19 @@ export function filterUsers(users: ADUser[], search: string): ADUser[] {
 }
 
 export function mapADSearchResults(
-  results: Array<Record<string, unknown>>
+  results: ADUserRecord[]
 ): ADUser[] {
   return results.map((u) => ({
-    samAccount: String(u.sam_account ?? ""),
-    displayName: String(u.display_name ?? ""),
-    email: String(u.email ?? ""),
-    department: String(u.department ?? ""),
-    title: String(u.title ?? ""),
+    samAccount: u.sam_account || "",
+    displayName: u.display_name || "",
+    email: u.email || "",
+    department: u.department || "",
+    title: u.title || "",
     enabled: Boolean(u.enabled),
     locked: Boolean(u.locked),
     passwordExpired: Boolean(u.password_expired),
-    lastLogon: String(u.last_logon ?? ""),
+    lastLogon: u.last_logon || "",
     groups: Array.isArray(u.groups) ? u.groups.map(String) : [],
-    ou: String(u.ou ?? ""),
+    ou: u.ou || "",
   }));
 }

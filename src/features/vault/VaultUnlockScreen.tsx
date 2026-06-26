@@ -19,6 +19,7 @@ import {
 import { useRef, useState } from "react";
 import { useSs } from "../../features/shell/theme";
 import { useVault } from "./VaultContext";
+import { useConfirm } from "@/components/common/ConfirmDialog";
 
 interface VaultUnlockScreenProps {
   /**
@@ -38,6 +39,7 @@ export function VaultUnlockScreen({
 }: VaultUnlockScreenProps) {
   const ss = useSs();
   const vault = useVault();
+  const confirm = useConfirm();
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -181,15 +183,24 @@ export function VaultUnlockScreen({
         <Button
           color="error"
           disabled={vault.busy}
-          onClick={() => {
-            if (
-              window.confirm(
-                "Reset the vault? This will permanently delete all encrypted credentials (SMTP password, ServiceNow password, Jira token). You will need to re-enter them manually."
-              ) &&
-              window.confirm(
-                "Are you absolutely sure? This cannot be undone. All encrypted secrets will be permanently lost."
-              )
-            ) {
+          onClick={async () => {
+            const confirmed1 = await confirm({
+              title: "Reset Vault",
+              message: "Reset the vault? This will permanently delete all encrypted credentials (SMTP password, ServiceNow password, Jira token). You will need to re-enter them manually.",
+              confirmLabel: "Reset",
+              severity: "error",
+              destructiveLabel: "Destructive Action",
+            });
+            if (!confirmed1) return;
+            
+            const confirmed2 = await confirm({
+              title: "Confirm Reset",
+              message: "Are you absolutely sure? This cannot be undone. All encrypted secrets will be permanently lost.",
+              confirmLabel: "Reset Everything",
+              severity: "error",
+              destructiveLabel: "Destructive Action",
+            });
+            if (confirmed2) {
               vault.reset().catch(() => {});
             }
           }}

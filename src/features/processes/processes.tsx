@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { exportToCsv, exportToJson } from "@/lib/export-utils";
+import { useConfirm } from "@/components/common/ConfirmDialog";
 import {
   getProcesses,
   killProcess as killProcessBackend,
@@ -293,6 +294,8 @@ export default function Processes() {
   const [loading, setLoading] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const exportRef = useRef<HTMLDivElement>(null);
+  
+  const confirm = useConfirm();
 
   const fetchProcesses = useCallback(async () => {
     setLoading(true);
@@ -359,6 +362,15 @@ export default function Processes() {
   }
 
   async function killProc(proc: ProcessEntry) {
+    const confirmed = await confirm({
+      title: "Kill Process",
+      message: `Are you sure you want to terminate ${proc.name} (PID: ${proc.pid})?`,
+      confirmLabel: "Terminate",
+      severity: "error",
+      destructiveLabel: "Destructive Action",
+    });
+    if (!confirmed) return;
+
     setKilling(proc.pid);
     addLog("log-warn", `[PROC] Killing ${proc.name} (PID ${proc.pid})…`);
     try {

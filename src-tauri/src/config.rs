@@ -263,6 +263,9 @@ pub struct AppConfig {
     pub app_pin: Option<String>,
     /// Idle timeout in minutes before app locks
     pub idle_timeout_minutes: Option<u32>,
+    /// Extra unknown fields (e.g. dynamic API keys, encrypted vault entries)
+    #[serde(flatten)]
+    pub extra: std::collections::HashMap<String, serde_json::Value>,
 }
 
 impl AppConfig {
@@ -318,6 +321,11 @@ impl AppConfig {
             kb_servicenow_password: incoming.kb_servicenow_password.or(self.kb_servicenow_password),
             app_pin: incoming.app_pin.or(self.app_pin),
             idle_timeout_minutes: incoming.idle_timeout_minutes.or(self.idle_timeout_minutes),
+            extra: {
+                let mut e = self.extra;
+                e.extend(incoming.extra);
+                e
+            },
         }
     }
 }

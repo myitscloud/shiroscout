@@ -6,6 +6,48 @@
 
 ---
 
+## Session 2026-06-26 (Session 31) — Phase 2 Frontend Refactoring & Confirm Dialogs
+
+### What was done
+1. **TargetBar Monolith Code-Splitting (F-7 context)**:
+   - Split the 1500-line `TargetBar.tsx` into 6 maintainable sub-components: `types.ts`, `utils.ts`, `TargetInput.tsx`, `TargetActions.tsx`, `TargetReadiness.tsx`, and `TargetBarModals.tsx`.
+   - Maintained all local and global state interactions through custom callbacks and `useTarget` context sharing.
+2. **Type Safety Enhancements (F-1)**:
+   - Eliminated blind `Record<string, unknown>` type casts across the frontend.
+   - Updated `mapADSearchResults` to accurately expect `ADUserRecord[]`.
+   - Refactored `SessionPlaybackPanel.tsx` to correctly cast `event.payload` to specific structured interfaces (e.g. `SessionStartPayload`, `SystemSnapshotPayload`) eliminating loose `any/unknown` object references.
+3. **Destructive Action Protections (F-8)**:
+   - Migrated several irreversible operations to the centralized `useConfirm()` dialog provider.
+   - Guarded Active Directory user disable/reset actions (`ad-users.tsx`).
+   - Guarded process termination actions (`processes.tsx`).
+   - Guarded file deletion actions (`file-explorer.tsx`).
+   - Guarded Vault Reset operations (`VaultUnlockScreen.tsx`), replacing standard browser alerts with a double-styled `severity="error"` and `destructiveLabel="Destructive Action"` React modal sequence.
+4. **Data-Fetching UX (F-2, F-9)**:
+   - Implemented `PageSkeleton` loading states in `Dashboard.tsx` to provide immediate layout feedback when remote or native metrics are loading, eliminating the brief "blank screen" flash.
+5. **Typescript Compliance**:
+   - Resolved all structural conflicts in `tauri-commands.ts` regarding redefined payload interfaces. Ensured 0 compiler warnings/errors on `npm run build`.
+
+### Modified Files
+| File | Lines | Change |
+|------|-------|--------|
+| `src/features/host-management/TargetBar.tsx` | All | **REFACTORED**: Broken down into 6 modular sub-components. |
+| `src/features/host-management/types.ts` | New | **ADDED**: Extracted type definitions. |
+| `src/features/host-management/utils.ts` | New | **ADDED**: Extracted helper functions. |
+| `src/features/host-management/TargetInput.tsx` | New | **ADDED**: Search field logic. |
+| `src/features/host-management/TargetActions.tsx` | New | **ADDED**: Top bar action buttons. |
+| `src/features/host-management/TargetReadiness.tsx` | New | **ADDED**: LED Cluster renderer. |
+| `src/features/host-management/TargetBarModals.tsx` | New | **ADDED**: Dialogs and scan expansion pane. |
+| `src/lib/tauri-commands.ts` | 50-60 | **FIXED**: Cleaned up duplicated types and validated interface compliance. |
+| `src/features/ad-users/ad-users.tsx` | ~5-15 | **MODIFIED**: Added `useConfirm()` guards for disable/reset. |
+| `src/features/ad-users/ad-users-utils.ts` | ~5 | **FIXED**: Updated `mapADSearchResults` signature to expect `ADUserRecord[]`. |
+| `src/features/session-playback/SessionPlaybackPanel.tsx` | ~15 | **FIXED**: Replaced `Record<string, unknown>` with precise payload typings. |
+| `src/features/processes/processes.tsx` | ~15-20 | **MODIFIED**: Added `useConfirm()` guard for `killProc`. |
+| `src/features/file-explorer/file-explorer.tsx` | ~15 | **MODIFIED**: Swapped custom manual `confirmMsg` modal for standard `useConfirm()`. |
+| `src/features/vault/VaultUnlockScreen.tsx` | ~15 | **MODIFIED**: Replaced double `window.confirm` with double `useConfirm()`. |
+| `src/features/dashboard/dashboard.tsx` | ~15 | **MODIFIED**: Interjected `<PageSkeleton />` while data loads. |
+
+---
+
 ## Session 2026-06-26 (Session 30) — Hostname Discovery Fixes, Credential Injection & Remote Dashboard Rendering
 
 ### What was done
@@ -59,4 +101,3 @@
 
 **Next Priority**:
 - Security items (per-command rate limiter wiring, idle session lock)
-

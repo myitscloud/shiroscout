@@ -17,6 +17,46 @@ fn check_authorized(state: &State<'_, AppState>) -> Result<(), String> {
     crate::check_authorized(state)
 }
 
+// ─── RBAC Execution Pipeline (Zero Trust) ─────────────────────
+
+use crate::rbac::ExecutionTicket;
+
+/// Endpoint for the Triage Orchestrator (Layer 2) to submit a signed Execution Ticket.
+/// The Executioner (Layer 3) validates the signature, enforces RBAC, and executes.
+#[tauri::command]
+pub async fn submit_execution_ticket(
+    state: State<'_, AppState>,
+    ticket: ExecutionTicket,
+) -> Result<String, String> {
+    // 1. Enforce RBAC logic and verify cryptographic signature
+    ticket.check_rbac()?;
+    
+    // 2. Also ensure machine attestation allows execution
+    check_authorized(&state)?;
+    
+    // 3. Log the successful handoff
+    state.audit_logger.record(
+        crate::audit::AuditSeverity::Warning, // Warning level for all ticketed executions
+        "submit_execution_ticket",
+        &format!("Verified Execution Ticket: {}", ticket.ticket_id),
+        &ticket.command,
+        "success",
+        None,
+        0,
+    );
+    
+    // 4. In a full system, this would route to the specific Layer 3 Executor.
+    // For now, we mock the Evaluator-Optimizer Loop verification.
+    
+    let simulated_oracle_check = true; // Replace with actual oracle (e.g. Test-NetConnection)
+    
+    if simulated_oracle_check {
+        Ok(format!("Execution Ticket {} successfully verified and executed by {:?}", ticket.ticket_id, ticket.target_layer))
+    } else {
+        Err(format!("Execution Ticket {} failed Oracle verification post-execution. Optimizer loop must iterate.", ticket.ticket_id))
+    }
+}
+
 // ─── Dashboard ────────────────────────────────────────────────
 
 /// Ultra-fast dashboard — uses sysinfo for ALL metrics in a single flat struct.

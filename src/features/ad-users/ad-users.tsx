@@ -3,6 +3,7 @@ import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { useSortable } from "@/hooks/useSortable";
 import { exportToCsv } from "@/lib/export-utils";
+import { useConfirm } from "@/components/common/ConfirmDialog";
 import {
   adDisableUser,
   adEnableUser,
@@ -34,6 +35,8 @@ export default function ADUsers() {
     "samAccount",
     "asc"
   );
+  
+  const confirm = useConfirm();
 
   const setAction = useCallback(
     (sam: string, action: string, state: ActionState) => {
@@ -47,6 +50,17 @@ export default function ADUsers() {
 
   const runAction = useCallback(
     async (user: ADUser, action: string) => {
+      if (["disable", "resetpwd"].includes(action)) {
+        const confirmed = await confirm({
+          title: "Confirm Action",
+          message: `Are you sure you want to ${action === "resetpwd" ? "reset the password for" : "disable"} ${user.samAccount}?`,
+          confirmLabel: "Proceed",
+          severity: "error",
+          destructiveLabel: "Destructive Action",
+        });
+        if (!confirmed) return;
+      }
+
       setAction(user.samAccount, action, "running");
       addLog("log-info", `[AD] ${action} ${user.samAccount}...`);
       try {
@@ -106,9 +120,7 @@ export default function ADUsers() {
     addLog("log-info", `[AD] Searching Active Directory for: ${adSearch}...`);
     try {
       const results = await adSearchUsers(adSearch.trim(), 50);
-      const parsed = mapADSearchResults(
-        results as unknown as Array<Record<string, unknown>>
-      );
+      const parsed = mapADSearchResults(results);
       setUsers(parsed);
       addLog(
         "log-ok",

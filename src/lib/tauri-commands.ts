@@ -744,6 +744,7 @@ export async function getNetworkAdapters(): Promise<AdapterInfo[]> {
   });
 }
 
+
 export interface EventLogEntry {
   eventId: number;
   id: number;

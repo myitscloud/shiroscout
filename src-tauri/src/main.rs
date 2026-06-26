@@ -46,6 +46,7 @@ mod batchops;
 mod netmon;
 mod escalation;
 mod security;
+pub mod rbac;
 
 use ps::{PsOptions, PsResult};
 use cmd_catalog::{CommandCategory, find_command};
@@ -934,15 +935,21 @@ fn extract_first_timestamp(haystack: &str) -> Option<String> {
 }
 
 /// Load config and build the primary LLM provider, or return an error.
-async fn get_primary_provider(app: tauri::AppHandle) -> Result<Box<dyn llm::LlmProvider>, String> {
+async fn get_primary_provider(app: tauri::AppHandle, state: &tauri::State<'_, AppState>) -> Result<Box<dyn llm::LlmProvider>, String> {
     let config_path = app
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("config.json");
     let cfg = load_config_from_path(&config_path).await?;
-    llm::build_primary_from_config(&cfg)
-        .ok_or_else(|| "No primary LLM provider configured. Go to Settings â†’ LLM Providers to enable one.".to_string())
+    
+    let vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+    let get_api_key = |id: &str| -> String {
+        vault.get_secret(&format!("api_key_{}", id)).unwrap_or_default()
+    };
+    
+    llm::build_primary_from_config(&cfg, get_api_key)
+        .ok_or_else(|| "No primary LLM provider configured. Go to Settings -> LLM Providers to enable one.".to_string())
 }
 
 /// Structured response from ai_chat â€” includes the raw chat text AND
@@ -1000,10 +1007,11 @@ fn extract_fix_ids_from_chat(content: &str) -> Vec<RcaFixCommandSlim> {
 #[tauri::command]
 async fn ai_chat(
     app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
     system_prompt: String,
     user_message:  String,
 ) -> Result<AiChatResponse, String> {
-    let provider = get_primary_provider(app).await?;
+    let provider = get_primary_provider(app, &state).await?;
 
     let req = llm::LlmRequest {
         messages: vec![
@@ -1533,6 +1541,7 @@ fn filter_vm_events(events: &[String]) -> Vec<String> {
 #[tauri::command]
 async fn test_llm_connection(
     app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
     provider_id: String,
 ) -> Result<llm::LlmConnectionTestResult, String> {
     let config_path = app
@@ -1548,7 +1557,11 @@ async fn test_llm_connection(
         .find(|p| p.id == provider_id)
         .or_else(|| catalog.iter().find(|p| p.id == provider_id))
         .ok_or_else(|| format!("Provider '{}' not found in saved config or default catalog", provider_id))?;
-    Ok(llm::test_provider_connection(entry).await)
+        
+    let vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+    let api_key = vault.get_secret(&format!("api_key_{}", entry.id)).unwrap_or_default();
+    
+    Ok(llm::test_provider_connection(entry, api_key).await)
 }
 
 /// Autodetect local LLM servers (Ollama, LM Studio) via network probing.
@@ -1561,6 +1574,7 @@ async fn detect_local_llms() -> Result<Vec<llm::DetectedLocalProvider>, String> 
 #[tauri::command]
 async fn list_provider_models(
     app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
     provider_id: String,
 ) -> Result<Vec<String>, String> {
     let config_path = app
@@ -1576,7 +1590,11 @@ async fn list_provider_models(
         .find(|p| p.id == provider_id)
         .or_else(|| catalog.iter().find(|p| p.id == provider_id))
         .ok_or_else(|| format!("Provider '{}' not found in saved config or default catalog", provider_id))?;
-    llm::list_models_for_provider(entry).await
+        
+    let vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+    let api_key = vault.get_secret(&format!("api_key_{}", entry.id)).unwrap_or_default();
+    
+    llm::list_models_for_provider(entry, api_key).await
 }
 
 /// Structure for the LLM config subset that save/load to config.json.
@@ -1649,6 +1667,7 @@ async fn load_llm_config(app: tauri::AppHandle) -> Result<LlmConfigPayload, Stri
 #[tauri::command]
 #[expect(clippy::too_many_arguments)]
 async fn test_smtp_connection(
+    state:      tauri::State<'_, AppState>,
     server:     String,
     port:       u16,
     from_addr:  String,
@@ -1726,8 +1745,17 @@ async fn test_smtp_connection(
 
 /// Return `true` if an OpenRouter API key is present in the OS keyring.
 #[tauri::command]
-async fn get_api_key_status() -> Result<bool, String> {
-    Ok(llm::api_key_exists())
+async fn get_api_key_status(state: tauri::State<'_, AppState>) -> Result<bool, String> {
+    let vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+    // For backwards compatibility with the UI, just check if ANY api_key_ exists
+    if let Some(secrets) = vault.get_all_secrets() {
+        for key in secrets.keys() {
+            if key.starts_with("api_key_") {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
@@ -2005,30 +2033,39 @@ async fn save_config(state: tauri::State<'_, AppState>, config: config::AppConfi
 // â”€â”€â”€ API key management â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 #[tauri::command]
-async fn save_api_key(state: tauri::State<'_, AppState>, provider_id: String, api_key: String) -> Result<(), String> {
-    // check_authorized(&state)?;
-    // Validate the key shape BEFORE writing it to the OS keyring. This catches
-    // obvious mistakes (empty, too short, non-ASCII paste, control chars that
-    // would break the eventual Authorization header).
+async fn save_api_key(
+    state: tauri::State<'_, AppState>, 
+    app: tauri::AppHandle, 
+    provider_id: String, 
+    api_key: String
+) -> Result<(), String> {
     llm::validate_api_key(&api_key)?;
-    let entry = keyring::Entry::new("shiroscout", &provider_id)
-        .map_err(|e| e.to_string())?;
-    entry.set_password(api_key.trim()).map_err(|e| e.to_string())
+    let config_path = app.path().app_data_dir().map_err(|e| e.to_string())?.join("config.json");
+    let config_content = tokio::fs::read_to_string(&config_path).await.map_err(|e| e.to_string())?;
+    let mut config: serde_json::Value = serde_json::from_str(&config_content).map_err(|e| e.to_string())?;
+    
+    let mut vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+    vault.add_secret(&format!("api_key_{}", provider_id), api_key.trim(), &mut config)?;
+    
+    let config_str = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+    tokio::fs::write(&config_path, config_str).await.map_err(|e| e.to_string())
 }
 
-// SECURITY: load_api_key removed from IPC surface to prevent renderer-side
-// extraction of stored secrets. Use api_key_exists/get_api_key_status to check
-// presence; only Rust-side code (llm.rs) reads the actual secret value via
-// keyring directly. If the frontend needs to confirm a key works, route through
-// a backend command that uses the key server-side (e.g. ai_chat, test_smtp_connection).
-
-// FIX: delete_credential â†’ delete_password for keyring v2
 #[tauri::command]
-async fn delete_api_key(state: tauri::State<'_, AppState>, provider_id: String) -> Result<(), String> {
-    // check_authorized(&state)?;
-    let entry = keyring::Entry::new("shiroscout", &provider_id)
-        .map_err(|e| e.to_string())?;
-    entry.delete_password().map_err(|e| e.to_string())
+async fn delete_api_key(
+    state: tauri::State<'_, AppState>, 
+    app: tauri::AppHandle, 
+    provider_id: String
+) -> Result<(), String> {
+    let config_path = app.path().app_data_dir().map_err(|e| e.to_string())?.join("config.json");
+    let config_content = tokio::fs::read_to_string(&config_path).await.map_err(|e| e.to_string())?;
+    let mut config: serde_json::Value = serde_json::from_str(&config_content).map_err(|e| e.to_string())?;
+    
+    let mut vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+    vault.delete_secret(&format!("api_key_{}", provider_id), &mut config)?;
+    
+    let config_str = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+    tokio::fs::write(&config_path, config_str).await.map_err(|e| e.to_string())
 }
 
 // â”€â”€â”€ SMTP password keyring management (#99) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -2036,45 +2073,54 @@ async fn delete_api_key(state: tauri::State<'_, AppState>, provider_id: String) 
 /// Store the SMTP password in the OS keyring (service = "shiroscout", account = "smtp_password").
 /// This replaces the old plaintext storage in config.json.
 #[tauri::command]
-async fn save_smtp_password(state: tauri::State<'_, AppState>, password: String) -> Result<(), String> {
-    // check_authorized(&state)?;
+async fn save_smtp_password(
+    state: tauri::State<'_, AppState>, 
+    app: tauri::AppHandle, 
+    password: String
+) -> Result<(), String> {
     if password.is_empty() {
         return Err("SMTP password must not be empty".to_string());
     }
-    let entry = keyring::Entry::new("shiroscout", "smtp_password")
-        .map_err(|e| format!("Keyring error: {e}"))?;
-    entry.set_password(password.trim()).map_err(|e| e.to_string())
+    let config_path = app.path().app_data_dir().map_err(|e| e.to_string())?.join("config.json");
+    let config_content = tokio::fs::read_to_string(&config_path).await.map_err(|e| e.to_string())?;
+    let mut config: serde_json::Value = serde_json::from_str(&config_content).map_err(|e| e.to_string())?;
+    
+    let mut vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+    vault.add_secret("smtp_password", password.trim(), &mut config)?;
+    
+    let config_str = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+    tokio::fs::write(&config_path, config_str).await.map_err(|e| e.to_string())
 }
 
-/// Delete the SMTP password from the OS keyring.
+/// Delete the SMTP password from the vault.
 #[tauri::command]
-async fn delete_smtp_password(state: tauri::State<'_, AppState>) -> Result<(), String> {
-    // check_authorized(&state)?;
-    let entry = keyring::Entry::new("shiroscout", "smtp_password")
-        .map_err(|e| format!("Keyring error: {e}"))?;
-    // Ignore "not found" errors â€” the goal is to ensure no password remains.
-    let _ = entry.delete_password();
-    Ok(())
+async fn delete_smtp_password(
+    state: tauri::State<'_, AppState>, 
+    app: tauri::AppHandle
+) -> Result<(), String> {
+    let config_path = app.path().app_data_dir().map_err(|e| e.to_string())?.join("config.json");
+    let config_content = tokio::fs::read_to_string(&config_path).await.map_err(|e| e.to_string())?;
+    let mut config: serde_json::Value = serde_json::from_str(&config_content).map_err(|e| e.to_string())?;
+    
+    let mut vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+    vault.delete_secret("smtp_password", &mut config)?;
+    
+    let config_str = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+    tokio::fs::write(&config_path, config_str).await.map_err(|e| e.to_string())
 }
 
-/// Check whether an SMTP password is stored in the OS keyring.
+/// Check whether an SMTP password is stored in the vault.
 /// Used by the frontend to decide whether to show "password saved" or "set password".
 #[tauri::command]
-async fn smtp_password_exists() -> Result<bool, String> {
-    let entry = keyring::Entry::new("shiroscout", "smtp_password")
-        .map_err(|e| format!("Keyring error: {e}"))?;
-    match entry.get_password() {
-        Ok(pw) => Ok(!pw.is_empty()),
-        Err(_) => Ok(false),
-    }
+async fn smtp_password_exists(state: tauri::State<'_, AppState>) -> Result<bool, String> {
+    let vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+    Ok(vault.get_secret("smtp_password").is_some())
 }
 
-/// Load the SMTP password from the OS keyring (Rust-side only â€” never exposed to frontend).
-fn load_smtp_password() -> Option<String> {
-    keyring::Entry::new("shiroscout", "smtp_password")
-        .ok()
-        .and_then(|entry| entry.get_password().ok())
-        .filter(|pw| !pw.is_empty())
+/// Load the SMTP password from the vault (Rust-side only â€” never exposed to frontend).
+fn load_smtp_password(state: &AppState) -> Option<String> {
+    let vault = state.vault.lock().unwrap();
+    vault.get_secret("smtp_password")
 }
 
 // â”€â”€â”€ Embedded health-check script (Tier 1.2) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -2939,6 +2985,7 @@ Write-Output "PS_WARMUP_OK""#;
             commands::get_installed_software,
             commands::get_security_logs,
             commands::execute_fix,
+            commands::submit_execution_ticket,
             // â”€â”€ Remote Registry Browser (Item 3) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             commands::get_registry_keys,
             commands::get_registry_values,

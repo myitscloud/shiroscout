@@ -54,42 +54,54 @@ function getEventColor(eventType: string): string {
 
 // ─── Event Detail Renderer ────────────────────────────────────
 
+import type {
+  SessionStartPayload,
+  SystemSnapshotPayload,
+  HealthSnapshotPayload,
+  PsCommandPayload,
+  FixAppliedPayload,
+} from "@/lib/tauri-commands";
+
 function EventDetail({ event }: { event: SessionEvent }) {
   const ss = useSs();
-  const p = event.payload as Record<string, unknown>;
 
   switch (event.eventType) {
-    case "session_start":
+    case "session_start": {
+      const p = event.payload as unknown as SessionStartPayload;
       return (
         <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "8px 0" }}>
-          <Row label="OS" value={`${String(p.osCaption ?? "")} (${String(p.osVersion ?? "")})`} />
-          <Row label="User" value={String(p.loggedUser ?? "")} />
-          <Row label="Domain" value={String(p.domain ?? "")} />
-          <Row label="Hardware" value={`${String(p.manufacturer ?? "")} ${String(p.model ?? "")}`} />
-          <Row label="Serial" value={String(p.serial ?? "")} />
+          <Row label="OS" value={`${p.osCaption || ""} (${p.osVersion || ""})`} />
+          <Row label="User" value={p.loggedUser || ""} />
+          <Row label="Domain" value={p.domain || ""} />
+          <Row label="Hardware" value={`${p.manufacturer || ""} ${p.model || ""}`} />
+          <Row label="Serial" value={p.serial || ""} />
         </div>
       );
+    }
 
-    case "system_snapshot":
+    case "system_snapshot": {
+      const p = event.payload as unknown as SystemSnapshotPayload;
       return (
         <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "8px 0" }}>
-          <Row label="CPU" value={`${String(p.cpuName ?? "")} (${String(p.cpuCores ?? "?")}c/${String(p.cpuThreads ?? "?")}t)`} />
+          <Row label="CPU" value={`${p.cpuName || ""} (${p.cpuCores ?? "?"}c/${p.cpuThreads ?? "?"}t)`} />
           <Row label="RAM" value={`${Number(p.usedRamGb ?? 0).toFixed(1)} / ${Number(p.totalRamGb ?? 0).toFixed(1)} GB`} />
-          <Row label="GPU" value={String(p.gpuName ?? "")} />
+          <Row label="GPU" value={p.gpuName || ""} />
           <Row label="Disk" value={`${Number(p.diskUsedGb ?? 0).toFixed(1)} / ${Number(p.diskTotalGb ?? 0).toFixed(1)} GB`} />
-          <Row label="OS" value={`${String(p.osName ?? "")} ${String(p.osArch ?? "")}`} />
-          <Row label="Uptime" value={String(p.uptime ?? "")} />
+          <Row label="OS" value={`${p.osName || ""} ${p.osArch || ""}`} />
+          <Row label="Uptime" value={p.uptime || ""} />
         </div>
       );
+    }
 
     case "health_snapshot": {
-      const findings = (p.findings ?? []) as Array<Record<string, unknown>>;
+      const p = event.payload as unknown as HealthSnapshotPayload;
+      const findings = p.findings || [];
       return (
         <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "8px 0" }}>
           <div style={{ display: "flex", gap: 12, marginBottom: 6 }}>
-            <span style={{ color: "#3fb950", fontSize: 12, fontWeight: 600 }}>✅ {String(p.passed)} passed</span>
-            <span style={{ color: "#f85149", fontSize: 12, fontWeight: 600 }}>❌ {String(p.failed)} failed</span>
-            <span style={{ color: "#8b949e", fontSize: 12 }}>📊 {String(p.totalChecks)} total</span>
+            <span style={{ color: "#3fb950", fontSize: 12, fontWeight: 600 }}>✅ {p.passed ?? 0} passed</span>
+            <span style={{ color: "#f85149", fontSize: 12, fontWeight: 600 }}>❌ {p.failed ?? 0} failed</span>
+            <span style={{ color: "#8b949e", fontSize: 12 }}>📊 {p.totalChecks ?? 0} total</span>
           </div>
           {findings.map((f, i) => (
             <div key={i} style={{
@@ -97,52 +109,56 @@ function EventDetail({ event }: { event: SessionEvent }) {
               color: f.passed ? "#3fb950" : "#f85149", padding: "2px 0",
             }}>
               <span>{f.passed ? "🟢" : "🔴"}</span>
-              <span style={{ color: ss.textPrimary, flex: 1 }}>{String(f.title ?? "")}</span>
-              <span style={{ color: ss.textMuted, fontSize: 10 }}>{String(f.currentValue ?? "")}</span>
+              <span style={{ color: ss.textPrimary, flex: 1 }}>{f.title || ""}</span>
+              <span style={{ color: ss.textMuted, fontSize: 10 }}>{f.currentValue || ""}</span>
             </div>
           ))}
         </div>
       );
     }
 
-    case "ps_command":
+    case "ps_command": {
+      const p = event.payload as unknown as PsCommandPayload;
       return (
         <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "8px 0" }}>
           <div style={{
             background: "rgba(121,192,255,0.08)", borderRadius: 4, padding: "6px 8px",
             fontFamily: ss.fontMono, fontSize: 11, color: "#79c0ff", wordBreak: "break-all",
           }}>
-            {String(p.command ?? "")}
+            {p.command || ""}
           </div>
           <div style={{ display: "flex", gap: 8, fontSize: 11, color: ss.textMuted }}>
-            <span>⏱ {String(p.durationMs)}ms</span>
-            <span>🔚 Exit: {String(p.exitCode)}</span>
+            <span>⏱ {p.durationMs ?? 0}ms</span>
+            <span>🔚 Exit: {p.exitCode ?? 0}</span>
             <span style={{ color: p.success ? "#3fb950" : "#f85149" }}>
               {p.success ? "✅ Success" : "❌ Failed"}
             </span>
           </div>
         </div>
       );
+    }
 
-    case "fix_applied":
+    case "fix_applied": {
+      const p = event.payload as unknown as FixAppliedPayload;
       return (
         <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "8px 0" }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: "#ffa657" }}>
-            🔧 {String(p.fixId ?? "")} — {String(p.description ?? "")}
+            🔧 {p.fixId || ""} — {p.description || ""}
           </div>
           <div style={{ display: "flex", gap: 8, fontSize: 11, color: ss.textMuted }}>
-            <span>⏱ {String(p.durationMs)}ms</span>
+            <span>⏱ {p.durationMs ?? 0}ms</span>
             <span style={{ color: p.success ? "#3fb950" : "#f85149" }}>
               {p.success ? "✅ Success" : "❌ Failed"}
             </span>
           </div>
         </div>
       );
+    }
 
     default:
       return (
         <pre style={{ fontSize: 10, color: ss.textMuted, margin: 0, padding: "4px 0" }}>
-          {JSON.stringify(p, null, 2)}
+          {JSON.stringify(event.payload, null, 2)}
         </pre>
       );
   }

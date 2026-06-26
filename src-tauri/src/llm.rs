@@ -271,11 +271,7 @@ pub fn build_provider(config: ProviderConfig) -> Box<dyn LlmProvider> {
     }
 }
 
-pub fn provider_entry_to_config(entry: &crate::config::LlmProviderEntry) -> ProviderConfig {
-    let api_key = keyring::Entry::new("shiroscout", &entry.id)
-        .ok()
-        .and_then(|e| e.get_password().ok())
-        .unwrap_or_default();
+pub fn provider_entry_to_config(entry: &crate::config::LlmProviderEntry, api_key: String) -> ProviderConfig {
     ProviderConfig {
         id: entry.id.clone(),
         api_key,
@@ -285,32 +281,34 @@ pub fn provider_entry_to_config(entry: &crate::config::LlmProviderEntry) -> Prov
     }
 }
 
-/// Build a `ProviderConfig` from a `LlmProviderEntry` and load the API key from the OS keyring.
-pub fn build_provider_from_entry(entry: &crate::config::LlmProviderEntry) -> Box<dyn LlmProvider> {
-    build_provider(provider_entry_to_config(entry))
+/// Build a `ProviderConfig` from a `LlmProviderEntry` with an explicitly passed API key.
+pub fn build_provider_from_entry(entry: &crate::config::LlmProviderEntry, api_key: String) -> Box<dyn LlmProvider> {
+    build_provider(provider_entry_to_config(entry, api_key))
 }
 
 /// Find the primary (enabled, with API key) provider from the saved config and build it.
 /// If no explicit primary is configured, auto-selects the first enabled provider that has
 /// a stored API key (or is a local provider).
 /// Returns None if no usable provider is found.
-pub fn build_primary_from_config(config: &crate::config::AppConfig) -> Option<Box<dyn LlmProvider>> {
+pub fn build_primary_from_config(config: &crate::config::AppConfig, get_api_key_fn: impl Fn(&str) -> String) -> Option<Box<dyn LlmProvider>> {
     let providers = config.llm_providers.as_ref()?;
     let primary_id = config.llm_primary_id.as_deref().unwrap_or("");
 
     // Try the explicitly configured primary first
     if !primary_id.is_empty() {
         if let Some(entry) = providers.iter().find(|p| p.id == primary_id && p.enabled) {
-            if provider_is_usable(entry) {
-                return Some(build_provider_from_entry(entry));
+            let api_key = get_api_key_fn(&entry.id);
+            if provider_is_usable(entry, &api_key) {
+                return Some(build_provider_from_entry(entry, api_key));
             }
         }
     }
 
     // Fallback: auto-select the first enabled provider that has a usable key
     for entry in providers.iter().filter(|p| p.enabled) {
-        if provider_is_usable(entry) {
-            return Some(build_provider_from_entry(entry));
+        let api_key = get_api_key_fn(&entry.id);
+        if provider_is_usable(entry, &api_key) {
+            return Some(build_provider_from_entry(entry, api_key));
         }
     }
 
@@ -320,21 +318,17 @@ pub fn build_primary_from_config(config: &crate::config::AppConfig) -> Option<Bo
 /// Returns true if a provider entry is usable:
 /// - Local providers (ollama, lmstudio) are always usable (no key needed)
 /// - Cloud providers require a stored API key
-fn provider_is_usable(entry: &crate::config::LlmProviderEntry) -> bool {
+fn provider_is_usable(entry: &crate::config::LlmProviderEntry, api_key: &str) -> bool {
     if entry.category == "local" {
         return true;
     }
-    let api_key = keyring::Entry::new("shiroscout", &entry.id)
-        .ok()
-        .and_then(|e| e.get_password().ok())
-        .unwrap_or_default();
     !api_key.is_empty()
 }
 
-/// List models for a provider identified by its ID. Loads config from the saved LLM config.
+/// List models for a provider identified by its ID.
 /// Returns the model names available from that provider.
-pub async fn list_models_for_provider(entry: &crate::config::LlmProviderEntry) -> Result<Vec<String>, String> {
-    let provider = build_provider_from_entry(entry);
+pub async fn list_models_for_provider(entry: &crate::config::LlmProviderEntry, api_key: String) -> Result<Vec<String>, String> {
+    let provider = build_provider_from_entry(entry, api_key);
     provider.list_models().await
 }
 
@@ -408,7 +402,7 @@ pub struct LlmConnectionTestResult {
     pub models: Vec<String>,
 }
 
-pub async fn test_provider_connection(entry: &crate::config::LlmProviderEntry) -> LlmConnectionTestResult {
+pub async fn test_provider_connection(entry: &crate::config::LlmProviderEntry, api_key: String) -> LlmConnectionTestResult {
     let base_url = entry.base_url.as_deref().unwrap_or("");
     let (endpoint, needs_auth) = match entry.provider_type.as_str() {
         "ollama" => ("/api/tags", false),
@@ -421,24 +415,18 @@ pub async fn test_provider_connection(entry: &crate::config::LlmProviderEntry) -
     let start = std::time::Instant::now();
 
     let result = if entry.provider_type == "anthropic" {
-        let api_key = keyring::Entry::new("shiroscout", &entry.id).ok()
-            .and_then(|e| e.get_password().ok()).unwrap_or_default();
         client.get("https://api.anthropic.com/v1/models")
             .header("x-api-key", &api_key)
             .header("anthropic-version", "2023-06-01")
             .timeout(std::time::Duration::from_secs(5))
             .send().await
     } else if matches!(entry.provider_type.as_str(), "gemini") {
-        let api_key = keyring::Entry::new("shiroscout", &entry.id).ok()
-            .and_then(|e| e.get_password().ok()).unwrap_or_default();
         let model = entry.model.as_deref().unwrap_or("gemini-2.0-flash");
         let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{}?key={}", model, api_key);
         client.get(&url).timeout(std::time::Duration::from_secs(5)).send().await
     } else if needs_auth && !endpoint.is_empty() {
         let mut req = client.get(format!("{}{}", base_url, endpoint))
             .timeout(std::time::Duration::from_secs(5));
-        let api_key = keyring::Entry::new("shiroscout", &entry.id).ok()
-            .and_then(|e| e.get_password().ok()).unwrap_or_default();
         if !api_key.is_empty() {
             req = req.header("Authorization", format!("Bearer {}", api_key));
         }
@@ -475,11 +463,6 @@ pub async fn test_provider_connection(entry: &crate::config::LlmProviderEntry) -
     }
 }
 
-pub fn api_key_exists() -> bool {
-    keyring::Entry::new("openrouter", "api_key")
-        .ok().and_then(|e| e.get_password().ok())
-        .map(|k| !k.is_empty()).unwrap_or(false)
-}
 
 pub fn validate_api_key(key: &str) -> Result<(), String> {
     let trimmed = key.trim();

@@ -537,6 +537,59 @@ impl VaultModule {
         }
     }
 
+    /// Add or update a secret dynamically. Encrypts the secret and adds it to config.
+    pub fn add_secret(
+        &mut self,
+        key_name: &str,
+        secret_value: &str,
+        config: &mut serde_json::Value,
+    ) -> Result<(), String> {
+        match &mut self.state {
+            VaultState::Unlocked { master_key, secrets, secret_count } => {
+                let plaintext = secret_value.as_bytes();
+                let entry = VaultEntry::new_from_key(master_key, plaintext);
+                let entry_json = serde_json::to_value(&entry)
+                    .map_err(|e| format!("Failed to serialize vault entry: {e}"))?;
+
+                let mut encrypted_field = serde_json::Map::new();
+                encrypted_field.insert("_encrypted".to_string(), serde_json::Value::Bool(true));
+                encrypted_field.insert("_vault_entry".to_string(), entry_json);
+                encrypted_field.insert("_key".to_string(), serde_json::Value::String(key_name.to_string()));
+
+                config[key_name] = serde_json::Value::Object(encrypted_field);
+
+                if !secrets.contains_key(key_name) {
+                    *secret_count += 1;
+                }
+                secrets.insert(key_name.to_string(), SecretString::new(secret_value.to_string().into_boxed_str()));
+                Ok(())
+            }
+            VaultState::Locked { .. } => Err("Vault is locked. Unlock first.".to_string()),
+            VaultState::Uninitialized => Err("Vault has not been set up.".to_string()),
+        }
+    }
+
+    /// Delete a dynamic secret. Removes it from config and in-memory secrets.
+    pub fn delete_secret(
+        &mut self,
+        key_name: &str,
+        config: &mut serde_json::Value,
+    ) -> Result<(), String> {
+        match &mut self.state {
+            VaultState::Unlocked { secrets, secret_count, .. } => {
+                if let Some(obj) = config.as_object_mut() {
+                    obj.remove(key_name);
+                }
+                if secrets.remove(key_name).is_some() {
+                    *secret_count = secret_count.saturating_sub(1);
+                }
+                Ok(())
+            }
+            VaultState::Locked { .. } => Err("Vault is locked. Unlock first.".to_string()),
+            VaultState::Uninitialized => Err("Vault has not been set up.".to_string()),
+        }
+    }
+
     /// Get all decrypted secrets. Only available when unlocked.
     /// Returns a HashMap of key → plaintext values.
     pub fn get_all_secrets(&self) -> Option<HashMap<String, String>> {

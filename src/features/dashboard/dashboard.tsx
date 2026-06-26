@@ -4,6 +4,7 @@ import { useEnvironment } from "@/features/environment/use-environment";
 import { useHealthContext } from "@/features/health-context/HealthContext";
 import { useTarget } from "@/features/host-management/TargetContext";
 import { useSs } from "@/features/shell/theme";
+import { PageSkeleton } from "@/components/common/LoadingSkeleton";
 import {
   type AttestResult,
   type DashboardData,
@@ -245,6 +246,14 @@ export default function Dashboard() {
     domain: "ok",
     azure: "ok",
   }[env.envType] as "ok" | "warn" | "err" | "info";
+
+  if (loading && !dashData) {
+    return (
+      <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary, padding: 20 }}>
+        <PageSkeleton />
+      </div>
+    );
+  }
 
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
