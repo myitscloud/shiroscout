@@ -373,7 +373,38 @@ export default function Dashboard() {
         </div>
       )}
 
-      {!connectError && (
+      {!pcName && (
+        <div
+          style={{
+            marginTop: 60,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            color: ss.textMuted,
+          }}
+        >
+          <svg
+            fill="none"
+            height="48"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            viewBox="0 0 24 24"
+            width="48"
+            style={{ marginBottom: 16, opacity: 0.5 }}
+          >
+            <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <div style={{ fontSize: 16, fontWeight: 600, color: ss.textPrimary }}>
+            Ready for a new session
+          </div>
+          <div style={{ fontSize: 13, marginTop: 8 }}>
+            Enter a local or remote hostname in the top bar to begin finding issues.
+          </div>
+        </div>
+      )}
+
+      {pcName && !connectError && (
         <>
           <div
             style={{
@@ -652,7 +683,7 @@ export default function Dashboard() {
         </>
       )}
 
-      {attest && (
+      {pcName && attest && (
         <div
           style={{
             marginTop: 14,
@@ -719,7 +750,7 @@ export default function Dashboard() {
       )}
 
       {/* Workgroup warning banner */}
-      {env.envType === "workgroup" && (
+      {pcName && env.envType === "workgroup" && (
         <div
           style={{
             marginTop: 14,
@@ -755,7 +786,7 @@ export default function Dashboard() {
       )}
 
       {/* SCCM degraded banner */}
-      {env.sccm === "stopped" && env.envType !== "workgroup" && (
+      {pcName && env.sccm === "stopped" && env.envType !== "workgroup" && (
         <div
           style={{
             marginTop: 14,

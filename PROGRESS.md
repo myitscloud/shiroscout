@@ -634,3 +634,15 @@ Added the final 5 suggested playbooks from the original top 150 issues list into
 | Layer | Check | Result |
 |-------|-------|--------|
 | TypeScript | tsc --noEmit | 0 errors |
+---
+
+## Session 29 (Part 6): Dashboard Empty State
+
+- Addressed an issue where clearing the session (`handleStartNewSession()`) left the dashboard rendering "Loading..." on all stat cards.
+- Implemented an elegant, informational empty state (centered icon and text) prompting the user to "Enter a local or remote hostname in the top bar to begin finding issues." when no target is selected.
+- Ensured all environmental warning banners (Workgroup, SCCM) are properly hidden when in the empty state.
+
+**Build verification**:
+| Layer | Check | Result |
+|-------|-------|--------|
+| TypeScript | tsc --noEmit | 0 errors |
