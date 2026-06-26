@@ -1053,6 +1053,116 @@ if (Test-Path $ngcPath) {
     }
 }
 
+/// 31. Comprehensive PC Tune-Up & Maintenance
+fn playbook_comprehensive_pc_tuneup() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "comprehensive-pc-tuneup".to_string(),
+        name: "Comprehensive PC Tune-Up & Maintenance".to_string(),
+        description: "A deep system overhaul: purges system/user caches, resets network/update stacks, repairs system files (SFC/DISM), and optimizes performance registries.".to_string(),
+        category: "Maintenance".to_string(),
+        timeout_secs: 3600,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("volume-health-check", "Volume Health Check", "Check C: drive capacity and health status before deep cleaning",
+                r#"$ErrorActionPreference = 'Stop'
+$v = Get-Volume -DriveLetter C -EA SilentlyContinue
+if ($v) {
+    [PSCustomObject]@{ drive = 'C:'; health = $v.HealthStatus; freeGB = [math]::Round($v.SizeRemaining/1GB, 1); totalGB = [math]::Round($v.Size/1GB, 1) } | ConvertTo-Json -Compress
+} else { ConvertTo-Json -Compress @{ status = 'Could not read C: volume' } }"#, true, Some(15)),
+            ps_step("component-store-cleanup", "Component Store Cleanup", "Run DISM Component Cleanup to reclaim disk space from old updates (Takes 5-20 mins)",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$dism = dism.exe /online /Cleanup-Image /StartComponentCleanup /ResetBase
+$out = if ($dism) { $dism[-1] } else { 'Done' }
+[PSCustomObject]@{ status = 'Component Cleanup Complete'; dismOutput = $out } | ConvertTo-Json -Compress"#, true, Some(1200)),
+            ps_step("purge-sys-temp-logs", "Purge System Temp & Logs", "Remove files from C:\\Windows\\Temp and C:\\Windows\\Logs",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Remove-Item -Path "C:\Windows\Temp\*" -Recurse -Force -EA SilentlyContinue
+Remove-Item -Path "C:\Windows\Logs\*" -Recurse -Force -EA SilentlyContinue
+[PSCustomObject]@{ status = 'System Temp & Logs Cleared' } | ConvertTo-Json -Compress"#, true, Some(30)),
+            ps_step("clear-wu-cache", "Clear Windows Update Cache", "Stop WU services, clear SoftwareDistribution, and restart services",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Stop-Service -Name wuauserv, bits -Force -EA SilentlyContinue
+Remove-Item -Path "C:\Windows\SoftwareDistribution\Download\*" -Recurse -Force -EA SilentlyContinue
+Start-Service -Name wuauserv, bits -EA SilentlyContinue
+[PSCustomObject]@{ status = 'Windows Update Cache Cleared' } | ConvertTo-Json -Compress"#, true, Some(60)),
+            ps_step("empty-recycle-bins", "Empty Recycle Bins", "Empty all user recycle bins system-wide",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Clear-RecycleBin -Force -EA SilentlyContinue
+[PSCustomObject]@{ status = 'Recycle Bins Cleared' } | ConvertTo-Json -Compress"#, true, Some(30)),
+            ps_step("purge-user-temp", "Purge User Temp & Crash Dumps", "Clear user LocalAppData Temp and CrashDumps without breaking profiles",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Remove-Item -Path "$env:LOCALAPPDATA\Temp\*" -Recurse -Force -EA SilentlyContinue
+Remove-Item -Path "$env:LOCALAPPDATA\CrashDumps\*" -Recurse -Force -EA SilentlyContinue
+[PSCustomObject]@{ status = 'User Temp & Dumps Cleared' } | ConvertTo-Json -Compress"#, true, Some(30)),
+            ps_step("clear-browser-caches", "Clear Edge/Chrome Caches", "Safely delete browser raw web caches (preserves cookies/logins)",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Remove-Item -Path "$env:LOCALAPPDATA\Microsoft\Edge\User Data\Default\Cache\*" -Recurse -Force -EA SilentlyContinue
+Remove-Item -Path "$env:LOCALAPPDATA\Microsoft\Edge\User Data\Default\Code Cache\*" -Recurse -Force -EA SilentlyContinue
+Remove-Item -Path "$env:LOCALAPPDATA\Google\Chrome\User Data\Default\Cache\*" -Recurse -Force -EA SilentlyContinue
+Remove-Item -Path "$env:LOCALAPPDATA\Google\Chrome\User Data\Default\Code Cache\*" -Recurse -Force -EA SilentlyContinue
+[PSCustomObject]@{ status = 'Browser Caches Cleared' } | ConvertTo-Json -Compress"#, true, Some(30)),
+            ps_step("clear-adobe-cache", "Clear Adobe Caches", "Delete heavy media/preview caches for Adobe apps without breaking activation",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Remove-Item -Path "$env:APPDATA\Adobe\Common\Media Cache Files\*" -Recurse -Force -EA SilentlyContinue
+Remove-Item -Path "$env:LOCALAPPDATA\Adobe\OOBE\Cache\*" -Recurse -Force -EA SilentlyContinue
+[PSCustomObject]@{ status = 'Adobe Caches Cleared' } | ConvertTo-Json -Compress"#, true, Some(30)),
+            ps_step("network-identity-refresh", "Network & DNS Refresh", "Flush DNS, Reset Winsock, and IP stack",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+ipconfig /flushdns | Out-Null
+netsh winsock reset | Out-Null
+netsh int ip reset | Out-Null
+[PSCustomObject]@{ status = 'Network Stack Reset' } | ConvertTo-Json -Compress"#, true, Some(30)),
+            ps_step("force-gpupdate", "Force Group Policy Update", "Apply latest group policies and clear local client cache",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+gpupdate /force | Out-Null
+[PSCustomObject]@{ status = 'Group Policy Updated' } | ConvertTo-Json -Compress"#, true, Some(60)),
+            ps_step("office-licensing-reset", "Clear Office License Tokens", "Soft reset Office 365 identity cache to force authentication check",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Remove-Item -Path "$env:LOCALAPPDATA\Microsoft\Office\16.0\Licensing\*" -Recurse -Force -EA SilentlyContinue
+[PSCustomObject]@{ status = 'Office License Tokens Cleared' } | ConvertTo-Json -Compress"#, true, Some(15)),
+            ps_step("dism-restorehealth", "DISM RestoreHealth", "Repair Windows image corruption against online sources (Takes 10-30 mins)",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$dism = dism.exe /online /cleanup-image /restorehealth
+$out = if ($dism) { $dism[-1] } else { 'Done' }
+[PSCustomObject]@{ status = 'DISM Restore Complete'; output = $out } | ConvertTo-Json -Compress"#, true, Some(1800)),
+            ps_step("sfc-scannow", "System File Checker (SFC)", "Scan and replace corrupted system files (Takes 5-15 mins)",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$sfc = sfc /scannow
+$out = if ($sfc) { $sfc[-1] } else { 'Done' }
+[PSCustomObject]@{ status = 'SFC Scan Complete'; output = $out } | ConvertTo-Json -Compress"#, true, Some(1200)),
+            ps_step("repair-wmi-repo", "Repair WMI Repository", "Salvage WMI repository to fix inventory/reporting issues",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$wmi = winmgmt /salvagerepository
+$out = if ($wmi) { $wmi[-1] } else { 'Done' }
+[PSCustomObject]@{ status = 'WMI Repair Complete'; output = $out } | ConvertTo-Json -Compress"#, true, Some(120)),
+            ps_step("rebuild-perf-counters", "Rebuild Performance Counters", "Fix Task Manager lag/reporting errors by reloading counters",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$lodctr = lodctr /r
+[PSCustomObject]@{ status = 'Performance Counters Rebuilt' } | ConvertTo-Json -Compress"#, true, Some(30)),
+            ps_step("disable-hibernation", "Disable Hibernation", "Remove hiberfil.sys to reclaim RAM-sized disk space",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+powercfg.exe /hibernate off
+[PSCustomObject]@{ status = 'Hibernation Disabled' } | ConvertTo-Json -Compress"#, true, Some(30)),
+            ps_step("registry-tweaks", "Registry Tweaks (Menu/DLLs)", "Speed up menu show delay and force DLL unloading",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Set-ItemProperty -Path "HKCU:\Control Panel\Desktop" -Name "MenuShowDelay" -Value "20" -EA SilentlyContinue
+Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer" -Name "AlwaysUnloadDLL" -Value 1 -EA SilentlyContinue
+[PSCustomObject]@{ status = 'Registry Tweaks Applied' } | ConvertTo-Json -Compress"#, true, Some(15)),
+            ps_step("optimize-volume", "Optimize Volume", "Trim SSDs and defrag HDDs on the C: drive",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$opt = Optimize-Volume -DriveLetter C -Defrag -Verbose 4>&1
+[PSCustomObject]@{ status = 'Volume Optimization Triggered' } | ConvertTo-Json -Compress"#, true, Some(600)),
+            ps_step("final-health-check", "Final Disk Space Check", "Verify space reclaimed",
+                r#"$ErrorActionPreference = 'Stop'
+$v = Get-Volume -DriveLetter C -EA SilentlyContinue
+if ($v) {
+    [PSCustomObject]@{ drive = 'C:'; freeGB = [math]::Round($v.SizeRemaining/1GB, 1); status = 'Overhaul Complete' } | ConvertTo-Json -Compress
+} else { ConvertTo-Json -Compress @{ status = 'Overhaul Complete' } }"#, true, Some(15)),
+        ],
+    }
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  REGISTRY — Full Playbook Catalog
 // ═══════════════════════════════════════════════════════════════
@@ -1095,6 +1205,7 @@ pub fn get_all_playbooks() -> Vec<PlaybookDefinition> {
         playbook_excel_clipboard_unlock(),
         playbook_explorer_cache_reset(),
         playbook_hello_pin_reset(),
+        playbook_comprehensive_pc_tuneup(),
     ]
 }
 

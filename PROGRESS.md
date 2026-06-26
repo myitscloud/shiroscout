@@ -577,3 +577,17 @@ Added the top 10 most common help desk diagnostic issues as playable runbooks:
 
 **Next priority**:
 Security items (per-command rate limiter wiring, idle session lock)
+---
+
+## Session 29 (Part 2): Custom User Playbook Creation
+
+Created a custom "Comprehensive PC Tune-Up & Maintenance" playbook based on the 6-Phase Diagnostic script provided by the user. 
+- Filtered out dangerous or extremely long-running commands (e.g., recursive top 20 files on C:)
+- Broke down the script into 19 individual steps with carefully tuned timeout parameters.
+- Added to `playbook_definitions.rs`
+
+**Build verification**:
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | cargo check | 0 errors |
+
