@@ -27,7 +27,7 @@ export default function Dashboard() {
   const { env, pcName, recheck, checking, addLog, networkInfo, setPcName } =
     useEnvironment();
   const navigate = useNavigate();
-  const { reset: resetTarget } = useTarget();
+  const { target, reset: resetTarget } = useTarget();
   const [dashData, setDashData] = useState<DashboardData | null>(null);
   const [attest, setAttest] = useState<AttestResult | null>(null);
   const [cmdbError, setCmdbError] = useState<string | null>(null);
@@ -373,7 +373,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {!pcName && (
+      {!pcName && !target.hostname && (
         <div
           style={{
             marginTop: 60,
@@ -400,6 +400,37 @@ export default function Dashboard() {
           </div>
           <div style={{ fontSize: 13, marginTop: 8 }}>
             Enter a local or remote hostname in the top bar to begin finding issues.
+          </div>
+        </div>
+      )}
+
+      {!pcName && target.hostname && (
+        <div
+          style={{
+            marginTop: 60,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            color: ss.textMuted,
+          }}
+        >
+          <svg
+            fill="none"
+            height="48"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            viewBox="0 0 24 24"
+            width="48"
+            style={{ marginBottom: 16, opacity: 0.5, color: ss.accentBlue }}
+          >
+            <path d="M5 12h14M12 5l7 7-7 7" />
+          </svg>
+          <div style={{ fontSize: 16, fontWeight: 600, color: ss.accentBlue }}>
+            Remote Target: {target.hostname}
+          </div>
+          <div style={{ fontSize: 13, marginTop: 8 }}>
+            Use the Target Bar above to run readiness scans, or select a diagnostic tool from the sidebar.
           </div>
         </div>
       )}

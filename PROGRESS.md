@@ -677,3 +677,9 @@ Added the final 5 suggested playbooks from the original top 150 issues list into
 - The user requested strict adherence to Windows WSMan/PSRemoting rules. By bypassing the CIM constraints for localhost to "make it work", the app lost its ability to legitimately test local WinRM configurations.
 - I reverted the `scan.ps1` bypass so all scans strictly use `New-CimSession`.
 - I also completely stripped the `TargetType "Local"` bypass block from `discover.ps1`. Now, if a user enters their own hostname, it will accurately route through the network loopback. If it fails, it will correctly trigger the credential prompt flow (`RequiresCreds = $true`), giving the user the "KEY" icon they needed.
+---
+
+## Session 29 (Part 11): Target Bar Credential Prompts
+
+- Fixed an issue where domain-joined or local hosts would never display the 🔑 (KEY) icon to let users provide explicit administrative credentials.
+- Rewrote the Target Bar's logic to always expose the 🔑 icon if a remote host is currently active, allowing the user to click it and manually expand the `showCreds` dropdown anytime they need to supply an alternate login context before hitting Scan.

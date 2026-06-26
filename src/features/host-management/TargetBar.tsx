@@ -1014,12 +1014,20 @@ export function TargetBar() {
               ({target.discovery.Status})
               {target.discovery.DomainName &&
                 ` · ${target.discovery.DomainName}`}
-              {target.hasCreds && " · "}
-              {target.hasCreds && (
-                <span aria-label="credentials" role="img">
-                  🔑
-                </span>
-              )}
+              <span
+                aria-label="credentials"
+                role="button"
+                tabIndex={0}
+                onClick={() => setShowCreds((prev) => !prev)}
+                style={{
+                  cursor: "pointer",
+                  marginLeft: 8,
+                  opacity: target.hasCreds ? 1 : 0.4,
+                }}
+                title={target.hasCreds ? "Credentials Saved — Click to Change" : "Provide Alternate Credentials"}
+              >
+                🔑
+              </span>
             </span>
           )}
 
@@ -1059,7 +1067,7 @@ export function TargetBar() {
       </div>
 
       {/* ── Credential prompt ────────────────────────────────────── */}
-      {showCreds && target.discovery?.RequiresCreds && (
+      {showCreds && target.discovery && (
         <div
           style={{
             display: "flex",
