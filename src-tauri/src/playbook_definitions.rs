@@ -827,6 +827,233 @@ gpupdate /force /wait:15 | Out-Null
 }
 
 // ═══════════════════════════════════════════════════════════════
+//  DESKTOP SUPPORT / HELP DESK PLAYBOOKS (7)
+// ═══════════════════════════════════════════════════════════════
+
+/// 24. Teams Cache Purge
+fn playbook_teams_cache_purge() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "teams-cache-purge".to_string(),
+        name: "Teams Cache Purge".to_string(),
+        description: "Clear Microsoft Teams cache and restart to resolve stuck loading or sync issues".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 45,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("stop-teams", "Stop Teams Process", "Kill any running ms-teams.exe or Teams.exe processes",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Stop-Process -Name 'ms-teams', 'Teams' -Force
+Start-Sleep -Seconds 2
+[PSCustomObject]@{ stopped = $true } | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("clear-teams-cache", "Clear Cache Folders", "Delete local cache directories for classic and new Teams",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$paths = @(
+    "$env:APPDATA\Microsoft\Teams\Cache",
+    "$env:APPDATA\Microsoft\Teams\databases",
+    "$env:APPDATA\Microsoft\Teams\IndexedDB",
+    "$env:APPDATA\Microsoft\Teams\Local Storage",
+    "$env:LOCALAPPDATA\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams"
+)
+$clearedCount = 0
+foreach ($p in $paths) {
+    if (Test-Path $p) {
+        Remove-Item "$p\*" -Recurse -Force -EA SilentlyContinue
+        $clearedCount++
+    }
+}
+[PSCustomObject]@{ pathsCleared = $clearedCount } | ConvertTo-Json -Compress"#, true, Some(20)),
+        ],
+    }
+}
+
+/// 25. OneDrive Sync Reset
+fn playbook_onedrive_sync_reset() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "onedrive-sync-reset".to_string(),
+        name: "OneDrive Sync Reset".to_string(),
+        description: "Execute OneDrive reset command to fix stuck 'Processing changes' synchronization".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 60,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("reset-onedrive", "Reset OneDrive", "Run onedrive.exe /reset to clear sync cache",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$onedrive = "$env:LOCALAPPDATA\Microsoft\OneDrive\onedrive.exe"
+if (Test-Path $onedrive) {
+    Start-Process -FilePath $onedrive -ArgumentList '/reset' -Wait -NoNewWindow
+    [PSCustomObject]@{ resetTriggered = $true; executable = $onedrive } | ConvertTo-Json -Compress
+} else {
+    $onedrive = "$env:ProgramFiles\Microsoft OneDrive\onedrive.exe"
+    if (Test-Path $onedrive) {
+        Start-Process -FilePath $onedrive -ArgumentList '/reset' -Wait -NoNewWindow
+        [PSCustomObject]@{ resetTriggered = $true; executable = $onedrive } | ConvertTo-Json -Compress
+    } else {
+        [PSCustomObject]@{ resetTriggered = $false; error = 'OneDrive executable not found' } | ConvertTo-Json -Compress
+    }
+}"#, true, Some(45)),
+            ps_step("start-onedrive", "Restart OneDrive", "Start OneDrive after reset",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Start-Sleep -Seconds 5
+$onedrive = "$env:LOCALAPPDATA\Microsoft\OneDrive\onedrive.exe"
+if (-not (Test-Path $onedrive)) { $onedrive = "$env:ProgramFiles\Microsoft OneDrive\onedrive.exe" }
+if (Test-Path $onedrive) {
+    Start-Process -FilePath $onedrive -NoNewWindow
+    [PSCustomObject]@{ started = $true } | ConvertTo-Json -Compress
+} else {
+    [PSCustomObject]@{ started = $false } | ConvertTo-Json -Compress
+}"#, false, Some(15)),
+        ],
+    }
+}
+
+/// 26. MSI Zombie Process Killer
+fn playbook_msi_zombie_killer() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "msi-zombie-killer".to_string(),
+        name: "MSI Zombie Process Killer".to_string(),
+        description: "Terminate stuck Windows Installer (msiexec.exe) background processes preventing new installations".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("kill-msiexec", "Kill Windows Installer", "Force close all msiexec.exe processes",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$procs = Get-Process -Name 'msiexec' -EA SilentlyContinue
+$count = if ($procs) { @($procs).Count } else { 0 }
+if ($count -gt 0) {
+    Stop-Process -Name 'msiexec' -Force
+    [PSCustomObject]@{ processesTerminated = $count } | ConvertTo-Json -Compress
+} else {
+    [PSCustomObject]@{ processesTerminated = 0; status = 'No stuck msiexec processes found' } | ConvertTo-Json -Compress
+}"#, true, Some(15)),
+        ],
+    }
+}
+
+/// 27. Dual Monitor Position Reset
+fn playbook_dual_monitor_reset() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "dual-monitor-reset".to_string(),
+        name: "Dual Monitor Position Reset".to_string(),
+        description: "Clear corrupted display topology and persistence registry settings to fix swapped monitors".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("clear-graphics-cache", "Clear Display Registry", "Wipe GraphicsDrivers Configuration paths",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$paths = @(
+    'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers\Configuration',
+    'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers\Connectivity',
+    'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers\ScaleFactors'
+)
+$cleared = 0
+foreach ($p in $paths) {
+    if (Test-Path $p) {
+        Remove-Item "$p\*" -Recurse -Force
+        $cleared++
+    }
+}
+[PSCustomObject]@{ registryPathsCleared = $cleared; requiresReboot = $true } | ConvertTo-Json -Compress"#, true, Some(15)),
+        ],
+    }
+}
+
+/// 28. Excel Clipboard Unlock
+fn playbook_excel_clipboard_unlock() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "excel-clipboard-unlock".to_string(),
+        name: "Excel Clipboard Unlock".to_string(),
+        description: "Clear system clipboard and restart clipboard services to fix Office copy-paste hangs".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("clear-clipboard", "Clear Clipboard", "Clear the active clipboard contents",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Set-Clipboard -Value $null
+[PSCustomObject]@{ clipboardCleared = $true } | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("restart-clipsvc", "Restart Clipboard Service", "Restart the ClipSVC service",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Restart-Service -Name "cbdhsvc*" -Force
+Restart-Service -Name "clipsvc" -Force
+[PSCustomObject]@{ servicesRestarted = $true } | ConvertTo-Json -Compress"#, false, Some(15)),
+        ],
+    }
+}
+
+/// 29. Windows Explorer Cache Reset
+fn playbook_explorer_cache_reset() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "explorer-cache-reset".to_string(),
+        name: "Windows Explorer Cache Reset".to_string(),
+        description: "Restart Windows Explorer and clear thumbnail caches to fix UI freezes".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 60,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("stop-explorer", "Stop Explorer", "Kill explorer.exe gracefully",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Stop-Process -Name 'explorer' -Force
+[PSCustomObject]@{ stopped = $true } | ConvertTo-Json -Compress"#, true, Some(10)),
+            ps_step("clear-thumbcache", "Clear Thumbcache", "Delete all thumbnail cache DB files",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$cachePath = "$env:LOCALAPPDATA\Microsoft\Windows\Explorer"
+$files = Get-ChildItem -Path $cachePath -Filter "thumbcache_*.db" -EA SilentlyContinue
+$count = if ($files) { @($files).Count } else { 0 }
+if ($count -gt 0) {
+    Remove-Item "$cachePath\thumbcache_*.db" -Force -EA SilentlyContinue
+}
+[PSCustomObject]@{ cacheFilesRemoved = $count } | ConvertTo-Json -Compress"#, true, Some(15)),
+            ps_step("start-explorer", "Start Explorer", "Relaunch the Windows shell",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Start-Process -FilePath 'explorer.exe'
+[PSCustomObject]@{ started = $true } | ConvertTo-Json -Compress"#, true, Some(10)),
+        ],
+    }
+}
+
+/// 30. Windows Hello PIN Reset
+fn playbook_hello_pin_reset() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "hello-pin-reset".to_string(),
+        name: "Windows Hello PIN Reset".to_string(),
+        description: "Clear the NGC folder to allow users to setup a new Windows Hello PIN if locked out".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 60,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("take-ownership-ngc", "Take Ownership of NGC", "Take ownership of the secured NGC folder",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$ngcPath = "$env:WINDIR\ServiceProfiles\LocalService\AppData\Local\Microsoft\Ngc"
+if (Test-Path $ngcPath) {
+    takeown /f $ngcPath /r /d y | Out-Null
+    icacls $ngcPath /grant administrators:F /t | Out-Null
+    [PSCustomObject]@{ ownershipTaken = $true; path = $ngcPath } | ConvertTo-Json -Compress
+} else {
+    [PSCustomObject]@{ ownershipTaken = $false; error = 'NGC folder not found' } | ConvertTo-Json -Compress
+}"#, true, Some(20)),
+            ps_step("clear-ngc", "Clear NGC Folder", "Delete the contents of the NGC folder to wipe PIN state",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$ngcPath = "$env:WINDIR\ServiceProfiles\LocalService\AppData\Local\Microsoft\Ngc"
+if (Test-Path $ngcPath) {
+    Remove-Item "$ngcPath\*" -Recurse -Force -EA SilentlyContinue
+    [PSCustomObject]@{ cleared = $true; status = 'User must setup new PIN on next logon' } | ConvertTo-Json -Compress
+} else {
+    [PSCustomObject]@{ cleared = $false } | ConvertTo-Json -Compress
+}"#, true, Some(15)),
+        ],
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
 //  REGISTRY — Full Playbook Catalog
 // ═══════════════════════════════════════════════════════════════
 
@@ -860,6 +1087,14 @@ pub fn get_all_playbooks() -> Vec<PlaybookDefinition> {
         playbook_security_hardening_remediation(),
         playbook_system_optimization_cleanup(),
         playbook_domain_trust_repair(),
+        // Desktop Support / Help Desk (7)
+        playbook_teams_cache_purge(),
+        playbook_onedrive_sync_reset(),
+        playbook_msi_zombie_killer(),
+        playbook_dual_monitor_reset(),
+        playbook_excel_clipboard_unlock(),
+        playbook_explorer_cache_reset(),
+        playbook_hello_pin_reset(),
     ]
 }
 

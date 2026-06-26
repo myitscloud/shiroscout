@@ -551,4 +551,29 @@ Phase 4 — Enterprise features: Active Directory module, Azure AD module, Intun
 Playbook step-level terminal output for individual PS commands inside each playbook step, or Phase 4 features.
 
 ### Context used
-- ~45% (9:45 PM–6:30 AM, ~8h 45min)
+- ~45% (9:45 PM–6:30 AM, ~8h 45min)---
+
+## Session 29: Playbook Engine Expansion
+
+Added the top 10 most common help desk diagnostic issues as playable runbooks:
+1. Teams Cache Purge
+2. OneDrive Sync Reset
+3. MSI Zombie Process Killer
+4. Dual Monitor Position Reset
+5. Excel Clipboard Unlock
+6. Windows Explorer Cache Reset
+7. Windows Hello PIN Reset
+(Print Spooler Reset, Network Reset & Flush, and Windows Update Cache Reset were already present).
+
+**Modified Files**:
+| File | Changes |
+|---|---|
+| src-tauri/src/playbook_definitions.rs | Appended 7 new playbook definitions and updated get_all_playbooks() |
+
+**Build verification**:
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | cargo check | 0 errors |
+
+**Next priority**:
+Security items (per-command rate limiter wiring, idle session lock)
