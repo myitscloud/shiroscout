@@ -42,7 +42,9 @@ mod cmdb;
 mod idle_lock;
 mod compliance;
 mod kb;
-
+mod batchops;
+mod netmon;
+mod escalation;
 
 use ps::{PsOptions, PsResult};
 use cmd_catalog::{CommandCategory, find_command};
@@ -2748,6 +2750,9 @@ fn main() {
         .manage(discovery::HostHistory::new())
         .manage(crate::scheduler::SchedulerState::new())
         .manage(idle_lock::IdleLockState::new())
+        .manage(batchops::BatchOpsState(Default::default()))
+        .manage(netmon::NetMonState(Default::default()))
+        .manage(escalation::EscalationState(Default::default()))
 
         .on_window_event(|window, event| {
             tray::handle_window_event(&window, &event);
@@ -3040,6 +3045,23 @@ Write-Output "PS_WARMUP_OK""#;
             compliance::compliance_run_category,
             // ── KB Integration ────────────────────────────────────
             kb::kb_search,
+            // ── BatchOps ──
+            batchops::batchops_list_jobs,
+            batchops::batchops_create_job,
+            batchops::batchops_run_job,
+            batchops::batchops_remove_job,
+            batchops::batchops_get_summary,
+            // ── NetMon ──
+            netmon::netmon_ping,
+            netmon::netmon_start_monitoring,
+            netmon::netmon_get_summary,
+            netmon::netmon_get_latency_history,
+            // ── Escalation ──
+            escalation::escalation_get_tickets,
+            escalation::escalation_create_ticket,
+            escalation::escalation_update_status,
+            escalation::escalation_assign_ticket,
+            escalation::escalation_get_summary,
         ])
 
         .run(tauri::generate_context!())

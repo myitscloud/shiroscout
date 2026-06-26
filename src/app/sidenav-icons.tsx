@@ -302,6 +302,37 @@ export const PlaybackIcon = () => (
   </SvgIcon>
 );
 
+export const BatchOpsIcon = () => (
+  <SvgIcon>
+    <rect x="2" y="3" width="20" height="14" rx="2" />
+    <path d="M8 21h8" />
+    <path d="M12 17v4" />
+    <path d="M7 10l3 3-3 3" />
+    <path d="M14 13h3" />
+  </SvgIcon>
+);
+
+export const NetMonIcon = () => (
+  <SvgIcon>
+    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+  </SvgIcon>
+);
+
+export const EscalationIcon = () => (
+  <SvgIcon>
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    <path d="M12 8v4" />
+    <path d="M12 16h.01" />
+  </SvgIcon>
+);
+
+export const KpiIcon = () => (
+  <SvgIcon>
+    <path d="M3 3v18h18" />
+    <path d="M7 16l4-8 4 4 4-6" />
+  </SvgIcon>
+);
+
 export const SettingsIcon = () => (
   <SvgIcon>
     <circle cx="12" cy="12" r="3" />

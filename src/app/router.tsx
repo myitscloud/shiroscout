@@ -151,6 +151,18 @@ const SettingsRoute = React.lazy(() =>
 const PlaybookRoute = React.lazy(() =>
   import("@/app/routes/playbook").then((m) => ({ default: m.Component }))
 );
+const BatchOpsRoute = React.lazy(() =>
+  import("@/app/routes/batchops").then((m) => ({ default: m.Component }))
+);
+const NetMonRoute = React.lazy(() =>
+  import("@/app/routes/netmon").then((m) => ({ default: m.Component }))
+);
+const EscalationRoute = React.lazy(() =>
+  import("@/app/routes/escalation").then((m) => ({ default: m.Component }))
+);
+const KpiRoute = React.lazy(() =>
+  import("@/app/routes/kpi").then((m) => ({ default: m.Component }))
+);
 const SessionPlaybackRoute = React.lazy(() =>
   import("@/app/routes/session-playback").then((m) => ({ default: m.Component }))
 );
@@ -385,6 +397,10 @@ const routeTitles: Record<string, string> = {
   "/settings": "Settings",
   "/tools/playbooks": "Playbook Engine",
   "/tools/session-playback": "Session Playback",
+  "/tools/batchops": "Batch Ops",
+  "/tools/network-monitor": "Network Monitor",
+  "/tools/escalation": "Triage Board",
+  "/tools/kpi": "KPI Dashboard",
 };
 
 // ─── Wrapper that sets page title ─────────────────────────────────────────
@@ -477,6 +493,10 @@ const createAppRouter = () =>
         // ── Playbook Engine ───────────────────────────────
         route("/tools/playbooks", PlaybookRoute),
         route("/tools/session-playback", SessionPlaybackRoute),
+        route("/tools/batchops", BatchOpsRoute),
+        route("/tools/network-monitor", NetMonRoute),
+        route("/tools/escalation", EscalationRoute),
+        route("/tools/kpi", KpiRoute),
 
         // ── Settings ──────────────────────────────────────
         route("/settings", SettingsRoute),

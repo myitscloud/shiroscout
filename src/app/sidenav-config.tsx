@@ -7,9 +7,11 @@ import type React from "react";
 import {
   AdUsersIcon,
   AiDiagnosticsIcon,
+  BatchOpsIcon,
   DashboardIcon,
   DiskIcon,
   EntraIntuneIcon,
+  EscalationIcon,
   EventViewerIcon,
   FileExplorerIcon,
   FixHistoryIcon,
@@ -17,7 +19,9 @@ import {
   GroupPolicyIcon,
   InstalledSoftwareIcon,
   IntegrationsIcon,
+  KpiIcon,
   NetworkIcon,
+  NetMonIcon,
   PerformanceIcon,
   PlaybackIcon,
   PlaybookIcon,
@@ -113,11 +117,27 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         text: "New",
         variant: "new",
       }),
+      item("Batch Ops", "/tools/batchops", BatchOpsIcon, {
+        text: "New",
+        variant: "new",
+      }),
+      item("Network Monitor", "/tools/network-monitor", NetMonIcon, {
+        text: "New",
+        variant: "new",
+      }),
+      item("Triage Board", "/tools/escalation", EscalationIcon, {
+        text: "New",
+        variant: "new",
+      }),
     ],
   },
   {
     title: "System",
     items: [
+      item("KPI Dashboard", "/tools/kpi", KpiIcon, {
+        text: "New",
+        variant: "new",
+      }),
       item("Users", "/fix/users", UsersIcon),
       item("Services", "/fix/services", ServicesIcon, {
         text: "1",
