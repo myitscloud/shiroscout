@@ -1163,6 +1163,124 @@ if ($v) {
     }
 }
 
+/// 32. Fast Startup Cache Wipe
+fn playbook_fast_startup_wipe() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "fast-startup-wipe".to_string(),
+        name: "Fast Startup Cache Wipe".to_string(),
+        description: "Clear corrupted hibernation files that cause the system to hang on boot with spinning dots".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("disable-hibernation", "Disable Hibernation", "Turn off hibernation to delete hiberfil.sys",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+powercfg /h off
+[PSCustomObject]@{ status = 'Hibernation disabled and cache wiped' } | ConvertTo-Json -Compress"#, true, Some(15)),
+            ps_step("enable-hibernation", "Re-enable Hibernation (Optional)", "Turn hibernation back on to regenerate a clean cache",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+powercfg /h on
+[PSCustomObject]@{ status = 'Hibernation re-enabled cleanly' } | ConvertTo-Json -Compress"#, false, Some(15)),
+        ],
+    }
+}
+
+/// 33. VPN Service Restart
+fn playbook_vpn_service_restart() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "vpn-service-restart".to_string(),
+        name: "VPN Service Restart".to_string(),
+        description: "Restart critical IPsec and PolicyAgent services to fix stuck Always-On VPN connections".to_string(),
+        category: "Troubleshooting".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("restart-vpn-services", "Restart VPN Services", "Restart IKEEXT and PolicyAgent",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Restart-Service -Name IKEEXT -Force -EA SilentlyContinue
+Restart-Service -Name PolicyAgent -Force -EA SilentlyContinue
+[PSCustomObject]@{ status = 'VPN Services Restarted' } | ConvertTo-Json -Compress"#, true, Some(20)),
+        ],
+    }
+}
+
+/// 34. Proxy Settings Clear
+fn playbook_proxy_settings_clear() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "proxy-settings-clear".to_string(),
+        name: "Proxy Settings Clear".to_string(),
+        description: "Wipe corrupted or malicious manual proxy settings from the registry that block web browsers".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("clear-proxy-registry", "Clear Proxy Settings", "Delete ProxyEnable and ProxyServer registry keys",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+Set-ItemProperty -Path $path -Name ProxyEnable -Value 0 -EA SilentlyContinue
+Remove-ItemProperty -Path $path -Name ProxyServer -EA SilentlyContinue
+Remove-ItemProperty -Path $path -Name AutoConfigURL -EA SilentlyContinue
+[PSCustomObject]@{ status = 'Proxy settings wiped' } | ConvertTo-Json -Compress"#, true, Some(15)),
+        ],
+    }
+}
+
+/// 35. Network Drives Re-Map
+fn playbook_network_drives_remap() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "network-drives-remap".to_string(),
+        name: "Network Drives Re-Map".to_string(),
+        description: "Refresh and wake up mapped network drives that appear disconnected with a red 'X'".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 45,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("refresh-smb-mappings", "Refresh Network Drives", "Force an update to SMB multichannel and list accessible drives",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+Update-SmbMultichannelConnection -EA SilentlyContinue
+$drives = Get-SmbMapping -EA SilentlyContinue | Select-Object LocalPath, RemotePath, Status
+if ($drives) {
+    [PSCustomObject]@{ status = 'Drives Refreshed'; mappings = $drives } | ConvertTo-Json -Compress -Depth 2
+} else {
+    [PSCustomObject]@{ status = 'No SMB network drives found' } | ConvertTo-Json -Compress
+}"#, true, Some(30)),
+        ],
+    }
+}
+
+/// 36. Gateway Power Management Fix
+fn playbook_gateway_power_fix() -> PlaybookDefinition {
+    PlaybookDefinition {
+        id: "gateway-power-fix".to_string(),
+        name: "Gateway Power Management Fix".to_string(),
+        description: "Disable aggressive NIC power saving features to fix the 'Default Gateway Not Available' error loop".to_string(),
+        category: "Remediation".to_string(),
+        timeout_secs: 30,
+        requires_target: false,
+        output_schema: None,
+        steps: vec![
+            ps_step("fix-nic-power", "Adjust NIC Power Capabilities", "Set PnPCapabilities registry flag to 24 on network adapters",
+                r#"$ErrorActionPreference = 'SilentlyContinue'
+$adapters = Get-NetAdapter | Where-Object Status -eq 'Up'
+$fixedCount = 0
+foreach ($a in $adapters) {
+    $desc = $a.InterfaceDescription
+    $regPath = "HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4D36E972-E325-11CE-BFC1-08002BE10318}"
+    $keys = Get-ChildItem -Path $regPath -EA SilentlyContinue | Where-Object { (Get-ItemProperty $_.PSPath -Name DriverDesc -EA SilentlyContinue).DriverDesc -eq $desc }
+    foreach ($k in $keys) {
+        Set-ItemProperty -Path $k.PSPath -Name PnPCapabilities -Value 24 -EA SilentlyContinue
+        $fixedCount++
+    }
+}
+[PSCustomObject]@{ adaptersFixed = $fixedCount; status = 'Power management overrides applied' } | ConvertTo-Json -Compress"#, true, Some(20)),
+        ],
+    }
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  REGISTRY — Full Playbook Catalog
 // ═══════════════════════════════════════════════════════════════
@@ -1206,6 +1324,12 @@ pub fn get_all_playbooks() -> Vec<PlaybookDefinition> {
         playbook_explorer_cache_reset(),
         playbook_hello_pin_reset(),
         playbook_comprehensive_pc_tuneup(),
+        // Final 5 Candidates
+        playbook_fast_startup_wipe(),
+        playbook_vpn_service_restart(),
+        playbook_proxy_settings_clear(),
+        playbook_network_drives_remap(),
+        playbook_gateway_power_fix(),
     ]
 }
 
