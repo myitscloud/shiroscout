@@ -107,11 +107,16 @@ export default function Dashboard() {
     };
   }, [pcName, isOnline, isOffline, addLog, checking]);
 
-  async function handleCmdbSync() {
-    setSyncingCmdb(true);
-    addLog("log-info", "[CMDB] Initiating workstation asset sync…");
-    try {
-      const { cmdbSyncWorkstation } = await import("@/lib/tauri-commands");
+    async function handleCmdbSync() {
+      if (!cmdbEnabled) {
+        addLog("log-warn", "[CMDB] Sync aborted: Integration is not configured.");
+        window.alert("You need to configure this in Integrations");
+        return;
+      }
+      setSyncingCmdb(true);
+      addLog("log-info", "[CMDB] Initiating workstation asset sync?");
+      try {
+        const { cmdbSyncWorkstation } = await import("@/lib/tauri-commands");
       const result = await cmdbSyncWorkstation();
       if (result.success) {
         addLog("log-ok", `[CMDB] Sync succeeded: ${result.message}`);
@@ -243,24 +248,23 @@ export default function Dashboard() {
             </svg>
             {copiedSysInfo ? "Copied!" : "Copy Info"}
           </ActionBtn>
-          <ActionBtn
-            onClick={handleStartNewSession}
-            title="Clear all data and start fresh"
-            variant="ghost"
-          >
-            <svg
-              fill="none"
-              height="12"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-              width="12"
+            <ActionBtn
+              onClick={handleStartNewSession}
+              title="Clear all data and start fresh"
+              variant="ghost"
             >
-              <path d="M3 12a9 9 0 119 9M3 3v6h6" />
-            </svg>
-            Start New Session
-          </ActionBtn>
-          {cmdbEnabled && (
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <path d="M3 12a9 9 0 119 9M3 3v6h6" />
+              </svg>
+              Start New Session
+            </ActionBtn>
             <ActionBtn
               onClick={syncingCmdb ? undefined : handleCmdbSync}
               variant={syncingCmdb ? "checking" : "ghost"}
@@ -279,10 +283,9 @@ export default function Dashboard() {
                 <path d="M13 6h3a2 2 0 012 2v7" />
                 <line x1="6" x2="6" y1="9" y2="21" />
               </svg>
-              {syncingCmdb ? "Syncing…" : "Sync to CMDB"}
+              {syncingCmdb ? "Syncing?" : "Sync to CMDB"}
             </ActionBtn>
-          )}
-          <ActionBtn
+            <ActionBtn
             onClick={checking ? undefined : () => recheck()}
             variant={checking ? "checking" : "ghost"}
           >

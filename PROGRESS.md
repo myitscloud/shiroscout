@@ -611,3 +611,14 @@ Added the final 5 suggested playbooks from the original top 150 issues list into
 | Layer | Check | Result |
 |-------|-------|--------|
 | Rust | cargo check | 0 errors |
+---
+
+## Session 29 (Part 4): UI Enhancements for Dashboard CMDB Sync Button
+
+- Un-hid the "Sync to CMDB" button on the Dashboard when `cmdbEnabled` is false.
+- Wired up a check to present an immediate `window.alert("You need to configure this in Integrations")` popup instead of just logging a console/terminal error when users click it without configuration.
+
+**Build verification**:
+| Layer | Check | Result |
+|-------|-------|--------|
+| TypeScript | tsc --noEmit | 0 errors |
