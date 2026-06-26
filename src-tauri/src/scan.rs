@@ -42,7 +42,7 @@ fn run_ps_with_creds(
     credential: Option<&Credential>,
 ) -> Result<ScanResult, String> {
     // Build the full inline script — set variables directly (no param block)
-    let mut full_script = String::from("$ErrorActionPreference = 'Stop'\n");
+    let mut full_script = String::from("$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n");
     full_script.push_str(&format!(
         "$TargetHost = '{}'\n",
         target.replace('\'', "''")
@@ -69,6 +69,7 @@ fn run_ps_with_creds(
         "-NoProfile",
         "-NonInteractive",
         "-ExecutionPolicy", "Bypass",
+        "-OutputFormat", "Text",
         "-EncodedCommand",
         &encoded,
     ]);

@@ -172,12 +172,12 @@ fn detect_powershell() -> (String, Vec<String>) {
     let result = if pwsh_check {
         (
             "pwsh.exe".to_string(),
-            vec!["-NoProfile".to_string(), "-NonInteractive".to_string(), "-ExecutionPolicy".to_string(), "Bypass".to_string()],
+            vec!["-NoProfile".to_string(), "-NonInteractive".to_string(), "-ExecutionPolicy".to_string(), "Bypass".to_string(), "-OutputFormat".to_string(), "Text".to_string()],
         )
     } else {
         (
             "powershell.exe".to_string(),
-            vec!["-NoProfile".to_string(), "-NonInteractive".to_string(), "-ExecutionPolicy".to_string(), "Bypass".to_string()],
+            vec!["-NoProfile".to_string(), "-NonInteractive".to_string(), "-ExecutionPolicy".to_string(), "Bypass".to_string(), "-OutputFormat".to_string(), "Text".to_string()],
         )
     };
     let _ = PS_PATH.set(result.clone());
@@ -187,10 +187,11 @@ fn detect_powershell() -> (String, Vec<String>) {
 pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError> {
     let start = std::time::Instant::now();
     let (ps_exe, ps_args) = detect_powershell();
+    let full_cmd = format!("$ProgressPreference = 'SilentlyContinue'; {}", cmd);
     let mut child = Command::new(&ps_exe)
         .args(&ps_args)
         .arg("-Command")
-        .arg(cmd)
+        .arg(&full_cmd)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -257,7 +258,7 @@ pub async fn run_remote(cmd: &str, target: &str, timeout_secs: u64) -> Result<Ps
     }
     let escaped_cmd = cmd.replace('}', "}}");
     let remote_cmd = format!(
-        "Invoke-Command -ComputerName '{}' -ScriptBlock {{ {} }} -ErrorAction Stop",
+        "Invoke-Command -ComputerName '{}' -ScriptBlock {{ $ProgressPreference = 'SilentlyContinue'; {} }} -ErrorAction Stop",
         target, escaped_cmd
     );
     run_local(&remote_cmd, timeout_secs).await

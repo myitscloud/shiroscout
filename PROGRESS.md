@@ -646,3 +646,15 @@ Added the final 5 suggested playbooks from the original top 150 issues list into
 | Layer | Check | Result |
 |-------|-------|--------|
 | TypeScript | tsc --noEmit | 0 errors |
+---
+
+## Session 29 (Part 7): Scan & Execution CLIXML Output Fix
+
+- Fixed an issue where running remote scans would fail to parse due to raw PowerShell `CLIXML` stream output (such as progress bars showing "Preparing modules for first use").
+- Modified `src-tauri/src/scan.rs` and `src-tauri/src/ps.rs` to forcefully inject `$ProgressPreference = 'SilentlyContinue'` into all scripts.
+- Added the `-OutputFormat Text` argument to the `powershell.exe` invocation to guarantee clean, un-serialized string output that will securely pass through to our JSON parsers.
+
+**Build verification**:
+| Layer | Check | Result |
+|-------|-------|--------|
+| Rust | cargo check | 0 errors |
