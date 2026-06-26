@@ -54,7 +54,6 @@ export function ShiroSidenav() {
             location={location}
             navigate={navigate}
             section={section}
-            si={si}
           />
         ))}
       </div>

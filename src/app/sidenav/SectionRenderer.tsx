@@ -15,7 +15,6 @@ interface SectionRendererProps {
   location: Location;
   navigate: NavigateFunction;
   section: NavSectionDef;
-  si: number;
 }
 
 export function SectionRenderer({
@@ -24,12 +23,11 @@ export function SectionRenderer({
   location,
   navigate,
   section,
-  si,
 }: SectionRendererProps) {
   const ss = useSs();
 
   return (
-    <div key={si}>
+    <div>
       {/* Section header */}
       {section.title && (
         <div
