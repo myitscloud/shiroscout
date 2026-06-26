@@ -1032,7 +1032,70 @@ pub struct InstalledSoftware {
     pub size_mb: f64,
 }
 
-pub async fn get_installed_software() -> Result<Vec<InstalledSoftware>, String> {
+/// Native software inventory using winreg — reads two Uninstall reg paths.
+/// Follows the same native-first, PS-fallback pattern as get_processes.
+fn get_installed_software_native() -> Result<Vec<InstalledSoftware>, String> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+
+    let paths = [
+        r"Software\Microsoft\Windows\CurrentVersion\Uninstall",
+        r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+    ];
+
+    let mut items: Vec<InstalledSoftware> = Vec::new();
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+
+    // Filter out Windows update/patch entries
+    fn is_update(name: &str) -> bool {
+        let lower = name.to_lowercase();
+        lower.contains("update for")
+            || lower.contains("security update")
+            || lower.contains("hotfix")
+    }
+
+    for path in &paths {
+        if let Ok(subkey) = hklm.open_subkey_with_flags(*path, KEY_READ) {
+            for name in subkey.enum_keys().filter_map(|k| k.ok()) {
+                if let Ok(app_key) = subkey.open_subkey_with_flags(&name, KEY_READ) {
+                    let display_name: String = app_key.get_value("DisplayName").unwrap_or_default();
+                    if display_name.is_empty() || is_update(&display_name) {
+                        continue;
+                    }
+                    let publisher: String = app_key.get_value("Publisher").unwrap_or_default();
+                    let version: String = app_key.get_value("DisplayVersion").unwrap_or_default();
+                    let install_date: String = app_key.get_value("InstallDate").unwrap_or_default();
+                    let estimated_size: u32 = app_key.get_value("EstimatedSize").unwrap_or(0);
+                    let size_mb = if estimated_size > 0 {
+                        (estimated_size as f64) / 1024.0
+                    } else {
+                        0.0
+                    };
+
+                    items.push(InstalledSoftware {
+                        name: display_name,
+                        publisher: if publisher.is_empty() { "Unknown".into() } else { publisher },
+                        version: if version.is_empty() { "N/A".into() } else { version },
+                        install_date: if install_date.is_empty() { "Unknown".into() } else { install_date },
+                        size_mb: (size_mb * 10.0).round() / 10.0,
+                    });
+                }
+            }
+        }
+    }
+
+    // Sort by name, deduplicate
+    items.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    items.dedup_by(|a, b| a.name.to_lowercase() == b.name.to_lowercase());
+
+    if !items.is_empty() {
+        return Ok(items);
+    }
+    Err("No software found via native registry".into())
+}
+
+/// PowerShell fallback for get_installed_software
+async fn get_installed_software_fallback() -> Result<Vec<InstalledSoftware>, String> {
     let cmd = r#"
 $apps = @()
 $apps += Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -EA 0
@@ -1055,13 +1118,23 @@ $apps | Where-Object { $_.DisplayName -and $_.DisplayName -notmatch 'Update for|
     };
     let mut items: Vec<InstalledSoftware> = serde_json::from_str(&json_str)
         .map_err(|e| format!("Failed to parse software: {e}"))?;
-    // Default empty fields for missing data
     for item in &mut items {
         if item.publisher.is_empty() { item.publisher = "Unknown".into(); }
         if item.version.is_empty() { item.version = "N/A".into(); }
         if item.install_date.is_empty() { item.install_date = "Unknown".into(); }
     }
     Ok(items)
+}
+
+/// Get installed software — native winreg first, PS fallback
+pub async fn get_installed_software() -> Result<Vec<InstalledSoftware>, String> {
+    // 1. Native registry query
+    match get_installed_software_native() {
+        Ok(items) if !items.is_empty() => return Ok(items),
+        _ => {}
+    }
+    // 2. PowerShell Fallback
+    get_installed_software_fallback().await
 }
 
 // ═══════════════════════════════════════════════════════════════

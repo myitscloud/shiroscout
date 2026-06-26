@@ -19,7 +19,14 @@ import {
 } from "react";
 import type { ThemeTokens } from "./theme";
 import { applyTokensAsCssVars, bumpThemeVersion, DARK } from "./theme";
-import { DRACULA, GITHUB_DARK, LIGHT, NORD } from "./themePresets";
+import {
+  DRACULA,
+  GITHUB_DARK,
+  LIGHT,
+  NORD,
+  SOLARIZED_DARK,
+  TOKYO_NIGHT,
+} from "./themePresets";
 
 // ─── Types ──────────────────────────────────────────────────────
 export type ThemePresetName =
@@ -27,7 +34,9 @@ export type ThemePresetName =
   | "shiroscout-light"
   | "github-dark"
   | "nord"
-  | "dracula";
+  | "dracula"
+  | "solarized-dark"
+  | "tokyo-night";
 
 export interface ThemeContextValue {
   /** Apply specific overrides on top of current tokens */
@@ -55,6 +64,8 @@ const PRESETS: Record<ThemePresetName, ThemeTokens> = {
   "github-dark": GITHUB_DARK,
   nord: NORD,
   dracula: DRACULA,
+  "solarized-dark": SOLARIZED_DARK,
+  "tokyo-night": TOKYO_NIGHT,
 };
 
 // ─── Diff helper: returns only keys that differ from DARK ────────

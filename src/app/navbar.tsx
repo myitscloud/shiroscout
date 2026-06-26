@@ -211,11 +211,11 @@ export function ShiroNavbar() {
       <header
         style={{
           height: ss.navbarH,
-          background: "rgba(22, 27, 34, 0.8)",
+          background: ss.bgSurface + "cc",
           backdropFilter: "blur(12px)",
           WebkitBackdropFilter: "blur(12px)",
-          borderBottom: "1px solid rgba(255,255,255,0.06)",
-          boxShadow: "0 1px 12px rgba(0,0,0,0.25)",
+          borderBottom: `1px solid ${ss.border}`,
+          boxShadow: `0 1px 12px rgba(0,0,0,0.25)`,
           display: "flex",
           alignItems: "center",
           gap: 10,

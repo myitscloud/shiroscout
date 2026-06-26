@@ -30,10 +30,11 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const { reset: resetTarget } = useTarget();
   const [dashData, setDashData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
   const [attest, setAttest] = useState<AttestResult | null>(null);
-  const [syncingCmdb, setSyncingCmdb] = useState(false);
   const [cmdbEnabled, setCmdbEnabled] = useState(false);
+  const [syncingCmdb, setSyncingCmdb] = useState(false);
+  const [copiedSysInfo, setCopiedSysInfo] = useState(false);
+  const [loading, setLoading] = useState(true);
   const healthCtx = useHealthContext();
 
   const isOnline = env.online === "online" || env.online === "slow";
@@ -129,6 +130,33 @@ export default function Dashboard() {
     navigate("/ai/diagnostics");
   }
 
+  function handleCopySystemInfo() {
+    if (!dashData) {
+      return;
+    }
+    const lines = [
+      "ShiroScout System Report",
+      "━━━━━━━━━━━━━━━━━━━━",
+      `Generated: ${new Date().toLocaleString()}`,
+      "",
+      `Hostname: ${dashData.hostname || pcName || "—"}`,
+      `OS: ${dashData.osFriendlyName || "—"} ${dashData.osVersion || ""}`,
+      `CPU: ${dashData.cpuModel || "—"} (${dashData.cpuCores || "?"} cores)`,
+      `RAM: ${dashData.ramInUseGb} / ${dashData.ramTotalGb} GB`,
+      `Disk C: ${dashData.diskCText || "—"}`,
+      `Serial: ${dashData.machineSerial || "—"}`,
+      `IP: ${dashData.ipAddress || networkInfo.ipv4 || "—"}`,
+      `Uptime: ${dashData.uptimeText || "—"}`,
+      `Logged-in User: ${dashData.loggedInUser || "—"}`,
+      `GPU: ${dashData.gpuName || "—"}`,
+      `BIOS: ${dashData.biosVersion || "—"}`,
+      `Manufacturer: ${dashData.mbManufacturer || "—"} ${dashData.mbModel || ""}`,
+    ];
+    navigator.clipboard.writeText(lines.join("\n")).catch(() => {});
+    setCopiedSysInfo(true);
+    setTimeout(() => setCopiedSysInfo(false), 2000);
+  }
+
   function handleStartNewSession() {
     setDashData(null);
     setAttest(null);
@@ -196,6 +224,25 @@ export default function Dashboard() {
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
+          <ActionBtn
+            onClick={dashData ? handleCopySystemInfo : undefined}
+            title="Copy system info to clipboard"
+            variant={copiedSysInfo ? "checking" : "ghost"}
+          >
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="12"
+            >
+              <rect height="14" rx="2" width="14" x="8" y="3" />
+              <path d="M16 21H5a2 2 0 01-2-2V7" />
+              <line x1="18" x2="18" y1="12" y2="12" />
+            </svg>
+            {copiedSysInfo ? "Copied!" : "Copy Info"}
+          </ActionBtn>
           <ActionBtn
             onClick={handleStartNewSession}
             title="Clear all data and start fresh"

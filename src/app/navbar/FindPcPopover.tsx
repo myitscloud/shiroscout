@@ -128,11 +128,13 @@ export function FindPcPopover({
           <svg
             fill="none"
             height="13"
+            role="img"
             stroke={ss.accentBlue}
             strokeWidth="2.5"
             viewBox="0 0 24 24"
             width="13"
           >
+            <title>Search</title>
             <circle cx="11" cy="11" r="8" />
             <line x1="21" x2="16.65" y1="21" y2="16.65" />
           </svg>
@@ -221,12 +223,14 @@ export function FindPcPopover({
             <svg
               fill="none"
               height="11"
+              role="img"
               stroke={ss.accentBlue}
               strokeWidth="2"
               style={{ animation: "ss-spin .8s linear infinite" }}
               viewBox="0 0 24 24"
               width="11"
             >
+              <title>Loading</title>
               <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
               <polyline points="21 3 21 9 15 9" />
             </svg>
@@ -246,12 +250,20 @@ export function FindPcPopover({
                 onSelect(r);
                 onClose();
               }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelect(r);
+                  onClose();
+                }
+              }}
               onMouseEnter={(e) =>
                 (e.currentTarget.style.background = ss.bgHover)
               }
               onMouseLeave={(e) =>
                 (e.currentTarget.style.background = "transparent")
               }
+              role="option"
               style={{
                 padding: "5px 8px",
                 borderRadius: 4,
@@ -261,6 +273,7 @@ export function FindPcPopover({
                 color: ss.textPrimary,
                 transition: "background .1s",
               }}
+              tabIndex={0}
             >
               {r}
             </div>

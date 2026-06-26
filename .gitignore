@@ -19,3 +19,5 @@ awesome-rust/
 awesome-tauri/ 
 gh_response*.json 
 github_response*.json 
+"*.theme.json"  
+"shiroduck-*.json"  

@@ -19,6 +19,25 @@ export function NavBtn({
 }: NavBtnProps) {
   const [hov, setHov] = useState(false);
   const isBlue = variant === "blue";
+
+  let bgColor: string;
+  if (hov) {
+    bgColor = isBlue ? ss.accentBlueBg : ss.bgActive;
+  } else {
+    bgColor = ss.bgRaised;
+  }
+
+  const borderColor = isBlue ? ss.accentBlueBorder : ss.border;
+
+  let textColor: string;
+  if (isBlue) {
+    textColor = ss.accentBlue;
+  } else if (hov) {
+    textColor = ss.textPrimary;
+  } else {
+    textColor = ss.textSecondary;
+  }
+
   return (
     <button
       disabled={disabled}
@@ -31,14 +50,10 @@ export function NavBtn({
         gap: 5,
         height: 28,
         padding: "0 10px",
-        background: hov
-          ? isBlue
-            ? ss.accentBlueBg
-            : ss.bgActive
-          : ss.bgRaised,
-        border: `1px solid ${isBlue ? ss.accentBlueBorder : hov ? "#444c56" : ss.border}`,
+        background: bgColor,
+        border: `1px solid ${borderColor}`,
         borderRadius: 6,
-        color: isBlue ? ss.accentBlue : hov ? ss.textPrimary : ss.textSecondary,
+        color: textColor,
         fontSize: 12,
         cursor: disabled ? "not-allowed" : "pointer",
         transition: "all .15s",
@@ -47,6 +62,7 @@ export function NavBtn({
         opacity: disabled ? 0.6 : 1,
       }}
       title={title}
+      type="button"
     >
       {children}
     </button>

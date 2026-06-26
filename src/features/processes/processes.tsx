@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
+import { exportToCsv, exportToJson } from "@/lib/export-utils";
 import {
   getProcesses,
   killProcess as killProcessBackend,
@@ -290,6 +291,8 @@ export default function Processes() {
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [killing, setKilling] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showExport, setShowExport] = useState(false);
+  const exportRef = useRef<HTMLDivElement>(null);
 
   const fetchProcesses = useCallback(async () => {
     setLoading(true);
@@ -436,41 +439,155 @@ export default function Processes() {
             Running processes — click column headers to sort, X to terminate
           </div>
         </div>
-        <button
-          disabled={loading}
-          onClick={() => fetchProcesses()}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 5,
-            padding: "6px 12px",
-            borderRadius: 6,
-            background: ss.bgRaised,
-            border: `1px solid ${ss.border}`,
-            color: ss.textSecondary,
-            fontSize: 11,
-            cursor: loading ? "wait" : "pointer",
-            fontFamily: ss.fontUI,
-          }}
-          type="button"
-        >
-          <svg
-            fill="none"
-            height="12"
-            stroke="currentColor"
-            strokeWidth="2"
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <button
+            disabled={loading}
+            onClick={() => fetchProcesses()}
             style={{
-              animation: loading ? "ss-spin .8s linear infinite" : "none",
+              display: "flex",
+              alignItems: "center",
+              gap: 5,
+              padding: "6px 12px",
+              borderRadius: 6,
+              background: ss.bgRaised,
+              border: `1px solid ${ss.border}`,
+              color: ss.textSecondary,
+              fontSize: 11,
+              cursor: loading ? "wait" : "pointer",
+              fontFamily: ss.fontUI,
             }}
-            viewBox="0 0 24 24"
-            width="12"
+            type="button"
           >
-            <polyline points="23 4 23 10 17 10" />
-            <polyline points="1 20 1 14 7 14" />
-            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
-          </svg>
-          {loading ? "Loading…" : "Refresh"}
-        </button>
+            <svg
+              fill="none"
+              height="12"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                animation: loading ? "ss-spin .8s linear infinite" : "none",
+              }}
+              viewBox="0 0 24 24"
+              width="12"
+            >
+              <polyline points="23 4 23 10 17 10" />
+              <polyline points="1 20 1 14 7 14" />
+              <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+            </svg>
+            {loading ? "Loading…" : "Refresh"}
+          </button>
+
+          {/* Export dropdown */}
+          <div ref={exportRef} style={{ position: "relative" }}>
+            <button
+              onClick={() => setShowExport((p) => !p)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 5,
+                padding: "6px 12px",
+                borderRadius: 6,
+                background: ss.bgRaised,
+                border: `1px solid ${ss.border}`,
+                color: ss.textSecondary,
+                fontSize: 11,
+                cursor: "pointer",
+                fontFamily: ss.fontUI,
+              }}
+              type="button"
+            >
+              <svg
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" x2="12" y1="15" y2="3" />
+              </svg>
+              Export
+            </button>
+            {showExport && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "calc(100% + 4px)",
+                  right: 0,
+                  background: ss.bgSurface,
+                  border: `1px solid ${ss.border}`,
+                  borderRadius: 6,
+                  padding: "4px",
+                  zIndex: 50,
+                  minWidth: 130,
+                  boxShadow: "0 8px 24px rgba(0,0,0,.4)",
+                }}
+              >
+                <button
+                  onClick={() => {
+                    const data = filtered.map((p) => ({
+                      Name: p.name,
+                      PID: p.pid,
+                      CPU: p.cpu.toFixed(1) + "%",
+                      RAM_MB: p.ramMB,
+                      Status: p.status,
+                      User: p.user,
+                    }));
+                    exportToCsv(data, "processes.csv");
+                    setShowExport(false);
+                  }}
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    padding: "6px 10px",
+                    borderRadius: 4,
+                    background: "none",
+                    border: "none",
+                    color: ss.textPrimary,
+                    fontSize: 11,
+                    cursor: "pointer",
+                    fontFamily: ss.fontUI,
+                    textAlign: "left",
+                  }}
+                  type="button"
+                >
+                  📄 Export CSV
+                </button>
+                <button
+                  onClick={() => {
+                    const data = filtered.map((p) => ({
+                      name: p.name,
+                      pid: p.pid,
+                      cpu: p.cpu,
+                      ramMB: p.ramMB,
+                      status: p.status,
+                      user: p.user,
+                    }));
+                    exportToJson(data, "processes.json");
+                    setShowExport(false);
+                  }}
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    padding: "6px 10px",
+                    borderRadius: 4,
+                    background: "none",
+                    border: "none",
+                    color: ss.textPrimary,
+                    fontSize: 11,
+                    cursor: "pointer",
+                    fontFamily: ss.fontUI,
+                    textAlign: "left",
+                  }}
+                  type="button"
+                >
+                  📋 Export JSON
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Stats */}
@@ -553,6 +670,7 @@ export default function Processes() {
             <line x1="21" x2="16.65" y1="21" y2="16.65" />
           </svg>
           <input
+            aria-label="Filter processes"
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter processes…"
             style={{

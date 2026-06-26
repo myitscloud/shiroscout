@@ -45,6 +45,16 @@ const PRESET_META: PresetMeta[] = [
     label: "Dracula",
     colors: ["#282a36", "#343746", "#44475a", "#bd93f9"],
   },
+  {
+    name: "solarized-dark",
+    label: "Solarized Dark",
+    colors: ["#002b36", "#073642", "#0a4b56", "#268bd2"],
+  },
+  {
+    name: "tokyo-night",
+    label: "Tokyo Night",
+    colors: ["#1a1b26", "#24283b", "#2f3347", "#7aa2f7"],
+  },
 ];
 
 // ─── Color section config ───────────────────────────────────────
@@ -526,6 +536,54 @@ export function ThemeStudio() {
             );
           })}
         </div>
+      </div>
+
+      {/* ── Dark/Light Quick Toggle ───────────────────────────── */}
+      <div style={{ marginBottom: 14 }}>
+        <div
+          style={{
+            fontSize: 11,
+            fontWeight: 600,
+            color: ss.textSecondary,
+            marginBottom: 8,
+            textTransform: "uppercase",
+            letterSpacing: "0.06em",
+          }}
+        >
+          Quick Toggle
+        </div>
+        <button
+          aria-label={preset === "shiroscout-light" ? "Switch to dark mode" : "Switch to light mode"}
+          aria-pressed={preset === "shiroscout-dark" || preset === "shiroscout-light"}
+          onClick={() =>
+            handlePreset(
+              preset === "shiroscout-light" ? "shiroscout-dark" : "shiroscout-light"
+            )
+          }
+          onMouseEnter={(e) => {
+            e.currentTarget.style.borderColor = ss.accentBlueBorder;
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.borderColor = ss.border;
+          }}
+          style={{
+            width: "100%",
+            padding: "10px 14px",
+            borderRadius: 8,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            cursor: "pointer",
+            textAlign: "center",
+            transition: "all 0.15s",
+            fontFamily: ss.fontUI,
+            fontSize: 13,
+            color: ss.textPrimary,
+            fontWeight: 500,
+          }}
+          type="button"
+        >
+          {preset === "shiroscout-light" ? "🌙 Dark Mode" : "☀️ Light Mode"}
+        </button>
       </div>
 
       {/* ── Main editor area ─────────────────────────────────── */}

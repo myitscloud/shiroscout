@@ -25,8 +25,17 @@ export function Led({ color, pulse, label, tip }: LedProps) {
 
   return (
     <div
+      onBlur={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setHovered((h) => !h);
+        }
+      }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      role="tooltip"
       style={{
         display: "flex",
         alignItems: "center",
@@ -34,6 +43,7 @@ export function Led({ color, pulse, label, tip }: LedProps) {
         position: "relative",
         cursor: "default",
       }}
+      tabIndex={0}
     >
       <div
         style={{
