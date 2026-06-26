@@ -16,7 +16,7 @@ try {
         $option = New-CimSessionOption -Protocol Dcom
         $cimSession = New-CimSession @sessionParams -SessionOption $option -ErrorAction Stop
     } catch {
-        Write-Error "Failed to create CIM session: $_"
+        [Console]::Error.WriteLine("Failed to connect via CIM or DCOM. Ensure WinRM/DCOM is enabled and credentials are correct. Detail: $($_.Exception.Message)")
         exit 1
     }
 }
@@ -86,7 +86,8 @@ try {
     }
 
 } catch {
-    Write-Error "Scan error: $_"
+    [Console]::Error.WriteLine("Hardware scan encountered an error: $($_.Exception.Message)")
+    exit 1
 } finally {
     if ($cimSession) { Remove-CimSession $cimSession }
 }

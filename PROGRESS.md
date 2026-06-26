@@ -658,3 +658,9 @@ Added the final 5 suggested playbooks from the original top 150 issues list into
 | Layer | Check | Result |
 |-------|-------|--------|
 | Rust | cargo check | 0 errors |
+---
+
+## Session 29 (Part 8): Scan Error Formatting Fix
+
+- Fixed an issue where the `runScan` command (`scan.ps1`) would dump the entire script source code into the error output if `New-CimSession` failed.
+- Replaced `Write-Error` with `[Console]::Error.WriteLine` to ensure clean, human-readable strings are written to `stderr` without triggering PowerShell's default verbose `ErrorRecord` location reporting.
