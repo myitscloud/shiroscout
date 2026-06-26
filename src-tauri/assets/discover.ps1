@@ -1,5 +1,3 @@
-param([string]$TargetHost)
-
 # ShiroScout Discovery Script
 # Determines if a target is Local, Domain, Workgroup, or Offline with DCOM fallback + port probing.
 

@@ -683,3 +683,18 @@ Added the final 5 suggested playbooks from the original top 150 issues list into
 
 - Fixed an issue where domain-joined or local hosts would never display the 🔑 (KEY) icon to let users provide explicit administrative credentials.
 - Rewrote the Target Bar's logic to always expose the 🔑 icon if a remote host is currently active, allowing the user to click it and manually expand the `showCreds` dropdown anytime they need to supply an alternate login context before hitting Scan.
+---
+
+## Session 29 (Part 12): Final End Task Ritual - Variable Drop Resolution
+
+- Diagnosed and resolved the underlying root cause of why `TargetHost` was evaluating as null during the `check_readiness` and `discover_target` commands within `TargetBar`.
+- **Cause**: PowerShell cannot inherently evaluate script-bound parameters (like `-TargetHost`) when executing an inline script payload defined via `include_str!` passed into the `-Command` execution flag. Because the variables were simply appended after the script content, PowerShell ignored them, causing `discover.ps1` to execute against `$null` (which gracefully defaults to localhost loopbacks, producing the confusing "laptop found" bug).
+- **Fix**: Removed the `param([string]$TargetHost)` block from `discover.ps1` to prevent syntax collisions. Completely refactored `src-tauri/src/discovery.rs` to securely string-interpolate `$TargetHost = '{...}';` dynamically at the very top of the inline script execution block before passing it to `Command::new()`.
+- Validated via `cargo check` (0 errors).
+
+**Modified Files**:
+| File | Changes |
+|---|---|
+| src-tauri/src/discovery.rs | Refactored script variable formatting to fix Tauri IPC drop |
+| src-tauri/assets/discover.ps1 | Removed top-level param block |
+| SHIROSCOUT-TASKS.md | Appended to session log |

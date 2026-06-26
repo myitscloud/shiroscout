@@ -110,13 +110,19 @@ pub async fn discover_target(target: String) -> Result<DiscoveryResult, String> 
         target
     };
 
+    let script = format!(
+        "$TargetHost = '{}'; {}",
+        target_arg.replace('\'', "''"),
+        DISCOVER_SCRIPT
+    );
+
     let output = Command::new("powershell.exe")
         .args(&[
             "-NoProfile",
             "-NonInteractive",
             "-ExecutionPolicy", "Bypass",
-            "-Command", DISCOVER_SCRIPT,
-            "-TargetHost", &target_arg,
+            "-OutputFormat", "Text",
+            "-Command", &script,
         ])
         .output()
         .map_err(|e| format!("Failed to run PowerShell: {}", e))?;
