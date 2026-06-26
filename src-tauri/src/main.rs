@@ -103,6 +103,11 @@ async fn run_ps(
     target:       Option<String>,
     timeout_secs: Option<u64>,
 ) -> Result<PsResult, String> {
+    // C-1: Attestation gate — raw PowerShell execution requires authorized session.
+    // This prevents arbitrary PS execution from unauthenticated frontend contexts.
+    // The catalog-based execute_catalog_command should be preferred over this.
+    check_authorized(&state)?;
+
     // #147 P-6: Audit-log every bare run_ps call with severity based on content.
     // Maintenance/destructive commands already go through execute_catalog_command
     // which has its own audit logging. This covers ad-hoc PS execution.

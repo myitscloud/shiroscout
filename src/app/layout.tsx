@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 import { ScreenCaptureOverlay } from "@/components/common/ScreenCaptureOverlay";
 import { useToast } from "@/components/notifications/useToast";
 import { CommandPalette } from "@/features/command-palette/CommandPalette";
@@ -139,10 +140,14 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
         />
 
         {/* Top Navbar */}
-        <ShiroNavbar />
+        <ErrorBoundary>
+          <ShiroNavbar />
+        </ErrorBoundary>
 
         {/* Target Bar — persistent hostname/discovery bar */}
-        <TargetBar />
+        <ErrorBoundary>
+          <TargetBar />
+        </ErrorBoundary>
 
         {/* Main Content Area */}
         <div
@@ -150,7 +155,9 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
           style={{ minHeight: 0 }}
         >
           {/* Left Sidenav */}
-          <ShiroSidenav />
+          <ErrorBoundary>
+            <ShiroSidenav />
+          </ErrorBoundary>
 
           {/* Center Content Wrapper */}
           <div className="relative flex-1 overflow-hidden">
@@ -167,10 +174,14 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
         </div>
 
         {/* Bottom Terminal Panel */}
-        <TerminalPanel expanded={termExpanded} onToggle={toggleTerm} />
+        <ErrorBoundary>
+          <TerminalPanel expanded={termExpanded} onToggle={toggleTerm} />
+        </ErrorBoundary>
 
         {/* Bottom Activity Log */}
-        <ActivityLogBar expanded={logExpanded} onToggle={toggleLog} />
+        <ErrorBoundary>
+          <ActivityLogBar expanded={logExpanded} onToggle={toggleLog} />
+        </ErrorBoundary>
       </div>
     </TargetProvider>
   );
