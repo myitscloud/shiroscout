@@ -68,12 +68,10 @@ export function useSortable<T extends object>(
         return compareFn(a, b, sortBy, sortDir);
       }
 
-      const aVal = (
-        a as Record<string, string | number | boolean | null | undefined>
-      )[sortBy];
-      const bVal = (
-        b as Record<string, string | number | boolean | null | undefined>
-      )[sortBy];
+          const aVal = (a as unknown as Record<string, unknown>)[sortBy] as
+        string | number | boolean | null | undefined;
+      const bVal = (b as unknown as Record<string, unknown>)[sortBy] as
+        string | number | boolean | null | undefined;
 
       // Handle null/undefined — push to end regardless of direction
       if (aVal == null && bVal == null) {

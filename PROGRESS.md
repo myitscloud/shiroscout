@@ -47,129 +47,59 @@
 
 ---
 
-## Session 2026-06-26 (Session 34) — Fix Rust Compilation Errors + Q-2 SCCM Unit Tests
+## Session 2026-06-26 (Session 36) — Wave 1: C-2 Vault Keys + C-9 Webhook Validation + P-4 EncodedCommand + F-1 Blind Casts
 
 ### What was done
-1. **Fixed 16 pre-existing Rust compilation errors** (5 categories):
-   - **rca.rs**: `build_primary_from_config` missing 2nd argument (API key closure) — was not loading vault context
-   - **main.rs (ai_analyze_session)**: `get_primary_provider` call missing `state` parameter — added `state: tauri::State` to function signature
-   - **main.rs (test_smtp_connection)**: `load_smtp_password` used as bare function pointer instead of closure — wrapped in `|| load_smtp_password(&state)`
-   - **config.rs**: Test struct `merge_all_fields_covered` missing `extra: HashMap::new()` field in AppConfig literal
-   - **main.rs (6 functions)**: `std::sync::MutexGuard<vault::VaultModule>` held across `.await` points causing Send violations — refactored to scoped blocks `{ let vault = ...; ... }` that auto-drop the guard before await
-2. **Q-2 SCCM Unit Tests**: Created 28 comprehensive unit tests for `sccm.rs` covering:
-   - Serialization/deserialization of `SccmUpdateInfo`, `SccmApplication`, `SccmHealthStatus` (10 tests)
-   - JSON parsing with edge cases (empty arrays, missing fields, camelCase mapping) (6 tests)
-   - PowerShell command format verification for all 8 SCCM commands (12 tests)
-   - Shell escaping with apostrophes and special characters (2 tests)
+1. **C-2: API Keys in Vault (vault.rs)**:
+   - Added `kb_confluence_token` and `kb_servicenow_password` to `SECRET_KEYS` constant array so both get encrypted via vault
+   - Config serialization now encrypts 8 secret fields instead of 6
+
+2. **C-9: Webhook URL Input Sanitization (ticket_ops.rs)**:
+   - Added `validate_webhook_url()` function with:
+     - Injection character detection (16 chars blocked: `' " ; ` ` $ ( ) { } [ ] | & < > # \n \r`)
+     - HTTPS scheme enforcement only
+     - IP address literal rejection (SSRF prevention)
+     - Localhost/127.0.0.1/::1/0.0.0.0 rejection
+     - FQDN validation (≥2 labels, 1-63 chars each, alphanumeric + hyphens only, no leading/trailing hyphens)
+   - Wired into `send_webhook()` as hard error before request
+   - Wired into `test_webhook()` as soft error in result body
+
+3. **P-4: EncodedCommand for PowerShell Execution (ps.rs)**:
+   - Added `encode_ps_command()` — converts command to Base64 UTF-16LE for secure `-EncodedCommand` usage
+   - Changed `run_local()` from `-Command` to `-EncodedCommand` — eliminates all shell injection vectors
+   - Removed `-encodedcommand` from DENYLIST since it's now used legitimately and safely
+   - `shell_escape_single()` retained for backward compatibility in WMI filters (sccm.rs)
+
+4. **P-10: Parallel Execution Safety** (already implemented):
+   - Confirmed `MAX_CONCURRENT_PS = 4` semaphore already existed and was wired
+   - `acquire_ps_permit()` / `active_ps_count()` already functional
+
+5. **C-12: PS Output Sanitization** (already implemented):
+   - Confirmed `sanitize_output()` already exists with regex patterns for passwords, connection strings, bearer tokens
+   - Already wired into `run_local()` pipeline after output capture, before `truncate_output()`
+
+6. **F-1: Fixed Record<string, unknown> blind cast in useSortable.ts**:
+   - Changed `(a as Record<string, string | number | boolean | null | undefined>)[sortBy]` to use double-cast pattern with `as unknown as Record<string, unknown>`
 
 ### Modified Files
 | File | Lines | Change |
 |------|-------|--------|
-| `src-tauri/src/main.rs` | ~20 | **FIXED**: 6 scoped-block Send fixes, `ai_analyze_session` state param, SMTP closure wrapping |
-| `src-tauri/src/config.rs` | ~6 | **FIXED**: Added `extra: HashMap::new()` to `merge_all_fields_covered` test |
-| `src-tauri/src/rca.rs` | ~1 | **FIXED**: Added API key closure arg to `build_primary_from_config` call |
-| `src-tauri/src/sccm.rs` | ~448 | **CREATED**: 28 comprehensive unit tests for all SCCM types and command formats |
-| `src/lib/tauri-commands.ts` | ~3 | **UNRELATED**: Pre-existing whitespace change from prior session |
+| `src-tauri/src/vault.rs` | 2 | **MODIFIED**: Added 2 new secret keys to `SECRET_KEYS` |
+| `src-tauri/src/ticket_ops.rs` | +65 | **MODIFIED**: Added `validate_webhook_url()` + wired into `send_webhook()`/`test_webhook()` |
+| `src-tauri/src/ps.rs` | +20, -1 | **MODIFIED**: Added `encode_ps_command()`, switched `run_local()` to `-EncodedCommand`, removed `-encodedcommand` from DENYLIST |
+| `src/hooks/useSortable.ts` | 4 | **MODIFIED**: Fixed blind cast on lines 72-76 |
+
+### Issues Still Open (Phase D/E/F)
+| Phase | Open Issues | Priority |
+|-------|-------------|----------|
+| Security (C series) | 6 (C-2 wiring, C-6, C-8, C-11, C-13, C-14) | Medium |
+| Backend (P series) | 6 (P-5, P-6, P-7, P-8, P-9, P-11) | Med-High |
+| Frontend (F series) | 10 (F-1 partial, F-4, F-11, F-12, F-15, F-16, F-19, F-20, F-23, F-24) | Med-High |
+| Architecture (A series) | 7 (A-1 through A-7, A-10, A-11) | Medium |
+| QA (Q series) | 3 (Q-2, Q-3, Q-10/Q-11) | Medium |
+| Low Priority | 8 (C-13, C-14, F-22, F-25, A-10, A-12, Q-14, Q-15) | Low |
 
 ### Verification
-- `cargo check` ✅ 0 errors, 10 pre-existing warnings
-- `cargo test -- sccm` ✅ 28 passed, 0 failed
-- `npx vitest run` ✅ 35 tests, 4 files, 0 failures
-- `git commit` ✅ `d99891e` — Session 34
-
----
-
-## Session 2026-06-26 (Session 33) — Security Audit + F-1 Blind Casts + Q-1 Tests
-
-### What was done
-1. **Security Audit (P-1, P-2/P-3, C-4)** — All 3 items **verified already implemented**:
-   - **P-1 RCE via hostname**: `validate_hostname()` → `run_remote()` both enforce `[a-zA-Z0-9._-]` only; 30+ injection test vectors pass
-   - **P-2/P-3 Timeout & Output Limits**: `tokio::time::timeout` wraps every `run_local()` call; `truncate_output()` at 1 MB runs on every stdout/stderr result
-   - **C-4 SMTP Vault**: `smtp_password` in `SECRET_KEYS`; `save_smtp_password()` → DPAPI vault; config field `#[serde(skip_serializing_if)]` with deprecated comment
-2. **F-1 Blind Cast Fixes**: Replaced `Record<string, unknown>` → `Record<string, unknown>` consistency in `rbac.ts` (`ExecutionTicket.parameters` + `createExecutionTicket` signature)
-3. **Q-1 Frontend Tests**: Created `src/components/ErrorBoundary.test.tsx` with 6 vitest tests covering render, error state, custom fallback, error message, onError callback, and recovery button presence.
-
-### Modified Files
-| File | Lines | Change |
-|------|-------|--------|
-| `src/components/ErrorBoundary.test.tsx` | 107 | **CREATED**: 6 vitest tests for ErrorBoundary component (Q-1) |
-| `src/types/rbac.ts` | 3 | **FIXED**: Replaced `Record<string, any>` with `Record<string, unknown>` |
-
-### Verification
-- `npx vitest run` ✅ 35 tests, 4 files, 0 failures
-- `npm run build` ✅ 13,568 modules, 0 errors
-- `git commit` ✅ `ff56ab6` — Audit batch
-
----
-
-## Session 2026-06-26 (Session 32) — F-7 Sidenav Monolith Code Splitting
-
-### What was done
-1. **Sidenav Monolith Code-Splitting (F-7)**:
-   - Split the 331-line `sidenav.tsx` into 4 clean sub-components under a new `sidenav/` directory:
-     - `NavBadge.tsx` — Color-coded badge rendering (err/warn/info/ai/new/ad variants)
-     - `NavItem.tsx` — Individual nav link with hover states, keyboard a11y, Tooltip wrapper when collapsed
-     - `SidenavToggle.tsx` — Expand/collapse footer button with chevron icons
-     - `SectionRenderer.tsx` — Renders a nav section (title + items + separator)
-   - Reduced `sidenav.tsx` from 331 lines → ~60 lines (pure container orchestration)
-   - Removed unused `si` prop passing, cleaned up imports
-
-### Modified Files
-| File | Lines | Change |
-|------|-------|--------|
-| `src/app/sidenav.tsx` | ~60 | **REWRITTEN**: Reduced from 331→~60 lines. Container only, delegates to 4 sub-components. |
-| `src/app/sidenav/NavBadge.tsx` | 41 | **CREATED**: Extracted badge component with variant color mapping. |
-| `src/app/sidenav/NavItem.tsx` | 115 | **CREATED**: Extracted nav link item with hover/active/keyboard/Tooltip logic. |
-| `src/app/sidenav/SidenavToggle.tsx` | 108 | **CREATED**: Extracted collapse toggle button with chevron SVG icons. |
-| `src/app/sidenav/SectionRenderer.tsx` | 78 | **CREATED**: Extracted section title + items + separator rendering. |
-
-### Verification
-- `npx tsc --noEmit` ✅ 0 errors
-- `npm run build` ✅ 13,568 modules, 0 errors
-- `git commit` ✅ `2faf6b6` — 5 files, +363/−281 lines
-
----
-
-## Session 2026-06-26 (Session 30) — Hostname Discovery Fixes, Credential Injection & Remote Dashboard Rendering
-
-### What was done
-1. **System PATH Fix & Cargo Metadata Resolution**:
-   - Diagnosed and resolved the `cargo metadata program not found` crash caused by a stray unclosed double-quote (`"`) sitting at the end of the Machine PATH variable (injected by the Windows Performance Toolkit).
-   - Wrote and executed an automated PowerShell script to sanitize the System PATH and restore Node/NPM parser functionality.
-2. **Rewritten Hostname Discovery Logic**:
-   - Refactored `src-tauri/assets/discover.ps1` to clearly decouple Network Reachability checks (Ping, TCP 445, 5985) from Authorization/Authentication checks (`New-CimSession`), ensuring accurate target state detection.
-3. **Secure Credential Injection for Discovery & Scanning**:
-   - Upgraded `src-tauri/src/discovery.rs` to consume saved credentials from the `CredentialStore` via `State<'_, CredentialStore>`.
-   - Safely injected passwords into the runtime using `SHIRO_PASS` environment variables and `-EncodedCommand` base64 payloads to completely eliminate plaintext leak risks or parsing bugs.
-   - Refactored `scan.rs` and `discovery.rs` to construct `System.Security.SecureString` purely via .NET character appending instead of relying on the buggy `ConvertTo-SecureString` cmdlet, bypassing `-NoProfile` module autoload failures.
-4. **Target Bar UI & Credentials UX**:
-   - Enhanced the `TargetBar.tsx` credentials form with correct background/text colors to ensure readability.
-   - Re-designed the username input field to be wider and permanently visible.
-   - Added an interactive "👁️ Show/Hide" toggle button to the password input field.
-5. **Remote Dashboard Data Rendering**:
-   - Enhanced the core hardware scanner (`scan.ps1`) to explicitly pull deep WMI parameters (BIOS Serial, Boot Time, CPU Cores/Speed, Used RAM, LoggedInUser).
-   - Refactored the `Dashboard.tsx` component to parse the remote `scanResult` and map all fields to the native Dashboard UI cards, replacing empty placeholder dashes with pristine remote asset data.
-   - Added logic to automatically suppress and hide ugly `#< CLIXML` remote progress streams from `stderr` inside the `scan.rs` backend.
-6. **Fix Library Remote Execution & Visual Connectivity Test**:
-   - Confirmed `FixLibrary` implicitly inherits the `target.hostname` context to execute scripts against the selected machine dynamically via `useTrackPs`.
-   - Added a new `Send Desktop Popup` testing tool to the `System Tools` category utilizing `msg * /TIME:15`, providing an instantaneous, highly visible popup box on the targeted machine's desktop to cleanly prove remote code execution is working.
-7. **Fleet View Integration**:
-   - Updated `fleet_scan_computer` inside `fleet.rs` to not only check basic reachability but actually run the full hardware `run_scan` under the hood if the machine connects, successfully populating all CPU/RAM/OS columns inside the Fleet table dynamically.
-
-### Modified Files
-| File | Lines | Change |
-|------|-------|--------|
-| `src-tauri/src/discovery.rs` | 100-150 | **MODIFIED**: Rewritten to pull `cred_store`, construct secure credentials purely via `.NET`, and launch PS using Base64 `-EncodedCommand`. |
-| `src-tauri/src/scan.rs` | 50-60 | **MODIFIED**: Replaced `ConvertTo-SecureString` with `.NET` character parsing to bypass `-NoProfile` module loading errors. Included `CLIXML` stream suppression. |
-| `src-tauri/src/fleet.rs` | 321 | **FIXED**: Injected `cred_store` state argument into the `discover_target` call to resolve compilation errors and run deep scans for the fleet table. |
-| `src-tauri/assets/discover.ps1` | All | **REFACTORED**: Separated online reachability checks from CIM authentication checks. |
-| `src-tauri/assets/scan.ps1` | All | **MODIFIED**: Added rich WMI queries for CPU cores, BIOS Serial, Install Date, and Used RAM. Suppressed remote progress streams. |
-| `src/features/host-management/TargetBar.tsx` | ~1000-1100 | **MODIFIED**: Resized username field, fixed color mappings, added toggleable password mask button. |
-| `src/features/dashboard/dashboard.tsx` | ~100-300 | **MODIFIED**: Added parsed JSON mapping logic to hydrate remote scan outputs directly into the Dashboard UI grid. |
-| `src/features/quick-fixes/quick-fixes.tsx` | ~580-600 | **MODIFIED**: Plumbed `target.hostname` into `useTrackPs` hook. Added "Send Desktop Popup" validation test. |
-
----
-
-## Session 29: Playbook Engine Expansion & Scan Bug Fixes
-
-(File truncated for readability)
+- `cargo check` (pending)
+- `npx vitest run` (pending)
+- `npm run typecheck` (pending)

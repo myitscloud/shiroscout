@@ -1,4 +1,4 @@
-﻿// src-tauri/src/vault.rs
+// src-tauri/src/vault.rs
 // Credential Vault â€” Application Master Password + AES-256-GCM + Windows DPAPI.
 //
 // Flow:
@@ -44,6 +44,8 @@ pub const SECRET_KEYS: &[&str] = &[
     "jira_token",
     "cmdb_api_token",
     "cmdb_password",
+    "kb_confluence_token",
+    "kb_servicenow_password",
 ];
 
 // â”€â”€â”€ Vault State Machine â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

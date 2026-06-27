@@ -1,0 +1,1 @@
+export { EscalationBoard } from './EscalationBoard';

@@ -83,6 +83,70 @@ fn jira_base(url: &str) -> String {
     url.trim_end_matches('/').to_string()
 }
 
+// ─── Webhook URL Validation ─────────────────────────────────────
+
+/// Validate a webhook URL for security using string parsing (no `url` crate dependency).
+/// Checks:
+/// - Scheme must be https:// only
+/// - No injection characters
+/// - No IP address literals (SSRF prevention)
+/// - Must be a valid FQDN hostname
+/// - No localhost or single-label hostnames
+fn validate_webhook_url(raw_url: &str) -> Result<(), String> {
+    // Check for injection characters
+    let injection_chars = ['\'', '"', ';', '`', '$', '(', ')', '{', '}', '[', ']', '|', '&', '<', '>', '#', '\n', '\r'];
+    if let Some(pos) = raw_url.find(&injection_chars[..]) {
+        let bad_char = raw_url[pos..].chars().next().unwrap_or('?');
+        return Err(format!("Webhook URL contains forbidden character '{}' at position {}", bad_char, pos));
+    }
+
+    // Extract scheme
+    let url_trimmed = raw_url.trim();
+    if !url_trimmed.starts_with("https://") {
+        return Err("Webhook URL must use https:// scheme".to_string());
+    }
+
+    // Extract host from https://host/path
+    let after_scheme = &url_trimmed["https://".len()..];
+    let host = after_scheme.split(&['/', ':', '?'][..]).next()
+        .ok_or_else(|| "Webhook URL has no host".to_string())?;
+
+    if host.is_empty() {
+        return Err("Webhook URL has no host".to_string());
+    }
+
+    // Reject IP address literals (SSRF prevention)
+    // Simple check: if host consists only of digits and dots, it's an IPv4 literal
+    if host.chars().filter(|&c| c != '.').all(|c| c.is_ascii_digit()) && host.contains('.') {
+        return Err("Webhook URL must use a domain name, not an IP address".to_string());
+    }
+
+    // Reject localhost variants
+    let host_lower = host.to_lowercase();
+    if host_lower == "localhost" || host_lower == "127.0.0.1" || host_lower == "::1" || host_lower == "0.0.0.0" {
+        return Err("Webhook URL must not point to localhost".to_string());
+    }
+
+    // Validate FQDN: at least two labels, each 1-63 chars
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.len() < 2 {
+        return Err("Webhook URL hostname must be a fully qualified domain name (e.g., hooks.example.com)".to_string());
+    }
+    for label in &labels {
+        if label.is_empty() || label.len() > 63 {
+            return Err(format!("Invalid hostname label '{}': must be 1-63 characters", label));
+        }
+        if !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            return Err(format!("Invalid hostname label '{}': only alphanumeric and hyphens allowed", label));
+        }
+        if label.starts_with('-') || label.ends_with('-') {
+            return Err(format!("Invalid hostname label '{}': cannot start or end with hyphen", label));
+        }
+    }
+
+    Ok(())
+}
+
 // ─── Tauri Commands ─────────────────────────────────────────────
 
 /// Search tickets across ServiceNow or Jira.
@@ -472,6 +536,9 @@ pub async fn send_webhook(
         return Err("Webhook is disabled".to_string());
     }
 
+    // Validate webhook URL before sending
+    validate_webhook_url(&webhook.url)?;
+
     let client = build_client()?;
     let mut request = match webhook.method.to_uppercase().as_str() {
         "GET" => client.get(&webhook.url),
@@ -513,6 +580,16 @@ pub async fn send_webhook(
 pub async fn test_webhook(
     webhook: CustomWebhook,
 ) -> Result<CustomWebhookTestResult, String> {
+    // Validate webhook URL before testing
+    if let Err(e) = validate_webhook_url(&webhook.url) {
+        return Ok(CustomWebhookTestResult {
+            success: false,
+            status_code: 0,
+            body: String::new(),
+            error: Some(e),
+        });
+    }
+
     let sample_payload = serde_json::json!({
         "test": true,
         "timestamp": chrono::Utc::now().to_rfc3339(),

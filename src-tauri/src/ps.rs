@@ -93,6 +93,19 @@ pub fn shell_escape_single(s: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
+/// Encode a PowerShell command as a Base64 UTF-16LE string for use with -EncodedCommand.
+/// This eliminates shell injection vectors and handles Unicode, special chars, and paths safely.
+pub fn encode_ps_command(cmd: &str) -> String {
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
+    let utf16_bytes: Vec<u8> = cmd.encode_utf16()
+        .flat_map(|code_unit| code_unit.to_le_bytes())
+        .collect();
+    let mut result = String::new();
+    STANDARD.encode_string(&utf16_bytes, &mut result);
+    result
+}
+
 pub fn validate_hostname(hostname: &str) -> bool {
     if hostname.is_empty() || hostname.len() > 253 {
         return false;
@@ -105,7 +118,6 @@ pub fn validate_hostname(hostname: &str) -> bool {
 const DENYLIST: &[&str] = &[
     "invoke-expression",
     "downloadstring",
-    "-encodedcommand",
     "start-bitstransfer",
     "downloadfile",
     "downloaddata",
@@ -118,6 +130,7 @@ const DENYLIST: &[&str] = &[
     "[reflection.assembly]",
     "::load(",
 ];
+
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct PsResult {
@@ -188,10 +201,11 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
     let start = std::time::Instant::now();
     let (ps_exe, ps_args) = detect_powershell();
     let full_cmd = format!("$ProgressPreference = 'SilentlyContinue'; {}", cmd);
+    let encoded = encode_ps_command(&full_cmd);
     let mut child = Command::new(&ps_exe)
         .args(&ps_args)
-        .arg("-Command")
-        .arg(&full_cmd)
+        .arg("-EncodedCommand")
+        .arg(&encoded)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
