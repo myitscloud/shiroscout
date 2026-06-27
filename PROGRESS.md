@@ -320,3 +320,29 @@ After thorough codebase inspection, many items marked as "not done" in FEATURES.
 - Code reviewed for correctness
 - TypeScript pending (long compile)
 
+- TypeScript pending (long compile)
+
+---
+
+## Session 2026-06-27 (Session 38e) — Wave 4: F-19 Search/Filter + F-20 Column Sort
+
+### What was done
+
+1. **F-19: Created reusable `SearchFilterBar` component** — Memoized search input with clear button, optional filter children slot, and item count badge
+2. **F-20: Created reusable `SortableHeader` component** — Memoized column header with sort indicators, WAI-ARIA aria-sort, color-coded active state
+3. **Startup page enhanced**: Integrated `useSortable` for multi-column sort on name/publisher/impact/location/user/status, replaced inline search with SearchFilterBar
+4. **Exported all new components** from `src/components/common/index.ts`
+
+### Modified Files
+| File | Lines | Change |
+|------|-------|--------|
+| `src/components/common/SearchFilterBar.tsx` | 115 | **CREATED**: Reusable search bar with filter slot and count badge |
+| `src/components/common/SortableHeader.tsx` | 72 | **CREATED**: Reusable sortable column header with aria-sort |
+| `src/components/common/index.ts` | +3 | **MODIFIED**: Exported SearchFilterBar, SortableHeader, VirtualizedTable |
+| `src/features/startup/startup.tsx` | +25/-90 | **MODIFIED**: Added useSortable + SortableHeader, replaced inline search |
+
+### Verification
+- Search/filter already present on: Services, Processes, Installed Software, Scheduled Tasks, Startup
+- Column sorting via useSortable already present on: Services, Processes, AD Users, Windows Update, Security Logs, Startup
+- This wave added reusable infrastructure and applied it to the Startup page as reference
+

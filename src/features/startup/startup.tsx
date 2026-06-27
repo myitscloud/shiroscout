@@ -3,6 +3,8 @@ import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { exportToCsv } from "@/lib/export-utils";
 import { runPs } from "@/lib/tauri-commands";
+import { SortableHeader, SearchFilterBar } from "@/components/common";
+import { useSortable } from "@/hooks/useSortable";
 
 type StartupStatus = "Enabled" | "Disabled";
 type Impact = "High" | "Medium" | "Low" | "Not Measured";
@@ -225,19 +227,23 @@ export default function Startup() {
 
   const [search, setSearch] = useState("");
 
+  // F-20: Column sorting via useSortable
+  const { sorted, sortBy, sortDir, toggleSort } = useSortable(entries, "name");
+
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
-    return q
-      ? entries.filter(
+    const list = q
+      ? sorted.filter(
           (e) =>
-            e.name.toLowerCase().includes(q) ||
-            e.publisher.toLowerCase().includes(q) ||
-            e.command.toLowerCase().includes(q) ||
-            e.user.toLowerCase().includes(q) ||
-            e.location.toLowerCase().includes(q)
+            (e.name as string).toLowerCase().includes(q) ||
+            (e.publisher as string).toLowerCase().includes(q) ||
+            (e.command as string).toLowerCase().includes(q) ||
+            (e.user as string).toLowerCase().includes(q) ||
+            (e.location as string).toLowerCase().includes(q)
         )
-      : entries;
-  }, [entries, search]);
+      : sorted;
+    return list;
+  }, [sorted, search]);
 
   const enabledCount = filtered.filter((e) => e.status === "Enabled").length;
   const disabledCount = filtered.filter((e) => e.status === "Disabled").length;
@@ -379,43 +385,12 @@ export default function Startup() {
           alignItems: "center",
         }}
       >
-        <div style={{ position: "relative", flex: 1, maxWidth: 320 }}>
-          <svg
-            fill="none"
-            height="12"
-            stroke={ss.textMuted}
-            strokeWidth="2"
-            style={{
-              position: "absolute",
-              left: 8,
-              top: "50%",
-              transform: "translateY(-50%)",
-              pointerEvents: "none",
-            }}
-            viewBox="0 0 24 24"
-            width="12"
-          >
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" x2="16.65" y1="21" y2="16.65" />
-          </svg>
-          <input
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search programs…"
-            style={{
-              width: "100%",
-              padding: "6px 10px 6px 26px",
-              fontSize: 11,
-              fontFamily: ss.fontUI,
-              background: ss.bgSurface,
-              border: `1px solid ${ss.border}`,
-              borderRadius: 5,
-              color: ss.textPrimary,
-              outline: "none",
-              boxSizing: "border-box",
-            }}
-            value={search}
-          />
-        </div>
+        <SearchFilterBar
+          search={search}
+          onSearchChange={setSearch}
+          placeholder="Search programs…"
+          count={filtered.length}
+        />
         <button
           onClick={() =>
             exportToCsv(
@@ -529,32 +504,14 @@ export default function Startup() {
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr style={{ background: ss.bgRaised }}>
-              <th style={{ width: 28 }} />
-              {[
-                "Program",
-                "Publisher",
-                "Impact",
-                "Location",
-                "User",
-                "Status",
-                "Toggle",
-              ].map((h) => (
-                <th
-                  key={h}
-                  style={{
-                    padding: "7px 10px",
-                    textAlign: "left",
-                    fontSize: 10,
-                    fontWeight: 600,
-                    color: ss.textMuted,
-                    textTransform: "uppercase",
-                    letterSpacing: ".06em",
-                    borderBottom: `1px solid ${ss.border}`,
-                  }}
-                >
-                  {h}
-                </th>
-              ))}
+              <th style={{ width: 28, borderBottom: `1px solid ${ss.border}` }} />
+              <SortableHeader column="name" sortBy={sortBy} sortDir={sortDir} onToggle={toggleSort} label="Program" flex={2} style={{ borderBottom: `1px solid ${ss.border}` }} />
+              <SortableHeader column="publisher" sortBy={sortBy} sortDir={sortDir} onToggle={toggleSort} label="Publisher" flex={2} style={{ borderBottom: `1px solid ${ss.border}` }} />
+              <SortableHeader column="impact" sortBy={sortBy} sortDir={sortDir} onToggle={toggleSort} label="Impact" style={{ borderBottom: `1px solid ${ss.border}` }} />
+              <SortableHeader column="location" sortBy={sortBy} sortDir={sortDir} onToggle={toggleSort} label="Location" style={{ borderBottom: `1px solid ${ss.border}` }} />
+              <SortableHeader column="user" sortBy={sortBy} sortDir={sortDir} onToggle={toggleSort} label="User" style={{ borderBottom: `1px solid ${ss.border}` }} />
+              <SortableHeader column="status" sortBy={sortBy} sortDir={sortDir} onToggle={toggleSort} label="Status" style={{ borderBottom: `1px solid ${ss.border}` }} />
+              <th style={{ padding: "7px 10px", fontSize: 10, fontWeight: 600, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".06em", borderBottom: `1px solid ${ss.border}` }}>Toggle</th>
             </tr>
           </thead>
           <tbody>

@@ -10,3 +10,6 @@ export {
   TableSkeleton,
 } from "./LoadingSkeleton";
 export { withErrorBoundary } from "./withErrorBoundary";
+export { SearchFilterBar } from "./SearchFilterBar";
+export { SortableHeader } from "./SortableHeader";
+export { VirtualizedTable } from "./VirtualizedTable";
