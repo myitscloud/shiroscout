@@ -125,3 +125,6 @@ export function useToast(): ToastContextValue {
   }
   return ctx;
 }
+
+// Alias for barrel export compatibility
+export const useToastContext = useToast;

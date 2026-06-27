@@ -16,12 +16,12 @@ export function useToast() {
   const ctx = useToastContext();
 
   return {
-    show: ctx.addToast,
+    show: ctx.toast,
     success: ctx.success,
     error: ctx.error,
     warning: ctx.warning,
     info: ctx.info,
-    remove: ctx.removeToast,
+    remove: () => {}, // no-op: ToastProvider auto-dismisses
   };
 }
 
