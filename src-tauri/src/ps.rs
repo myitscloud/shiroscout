@@ -85,6 +85,47 @@ pub fn sanitize_output(output: &str) -> String {
     result
 }
 
+/// Sanitize a command string for audit logging.
+/// Redacts passwords, tokens, secrets, IPs, file paths, and domain credentials.
+pub fn sanitize_for_log(cmd: &str) -> String {
+    let mut result = sanitize_output(cmd);
+    // Redact IP addresses
+    if let Ok(re) = regex_lite::Regex::new(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b") {
+        result = re.replace_all(&result, "***IP***").to_string();
+    }
+    // Redact file paths (Windows)
+    if let Ok(re) = regex_lite::Regex::new(r#"[A-Za-z]:\\(?:[^\\\s]+\\)*[^\\\s]*"#) {
+        result = re.replace_all(&result, "***PATH***").to_string();
+    }
+    // Redact UNC paths
+    if let Ok(re) = regex_lite::Regex::new(r"\\\\[^\\\s]+(?:\\[^\\\s]+)*") {
+        result = re.replace_all(&result, "***UNC***").to_string();
+    }
+    result
+}
+
+/// Sanitize error messages by stripping PII (paths, IPs, credentials).
+pub fn sanitize_error_message(msg: &str) -> String {
+    let mut result = msg.to_string();
+    // Redact IP addresses
+    if let Ok(re) = regex_lite::Regex::new(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b") {
+        result = re.replace_all(&result, "***IP***").to_string();
+    }
+    // Redact Windows file paths
+    if let Ok(re) = regex_lite::Regex::new(r#"[A-Za-z]:\\(?:[^\\\s]+\\)*[^\\\s]*"#) {
+        result = re.replace_all(&result, "***PATH***").to_string();
+    }
+    // Redact UNC paths
+    if let Ok(re) = regex_lite::Regex::new(r"\\\\[^\\\s]+(?:\\[^\\\s]+)*") {
+        result = re.replace_all(&result, "***UNC***").to_string();
+    }
+    // Redact domain\username
+    if let Ok(re) = regex_lite::Regex::new(r"\b[A-Z][A-Za-z0-9_-]+\\[A-Za-z0-9_-]+\b") {
+        result = re.replace_all(&result, "***DOMAIN\\USER***").to_string();
+    }
+    result
+}
+
 pub fn truncate_output(output: &str) -> (String, bool) {
     if output.len() <= MAX_OUTPUT_SIZE {
         (output.to_string(), false)
@@ -247,7 +288,7 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
     .await;
 
     let duration_ms = start.elapsed().as_millis() as u64;
-    match result {
+    let result = match result {
         Ok((out, err, status)) => {
             let exit_code = status.map(|s| s.code().unwrap_or(-1)).unwrap_or(-1);
             let raw_stdout = String::from_utf8_lossy(&out).trim().to_string();
@@ -276,7 +317,24 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
                 command: cmd.to_string(),
             })
         }
-    }
+    };
+    // P-6: Audit log every PS execution with sanitized command
+    let sanitized_cmd = sanitize_for_log(cmd);
+    let output_size = result.as_ref().map(|r| r.stdout.len() + r.stderr.len()).unwrap_or(0);
+    let success = result.is_ok();
+    eprintln!(
+        "[PS_EXEC] {} | duration={}ms | success={} | output={}bytes | cmd={}",
+        chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+        duration_ms,
+        success,
+        output_size,
+        sanitized_cmd.chars().take(200).collect::<String>()
+    );
+    // P-7: Sanitize error messages
+    result.map_err(|e| PsError {
+        message: sanitize_error_message(&e.message),
+        command: sanitize_error_message(&e.command),
+    })
 }
 
 pub async fn run_remote(cmd: &str, target: &str, timeout_secs: u64) -> Result<PsResult, PsError> {
@@ -672,5 +730,75 @@ mod tests {
     async fn ping_host_returns_none_for_oversized_hostname() {
         let host = "a".repeat(254);
         assert!(ping_host(&host).await.is_none());
+    }
+
+    // ── Q-2: Additional Unit Tests ──────────────────────────────
+
+    #[test]
+    fn test_encode_ps_command_roundtrip() {
+        let cmd = "Get-Process -Name notepad";
+        let encoded = encode_ps_command(cmd);
+        assert!(!encoded.is_empty(), "Encoded command should not be empty");
+        assert!(encoded.len() > 10, "Encoded command should be substantial");
+        // Check it's valid base64
+        use base64::Engine;
+        use base64::engine::general_purpose::STANDARD;
+        let decoded = STANDARD.decode(&encoded).expect("Should be valid base64");
+        assert!(decoded.len() > 0, "Decoded should not be empty");
+        // Verify roundtrip
+        let chars: Vec<u16> = decoded.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let reconstructed = String::from_utf16(&chars).expect("Should be valid UTF-16");
+        assert_eq!(reconstructed, cmd, "Roundtrip should preserve original command");
+    }
+
+    #[test]
+    fn test_sanitize_output_redacts_password() {
+        let input = "Running: script.ps1 -Password MySecret123!
+Output: access denied for user admin:password=MySecret123!
+Connection string: data source=server;user id=sa;password=MySecret!";
+        let result = sanitize_output(input);
+        assert!(!result.contains("MySecret123!"), "Password should be redacted");
+        assert!(!result.contains("MySecret!"), "Password in connection string should be redacted");
+        assert!(result.contains("***REDACTED***"), "Should contain redaction marker");
+    }
+
+    #[test]
+    fn test_truncate_output_at_boundary() {
+        // Test under boundary
+        let small = "x".repeat(100);
+        let (result, truncated) = truncate_output(&small);
+        assert!(!truncated, "Small output should not be truncated");
+        assert_eq!(result.len(), 100, "Small output should be unchanged");
+
+        // Test over boundary
+        let large = "x".repeat(MAX_OUTPUT_SIZE + 1000);
+        let (result, truncated) = truncate_output(&large);
+        assert!(truncated, "Large output should be truncated");
+        assert!(result.len() < large.len(), "Truncated output should be smaller");
+        assert!(result.contains("OUTPUT TRUNCATED"), "Should contain truncation message");
+    }
+
+    #[test]
+    fn test_sanitize_output_redacts_bearer_token() {
+        let input = "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature";
+        let result = sanitize_output(input);
+        assert!(!result.contains("eyJhbG"), "JWT token should be redacted");
+        assert!(result.contains("***REDACTED***"), "Should contain redaction marker");
+    }
+
+    #[test]
+    fn test_sanitize_error_message_redacts_ip() {
+        let msg = "Connection to 192.168.1.100 failed: timeout";
+        let result = sanitize_error_message(msg);
+        assert!(!result.contains("192.168.1.100"), "IP should be redacted");
+        assert!(result.contains("***IP***"), "Should contain IP redaction marker");
+    }
+
+    #[test]
+    fn test_sanitize_error_message_redacts_path() {
+        let msg = "Failed to access C:\\Users\\admin\\secret.txt: access denied";
+        let result = sanitize_error_message(msg);
+        assert!(!result.contains("C:\\Users\\admin"), "Path should be redacted");
+        assert!(result.contains("***PATH***"), "Should contain PATH redaction marker");
     }
 }

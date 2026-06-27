@@ -1,116 +1,127 @@
-import React, {
+// src/components/notifications/ToastProvider.tsx
+// Simple toast notification system with auto-dismiss
+import {
   createContext,
-  type ReactNode,
   useCallback,
   useContext,
   useState,
+  useEffect,
+  useRef,
+  type ReactNode,
 } from "react";
-import { ToastContainer } from "./ToastContainer";
 
-export type ToastSeverity = "success" | "error" | "warning" | "info";
+type ToastType = "success" | "error" | "info" | "warning";
 
-export interface Toast {
-  action?: {
-    label: string;
-    onClick: () => void;
-  };
-  duration?: number;
-  id: string;
+interface Toast {
+  id: number;
   message: string;
-  severity: ToastSeverity;
+  type: ToastType;
+  exiting?: boolean;
 }
 
 interface ToastContextValue {
-  addToast: (toast: Omit<Toast, "id">) => string;
-  error: (message: string, duration?: number) => string;
-  info: (message: string, duration?: number) => string;
-  removeToast: (id: string) => void;
-  success: (message: string, duration?: number) => string;
-  toasts: Toast[];
-  warning: (message: string, duration?: number) => string;
+  toast: (message: string, type?: ToastType) => void;
+  success: (message: string) => void;
+  error: (message: string) => void;
+  info: (message: string) => void;
+  warning: (message: string) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
-let toastCounter = 0;
+let nextId = 0;
 
-function generateId(): string {
-  toastCounter += 1;
-  return `toast-${toastCounter}-${Date.now()}`;
-}
-
-interface ToastProviderProps {
-  children: ReactNode;
-  maxToasts?: number;
-}
-
-export function ToastProvider({
-  children,
-  maxToasts = 5,
-}: ToastProviderProps): React.ReactElement {
+export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const timersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
-  const removeToast = useCallback((id: string): void => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+  const removeToast = useCallback((id: number) => {
+    setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, exiting: true } : t)));
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 300);
   }, []);
 
   const addToast = useCallback(
-    (toast: Omit<Toast, "id">): string => {
-      const id = generateId();
-      const newToast: Toast = { ...toast, id };
-      setToasts((prev) => {
-        const updated = [...prev, newToast];
-        // Enforce max toasts - remove oldest
-        if (updated.length > maxToasts) {
-          return updated.slice(updated.length - maxToasts);
-        }
-        return updated;
-      });
-      return id;
+    (message: string, type: ToastType = "info") => {
+      const id = nextId++;
+      setToasts((prev) => [...prev, { id, message, type }]);
+      const timer = setTimeout(() => removeToast(id), 4000);
+      timersRef.current.set(id, timer);
     },
-    [maxToasts]
+    [removeToast]
   );
 
-  const success = useCallback(
-    (message: string, duration = 4000): string =>
-      addToast({ message, severity: "success", duration }),
-    [addToast]
-  );
+  // Cleanup timers on unmount
+  useEffect(() => {
+    return () => {
+      timersRef.current.forEach((timer) => clearTimeout(timer));
+    };
+  }, []);
 
-  const error = useCallback(
-    (message: string, duration = 6000): string =>
-      addToast({ message, severity: "error", duration }),
-    [addToast]
-  );
+  const value: ToastContextValue = {
+    toast: addToast,
+    success: (msg: string) => addToast(msg, "success"),
+    error: (msg: string) => addToast(msg, "error"),
+    info: (msg: string) => addToast(msg, "info"),
+    warning: (msg: string) => addToast(msg, "warning"),
+  };
 
-  const warning = useCallback(
-    (message: string, duration = 5000): string =>
-      addToast({ message, severity: "warning", duration }),
-    [addToast]
-  );
-
-  const info = useCallback(
-    (message: string, duration = 4000): string =>
-      addToast({ message, severity: "info", duration }),
-    [addToast]
-  );
+  const colorMap: Record<ToastType, string> = {
+    success: "#22c55e",
+    error: "#ef4444",
+    info: "#3b82f6",
+    warning: "#f59e0b",
+  };
 
   return (
-    <ToastContext.Provider
-      value={{ toasts, addToast, removeToast, success, error, warning, info }}
-    >
+    <ToastContext.Provider value={value}>
       {children}
-      <ToastContainer onRemove={removeToast} toasts={toasts} />
+      <div
+        style={{
+          position: "fixed",
+          top: 16,
+          right: 16,
+          zIndex: 9999,
+          display: "flex",
+          flexDirection: "column",
+          gap: 8,
+          pointerEvents: "none",
+        }}
+      >
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            onClick={() => removeToast(t.id)}
+            style={{
+              pointerEvents: "auto",
+              cursor: "pointer",
+              background: colorMap[t.type],
+              color: "#fff",
+              padding: "12px 20px",
+              borderRadius: 8,
+              fontSize: 14,
+              fontWeight: 500,
+              boxShadow: "0 4px 12px rgba(0,0,0,0.25)",
+              maxWidth: 380,
+              wordBreak: "break-word",
+              opacity: t.exiting ? 0 : 1,
+              transform: t.exiting ? "translateX(100%)" : "translateX(0)",
+              transition: "all 0.3s ease",
+            }}
+          >
+            {t.message}
+          </div>
+        ))}
+      </div>
     </ToastContext.Provider>
   );
 }
 
-export function useToastContext(): ToastContextValue {
-  const context = useContext(ToastContext);
-  if (!context) {
-    throw new Error("useToastContext must be used within a ToastProvider");
+export function useToast(): ToastContextValue {
+  const ctx = useContext(ToastContext);
+  if (!ctx) {
+    throw new Error("useToast must be used within a ToastProvider");
   }
-  return context;
+  return ctx;
 }
-
-export default ToastProvider;
