@@ -2033,10 +2033,33 @@ async fn save_config(state: tauri::State<'_, AppState>, config: config::AppConfi
     let config_path = data_dir.join("config.json");
 
     // Fix: load existing config first, then merge the incoming (possibly partial) config on top.
-    // This prevents None fields in the incoming payload from silently wiping saved values (issue #24).
     let existing = load_config_from_path(&config_path).await?;
     let merged = existing.merge(config);
 
+    // C-2: If vault is unlocked, encrypt secrets before writing to disk
+    if let Ok(mut vault_lock) = state.vault.try_lock() {
+        if vault_lock.is_unlocked() {
+            let mut config_value: serde_json::Value = serde_json::to_value(&merged)
+                .map_err(|e| e.to_string())?;
+            for key in vault::SECRET_KEYS {
+                if let Some(val) = config_value.get(*key) {
+                    if let Some(s) = val.as_str() {
+                        if !s.is_empty() && !s.starts_with('{') {
+                            vault_lock.add_secret(key, s, &mut config_value)?;
+                        }
+                    }
+                }
+            }
+            let json = serde_json::to_string_pretty(&config_value)
+                .map_err(|e| e.to_string())?;
+            tokio::fs::write(&config_path, json)
+                .await
+                .map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+    }
+
+    // Fall through to plaintext save if vault not unlocked
     let json = serde_json::to_string_pretty(&merged).map_err(|e| e.to_string())?;
     tokio::fs::write(&config_path, json)
         .await
