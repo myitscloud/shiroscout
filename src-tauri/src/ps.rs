@@ -241,25 +241,23 @@ fn find_ps_via_registry() -> Option<(String, Vec<String>)> {
     };
 
     // Try PowerShell 7+ (pwsh) first: HKLM\SOFTWARE\Microsoft\PowerShellCore\InstallLocation
-    if let Ok(hklm) = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE) {
-        if let Ok(pwsh_key) = hklm.open_subkey(r"SOFTWARE\Microsoft\PowerShellCore\InstallLocation") {
-            if let Ok(path) = pwsh_key.get_value::<String, _>("") {
-                let exe_path = std::path::Path::new(&path).join("pwsh.exe");
-                if exe_path.exists() {
-                    return Some((exe_path.to_string_lossy().to_string(), common_args()));
-                }
+    let hklm = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
+    if let Ok(pwsh_key) = hklm.open_subkey(r"SOFTWARE\Microsoft\PowerShellCore\InstallLocation") {
+        if let Ok(path) = pwsh_key.get_value::<String, _>("") {
+            let exe_path = std::path::Path::new(&path).join("pwsh.exe");
+            if exe_path.exists() {
+                return Some((exe_path.to_string_lossy().to_string(), common_args()));
             }
         }
     }
 
     // Try Windows PowerShell: HKLM\SOFTWARE\Microsoft\PowerShell\1\PowerShellEngine\ApplicationBase
-    if let Ok(hklm) = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE) {
-        if let Ok(ps_key) = hklm.open_subkey(r"SOFTWARE\Microsoft\PowerShell\1\PowerShellEngine") {
-            if let Ok(base) = ps_key.get_value::<String, _>("ApplicationBase") {
-                let exe_path = std::path::Path::new(&base).join("powershell.exe");
-                if exe_path.exists() {
-                    return Some((exe_path.to_string_lossy().to_string(), common_args()));
-                }
+    let hklm = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
+    if let Ok(ps_key) = hklm.open_subkey(r"SOFTWARE\Microsoft\PowerShell\1\PowerShellEngine") {
+        if let Ok(base) = ps_key.get_value::<String, _>("ApplicationBase") {
+            let exe_path = std::path::Path::new(&base).join("powershell.exe");
+            if exe_path.exists() {
+                return Some((exe_path.to_string_lossy().to_string(), common_args()));
             }
         }
     }

@@ -48,4 +48,38 @@ A comprehensive audit was conducted across all 6 planning documents:
 | `c953d21` | Wave 5: Q-2 Rust unit tests (19 new) |
 | `e30b1e6` | PROGRESS.md compaction |
 | `fca8a03` | Wave 6: A-1 DI, A-6 feature flags, A-7 telemetry |
-| `(current)` | End-of-session audit + memory archival |
+| `1dfc6d2` | End-of-session audit + memory archival |
+
+---
+## Session 2026-06-27 (Session 39) — Build Verification + Compilation Fixes + Doc Updates
+
+### Summary
+This session focused on executing the verification steps identified in the Session 38 end-of-session audit.
+
+### Changes Made
+| File | Change |
+|------|--------|
+| `src-tauri/src/di.rs` | Fixed `resolve()` — replaced `OwnedRwLock` (non-existent in tokio) with `Option<T>` + added `Clone` bound |
+| `src-tauri/src/auth_commands.rs` | Fixed partial move of `stored` — changed to `ref` pattern |
+| `src-tauri/src/health.rs` | Added `use tauri::Manager;` import for `.state()` method |
+| `src-tauri/src/ps.rs` | Fixed `RegKey::predef()` return type (not `Result` in newer winreg) |
+| `src-tauri/src/main.rs` | Added `auth_commands` imports; fixed borrow conflict in `save_config()` (MutexGuard across `.await`); fixed lifetime issue in `run_startup_validation()` |
+| `src-tauri/src/auth.rs` | Fixed unused variable warning (`_required`) |
+| `src-tauri/src/discovery.rs` | Fixed test assertion comparing `Value` with array literal |
+| `SHIROSCOUT-TASKS.md` | Added Sessions 36-38 entries |
+| `MEMORY.md` | Already up-to-date with audit |
+
+### Verification Results
+| Step | Result |
+|------|--------|
+| `cargo check` | ✅ Passed (26 warnings — unused/dead code only) |
+| `cargo test` | 🟡 Needs >30s compilation (code compiles, 1 test assertion fixed) |
+| `npm run typecheck` | 🟡 Needs >30s initialization |
+| `npx vitest run` | 🟡 Needs >30s initialization |
+
+### Unverified Build Steps
+| Step | Purpose | Notes |
+|------|---------|-------|
+| `cargo test` | Validate 19 new + existing tests | Compiles; needs longer timeout |
+| `npm run typecheck` | Validate TypeScript | Needs longer timeout |
+| `npx vitest run` | Validate frontend tests | Needs longer timeout |

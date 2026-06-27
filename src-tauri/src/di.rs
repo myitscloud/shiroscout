@@ -21,13 +21,11 @@ impl ServiceContainer {
         map.insert(TypeId::of::<T>(), Box::new(service));
     }
 
-    /// Resolve a service by its type. Returns None if not registered.
-    pub fn resolve<T: Send + Sync + 'static>(&self) -> Option<tokio::sync::OwnedRwLock<T>> {
+    /// Resolve a service by its type. Returns a clone if registered.
+    pub fn resolve<T: Send + Sync + 'static + Clone>(&self) -> Option<T> {
         let map = self.services.lock().unwrap();
         map.get(&TypeId::of::<T>())
             .and_then(|b| b.downcast_ref::<T>().cloned())
-            .map(|v| tokio::sync::OwnedRwLock::new_owned(Box::new(v)))
-            .ok()
     }
 
     /// Check if a service of type T is registered.

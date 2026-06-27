@@ -12,8 +12,8 @@ pub async fn auth_login(
     // Verify against vault master password
     let vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
     let stored = vault.get_secret("master_password");
-    if let Some(expected) = stored {
-        if password == expected {
+    if let Some(ref expected) = stored {
+        if password == *expected {
             auth::start_session();
             return Ok(true);
         }

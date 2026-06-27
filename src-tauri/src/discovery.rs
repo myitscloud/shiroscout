@@ -274,7 +274,7 @@ mod tests {
         assert_eq!(json["Status"], "Ready");
         assert_eq!(json["RequiresCreds"], false);
         assert_eq!(json["DomainName"], "contoso.com");
-        assert_eq!(json["OpenPorts"], [135, 445, 5985]);
+        assert_eq!(json["OpenPorts"], serde_json::json!([135, 445, 5985]));
     }
 
     #[test]

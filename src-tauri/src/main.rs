@@ -55,6 +55,7 @@ mod feature_flags;
 mod telemetry;
 mod di;
 
+use auth_commands::{auth_login, auth_logout, auth_status, auth_check};
 use ps::{PsOptions, PsResult};
 use cmd_catalog::{CommandCategory, find_command};
 use environment::{EnvironmentResult};
@@ -2047,26 +2048,35 @@ async fn save_config(state: tauri::State<'_, AppState>, config: config::AppConfi
     let merged = existing.merge(config);
 
     // C-2: If vault is unlocked, encrypt secrets before writing to disk
-    if let Ok(mut vault_lock) = state.vault.try_lock() {
-        if vault_lock.is_unlocked() {
-            let mut config_value: serde_json::Value = serde_json::to_value(&merged)
-                .map_err(|e| e.to_string())?;
-            for key in vault::SECRET_KEYS {
-                if let Some(val) = config_value.get(*key) {
-                    if let Some(s) = val.as_str() {
-                        if !s.is_empty() && !s.starts_with('{') {
-                            vault_lock.add_secret(key, s, &mut config_value)?;
-                        }
+    let json_result = {
+        if let Ok(mut vault_lock) = state.vault.try_lock() {
+            if vault_lock.is_unlocked() {
+                let mut config_value: serde_json::Value = serde_json::to_value(&merged)
+                    .map_err(|e| e.to_string())?;
+                for key in vault::SECRET_KEYS {
+                    let secret_val = config_value.get(*key)
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string())
+                        .filter(|s| !s.is_empty() && !s.starts_with('{'));
+                    if let Some(s) = secret_val {
+                        vault_lock.add_secret(key, &s, &mut config_value)?;
                     }
                 }
+                let json = serde_json::to_string_pretty(&config_value)
+                    .map_err(|e| e.to_string())?;
+                Some(json)
+            } else {
+                None
             }
-            let json = serde_json::to_string_pretty(&config_value)
-                .map_err(|e| e.to_string())?;
-            tokio::fs::write(&config_path, json)
-                .await
-                .map_err(|e| e.to_string())?;
-            return Ok(());
+        } else {
+            None
         }
+    };
+    if let Some(json) = json_result {
+        tokio::fs::write(&config_path, json)
+            .await
+            .map_err(|e| e.to_string())?;
+        return Ok(());
     }
 
     // Fall through to plaintext save if vault not unlocked
@@ -2862,11 +2872,9 @@ async fn run_startup_validation(app_handle: &tauri::AppHandle) {
     let config = crate::load_config_from_path(&config_path).await;
     match config {
         Ok(cfg) => {
-            let vault = {
-                let state = app_handle.try_state::<AppState>();
-                state.and_then(|s| s.vault.try_lock().ok())
-            };
-            let checks = startup::validate_config(&cfg, vault.as_deref());
+            let app_state = app_handle.state::<AppState>();
+            let vault_lock = app_state.vault.try_lock().ok();
+            let checks = startup::validate_config(&cfg, vault_lock.as_deref());
             startup::log_config_checks(&checks);
         }
         Err(e) => {

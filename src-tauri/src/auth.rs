@@ -101,7 +101,7 @@ impl Permission {
 
 /// Check that the user is authorized to perform an operation at the given
 /// permission level. Returns Ok(()) if authorized, Err(message) otherwise.
-pub fn check_permission(required: &Permission) -> Result<(), String> {
+pub fn check_permission(_required: &Permission) -> Result<(), String> {
     require_auth()?;
     // In the current implementation, any authenticated session grants
     // all permissions. Future versions can add granular role checking.

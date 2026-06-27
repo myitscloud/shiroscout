@@ -3,6 +3,7 @@
 use serde::Serialize;
 use std::sync::OnceLock;
 use std::time::Instant;
+use tauri::Manager;
 
 static START_TIME: OnceLock<Instant> = OnceLock::new();
 
