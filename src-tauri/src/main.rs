@@ -49,6 +49,7 @@ mod security;
 pub mod rbac;
 mod auth;
 mod auth_commands;
+mod health;
 
 use ps::{PsOptions, PsResult};
 use cmd_catalog::{CommandCategory, find_command};
@@ -2849,6 +2850,9 @@ fn main() {
             let idle_handle = app.handle().clone();
             idle_lock::spawn_idle_checker(idle_handle);
 
+            // â”€â”€ Initialize health check (A-4) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            health::init_health();
+
             // â”€â”€ PS provider warm-up â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             // Fire a trivial CIM query in the background at startup to
             // pre-heat WMI/CIM providers. The very first powershell.exe
@@ -3136,6 +3140,7 @@ Write-Output "PS_WARMUP_OK""#;
             auth_logout,
             auth_status,
             auth_check,
+            health::health_check,
         ])
 
         .run(tauri::generate_context!())
