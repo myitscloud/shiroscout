@@ -51,6 +51,22 @@ pub async fn acquire_ps_permit() -> tokio::sync::OwnedSemaphorePermit {
     permit
 }
 
+// ─── PS Version Detection (P-8) ────────────────────────────────
+
+static PS_VERSION: OnceLock<String> = OnceLock::new();
+
+/// Detect the installed PowerShell version by running `$PSVersionTable.PSVersion.ToString()`.
+/// Caches the result in a `OnceLock` so it runs at most once per process lifetime.
+pub async fn detect_ps_version() -> Result<String, PsError> {
+    if let Some(version) = PS_VERSION.get() {
+        return Ok(version.clone());
+    }
+    let result = run_local("$PSVersionTable.PSVersion.ToString()", 10).await?;
+    let version = result.stdout.trim().to_string();
+    let _ = PS_VERSION.set(version.clone());
+    Ok(version)
+}
+
 // ─── Output Sanitization ──────────────────────────────────────
 
 const SENSITIVE_PATTERNS: &[(&str, &str)] = &[

@@ -1,7 +1,9 @@
 // src-tauri/src/error.rs
+use crate::ps::PsError;
+use serde::Serialize;
 use std::fmt;
 
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
 pub enum ShiroError {
     PowerShellTimeout,
     PowerShellExecution(String),
@@ -37,3 +39,15 @@ impl From<std::io::Error> for ShiroError {
 }
 
 pub type ShiroResult<T> = Result<T, ShiroError>;
+
+impl From<String> for ShiroError {
+    fn from(msg: String) -> Self {
+        ShiroError::PowerShellExecution(msg)
+    }
+}
+
+impl From<PsError> for ShiroError {
+    fn from(e: PsError) -> Self {
+        ShiroError::PowerShellExecution(e.message)
+    }
+}
