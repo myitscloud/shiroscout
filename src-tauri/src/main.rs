@@ -1090,11 +1090,12 @@ fn ai_analyze_schema() -> serde_json::Value {
 #[tauri::command]
 async fn ai_analyze_session(
     app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
     computer_name: String,
     os_version:    String,
     events:        Vec<String>,
 ) -> Result<serde_json::Value, String> {
-    let provider = get_primary_provider(app).await?;
+    let provider = get_primary_provider(app, &state).await?;
 
     let system_prompt = r#"[SYSTEM ROLE]
 You are an expert Windows Systems Engineer with 15+ years of experience in:
@@ -1563,8 +1564,10 @@ async fn test_llm_connection(
         .or_else(|| catalog.iter().find(|p| p.id == provider_id))
         .ok_or_else(|| format!("Provider '{}' not found in saved config or default catalog", provider_id))?;
         
-    let vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
-    let api_key = vault.get_secret(&format!("api_key_{}", entry.id)).unwrap_or_default();
+    let api_key = {
+        let vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+        vault.get_secret(&format!("api_key_{}", entry.id)).unwrap_or_default()
+    };
     
     Ok(llm::test_provider_connection(entry, api_key).await)
 }
@@ -1596,8 +1599,10 @@ async fn list_provider_models(
         .or_else(|| catalog.iter().find(|p| p.id == provider_id))
         .ok_or_else(|| format!("Provider '{}' not found in saved config or default catalog", provider_id))?;
         
-    let vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
-    let api_key = vault.get_secret(&format!("api_key_{}", entry.id)).unwrap_or_default();
+    let api_key = {
+        let vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+        vault.get_secret(&format!("api_key_{}", entry.id)).unwrap_or_default()
+    };
     
     llm::list_models_for_provider(entry, api_key).await
 }
@@ -1731,7 +1736,7 @@ async fn test_smtp_connection(
     // Plaintext relays (Mailpit, Docker, internal) don't negotiate auth
     // and will reject credentials with "No compatible authentication mechanism."
     if encryption.as_str() != "none" {
-        let resolved_password = password.or_else(load_smtp_password);
+        let resolved_password = password.or_else(|| load_smtp_password(&state));
         if let (Some(u), Some(p)) = (username.as_deref(), resolved_password.as_deref()) {
             if !u.is_empty() && !p.is_empty() {
                 builder = builder.credentials(Credentials::new(u.to_string(), p.to_string()));
@@ -2049,10 +2054,11 @@ async fn save_api_key(
     let config_content = tokio::fs::read_to_string(&config_path).await.map_err(|e| e.to_string())?;
     let mut config: serde_json::Value = serde_json::from_str(&config_content).map_err(|e| e.to_string())?;
     
-    let mut vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
-    vault.add_secret(&format!("api_key_{}", provider_id), api_key.trim(), &mut config)?;
-    
-    let config_str = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+    let config_str = {
+        let mut vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+        vault.add_secret(&format!("api_key_{}", provider_id), api_key.trim(), &mut config)?;
+        serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?
+    };
     tokio::fs::write(&config_path, config_str).await.map_err(|e| e.to_string())
 }
 
@@ -2066,10 +2072,11 @@ async fn delete_api_key(
     let config_content = tokio::fs::read_to_string(&config_path).await.map_err(|e| e.to_string())?;
     let mut config: serde_json::Value = serde_json::from_str(&config_content).map_err(|e| e.to_string())?;
     
-    let mut vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
-    vault.delete_secret(&format!("api_key_{}", provider_id), &mut config)?;
-    
-    let config_str = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+    let config_str = {
+        let mut vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+        vault.delete_secret(&format!("api_key_{}", provider_id), &mut config)?;
+        serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?
+    };
     tokio::fs::write(&config_path, config_str).await.map_err(|e| e.to_string())
 }
 
@@ -2090,10 +2097,11 @@ async fn save_smtp_password(
     let config_content = tokio::fs::read_to_string(&config_path).await.map_err(|e| e.to_string())?;
     let mut config: serde_json::Value = serde_json::from_str(&config_content).map_err(|e| e.to_string())?;
     
-    let mut vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
-    vault.add_secret("smtp_password", password.trim(), &mut config)?;
-    
-    let config_str = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+    let config_str = {
+        let mut vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+        vault.add_secret("smtp_password", password.trim(), &mut config)?;
+        serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?
+    };
     tokio::fs::write(&config_path, config_str).await.map_err(|e| e.to_string())
 }
 
@@ -2107,10 +2115,11 @@ async fn delete_smtp_password(
     let config_content = tokio::fs::read_to_string(&config_path).await.map_err(|e| e.to_string())?;
     let mut config: serde_json::Value = serde_json::from_str(&config_content).map_err(|e| e.to_string())?;
     
-    let mut vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
-    vault.delete_secret("smtp_password", &mut config)?;
-    
-    let config_str = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
+    let config_str = {
+        let mut vault = state.vault.lock().map_err(|e| format!("Lock error: {e}"))?;
+        vault.delete_secret("smtp_password", &mut config)?;
+        serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?
+    };
     tokio::fs::write(&config_path, config_str).await.map_err(|e| e.to_string())
 }
 

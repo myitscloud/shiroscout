@@ -414,6 +414,7 @@ mod tests {
             kb_servicenow_password: Some("pass".to_string()),
             app_pin: Some("hashedpin".to_string()),
             idle_timeout_minutes: Some(5),
+            extra: std::collections::HashMap::new(),
         };
         let incoming = AppConfig::default();
         let merged = existing.clone().merge(incoming);

@@ -794,7 +794,7 @@ export async function checkWorkstationFeatures(): Promise<WorkstationFeatures> {
 }
 
 export async function getSecurityLogs(): Promise<EventLogEntry[]> {
-  return safeInvoke<EventLogEntry[]>("get_security_logs");
+  return safeInvoke<EventLogEntry[]>("get_security_logs", undefined, { maxRetries: 2 });
 }
 
 export interface SecurityLogSummary {
@@ -814,7 +814,7 @@ export interface InstalledSoftware {
   version: string;
 }
 export async function getInstalledSoftware(): Promise<InstalledSoftware[]> {
-  return safeInvoke<InstalledSoftware[]>("get_installed_software");
+  return safeInvoke<InstalledSoftware[]>("get_installed_software", undefined, { maxRetries: 2 });
 }
 
 // ─── Group Policy (Phase 2) ────────────────────────────────────
@@ -931,11 +931,11 @@ export interface WindowsUpdateInfo {
   title: string;
 }
 export async function getUpdateHistory(): Promise<WindowsUpdateInfo[]> {
-  return safeInvoke<WindowsUpdateInfo[]>("get_update_history");
+  return safeInvoke<WindowsUpdateInfo[]>("get_update_history", undefined, { maxRetries: 2 });
 }
 
 export async function runAppDiagPs(): Promise<DiagnosticResult> {
-  return safeInvoke<DiagnosticResult>("run_app_diag_ps");
+  return safeInvoke<DiagnosticResult>("run_app_diag_ps", undefined, { maxRetries: 1 });
 }
 export async function collectDiagnosticEvents(): Promise<string[]> {
   return safeInvoke<string[]>("collect_diagnostic_events");

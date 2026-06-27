@@ -529,7 +529,7 @@ pub async fn run_rca(
         .join("config.json");
 
     let cfg = crate::load_config_from_path(&config_path).await?;
-    let provider = crate::llm::build_primary_from_config(&cfg)
+    let provider = crate::llm::build_primary_from_config(&cfg, |_| String::new())
         .ok_or_else(|| "No primary LLM provider configured. Go to Settings → LLM Providers to enable one.".to_string())?;
 
     let model_used = provider.provider_id().to_string();
