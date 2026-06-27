@@ -2240,3 +2240,69 @@ export async function escalationAssignTicket(ticketId: string, assignedTo: strin
 export async function escalationGetSummary(): Promise<EscalationBoardSummary> {
   return safeInvoke<EscalationBoardSummary>('escalation_get_summary');
 }
+
+// ─── Agent Orchestrator Commands (Phase 6) ──────────────────────────────
+
+import type {
+  AgentDescriptor,
+  CommandResult,
+  OrchestratorStatus,
+} from "@/types/agent";
+
+/** Start a new agent orchestration session. Returns session ID. */
+export async function orchestratorStartSession(): Promise<string> {
+  return safeInvoke<string>("orchestrator_start_session");
+}
+
+/** End the current session and terminate all agents. */
+export async function orchestratorEndSession(): Promise<void> {
+  return safeInvoke<void>("orchestrator_end_session");
+}
+
+/** Spawn a new agent of the given type with a TTL. */
+export async function orchestratorSpawnAgent(
+  agentType: string,
+  ttlSeconds: number
+): Promise<string> {
+  return safeInvoke<string>("orchestrator_spawn_agent", {
+    agentType,
+    ttlSeconds,
+  });
+}
+
+/** Terminate a specific agent by ID. */
+export async function orchestratorTerminateAgent(
+  agentId: string
+): Promise<void> {
+  return safeInvoke<void>("orchestrator_terminate_agent", { agentId });
+}
+
+/** Execute a command on an agent. */
+export async function orchestratorExecuteCommand(
+  agentId: string,
+  commandId: string,
+  args: Record<string, string>
+): Promise<CommandResult> {
+  return safeInvoke<CommandResult>("orchestrator_execute_command", {
+    agentId,
+    commandId,
+    args,
+  });
+}
+
+/** List all active agents. */
+export async function orchestratorListAgents(): Promise<AgentDescriptor[]> {
+  return safeInvoke<AgentDescriptor[]>("orchestrator_list_agents");
+}
+
+/** Get orchestrator status summary. */
+export async function orchestratorStatus(): Promise<OrchestratorStatus> {
+  return safeInvoke<OrchestratorStatus>("orchestrator_status");
+}
+
+/** Set simulation mode. */
+export async function orchestratorSetSimulation(
+  enabled: boolean
+): Promise<void> {
+  return safeInvoke<void>("orchestrator_set_simulation", { enabled });
+}

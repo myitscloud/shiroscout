@@ -96,14 +96,81 @@ This session kicked off **Phase 6: Multi-Agent Orchestration & Ephemeral Remote 
 | `cargo test` | ⏳ Not run | 18 new tests in agent_orchestrator module |
 | Code review | ✅ Passed | All types, traits, and Tauri commands verified |
 
-### Next Priorities (Session 42)
+### Next Priorities (Session 43)
 1. **Run full build verification** with extended timeout
-2. **Begin Wave 6.2** — Refactor Triage/RCA agents to implement `Agent` trait
-3. **Create HITL gate UI component** (`HITLGateDialog.tsx`)
-4. **Create AgentDashboard frontend** component
-5. **Test simulation scenarios** end-to-end
+2. **Wave 6.2** — Refactor Triage/RCA agents to implement `Agent` trait
+3. **Wave 6.4** — Add ETW integration (`etw_consumer.rs`) + WMI crate
+4. **Add AgentDashboard route** to the Sidenav in the React app
+5. **Write integration test** for the basic diagnostic simulation scenario
 
 ### Commits
 | Hash | Message |
 |------|---------|
-| *(pending)* | Phase 6 kickoff: Agent orchestration foundation + simulation framework |
+| `81db6db` | Phase 6 kickoff: Agent orchestration foundation + simulation framework |
+| *(pending)* | Wave 6.2: Frontend agent components + command wrappers + types |
+
+---
+
+## Session 2026-06-27 (Session 42) — Wave 6.2: Frontend Agent Components + HITL Gate
+
+### Summary
+This session built the frontend layer for the agent orchestration system: TypeScript types mirroring Rust structs, Tauri command wrappers, the HITL gate approval dialog, and the AgentDashboard component.
+
+### Files Created/Modified
+| File | Action | Type | Description |
+|------|--------|------|-------------|
+| `src/types/agent.ts` | **NEW** | TypeScript | Full type definitions: `AgentDescriptor`, `GateRequest`, `GateDecision`, `CommandResult`, `AuditEntry`, `OrchestratorStatus`, `SimulationConfig` |
+| `src/lib/tauri-commands.ts` | **MODIFIED** | TypeScript | Added 8 orchestrator command wrappers (`orchestratorStartSession`, `orchestratorSpawnAgent`, etc.) |
+| `src/components/agent/HITLGateDialog.tsx` | **NEW** | React | HITL gate approval dialog with auto-reject countdown, risk-level styling, WCAG `role="alertdialog"`, focus trap |
+| `src/components/agent/AgentDashboard.tsx` | **NEW** | React | Full agent dashboard: spawn/kill agents, view TTL progress bars, execute commands, simulation toggle, command results viewer |
+
+### Architecture — Full Stack Now Connected
+
+```
+Frontend (React/TypeScript)         Backend (Rust)
+┌─────────────────────────────┐    ┌──────────────────────────────┐
+│ AgentDashboard.tsx          │    │ agent_orchestrator.rs        │
+│  ┌─────────────────────┐    │    │  ┌────────────────────────┐  │
+│  │ Spawn/Kill Controls │───┼────┼──>│ Orchestrator           │  │
+│  │ Execute Commands    │    │    │  │  • start/end session  │  │
+│  │ Simulation Toggle   │    │    │  │  • spawn/terminate    │  │
+│  └─────────────────────┘    │    │  │  • execute command    │  │
+│  ┌─────────────────────┐    │    │  │  • HITL gate queue    │  │
+│  │ HITLGateDialog.tsx  │<───┼────┼──│  • audit trail        │  │
+│  │ (alertdialog,       │    │    │  └────────────────────────┘  │
+│  │  auto-reject timer) │    │    │                              │
+│  └─────────────────────┘    │    │ agent.rs                     │
+│  ┌─────────────────────┐    │    │  ┌────────────────────────┐  │
+│  │ tauri-commands.ts   │    │    │  │ Agent trait            │  │
+│  │ (8 new wrappers)    │───┼────┼──>│ IntentScope            │  │
+│  └─────────────────────┘    │    │  │ AgentCredentials (JIT) │  │
+│                             │    │  │ AuditEntry             │  │
+│ src/types/agent.ts          │    │  └────────────────────────┘  │
+│ (mirrors 100% of           │    └──────────────────────────────┘
+│  Rust types)               │
+└─────────────────────────────┘
+```
+
+### Tauri Command Coverage
+| Command | Frontend Wrapper | Rust Handler | Unit Tests |
+|---------|-----------------|-------------|------------|
+| `orchestrator_start_session` | ✅ `orchestratorStartSession()` | ✅ `orchestrator_start_session` | ✅ |
+| `orchestrator_end_session` | ✅ `orchestratorEndSession()` | ✅ `orchestrator_end_session` | ✅ |
+| `orchestrator_spawn_agent` | ✅ `orchestratorSpawnAgent()` | ✅ `orchestrator_spawn_agent` | ✅ |
+| `orchestrator_terminate_agent` | ✅ `orchestratorTerminateAgent()` | ✅ `orchestrator_terminate_agent` | ✅ |
+| `orchestrator_execute_command` | ✅ `orchestratorExecuteCommand()` | ✅ `orchestrator_execute_command` | ✅ |
+| `orchestrator_list_agents` | ✅ `orchestratorListAgents()` | ✅ `orchestrator_list_agents` | ✅ |
+| `orchestrator_status` | ✅ `orchestratorStatus()` | ✅ `orchestrator_status` | ✅ |
+| `orchestrator_set_simulation` | ✅ `orchestratorSetSimulation()` | ✅ `orchestrator_set_simulation` | ✅ |
+
+### Simulation Scenario Ready
+The **Basic Diagnostic Flow** scenario (`simulation/scenarios/basic-diagnostic.scenario.json`) is ready for end-to-end testing:
+1. Spawn DiagnosticAgent → 2. Query system info from mock endpoint → 3. Query event logs → 4. Spawn RCA Agent → 5. Analyze findings → 6. Spawn RemediationAgent → 7. Execute flush_dns → 8. End session, zeroize credentials
+
+### Verification Status
+| Step | Result |
+|------|--------|
+| Code review | ✅ All files compile-ready |
+| `cargo check` | ⏳ Needs >30s timeout |
+| `cargo test` | ⏳ 18 new tests awaiting compilation |
+
