@@ -2717,17 +2717,19 @@ async fn session_query_events(
     state.session_recorder.query_session_events()
 }
 
-/// Export the current session as an HTML report and save to disk.
+/// Export the current session as an HTML report and save to app data dir.
 /// Returns the file path of the saved report.
 #[tauri::command]
 async fn session_export_html(
+    app_handle: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<String, String> {
     let events = state.session_recorder.query_session_events()?;
     let summary = state.session_recorder.get_session_summary()?;
     let html = session_recorder::generate_html_report(&events, &summary)?;
 
-    let export_dir = std::path::PathBuf::from("C:\\ShiroScout_Logs\\reports");
+    let app_data = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    let export_dir = app_data.join("reports");
     std::fs::create_dir_all(&export_dir)
         .map_err(|e| format!("Failed to create reports directory: {e}"))?;
 
@@ -2739,17 +2741,19 @@ async fn session_export_html(
     Ok(file_path.to_string_lossy().to_string())
 }
 
-/// Export the current session as a JSON report and save to disk.
+/// Export the current session as a JSON report and save to app data dir.
 /// Returns the file path of the saved report.
 #[tauri::command]
 async fn session_export_json(
+    app_handle: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<String, String> {
     let events = state.session_recorder.query_session_events()?;
     let summary = state.session_recorder.get_session_summary()?;
     let json = session_recorder::generate_json_report(&events, &summary)?;
 
-    let export_dir = std::path::PathBuf::from("C:\\ShiroScout_Logs\\reports");
+    let app_data = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    let export_dir = app_data.join("reports");
     std::fs::create_dir_all(&export_dir)
         .map_err(|e| format!("Failed to create reports directory: {e}"))?;
 
@@ -2886,8 +2890,6 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
             attestation: Mutex::new(Some(attest_result)),
-            // audit_logger writes to %APPDATA%/ShiroScout/audit/ (not cwd)
-            // to avoid Tauri dev watcher rebuild loops on audit log changes.
             audit_logger: audit::AuditLogger::new(
                 std::path::PathBuf::from("C:\\ShiroScout_Logs"),
             ),

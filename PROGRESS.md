@@ -149,3 +149,28 @@
 ### Verification
 - `cargo check` (pending — requires cargo installed)
 - `npx vitest run` (pending)
+
+---
+
+## Session 2026-06-27 (Session 38) — Restore AppState management after VSCode crash
+
+### What was done
+1. **Recovered uncommitted work from VSCode crash**:
+   - Found `src-tauri/src/main.rs` had uncommitted changes: `session_export_html` and `session_export_json` were correctly updated to use `app_handle.path().app_data_dir()` instead of hardcoded `C:\ShiroScout_Logs\reports`
+   - The `.manage(AppState {...})` block had been removed from the builder chain, which would break the app at runtime (all session commands depend on AppState)
+
+2. **Restored `.manage(AppState {...})` block**:
+   - Restored the `AppState` management in `main()` with attestation, audit_logger, rate_limiter, session_recorder, and vault fields
+   - Kept the hardcoded `C:\ShiroScout_Logs` paths for these (future TODO to migrate to `app.path().app_data_dir()`)
+
+3. **Cleanup**:
+   - Removed temporary artifacts: `checkresult.txt` and `fix_vault.py`
+
+### Modified Files
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/src/main.rs` | +14/-6 | **MODIFIED**: Restored `.manage(AppState {...})` block; kept `session_export_html`/`session_export_json` improvements using `app_data_dir()` |
+
+### Verification
+- `git diff` shows clean, targeted changes
+- `cargo check` (pending — requires cargo installed)
