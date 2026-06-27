@@ -51,6 +51,9 @@ mod auth;
 mod auth_commands;
 mod health;
 mod startup;
+mod feature_flags;
+mod telemetry;
+mod di;
 
 use ps::{PsOptions, PsResult};
 use cmd_catalog::{CommandCategory, find_command};
@@ -2946,6 +2949,12 @@ fn main() {
 
             // â”€â”€ Initialize per-command rate limiter â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             rate_limiter::init_rate_limiter();
+
+            // A-6: Initialize feature flags
+            feature_flags::init_feature_flags();
+
+            // A-7: Record startup telemetry
+            telemetry::record_event("startup", "app_start", 0, true, String::new());
 
             // â”€â”€ Spawn idle session lock checker â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             let idle_handle = app.handle().clone();
