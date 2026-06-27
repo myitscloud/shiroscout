@@ -121,3 +121,82 @@ pub async fn bootstrap_target(
         .ok_or_else(|| "No credentials stored for this target. Please provide credentials first.".to_string())?;
     run_ps_with_creds(&target, BOOTSTRAP_SCRIPT, Some(&cred))
 }
+
+// ── Tests ─────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_encode_ps_script_produces_valid_base64() {
+        let script = "Write-Output 'hello'";
+        let encoded = encode_ps_script(script);
+        // Should produce a non-empty base64 string
+        assert!(!encoded.is_empty(), "base64 should not be empty");
+        // Should be valid base64 (alphanumeric + / + =)
+        assert!(encoded.chars().all(|c| c.is_ascii_alphanumeric() || c == '/' || c == '+' || c == '='),
+            "should be valid base64: {}", encoded);
+    }
+
+    #[test]
+    fn test_encode_ps_script_different_inputs() {
+        let empty = encode_ps_script("");
+        let simple = encode_ps_script("Write-Output 'test'");
+        let complex = encode_ps_script("$ErrorActionPreference = 'Stop'\nGet-Process | Where-Object { $_.CPU -gt 10 }");
+
+        assert!(!empty.is_empty(), "empty script should still encode");
+        assert!(!simple.is_empty());
+        assert!(!complex.is_empty());
+        // More complex script should produce longer base64
+        assert!(complex.len() > simple.len(), "complex script should produce longer output");
+    }
+
+    #[test]
+    fn test_scan_result_serialization() {
+        let result = ScanResult {
+            success: true,
+            output: "OK".to_string(),
+            error: None,
+        };
+        let json = serde_json::to_value(&result).unwrap();
+        assert_eq!(json["success"], true);
+        assert_eq!(json["output"], "OK");
+        assert!(json["error"].is_null());
+    }
+
+    #[test]
+    fn test_scan_result_with_error() {
+        let result = ScanResult {
+            success: false,
+            output: String::new(),
+            error: Some("Access denied".to_string()),
+        };
+        let json = serde_json::to_value(&result).unwrap();
+        assert_eq!(json["success"], false);
+        assert_eq!(json["error"], "Access denied");
+    }
+
+    #[test]
+    fn test_scan_result_deserialization() {
+        let json = r#"{"success": true, "output": "Completed", "error": null}"#;
+        let result: ScanResult = serde_json::from_str(json).unwrap();
+        assert!(result.success);
+        assert_eq!(result.output, "Completed");
+        assert!(result.error.is_none());
+    }
+
+    #[test]
+    fn test_scan_result_round_trip() {
+        let original = ScanResult {
+            success: true,
+            output: "Scan complete".to_string(),
+            error: Some("Warning: 3 items failed".to_string()),
+        };
+        let json = serde_json::to_string(&original).unwrap();
+        let deserialized: ScanResult = serde_json::from_str(&json).unwrap();
+        assert_eq!(deserialized.success, original.success);
+        assert_eq!(deserialized.output, original.output);
+        assert_eq!(deserialized.error, original.error);
+    }
+}

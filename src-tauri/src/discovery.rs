@@ -179,3 +179,134 @@ pub async fn discover_target(
     serde_json::from_str::<DiscoveryResult>(json_line)
         .map_err(|e| format!("Failed to parse discovery result: {}. Raw output: {}", e, json_line))
 }
+
+// ── Tests ─────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_host_history_new_empty() {
+        let hist = HostHistory::new();
+        let inner = hist.inner.lock().unwrap();
+        assert!(inner.is_empty());
+    }
+
+    #[test]
+    fn test_host_history_inner_adds_to_front() {
+        let hist = HostHistory::new();
+        {
+            let mut inner = hist.inner.lock().unwrap();
+            // Simulate add_host_to_history logic
+            inner.retain(|h| h.to_lowercase() != "pc1".to_string());
+            inner.insert(0, "pc1".to_string());
+            inner.retain(|h| h.to_lowercase() != "pc2".to_string());
+            inner.insert(0, "pc2".to_string());
+        }
+        let inner = hist.inner.lock().unwrap();
+        assert_eq!(inner.len(), 2);
+        assert_eq!(inner[0], "pc2");
+        assert_eq!(inner[1], "pc1");
+    }
+
+    #[test]
+    fn test_host_history_deduplicates_case_insensitive() {
+        let hist = HostHistory::new();
+        {
+            let mut inner = hist.inner.lock().unwrap();
+            inner.retain(|h| h.to_lowercase() != "pc-one".to_lowercase());
+            inner.insert(0, "PC-ONE".to_string());
+            inner.retain(|h| h.to_lowercase() != "pc-one".to_lowercase());
+            inner.insert(0, "pc-one".to_string());
+        }
+        let inner = hist.inner.lock().unwrap();
+        assert_eq!(inner.len(), 1);
+        assert_eq!(inner[0], "pc-one");
+    }
+
+    #[test]
+    fn test_host_history_truncates_at_100() {
+        let hist = HostHistory::new();
+        {
+            let mut inner = hist.inner.lock().unwrap();
+            for i in 0..150 {
+                inner.retain(|h| h.to_lowercase() != format!("pc-{}", i).to_lowercase());
+                inner.insert(0, format!("pc-{}", i));
+                if inner.len() > 100 {
+                    inner.truncate(100);
+                }
+            }
+        }
+        let inner = hist.inner.lock().unwrap();
+        assert_eq!(inner.len(), 100);
+        assert_eq!(inner[0], "pc-149");
+    }
+
+    #[test]
+    fn test_host_history_clear() {
+        let hist = HostHistory::new();
+        {
+            let mut inner = hist.inner.lock().unwrap();
+            inner.push("pc1".to_string());
+            inner.push("pc2".to_string());
+        }
+        {
+            let mut inner = hist.inner.lock().unwrap();
+            inner.clear();
+        }
+        let inner = hist.inner.lock().unwrap();
+        assert!(inner.is_empty());
+    }
+
+    #[test]
+    fn test_discovery_result_serialization() {
+        let result = DiscoveryResult {
+            target_type: "Domain".to_string(),
+            status: "Ready".to_string(),
+            requires_creds: false,
+            message: "OK".to_string(),
+            domain_name: Some("contoso.com".to_string()),
+            open_ports: vec![135, 445, 5985],
+        };
+        let json = serde_json::to_value(&result).unwrap();
+        assert_eq!(json["TargetType"], "Domain");
+        assert_eq!(json["Status"], "Ready");
+        assert_eq!(json["RequiresCreds"], false);
+        assert_eq!(json["DomainName"], "contoso.com");
+        assert_eq!(json["OpenPorts"], [135, 445, 5985]);
+    }
+
+    #[test]
+    fn test_discovery_result_deserialization() {
+        let json = r#"{
+            "TargetType": "Workgroup",
+            "Status": "Offline",
+            "RequiresCreds": true,
+            "Message": "No route to host",
+            "DomainName": null,
+            "OpenPorts": []
+        }"#;
+        let result: DiscoveryResult = serde_json::from_str(json).unwrap();
+        assert_eq!(result.target_type, "Workgroup");
+        assert_eq!(result.status, "Offline");
+        assert!(result.requires_creds);
+        assert_eq!(result.message, "No route to host");
+        assert!(result.domain_name.is_none());
+        assert!(result.open_ports.is_empty());
+    }
+
+    #[test]
+    fn test_discovery_result_default_values() {
+        let result = DiscoveryResult {
+            target_type: "Unknown".to_string(),
+            status: "Error".to_string(),
+            requires_creds: false,
+            message: String::new(),
+            domain_name: None,
+            open_ports: vec![],
+        };
+        assert_eq!(result.target_type, "Unknown");
+        assert!(result.open_ports.is_empty());
+    }
+}

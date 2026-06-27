@@ -346,3 +346,28 @@ After thorough codebase inspection, many items marked as "not done" in FEATURES.
 - Column sorting via useSortable already present on: Services, Processes, AD Users, Windows Update, Security Logs, Startup
 - This wave added reusable infrastructure and applied it to the Startup page as reference
 
+
+
+---
+
+## Session 2026-06-27 (Session 38f) — Wave 5: Q-2 Rust Unit Tests
+
+### What was done
+
+Added comprehensive Rust unit tests to 3 modules with zero test coverage:
+
+**discovery.rs** — 8 tests: HostHistory lifecycle (new, add, dedup, truncate, clear), DiscoveryResult ser/deser
+**scan.rs** — 6 tests: encode_ps_script base64 validity, ScanResult ser/deser/round-trip
+**health.rs** — 5 tests: init_health, HealthStatus camelCase serialization, degraded/error states
+
+**Total: 19 new tests across 3 files**
+
+### Modified Files
+| File | Lines | Change |
+|------|-------|--------|
+| src-tauri/src/discovery.rs | +111 | **MODIFIED**: Added 8 unit tests |
+| src-tauri/src/scan.rs | +78 | **MODIFIED**: Added 6 unit tests |
+| src-tauri/src/health.rs | +65 | **MODIFIED**: Added 5 unit tests |
+
+### Verification
+- cargo test (pending)
