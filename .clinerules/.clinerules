@@ -1,0 +1,53 @@
+name: shiroscout-universal-rules
+description: Immutable architectural laws and session protocols for the ShiroScout multi-agent swarm.
+ShiroScout Core Engineering Directives
+Read AGENTS.md at the project root before commencing any task to identify your operational boundaries. This file establishes the absolute, non-negotiable laws for all agentic operations within this repository.
+
+1. Session Protocol and Memory Compaction
+Initialization: Upon starting a session, you must read FEATURES.json and the last 30 lines of PROGRESS.md.
+
+Termination: At the conclusion of a task, you MUST update PROGRESS.md with a concise summary of the changes, utilizing a Markdown table to list modified files.
+
+Compaction: Do not append endlessly. If PROGRESS.md exceeds 300 lines, trigger a memory compaction routine to summarize older sessions into MEMORY.md.
+
+Commit Mandate: Stage and commit all functional changes before session end. No work-in-progress (WIP) commits on the main branch.
+
+2. Architectural Chain of Trust
+ShiroScout is an enterprise diagnostic tool. Security and performance are paramount. Adhere strictly to the following technology hierarchy for feature implementation:
+
+Native Rust (Win32 APIs / windows-rs): The absolute primary choice for all system queries. Always prioritize crates like sysinfo or native FFI calls (e.g., GetAdaptersAddresses, EvtQuery) over scripting.
+
+PowerShell (CIM/WMI): Use only as a fallback when Rust FFI is impractical. Prefer Get-CimInstance over legacy Get-WmiObject.
+
+PowerShell (Standard Cmdlets): Use only for complex AD/Exchange tasks where CIM fails.
+
+React/TypeScript: Exclusively for frontend rendering.
+
+3. Security and Vulnerability Mitigation
+Based on the project's security audits, the following rules are strictly enforced:
+
+No Arbitrary Execution: Never pass raw, unsanitized strings to run_ps(). All PowerShell execution must use parameterized arguments or strict denylist validation.
+
+Credential Storage: API tokens (e.g., Snipe-IT, ServiceNow) and passwords must NEVER be hardcoded or written to config.json. All secrets must be routed through the Rust DPAPI vault implementation in vault.rs.
+
+Content Security Policy (CSP): Do not modify tauri.conf.json to loosen the CSP (worker-src, media-src) to solve rendering issues. Find the root DOM compliance issue instead.
+
+Blocked Shell Commands: The following commands are forbidden during autonomous execution: rm -rf, del /s, rmdir, kill, sudo, &&, ||.
+
+4. Frontend Engineering Standards
+Component Splitting: Refuse to build monolithic files. Any React component exceeding 300 lines must be aggressively code-split into sub-components.
+
+Strict Typing: Record<string, unknown> blind casts are forbidden. Enforce strict TypeScript interfaces for all Tauri IPC payloads.
+
+Accessibility: All UI components must be WCAG-compliant. Enforce role attributes, aria-live for toasts, and proper keyboard navigation (e.g., for the Sidenav and Command Palette).
+
+5. Agentic Error Recovery
+If you encounter a persistent compiler error (Rust) or build failure (Vite) that you cannot resolve in 2 attempts:
+
+STOP attempting to patch the file.
+
+Invoke the Double-Loop debugging protocol.
+
+Write a localized, deterministic unit test or logging script to isolate the failure.
+
+Request delegation to the @Triage-Engineer persona to analyze the output.

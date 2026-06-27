@@ -237,18 +237,6 @@ pub struct AgentDescriptor {
     pub remaining_ttl: u64,
     pub issued_at: u64,
     pub command_count: u64,
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentDescriptor {
-    pub agent_id: String,
-    pub agent_type: String,
-    pub status: String,
-    pub intent_scope_name: String,
-    pub ttl_seconds: u64,
-    pub remaining_ttl: u64,
-    pub issued_at: u64,
-    pub command_count: u64,
     pub human_readable_type: String,
 }
 
@@ -321,7 +309,4 @@ impl std::fmt::Display for SimulationMode {
             SimulationMode::Full => write!(f, "full"),
         }
     }
-}
-
-    pub human_readable_type: String,
 }

@@ -123,26 +123,58 @@ impl AgentOrchestrator {
         agent_id: &str,
         request: CommandRequest,
     ) -> Result<CommandResult, String> {
-        let mut agents = self.agents.lock().unwrap();
-        let agent = agents.get_mut(agent_id)
-            .ok_or_else(|| format!("Agent {} not found", agent_id))?;
-        if agent.credentials().is_expired() {
-            return Err(format!("Agent {} credentials have expired", agent_id));
-        }
-        if !agent.credentials().intent_scope.allows(&request.command_id) {
-            return Err(format!(
-                "Command '{}' not in agent '{}' scope ({})",
-                request.command_id, agent_id, agent.credentials().intent_scope.name
+        // Validate and extract agent under lock, then drop lock before await
+        let mut agent_box: Box<dyn Agent + Send>;
+        let _cmd_id = request.command_id.clone();
+        {
+            let mut agents = self.agents.lock().unwrap();
+            let agent = agents.get_mut(agent_id)
+                .ok_or_else(|| format!("Agent {} not found", agent_id))?;
+            if agent.credentials().is_expired() {
+                return Err(format!("Agent {} credentials have expired", agent_id));
+            }
+            if !agent.credentials().intent_scope.allows(&request.command_id) {
+                return Err(format!(
+                    "Command '{}' not in agent '{}' scope ({})",
+                    request.command_id, agent_id, agent.credentials().intent_scope.name
+                ));
+            }
+            if agent.credentials().intent_scope.requires_gate(&request.command_id) {
+                return Err(format!(
+                    "Command '{}' requires HITL gate approval.",
+                    request.command_id
+                ));
+            }
+            // Take ownership of the agent out of the map (replace with temporary)
+            // We use a simulated agent as placeholder, then swap back after execution
+            let temp = Box::new(SimulatedAgent::new(
+                AgentId::new(),
+                AgentType::Diagnostic,
+                AgentCredentials {
+                    agent_id: AgentId::new(),
+                    session_id: String::new(),
+                    intent_scope: IntentScope::diagnostic_scope(),
+                    issued_at: 0,
+                    ttl_seconds: 0,
+                    nonce: String::new(),
+                    orchestrator_signature: None,
+                },
             ));
-        }
-        if agent.credentials().intent_scope.requires_gate(&request.command_id) {
-            return Err(format!(
-                "Command '{}' requires HITL gate approval.",
-                request.command_id
-            ));
-        }
+            agent_box = std::mem::replace(agent, temp);
+        } // MutexGuard dropped here
+
         self.total_commands.fetch_add(1, Ordering::Relaxed);
-        Ok(agent.execute(request).await)
+        let result = agent_box.execute(request).await;
+
+        // Re-insert the agent back into the map
+        {
+            let mut agents = self.agents.lock().unwrap();
+            if let Some(existing) = agents.get_mut(agent_id) {
+                let _ = std::mem::replace(existing, agent_box);
+            }
+        }
+
+        Ok(result)
     }
 
     pub fn request_gate(
@@ -226,10 +258,11 @@ impl Agent for SimulatedAgent {
 
     async fn execute(&mut self, request: CommandRequest) -> CommandResult {
         self.command_count += 1;
+        let cmd = request.command_id.clone();
         CommandResult {
             command_id: request.command_id,
             success: true,
-            output: format!("Simulated response for: {}", request.command_id),
+            output: format!("Simulated response for: {}", cmd),
             error: None,
             duration_ms: 5,
             rollback_available: false,
@@ -280,7 +313,8 @@ impl Agent for TriageAgent {
         self.command_count += 1;
         let start = std::time::Instant::now();
         let hours_back: u32 = request.args.get("hours_back").and_then(|v| v.parse().ok()).unwrap_or(24);
-        let result = match request.command_id.as_str() {
+        let cmd = request.command_id.clone();
+        let result = match cmd.as_str() {
             "quick_scan" => crate::triage::quick_scan(hours_back).await,
             "deep_scan" => crate::triage::deep_scan(hours_back).await,
             other => Err(format!("Unknown triage command: {}", other)),
@@ -325,7 +359,8 @@ impl Agent for RcaAgent {
     async fn execute(&mut self, request: CommandRequest) -> CommandResult {
         self.command_count += 1;
         let start = std::time::Instant::now();
-        let result = match request.command_id.as_str() {
+        let cmd = request.command_id.clone();
+        let result = match cmd.as_str() {
             "analyze" => {
                 let h = request.args.get("hours_back").and_then(|v| v.parse().ok()).unwrap_or(24);
                 let uc = request.args.get("user_complaint").cloned().unwrap_or_default();
@@ -354,22 +389,22 @@ impl Agent for RcaAgent {
 
 #[tauri::command]
 pub async fn orchestrator_start_session(
-    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+    state: tauri::State<'_, tokio::sync::Mutex<AgentOrchestrator>>,
 ) -> Result<String, String> {
-    Ok(state.lock().unwrap().start_session())
+    Ok(state.lock().await.start_session())
 }
 
 #[tauri::command]
 pub async fn orchestrator_end_session(
-    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+    state: tauri::State<'_, tokio::sync::Mutex<AgentOrchestrator>>,
 ) -> Result<(), String> {
-    state.lock().unwrap().end_session();
+    state.lock().await.end_session();
     Ok(())
 }
 
 #[tauri::command]
 pub async fn orchestrator_spawn_agent(
-    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+    state: tauri::State<'_, tokio::sync::Mutex<AgentOrchestrator>>,
     agent_type: String,
     ttl_seconds: u64,
     app: tauri::AppHandle,
@@ -390,40 +425,41 @@ pub async fn orchestrator_spawn_agent(
         AgentType::Rca => IntentScope::diagnostic_scope(),
         _ => IntentScope::diagnostic_scope(),
     };
-    state.lock().unwrap().spawn_agent(agent_type_enum, scope, ttl_seconds, Some(app))
+    state.lock().await.spawn_agent(agent_type_enum, scope, ttl_seconds, Some(app))
 }
 
 #[tauri::command]
 pub async fn orchestrator_terminate_agent(
-    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+    state: tauri::State<'_, tokio::sync::Mutex<AgentOrchestrator>>,
     agent_id: String,
 ) -> Result<(), String> {
-    state.lock().unwrap().terminate_agent(&agent_id)
+    state.lock().await.terminate_agent(&agent_id)
 }
 
 #[tauri::command]
 pub async fn orchestrator_execute_command(
-    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+    state: tauri::State<'_, tokio::sync::Mutex<AgentOrchestrator>>,
     agent_id: String,
     command_id: String,
     args: std::collections::HashMap<String, String>,
 ) -> Result<CommandResult, String> {
     let request = CommandRequest { command_id, args, requester: "operator".to_string() };
-    state.lock().unwrap().execute_command(&agent_id, request).await
+    let aid = agent_id.clone();
+    state.lock().await.execute_command(&aid, request).await
 }
 
 #[tauri::command]
 pub async fn orchestrator_list_agents(
-    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+    state: tauri::State<'_, tokio::sync::Mutex<AgentOrchestrator>>,
 ) -> Result<Vec<AgentDescriptor>, String> {
-    Ok(state.lock().unwrap().list_agents())
+    Ok(state.lock().await.list_agents())
 }
 
 #[tauri::command]
 pub async fn orchestrator_status(
-    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+    state: tauri::State<'_, tokio::sync::Mutex<AgentOrchestrator>>,
 ) -> Result<serde_json::Value, String> {
-    let orch = state.lock().unwrap();
+    let orch = state.lock().await;
     let reclaimed = orch.reclaim_expired();
     Ok(serde_json::json!({
         "sessionActive": !orch.list_agents().is_empty() || orch.agent_count() > 0,
@@ -437,10 +473,10 @@ pub async fn orchestrator_status(
 
 #[tauri::command]
 pub async fn orchestrator_set_simulation(
-    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+    state: tauri::State<'_, tokio::sync::Mutex<AgentOrchestrator>>,
     enabled: bool,
 ) -> Result<(), String> {
-    state.lock().unwrap().set_simulation_mode(enabled);
+    state.lock().await.set_simulation_mode(enabled);
     Ok(())
 }
 
@@ -629,8 +665,6 @@ mod tests {
         });
         assert!(err.is_err());
     }
-}
-
 
     #[test]
     fn test_end_session_clears_all_agents() {
@@ -642,6 +676,84 @@ mod tests {
         orch.end_session();
         assert_eq!(orch.agent_count(), 0);
     }
+
+    #[test]
+    fn test_basic_diagnostic_scenario_e2e() {
+        // Full E2E simulation test matching the basic-diagnostic scenario
+        let orch = AgentOrchestrator::new();
+        assert_eq!(orch.agent_count(), 0);
+
+        // Start session
+        let session_id = orch.start_session();
+        assert!(!session_id.is_empty());
+
+        // Enable simulation mode
+        orch.set_simulation_mode(true);
+        assert!(orch.is_simulation_mode());
+
+        // Spawn DiagnosticAgent
+        let diag_id = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600, None)
+            .expect("Failed to spawn DiagnosticAgent");
+        assert_eq!(orch.agent_count(), 1);
+
+        // Execute get_system_info - verify simulation
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let result = rt.block_on(async {
+            orch.execute_command(&diag_id, CommandRequest {
+                command_id: "get_system_info".to_string(),
+                args: std::collections::HashMap::new(),
+                requester: "operator".to_string(),
+            }).await
+        });
+        assert!(result.is_ok());
+        assert!(result.unwrap().success);
+
+        // Execute get_event_logs
+        let result = rt.block_on(async {
+            orch.execute_command(&diag_id, CommandRequest {
+                command_id: "get_event_logs".to_string(),
+                args: std::collections::HashMap::new(),
+                requester: "operator".to_string(),
+            }).await
+        });
+        assert!(result.is_ok());
+
+        // List agents - should be 1
+        assert_eq!(orch.list_agents().len(), 1);
+
+        // Spawn RemediationAgent
+        let rem_id = orch.spawn_agent(AgentType::Remediation, IntentScope::maintenance_scope(), 1800, None)
+            .expect("Failed to spawn RemediationAgent");
+        assert_eq!(orch.agent_count(), 2);
+
+        // Execute flush_dns
+        let result = rt.block_on(async {
+            orch.execute_command(&rem_id, CommandRequest {
+                command_id: "flush_dns".to_string(),
+                args: std::collections::HashMap::new(),
+                requester: "operator".to_string(),
+            }).await
+        });
+        assert!(result.is_ok());
+
+        // Execute clear_temp
+        let result = rt.block_on(async {
+            orch.execute_command(&rem_id, CommandRequest {
+                command_id: "clear_temp".to_string(),
+                args: std::collections::HashMap::new(),
+                requester: "operator".to_string(),
+            }).await
+        });
+        assert!(result.is_ok());
+
+        // List agents - should be 2
+        assert_eq!(orch.list_agents().len(), 2);
+
+        // Total commands tracked
+        assert!(orch.total_commands_executed() >= 4);
+
+        // End session - all agents cleared
+        orch.end_session();
+        assert_eq!(orch.agent_count(), 0);
+    }
 }
-
-

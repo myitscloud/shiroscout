@@ -56,6 +56,9 @@ mod telemetry;
 mod di;
 mod agent;
 mod agent_orchestrator;
+mod etw_consumer;
+mod wmi_consumer;
+mod broker;
 
 use auth_commands::{auth_login, auth_logout, auth_status, auth_check};
 use agent_orchestrator::{
@@ -2929,7 +2932,10 @@ fn main() {
         .manage(batchops::BatchOpsState(Default::default()))
         .manage(netmon::NetMonState(Default::default()))
         .manage(escalation::EscalationState(Default::default()))
-        .manage(Mutex::new(agent_orchestrator::AgentOrchestrator::new()))
+        .manage(tokio::sync::Mutex::new(etw_consumer::EtwConsumer::new()))
+        .manage(tokio::sync::Mutex::new(wmi_consumer::WmiQueryExecutor::new()))
+        .manage(tokio::sync::Mutex::new(broker::CommandRelay::new()))
+        .manage(tokio::sync::Mutex::new(agent_orchestrator::AgentOrchestrator::new()))
 
         .on_window_event(|window, event| {
             // A-5: Graceful shutdown — log shutdown and clean up resources
@@ -3276,6 +3282,19 @@ Write-Output "PS_WARMUP_OK""#;
             orchestrator_list_agents,
             orchestrator_status,
             orchestrator_set_simulation,
+            // ETW Consumer Commands
+            etw_consumer::etw_start_monitoring,
+            etw_consumer::etw_stop_monitoring,
+            etw_consumer::etw_get_events,
+            // WMI Consumer Commands
+            wmi_consumer::wmi_query_class,
+            wmi_consumer::wmi_query_class_remote,
+            wmi_consumer::wmi_set_simulation,
+            // Broker Commands
+            broker::broker_relay_command,
+            broker::broker_relay_status,
+            broker::broker_set_simulation,
+            broker::broker_clear_relays,
         ])
 
         .run(tauri::generate_context!())
