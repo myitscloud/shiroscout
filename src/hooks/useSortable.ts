@@ -38,7 +38,7 @@ export interface SortableResult<T> {
  * @param compareFn - Optional custom comparator.
  *   If omitted, values are compared as strings via localeCompare.
  */
-export function useSortable<T extends object>(
+export function useSortable<T extends Record<string, unknown>>(
   data: T[],
   defaultSortBy = "",
   defaultSortDir: SortDir = "asc",
@@ -68,10 +68,9 @@ export function useSortable<T extends object>(
         return compareFn(a, b, sortBy, sortDir);
       }
 
-          const aVal = (a as unknown as Record<string, unknown>)[sortBy] as
-        string | number | boolean | null | undefined;
-      const bVal = (b as unknown as Record<string, unknown>)[sortBy] as
-        string | number | boolean | null | undefined;
+      // F-1: Use Record<string, unknown> constraint on T to eliminate blind cast
+      const aVal = a[sortBy] as string | number | boolean | null | undefined;
+      const bVal = b[sortBy] as string | number | boolean | null | undefined;
 
       // Handle null/undefined — push to end regardless of direction
       if (aVal == null && bVal == null) {

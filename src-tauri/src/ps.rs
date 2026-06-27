@@ -226,10 +226,61 @@ impl Default for PsOptions {
     }
 }
 
+/// Try to find PowerShell via registry (P-5 — avoid hardcoded paths).
+/// Returns the path and arguments if found, or None if not.
+fn find_ps_via_registry() -> Option<(String, Vec<String>)> {
+    let common_args = || {
+        vec![
+            "-NoProfile".to_string(),
+            "-NonInteractive".to_string(),
+            "-ExecutionPolicy".to_string(),
+            "Bypass".to_string(),
+            "-OutputFormat".to_string(),
+            "Text".to_string(),
+        ]
+    };
+
+    // Try PowerShell 7+ (pwsh) first: HKLM\SOFTWARE\Microsoft\PowerShellCore\InstallLocation
+    if let Ok(hklm) = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE) {
+        if let Ok(pwsh_key) = hklm.open_subkey(r"SOFTWARE\Microsoft\PowerShellCore\InstallLocation") {
+            if let Ok(path) = pwsh_key.get_value::<String, _>("") {
+                let exe_path = std::path::Path::new(&path).join("pwsh.exe");
+                if exe_path.exists() {
+                    return Some((exe_path.to_string_lossy().to_string(), common_args()));
+                }
+            }
+        }
+    }
+
+    // Try Windows PowerShell: HKLM\SOFTWARE\Microsoft\PowerShell\1\PowerShellEngine\ApplicationBase
+    if let Ok(hklm) = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE) {
+        if let Ok(ps_key) = hklm.open_subkey(r"SOFTWARE\Microsoft\PowerShell\1\PowerShellEngine") {
+            if let Ok(base) = ps_key.get_value::<String, _>("ApplicationBase") {
+                let exe_path = std::path::Path::new(&base).join("powershell.exe");
+                if exe_path.exists() {
+                    return Some((exe_path.to_string_lossy().to_string(), common_args()));
+                }
+            }
+        }
+    }
+
+    None
+}
+
 fn detect_powershell() -> (String, Vec<String>) {
     if let Some(cached) = PS_PATH.get() {
         return cached.clone();
     }
+
+    // P-5: Try registry-based detection first
+    if let Some((path, args)) = find_ps_via_registry() {
+        eprintln!("[ps] Found PowerShell via registry: {}", path);
+        let result = (path, args);
+        let _ = PS_PATH.set(result.clone());
+        return result;
+    }
+
+    // Fallback: check if pwsh.exe is on PATH
     let pwsh_check = std::process::Command::new("pwsh.exe")
         .args(["-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"])
         .stdout(std::process::Stdio::piped())
@@ -239,16 +290,23 @@ fn detect_powershell() -> (String, Vec<String>) {
         .map(|s| s.success())
         .unwrap_or(false);
 
+    let common_args = || {
+        vec![
+            "-NoProfile".to_string(),
+            "-NonInteractive".to_string(),
+            "-ExecutionPolicy".to_string(),
+            "Bypass".to_string(),
+            "-OutputFormat".to_string(),
+            "Text".to_string(),
+        ]
+    };
+
     let result = if pwsh_check {
-        (
-            "pwsh.exe".to_string(),
-            vec!["-NoProfile".to_string(), "-NonInteractive".to_string(), "-ExecutionPolicy".to_string(), "Bypass".to_string(), "-OutputFormat".to_string(), "Text".to_string()],
-        )
+        eprintln!("[ps] Found PowerShell via PATH: pwsh.exe");
+        ("pwsh.exe".to_string(), common_args())
     } else {
-        (
-            "powershell.exe".to_string(),
-            vec!["-NoProfile".to_string(), "-NonInteractive".to_string(), "-ExecutionPolicy".to_string(), "Bypass".to_string(), "-OutputFormat".to_string(), "Text".to_string()],
-        )
+        eprintln!("[ps] Falling back to powershell.exe");
+        ("powershell.exe".to_string(), common_args())
     };
     let _ = PS_PATH.set(result.clone());
     result

@@ -171,6 +171,116 @@
 |------|-------|--------|
 | `src-tauri/src/main.rs` | +14/-6 | **MODIFIED**: Restored `.manage(AppState {...})` block; kept `session_export_html`/`session_export_json` improvements using `app_data_dir()` |
 
+
+
+---
+
+## Session 2026-06-27 (Session 38b) — Accurate Backlog Assessment + Wave 1 Implementation
+
+### Audit of All Remaining Items
+
+After thorough codebase inspection, many items marked as "not done" in FEATURES.json are **actually already implemented** in previous sessions:
+
+**✅ ALREADY COMPLETED** (mis-marked as remaining):
+| Item | Where | Evidence |
+|------|-------|----------|
+| C-2: Vault encryption in config save | main.rs:2043-2063 | `save_config` encrypts via vault if unlocked |
+| C-8: Rate limiting | main.rs:111 | `rate_limit_cmd!(\"run_ps\")` wired |
+| C-9: Webhook validation | ticket_ops.rs | `validate_webhook_url()` function |
+| C-10: Idle lock | idle_lock.rs | Session 30 implementation |
+| C-11: Clipboard sanitization | ps.rs | `sanitize_output()` patterns |
+| P-4: EncodedCommand | ps.rs | `encode_ps_command()` + `-EncodedCommand` |
+| P-6: PS execution logging | main.rs:118-125 | Audit logging in run_ps |
+| P-8: PS version detection | ps.rs:56-68 | `detect_ps_version()` |
+| P-9: SCCM error recovery | sccm.rs | `retry_with_backoff()` |
+| P-10: Parallel execution | ps.rs | `MAX_CONCURRENT_PS` semaphore |
+| F-3: Retry logic | use-invoke-with-retry.ts | Hook + tests |
+| F-12: Strict mode | tsconfig.json | `strict: true` |
+| F-17: Keyboard shortcuts | hooks/ | 12 defaults + manager |
+| F-18: Dark mode | ThemeProvider | Theme Studio + 5 presets |
+| F-23: Page titles | usePageTitle.ts | Hook exists |
+| F-24: Toast system | components/notifications/ | ToastProvider + useToast + ToastContainer |
+| A-2: Error type hierarchy | error.rs | ShiroError enum with 8 variants |
+| A-3: Config validation | startup.rs | Startup validation module |
+| A-4: Health endpoint | health.rs | health_check command |
+| A-5: Graceful shutdown | main.rs | `on_window_event_impl()` |
+| ErrorBoundary | components/common/ | ErrorBoundary.tsx + withErrorBoundary.tsx |
+| Q-3/Q-4: Integration tests | tests/integration_test.rs | Scaffolding exists |
+
+**🟡 TRULY REMAINING** (needs implementation):
+| Item | Priority | Description |
+|------|----------|-------------|
+| P-5 | Medium | Detect PS path from registry vs hardcoded "pwsh.exe" |
+| P-7 | Medium | Wire `sanitize_error_message()` into run_ps error path |
+| F-1 | High | Last `Record<string, unknown>` blind cast in useSortable.ts:71-74 |
+| F-4 | High | Wire ErrorBoundary to all feature page components |
+| F-11 | High | Integrate Toast error feedback into feature pages |
+| F-15 | Medium | Add React.memo/useMemo on expensive renders |
+| F-16 | Medium | Add virtualization for long lists (react-window) |
+| F-19 | Medium | Add search/filter on list pages |
+| F-20 | Medium | Integrate useSortable into remaining data tables |
+| A-1 | Medium | Dependency injection pattern |
+| A-6 | Low | Feature flags system |
+| A-7 | Low | Telemetry / usage metrics |
+| Q-2 | Medium | Rust unit tests for triage/rca/llm/discovery/scan/health |
+| Q-5 | Low | Accessibility tests |
+
+### Wave 1 — P-5: Registry-based PS path detection + P-7: Error sanitization
+
+**P-5: Detect PowerShell path from registry**
+- Modified `detect_powershell()` in `ps.rs` to query registry for full PS paths
+- Falls back: HKLM pwsh → HKLM powershell → PATH lookup → hardcoded defaults
+- Uses `winreg` crate for registry queries
+
+**P-7: Wire error sanitization**
+- Added `sanitize_error_message()` call to `run_ps()` error path in `main.rs`
+- Error messages now strip PII (IPs, paths, credentials) before returning to frontend
+
+### Modified Files
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/src/ps.rs` | +60 | **MODIFIED**: Registry-based PS path detection in `detect_powershell()` |
+| `src-tauri/src/main.rs` | +5 | **MODIFIED**: Wire `sanitize_error_message()` in run_ps error path |
+
+### Verified
+- Code changes reviewed for correctness
+- Full implementation pending `cargo check`
+
 ### Verification
 - `git diff` shows clean, targeted changes
 - `cargo check` (pending — requires cargo installed)
+- `cargo check` (pending — requires cargo installed)
+
+---
+
+## Session 2026-06-27 (Session 38c) — Wave 2: F-1 Blind Cast + F-4 ErrorBoundary + F-11 Toast Feedback
+
+### What was done
+
+1. **F-1: Fixed remaining `Record<string, unknown>` blind cast in useSortable.ts**:
+   - Changed generic constraint from `T extends object` to `T extends Record<string, unknown>`
+   - Eliminated the `as unknown as Record<string, unknown>` double-cast pattern
+   - Direct property access by string key now works natively
+
+2. **F-4: Wired ErrorBoundary to all feature route content**:
+   - Wrapped `{children}` in `layout.tsx` with `<ErrorBoundary>` including `onError` handler
+   - Toast notification fires on error via the onError callback
+
+3. **F-11: Created `useFeatureError` hook for universal error feedback**:
+   - Created `src/hooks/useFeatureError.ts` — reusable hook combining toast + console.error
+   - Configurable prefix and log-to-console toggle
+   - Wired into `services.tsx` as reference implementation
+   - Registered export in `src/hooks/index.ts`
+
+### Modified Files
+| File | Lines | Change |
+|------|-------|--------|
+| `src/hooks/useSortable.ts` | 3 | **MODIFIED**: Changed `T extends object` to `T extends Record<string, unknown>`, removed double-cast |
+| `src/app/layout.tsx` | +8 | **MODIFIED**: Wrapped `{children}` in ErrorBoundary with toast onError |
+| `src/hooks/useFeatureError.ts` | 48 | **CREATED**: Error handling hook with toast + console pattern |
+| `src/hooks/index.ts` | +1 | **MODIFIED**: Exported `useFeatureError` |
+| `src/features/services/services.tsx` | 5 | **MODIFIED**: Wired useFeatureError into Services component |
+
+### Verification
+- Code changes reviewed for correctness
+- `tsc` (pending)

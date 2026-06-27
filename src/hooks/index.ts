@@ -10,3 +10,4 @@ export { getAllShortcuts, useKeyboardShortcut } from "./useKeyboardShortcut";
 export { usePageTitle } from "./usePageTitle";
 export type { SortableResult, SortDir } from "./useSortable";
 export { useSortable } from "./useSortable";
+export { useFeatureError } from "./useFeatureError";

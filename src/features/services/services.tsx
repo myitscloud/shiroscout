@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useToast } from "@/components/notifications/useToast";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import { useSortable } from "@/hooks/useSortable";
+import { useFeatureError } from "@/hooks/useFeatureError";
 import { exportToCsv } from "@/lib/export-utils";
 import {
   getServices,
@@ -653,7 +653,7 @@ function ServiceRow({
 // â”€â”€â”€ Main Services page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export default function Services() {
   const { addLog } = useEnvironment();
-  const toast = useToast();
+  const onError = useFeatureError({ prefix: "Service operation" });
 
   const [filter, setFilter] = useState<FilterType>("All");
   const [search, setSearch] = useState("");
@@ -702,12 +702,12 @@ export default function Services() {
           "log-info",
           `[SVC] Loaded ${loaded.length} services${target ? ` from ${target}` : " (local)"}`
         );
-      } catch {
-        /* keep mock */
+      } catch (e) {
+        onError(e);
       }
     }
     loadServices();
-  }, [remoteTarget, refreshKey, addLog]);
+  }, [remoteTarget, refreshKey, addLog, onError]);
 
   // â”€â”€ Filter + search â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const filtered = useMemo(() => {

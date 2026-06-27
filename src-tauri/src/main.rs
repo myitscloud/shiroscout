@@ -132,7 +132,10 @@ async fn run_ps(
     };
     let result = ps::run_ps(&cmd, opts)
         .await
-        .map_err(|e| e.message)?;
+        .map_err(|e| {
+            // P-7: Sanitize error messages to strip PII before returning to frontend
+            ps::sanitize_error_message(&e.message)
+        })?;
 
     let duration_ms = start.elapsed().as_millis() as u64;
     // Disposal guard: ensure AppState lives long enough for the audit call.

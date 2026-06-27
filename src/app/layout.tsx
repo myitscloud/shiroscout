@@ -165,7 +165,13 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
               className="h-full w-full overflow-auto bg-background p-4"
               id="shiroscout-main"
             >
-              {children}
+              <ErrorBoundary
+                onError={(_error) => {
+                  toast.error("This feature encountered an error. Check the console for details.");
+                }}
+              >
+                {children}
+              </ErrorBoundary>
             </main>
 
             {/* Quick Actions Toolbar (Shift+Q) */}
