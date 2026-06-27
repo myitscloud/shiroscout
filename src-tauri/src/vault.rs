@@ -1,15 +1,15 @@
-// src-tauri/src/vault.rs
-// Credential Vault — Application Master Password + AES-256-GCM + Windows DPAPI.
+﻿// src-tauri/src/vault.rs
+// Credential Vault â€” Application Master Password + AES-256-GCM + Windows DPAPI.
 //
 // Flow:
-//   Setup:   master_password → SHA-256 KDF → 256-bit key → encrypt plaintext secrets
-//            → VaultEntry per secret in config.json
-//            → DPAPI-protect verification token → store in config.json
-//   Unlock:  master_password → derive key → DPAPI-unprotect token → verify → decrypt secrets
-//   Lock:    zeroize master_key and secrets → Locked state
+//   Setup:   master_password â†’ SHA-256 KDF â†’ 256-bit key â†’ encrypt plaintext secrets
+//            â†’ VaultEntry per secret in config.json
+//            â†’ DPAPI-protect verification token â†’ store in config.json
+//   Unlock:  master_password â†’ derive key â†’ DPAPI-unprotect token â†’ verify â†’ decrypt secrets
+//   Lock:    zeroize master_key and secrets â†’ Locked state
 //
 // Security model:
-//   - Master password never stored — only the derived AES-256 key exists in memory
+//   - Master password never stored â€” only the derived AES-256 key exists in memory
 //   - DPAPI verification token proves the password is correct at unlock time
 //   - Decrypted secrets live in SecretString (secrecy crate), zeroized on drop/lock
 //   - Config.json stores only encrypted VaultEntry blobs for secret fields
@@ -28,7 +28,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use zeroize::Zeroize;
 
-// ─── Constants ───────────────────────────────────────────────────
+// â”€â”€â”€ Constants â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 const VAULT_SALT_SIZE: usize = 16;
 const VAULT_KEY_SIZE: usize = 32;
@@ -46,11 +46,11 @@ pub const SECRET_KEYS: &[&str] = &[
     "cmdb_password",
 ];
 
-// ─── Vault State Machine ─────────────────────────────────────────
+// â”€â”€â”€ Vault State Machine â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /// Represents the current state of the credential vault.
 pub enum VaultState {
-    /// First launch — no vault has been created yet.
+    /// First launch â€” no vault has been created yet.
     /// All config fields remain plaintext.
     Uninitialized,
 
@@ -58,7 +58,7 @@ pub enum VaultState {
     /// token is available to validate the master password on unlock.
     Locked {
         /// DPAPI-protected verification blob.
-        /// Created by: DPAPI.protect(derived_key → encrypt("ShiroScout Vault OK"))
+        /// Created by: DPAPI.protect(derived_key â†’ encrypt("ShiroScout Vault OK"))
         /// Used to verify the entered password without storing it.
         verification_token: Vec<u8>,
     },
@@ -70,7 +70,7 @@ pub enum VaultState {
         master_key: Box<[u8; VAULT_KEY_SIZE]>,
 
         /// Decrypted secrets keyed by field name (e.g. "smtp_password").
-        /// Values are in SecretString — zeroized on drop/lock.
+        /// Values are in SecretString â€” zeroized on drop/lock.
         secrets: HashMap<String, SecretString>,
 
         /// Number of encrypted secret fields (for UI display).
@@ -88,7 +88,7 @@ impl Drop for VaultState {
     }
 }
 
-// ─── Verification Token ─────────────────────────────────────────
+// â”€â”€â”€ Verification Token â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /// Derive a 256-bit AES key from a master password + salt using SHA-256.
 /// Uses the `sha2` crate (already in dependencies via `backend/crypto.rs`).
@@ -125,19 +125,19 @@ fn create_verification_token(master_password: &str) -> Result<Vec<u8>, String> {
     let entry_json = serde_json::to_vec(&entry)
         .map_err(|e| format!("Failed to serialize verification entry: {e}"))?;
 
-    // Step 4: DPAPI-protect the serialized entry — binds to this machine+user
+    // Step 4: DPAPI-protect the serialized entry â€” binds to this machine+user
     let dpapi_blob = dpapi::protect(&entry_json)
         .map_err(|e| format!("DPAPI protect verification token failed: {e}"))?;
 
     // Zeroize the key from the stack
-    // (key is a local — zeroize it explicitly)
+    // (key is a local â€” zeroize it explicitly)
     let _ = key; // moved into entry via clone? No, derive_key returns owned [u8; 32]
     Ok(dpapi_blob)
 }
 
 /// Verify a master password against a stored verification token.
 /// Returns Ok(derived_key) on success, Err on failure.
-fn verify_master_password(
+pub fn verify_master_password(
     master_password: &str,
     verification_token: &[u8],
 ) -> Result<[u8; VAULT_KEY_SIZE], String> {
@@ -168,7 +168,7 @@ fn verify_master_password(
     Ok(key)
 }
 
-// ─── VaultModule ─────────────────────────────────────────────────
+// â”€â”€â”€ VaultModule â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /// Main vault controller. Manages the vault state machine and all crypto operations.
 pub struct VaultModule {
@@ -197,7 +197,7 @@ impl VaultModule {
             let token = match base64_decode(verification) {
                 Ok(t) => t,
                 Err(_) => {
-                    // Corrupted verification token — stay uninitialized
+                    // Corrupted verification token â€” stay uninitialized
                     self.state = VaultState::Uninitialized;
                     return;
                 }
@@ -387,7 +387,7 @@ impl VaultModule {
         match &self.state {
             VaultState::Unlocked { .. } => {
                 // Capture the verification token before transitioning
-                // by reading config — but we don't have config here.
+                // by reading config â€” but we don't have config here.
                 // Actually we stored it in the config file path.
                 // We need to reload config to get the verification token.
                 // Instead, let's read it from the config file.
@@ -432,7 +432,7 @@ impl VaultModule {
         // First verify the old password is correct
         match &self.state {
             VaultState::Unlocked { .. } => {
-                // Already unlocked — we need to verify old password against the stored token
+                // Already unlocked â€” we need to verify old password against the stored token
                 let token_b64 = config.get("vault_verification")
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| "Vault verification token not found".to_string())?;
@@ -591,7 +591,7 @@ impl VaultModule {
     }
 
     /// Get all decrypted secrets. Only available when unlocked.
-    /// Returns a HashMap of key → plaintext values.
+    /// Returns a HashMap of key â†’ plaintext values.
     pub fn get_all_secrets(&self) -> Option<HashMap<String, String>> {
         match &self.state {
             VaultState::Unlocked { secrets, .. } => {
@@ -605,7 +605,7 @@ impl VaultModule {
     }
 }
 
-// ─── Tauri Commands ──────────────────────────────────────────────
+// â”€â”€â”€ Tauri Commands â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /// Response from vault_status command.
 #[derive(serde::Serialize)]
@@ -762,7 +762,7 @@ pub async fn vault_status(
 }
 
 /// Get a decrypted secret value. Only succeeds when vault is unlocked.
-/// The secret value is returned to the frontend — use with caution.
+/// The secret value is returned to the frontend â€” use with caution.
 #[tauri::command]
 pub async fn vault_get_secret(
     state: tauri::State<'_, crate::AppState>,
@@ -882,7 +882,7 @@ pub async fn vault_reset(
     Ok(())
 }
 
-// ─── Base64 Helpers ──────────────────────────────────────────────
+// --- Base64 Helpers ---
 
 /// Base64 encode bytes to string (standard, no padding).
 fn base64_encode(data: &[u8]) -> String {
@@ -897,7 +897,13 @@ fn base64_decode(data: &str) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("Base64 decode error: {e}"))
 }
 
-// ─── Tests ───────────────────────────────────────────────────────
+/// Decode a base64-encoded verification token from config.json.
+pub fn decode_verification_token(token_b64: &str) -> Result<Vec<u8>, String> {
+    base64_decode(token_b64)
+}
+
+
+// â”€â”€â”€ Tests â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 #[cfg(test)]
 mod tests {
@@ -1142,3 +1148,5 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+

@@ -17,8 +17,10 @@
 ✅ **UI/UX Polish** - Settings tabs, Quick Actions toolbar, Theme Studio, and keyboard accessibility.
 
 ### 🟡 Partially Completed / In Progress
-🟡 **Security Hardening** - Basic CSP implemented and rate limiter partially wired, but **per-command rate limiter wiring** and **idle session lock** remain as the immediate next priorities.
+🟡 **Security Hardening** - C-1 (run_ps whitelist) ✅, C-4 (SMTP vault) ✅, C-7 (RBAC/auth) ✅, C-10 (idle lock) ✅, C-5 (CSP) ✅. Remaining: C-2 (API keys vault), C-6 (audit logging), C-8 (per-command rate limiter), C-9/C-11/C-12/C-13/C-14
 🟡 **Native Rust Transition** - Most core commands ported, but some PS dependencies still exist (e.g., hardcoded PS paths).
+🟡 **Frontend Hardening** - F-1 (blind casts) partial, F-2/F-9 (skeletons) ✅, F-3 (retry logic) ✅, F-4 (error boundaries) partial, F-7 (sidenav split) ✅, F-8 (confirm dialogs) ✅. Remaining: F-11 (error feedback), F-12 (strict TS), F-15/F-16/F-19/F-20
+🟡 **QA & Testing** - Q-1 (frontend tests) expanded to 62 tests across 7 files ✅. Q-2 (Rust tests) SCCM done ✅. Remaining: Q-3 to Q-9 (integration, E2E, accessibility, perf, CI)
 
 ---
 
