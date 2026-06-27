@@ -9,6 +9,9 @@ src-tauri/target/
 # Python venv (dev tools)
 .venv/
 
+# Cline AI agent workspace data
+.cline/
+
 # Graphify output (developer knowledge graph, not app)
 graphify-out/
 
