@@ -77,6 +77,15 @@ This session focused on executing the verification steps identified in the Sessi
 | `npm run typecheck` | 🟡 Needs >30s initialization |
 | `npx vitest run` | 🟡 Needs >30s initialization |
 
+### Session 40 (Current) — Frontend Splash Screen Fix
+| Hash | Message |
+|------|---------|
+| `ca0c8a4` | Fix F-11: Export useToastContext from ToastProvider + align useToast API |
+
+**Root Cause:** `src/components/notifications/ToastProvider.tsx` did not export `useToastContext`, but `useToast.ts` and the barrel export `index.ts` both expected it. This caused a JavaScript `SyntaxError` at module resolution time, preventing React from mounting and keeping the splash screen stuck on "Initializing…".
+
+**Fix:** Added `export const useToastContext = useToast` alias in ToastProvider.tsx, and fixed `useToast.ts` to call `ctx.toast` instead of the non-existent `ctx.addToast`.
+
 ### Unverified Build Steps
 | Step | Purpose | Notes |
 |------|---------|-------|
