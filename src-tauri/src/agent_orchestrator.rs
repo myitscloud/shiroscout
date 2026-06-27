@@ -75,6 +75,7 @@ impl AgentOrchestrator {
         agent_type: AgentType,
         scope: IntentScope,
         ttl_seconds: u64,
+        app_handle: Option<tauri::AppHandle>,
     ) -> Result<String, String> {
         let session = self.session_id.lock().unwrap();
         if session.is_empty() {
@@ -92,9 +93,17 @@ impl AgentOrchestrator {
             nonce: uuid::Uuid::new_v4().to_string(),
             orchestrator_signature: None,
         };
-        let agent = SimulatedAgent::new(agent_id.clone(), agent_type, credentials);
         let id_str = agent_id.to_string();
-        self.agents.lock().unwrap().insert(id_str.clone(), Box::new(agent));
+        let mut agents = self.agents.lock().unwrap();
+
+        // Create the appropriate agent type
+        let boxed_agent: Box<dyn Agent + Send> = match agent_type {
+            AgentType::Triage => Box::new(TriageAgent::new(agent_id, credentials)),
+            AgentType::Rca => Box::new(RcaAgent::new(agent_id, credentials, app_handle)),
+            _ => Box::new(SimulatedAgent::new(agent_id, agent_type, credentials)),
+        };
+
+        agents.insert(id_str.clone(), boxed_agent);
         Ok(id_str)
     }
 
@@ -244,6 +253,102 @@ impl Agent for SimulatedAgent {
         }
     }
 }
+// ─── Triage Agent Wrapper ───────────────────────────────────────────────
+
+pub struct TriageAgent {
+    agent_id: AgentId,
+    agent_type: AgentType,
+    credentials: AgentCredentials,
+    status: AgentStatus,
+    command_count: u64,
+}
+
+impl TriageAgent {
+    pub fn new(agent_id: AgentId, credentials: AgentCredentials) -> Self {
+        Self { agent_id, agent_type: AgentType::Triage, credentials, status: AgentStatus::Active, command_count: 0 }
+    }
+}
+
+#[async_trait::async_trait]
+impl Agent for TriageAgent {
+    fn agent_id(&self) -> &AgentId { &self.agent_id }
+    fn agent_type(&self) -> AgentType { self.agent_type.clone() }
+    fn status(&self) -> AgentStatus { self.status.clone() }
+    fn credentials(&self) -> &AgentCredentials { &self.credentials }
+
+    async fn execute(&mut self, request: CommandRequest) -> CommandResult {
+        self.command_count += 1;
+        let start = std::time::Instant::now();
+        let hours_back: u32 = request.args.get("hours_back").and_then(|v| v.parse().ok()).unwrap_or(24);
+        let result = match request.command_id.as_str() {
+            "quick_scan" => crate::triage::quick_scan(hours_back).await,
+            "deep_scan" => crate::triage::deep_scan(hours_back).await,
+            other => Err(format!("Unknown triage command: {}", other)),
+        };
+        let duration_ms = start.elapsed().as_millis() as u64;
+        match result {
+            Ok(r) => CommandResult { command_id: request.command_id, success: true, output: serde_json::to_string(&r).unwrap_or_default(), error: None, duration_ms, rollback_available: false },
+            Err(e) => CommandResult { command_id: request.command_id, success: false, output: String::new(), error: Some(e), duration_ms, rollback_available: false },
+        }
+    }
+    fn heartbeat(&self) -> bool { !self.credentials.is_expired() }
+    fn terminate(&mut self) { self.status = AgentStatus::Terminated; }
+    fn describe(&self) -> AgentDescriptor {
+        AgentDescriptor { agent_id: self.credentials.agent_id.to_string(), agent_type: "Triage".to_string(), status: self.status.as_str().to_string(), intent_scope_name: self.credentials.intent_scope.name.clone(), ttl_seconds: self.credentials.ttl_seconds, remaining_ttl: self.credentials.remaining_ttl(), issued_at: self.credentials.issued_at, command_count: self.command_count, human_readable_type: "📋 Triage Agent".to_string() }
+    }
+}
+
+// ─── RCA Agent Wrapper ──────────────────────────────────────────────────
+
+pub struct RcaAgent {
+    agent_id: AgentId,
+    agent_type: AgentType,
+    credentials: AgentCredentials,
+    status: AgentStatus,
+    command_count: u64,
+    app_handle: Option<tauri::AppHandle>,
+}
+
+impl RcaAgent {
+    pub fn new(agent_id: AgentId, credentials: AgentCredentials, app_handle: Option<tauri::AppHandle>) -> Self {
+        Self { agent_id, agent_type: AgentType::Rca, credentials, status: AgentStatus::Active, command_count: 0, app_handle }
+    }
+}
+
+#[async_trait::async_trait]
+impl Agent for RcaAgent {
+    fn agent_id(&self) -> &AgentId { &self.agent_id }
+    fn agent_type(&self) -> AgentType { self.agent_type.clone() }
+    fn status(&self) -> AgentStatus { self.status.clone() }
+    fn credentials(&self) -> &AgentCredentials { &self.credentials }
+
+    async fn execute(&mut self, request: CommandRequest) -> CommandResult {
+        self.command_count += 1;
+        let start = std::time::Instant::now();
+        let result = match request.command_id.as_str() {
+            "analyze" => {
+                let h = request.args.get("hours_back").and_then(|v| v.parse().ok()).unwrap_or(24);
+                let uc = request.args.get("user_complaint").cloned().unwrap_or_default();
+                if let Some(ref app) = self.app_handle {
+                    crate::rca::run_full_pipeline(&["System","Application","Security"], h, uc, app.clone()).await
+                } else { Err("RCA Agent requires AppHandle".to_string()) }
+            },
+            other => Err(format!("Unknown RCA command: {}", other)),
+        };
+        let duration_ms = start.elapsed().as_millis() as u64;
+        match result {
+            Ok(r) => CommandResult { command_id: request.command_id, success: true, output: serde_json::to_string(&r).unwrap_or_default(), error: None, duration_ms, rollback_available: false },
+            Err(e) => CommandResult { command_id: request.command_id, success: false, output: String::new(), error: Some(e), duration_ms, rollback_available: false },
+        }
+    }
+    fn heartbeat(&self) -> bool { !self.credentials.is_expired() }
+    fn terminate(&mut self) { self.status = AgentStatus::Terminated; }
+    fn describe(&self) -> AgentDescriptor {
+        AgentDescriptor { agent_id: self.credentials.agent_id.to_string(), agent_type: "RCA".to_string(), status: self.status.as_str().to_string(), intent_scope_name: self.credentials.intent_scope.name.clone(), ttl_seconds: self.credentials.ttl_seconds, remaining_ttl: self.credentials.remaining_ttl(), issued_at: self.credentials.issued_at, command_count: self.command_count, human_readable_type: "🔍 RCA Agent".to_string() }
+    }
+}
+
+
 
 // ─── Tauri Commands ─────────────────────────────────────────────────────────
 
@@ -267,6 +372,7 @@ pub async fn orchestrator_spawn_agent(
     state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
     agent_type: String,
     ttl_seconds: u64,
+    app: tauri::AppHandle,
 ) -> Result<String, String> {
     let agent_type_enum = match agent_type.as_str() {
         "Diagnostic" => AgentType::Diagnostic,
@@ -280,9 +386,11 @@ pub async fn orchestrator_spawn_agent(
     let scope = match agent_type_enum {
         AgentType::Diagnostic => IntentScope::diagnostic_scope(),
         AgentType::Remediation => IntentScope::maintenance_scope(),
+        AgentType::Triage => IntentScope::diagnostic_scope(),
+        AgentType::Rca => IntentScope::diagnostic_scope(),
         _ => IntentScope::diagnostic_scope(),
     };
-    state.lock().unwrap().spawn_agent(agent_type_enum, scope, ttl_seconds)
+    state.lock().unwrap().spawn_agent(agent_type_enum, scope, ttl_seconds, Some(app))
 }
 
 #[tauri::command]
@@ -362,7 +470,7 @@ mod tests {
     #[test]
     fn test_spawn_agent_fails_without_session() {
         let orch = AgentOrchestrator::new();
-        let result = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600);
+        let result = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600, None);
         assert!(result.is_err());
     }
 
@@ -370,7 +478,7 @@ mod tests {
     fn test_spawn_agent_succeeds_with_session() {
         let orch = AgentOrchestrator::new();
         orch.start_session();
-        let result = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600);
+        let result = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600, None);
         assert!(result.is_ok());
         assert_eq!(orch.agent_count(), 1);
     }
@@ -379,8 +487,8 @@ mod tests {
     fn test_list_agents_returns_correct_count() {
         let orch = AgentOrchestrator::new();
         orch.start_session();
-        orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600).unwrap();
-        orch.spawn_agent(AgentType::Remediation, IntentScope::maintenance_scope(), 1800).unwrap();
+        orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600, None).unwrap();
+        orch.spawn_agent(AgentType::Remediation, IntentScope::maintenance_scope(), 1800, None).unwrap();
         let agents = orch.list_agents();
         assert_eq!(agents.len(), 2);
     }
@@ -389,7 +497,7 @@ mod tests {
     fn test_terminate_agent_removes_it() {
         let orch = AgentOrchestrator::new();
         orch.start_session();
-        let id = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600).unwrap();
+        let id = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600, None).unwrap();
         assert_eq!(orch.agent_count(), 1);
         orch.terminate_agent(&id).unwrap();
         assert_eq!(orch.agent_count(), 0);
@@ -439,7 +547,7 @@ mod tests {
     fn test_execute_command_within_scope() {
         let orch = AgentOrchestrator::new();
         orch.start_session();
-        let id = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600).unwrap();
+        let id = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600, None).unwrap();
         let rt = tokio::runtime::Runtime::new().unwrap();
         let result = rt.block_on(async {
             orch.execute_command(&id, CommandRequest {
@@ -455,7 +563,7 @@ mod tests {
     fn test_execute_command_outside_scope() {
         let orch = AgentOrchestrator::new();
         orch.start_session();
-        let id = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600).unwrap();
+        let id = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600, None).unwrap();
         let rt = tokio::runtime::Runtime::new().unwrap();
         let result = rt.block_on(async {
             orch.execute_command(&id, CommandRequest {
@@ -471,7 +579,7 @@ mod tests {
     fn test_reclaim_expired_agents() {
         let orch = AgentOrchestrator::new();
         orch.start_session();
-        orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600).unwrap();
+        orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600, None).unwrap();
         assert_eq!(orch.agent_count(), 1);
         let reclaimed = orch.reclaim_expired();
         assert_eq!(reclaimed, 0);
@@ -528,8 +636,8 @@ mod tests {
     fn test_end_session_clears_all_agents() {
         let orch = AgentOrchestrator::new();
         orch.start_session();
-        orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600).unwrap();
-        orch.spawn_agent(AgentType::Remediation, IntentScope::maintenance_scope(), 1800).unwrap();
+        orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600, None).unwrap();
+        orch.spawn_agent(AgentType::Remediation, IntentScope::maintenance_scope(), 1800, None).unwrap();
         assert_eq!(orch.agent_count(), 2);
         orch.end_session();
         assert_eq!(orch.agent_count(), 0);

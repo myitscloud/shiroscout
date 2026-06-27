@@ -160,6 +160,9 @@ const NetMonRoute = React.lazy(() =>
 const EscalationRoute = React.lazy(() =>
   import("@/app/routes/escalation").then((m) => ({ default: m.Component }))
 );
+const AgentsRoute = React.lazy(() =>
+  import("@/app/routes/agents").then((m) => ({ default: m.Component }))
+);
 const KpiRoute = React.lazy(() =>
   import("@/app/routes/kpi").then((m) => ({ default: m.Component }))
 );
@@ -400,6 +403,7 @@ const routeTitles: Record<string, string> = {
   "/tools/batchops": "Batch Ops",
   "/tools/network-monitor": "Network Monitor",
   "/tools/escalation": "Triage Board",
+  "/tools/agents": "Agent Orchestrator",
   "/tools/kpi": "KPI Dashboard",
 };
 
@@ -496,6 +500,7 @@ const createAppRouter = () =>
         route("/tools/batchops", BatchOpsRoute),
         route("/tools/network-monitor", NetMonRoute),
         route("/tools/escalation", EscalationRoute),
+        route("/tools/agents", AgentsRoute),
         route("/tools/kpi", KpiRoute),
 
         // ── Settings ──────────────────────────────────────

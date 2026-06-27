@@ -6,6 +6,7 @@
 import type React from "react";
 import {
   AdUsersIcon,
+  AgentIcon,
   AiDiagnosticsIcon,
   BatchOpsIcon,
   DashboardIcon,
@@ -122,6 +123,10 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         variant: "new",
       }),
       item("Network Monitor", "/tools/network-monitor", NetMonIcon, {
+        text: "New",
+        variant: "new",
+      }),
+      item("Agent Orchestrator", "/tools/agents", AgentIcon, {
         text: "New",
         variant: "new",
       }),

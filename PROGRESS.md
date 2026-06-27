@@ -174,3 +174,49 @@ The **Basic Diagnostic Flow** scenario (`simulation/scenarios/basic-diagnostic.s
 | `cargo check` | ⏳ Needs >30s timeout |
 | `cargo test` | ⏳ 18 new tests awaiting compilation |
 
+
+
+---
+
+## Session 2026-06-27 (Session 43) — Triage/RCA Agent Wrappers + Sidenav Route + Full Stack Complete
+
+### Summary
+Completed Wave 6.2 by wrapping triage.rs and rca.rs in the Agent trait, added the AgentDashboard route to the sidenav, and created the AgentIcon.
+
+### What Was Built
+| File | Action | Description |
+|------|--------|-------------|
+| `src-tauri/src/agent_orchestrator.rs` | **MODIFIED** | Added `TriageAgent` wrapper (wraps `triage::quick_scan`/`deep_scan` via Agent trait). Added `RcaAgent` wrapper (wraps `rca::run_full_pipeline` via Agent trait). Updated `spawn_agent()` to accept `Option<AppHandle>`. Updated Tauri command to pass AppHandle. |
+| `src/app/sidenav-icons.tsx` | **MODIFIED** | Added `AgentIcon` (three-node network graphic) |
+| `src/app/sidenav-config.tsx` | **MODIFIED** | Added "Agent Orchestrator" link to Tools section at `/tools/agents` |
+| `src/app/router.tsx` | **MODIFIED** | Added lazy route `AgentsRoute` + page title + route path |
+| `src/app/routes/agents.tsx` | **NEW** | Route component rendering AgentDashboard |
+
+### TriageAgent Features
+- Implements the `Agent` trait
+- Supports commands: `quick_scan`, `deep_scan`
+- Parameters: `hours_back` (default 24)
+- Returns serialized `TriageResult` JSON
+
+### RcaAgent Features
+- Implements the `Agent` trait
+- Supports commands: `analyze` (runs full pipeline with live triage)
+- Parameters: `hours_back` (default 24), `user_complaint`
+- Requires `AppHandle` for LLM provider access
+
+### Cumulative Phase 6 Progress (3 Sessions)
+```
+WAVE 6.1 — Agent Foundation      [████████░░░░] 40%  ✅ agent.rs, orchestrator, 18 tests
+WAVE 6.2 — Frontend + Wrappers   [██████████░░] 80%  ✅ Types, commands, HITL, dashboard, 
+                                                        TriageAgent, RcaAgent, route
+WAVE 6.3 — Remote Control        [░░░░░░░░░░░░]  0%  ❌ Not started
+WAVE 6.4 — ETW + WMI             [░░░░░░░░░░░░]  0%  ❌ Not started
+WAVE 6.5 — Transactional Safety  [░░░░░░░░░░░░]  0%  ❌ Not started
+WAVE 7.1 — Simulation            [████░░░░░░░░] 20%  ✅ Agent roles, mock endpoint, scenarios
+```
+
+### Next Priorities (Session 44)
+1. **Full build verification** with extended timeout
+2. **Wave 6.4 kickoff** — ETW integration (`etw_consumer.rs`) + WMI crate
+3. **Wave 6.3 kickoff** — Ephemeral Remote-Control Plane (`broker.rs`)
+4. **End-to-end simulation test** of the basic diagnostic scenario

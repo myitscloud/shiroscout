@@ -333,6 +333,17 @@ export const KpiIcon = () => (
   </SvgIcon>
 );
 
+export const AgentIcon = () => (
+  <SvgIcon>
+    <circle cx="12" cy="5" r="2.5" />
+    <circle cx="5" cy="19" r="2.5" />
+    <circle cx="19" cy="19" r="2.5" />
+    <line x1="10" y1="7" x2="7" y2="17" />
+    <line x1="14" y1="7" x2="17" y2="17" />
+    <line x1="7.5" y1="17" x2="16.5" y2="17" />
+  </SvgIcon>
+);
+
 export const SettingsIcon = () => (
   <SvgIcon>
     <circle cx="12" cy="12" r="3" />
