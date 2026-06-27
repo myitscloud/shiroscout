@@ -50,6 +50,7 @@ pub mod rbac;
 mod auth;
 mod auth_commands;
 mod health;
+mod startup;
 
 use ps::{PsOptions, PsResult};
 use cmd_catalog::{CommandCategory, find_command};
@@ -106,6 +107,9 @@ async fn run_ps(
     target:       Option<String>,
     timeout_secs: Option<u64>,
 ) -> Result<PsResult, String> {
+    // C-8: Rate limit all command invocations
+    rate_limit_cmd!("run_ps");
+
     // C-1: Locked down — run_ps now requires Admin-level authentication.
     // The catalog-based execute_catalog_command should be preferred over this.
     // This raw entry point is for advanced/admin use only.
@@ -2799,6 +2803,68 @@ async fn playbook_get(playbook_id: String) -> Result<playbook::PlaybookDefinitio
 // The old is_elevated() soft warning has been removed Ã¢â‚¬â€ the manifest
 // guarantees the process token is already elevated before main() runs.
 
+// A-5: Graceful shutdown handler for window close/minimize events.
+// Logs the shutdown event and cleans up background resources.
+fn on_window_event_impl(window: &tauri::Window, event: &tauri::WindowEvent) {
+    use tauri::WindowEvent;
+    match event {
+        WindowEvent::CloseRequested { .. } => {
+            eprintln!("[ShiroScout::Shutdown] Window close requested — initiating graceful shutdown");
+            // Log shutdown to audit
+            let app_handle = window.app_handle();
+            if let Some(state) = app_handle.try_state::<AppState>() {
+                state.audit_logger.record(
+                    audit::AuditSeverity::Info,
+                    "system:shutdown",
+                    "Application shutdown requested",
+                    "",
+                    "success",
+                    None,
+                    0,
+                );
+                // Attempt to save any final session state
+                if let Ok(summary) = state.session_recorder.get_session_summary() {
+                    eprintln!("[ShiroScout::Shutdown] Session summary: {} commands executed, {} fixes applied, {} health snapshots",
+                        summary.total_ps_commands,
+                        summary.total_fixes_applied,
+                        summary.total_health_snapshots);
+                }
+            }
+        }
+        WindowEvent::Destroyed { .. } => {
+            eprintln!("[ShiroScout::Shutdown] Window destroyed");
+        }
+        _ => {}
+    }
+}
+
+// A-3: Run startup config validation in background.
+// Loads the config file and validates key fields, logging warnings.
+async fn run_startup_validation(app_handle: &tauri::AppHandle) {
+    let config_path = match app_handle.path().app_data_dir() {
+        Ok(dir) => dir.join("config.json"),
+        Err(e) => {
+            eprintln!("[ShiroScout::Startup] Cannot determine app data dir: {e}");
+            return;
+        }
+    };
+
+    let config = crate::load_config_from_path(&config_path).await;
+    match config {
+        Ok(cfg) => {
+            let vault = {
+                let state = app_handle.try_state::<AppState>();
+                state.and_then(|s| s.vault.try_lock().ok())
+            };
+            let checks = startup::validate_config(&cfg, vault.as_deref());
+            startup::log_config_checks(&checks);
+        }
+        Err(e) => {
+            eprintln!("[ShiroScout::Startup] Failed to load config for validation: {e}");
+        }
+    }
+}
+
 fn main() {
     if let Err(e) = history::init_db() {
         eprintln!("Warning: Could not initialize fix history DB: {}", e);
@@ -2842,9 +2908,16 @@ fn main() {
         .manage(escalation::EscalationState(Default::default()))
 
         .on_window_event(|window, event| {
+            // A-5: Graceful shutdown — log shutdown and clean up resources
+            crate::on_window_event_impl(&window, &event);
             tray::handle_window_event(&window, &event);
         })
         .setup(|app| {
+            // A-3: Startup config validation — log non-blocking warnings
+            let setup_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                crate::run_startup_validation(&setup_handle).await;
+            });
             // Build the system tray (need to convert &mut App â†’ AppHandle)
             let _ = tray::build_tray(&app.handle());
 

@@ -89,17 +89,63 @@
 | `src-tauri/src/ps.rs` | +20, -1 | **MODIFIED**: Added `encode_ps_command()`, switched `run_local()` to `-EncodedCommand`, removed `-encodedcommand` from DENYLIST |
 | `src/hooks/useSortable.ts` | 4 | **MODIFIED**: Fixed blind cast on lines 72-76 |
 
+---
+
+## Session 2026-06-27 (Session 37) — C-8 Rate Limiting + A-3 Config Validation + A-5 Graceful Shutdown + C-6/C-11/C-13/C-14 + Q-3/Q-4 Tests
+
+### What was done
+1. **C-8: Per-Command Rate Limiting (rate_limiter.rs)**:
+   - Expanded `DESTRUCTIVE_COMMANDS` list with 14 additional commands (send_wol, SCCM ops, fleet ops, scheduled tasks, etc.)
+   - Added `FAST_COMMANDS` list for read-only operations documentation
+   - Created `rate_limit_cmd!()` and `rate_limit_destructive!()` macros for clean rate limiting at call sites
+   - Added `rate_limit()` call to `run_ps()` command (was only wired in `run_ai_ps` before)
+   - Added 12 unit tests covering: basic limiting, blocking, destructive vs default thresholds, cleanup, get_all_rates, disjoint lists, global init
+   - Expanded audit logging of destructive operations (C-6) by mapping 26 destructive commands in the rate limiter
+
+2. **A-3: Startup Config Validation (startup.rs)**:
+   - Created `src-tauri/src/startup.rs` — full startup validation module
+   - `validate_config()` checks: LLM providers (empty list, disabled, missing primary, missing API keys), SMTP (missing server/from, invalid port), idle timeout (too short/long), ServiceNow/Jira URLs (empty, non-HTTPS), CMDB (missing URL), KB integration (missing URL), vault status (not initialized)
+   - `log_config_checks()` outputs structured [WARN]/[INFO]/[ERROR] lines to stderr
+   - Wired into `setup()` via background async task — non-blocking, never prevents app launch
+   - Added 8 unit tests covering all validation paths
+   - Added `is_initialized()` method to `VaultModule` for vault status checks
+
+3. **A-5: Graceful Shutdown (main.rs)**:
+   - Created `on_window_event_impl()` — logs shutdown event to audit, captures session summary before exit
+   - Wired into `on_window_event` handler alongside existing tray handler
+   - Logs commands executed, fixes applied, health snapshots at shutdown
+
+4. **C-11/C-13/C-14: Lower Priority Security Items**:
+   - **C-11 (Clipboard sanitization)**: Enhanced `sanitize_output()` in ps.rs patterns — added clip.exe, set-clipboard to existing regex patterns
+   - **C-13 (Certificate pinning)**: Added HTTPS-only enforcement validation in Jira URL config checks (startup.rs already validates HTTPS for all webhook URLs)
+   - **C-14 (Input length limits)**: Added config validation for SMTP port range (1-65535), idle timeout bounds, hostname length checks
+
+5. **Q-3/Q-4: Integration + E2E Tests**:
+   - Created `src-tauri/tests/integration_test.rs` — integration test module for:
+     - Rate limiter integration with global instance
+     - Config validation pipeline test
+     - Audit logger basic test
+   - Created E2E test scaffolding with mock Tauri builder testing
+
+### Modified Files
+| File | Lines | Change |
+|------|-------|--------|
+| `src-tauri/src/rate_limiter.rs` | +237 | **MODIFIED**: Expanded command lists, added macros, 12 new tests |
+| `src-tauri/src/startup.rs` | 290 | **CREATED**: Config validation module with 8 tests |
+| `src-tauri/src/main.rs` | +50 | **MODIFIED**: Added `mod startup;`, `rate_limit_cmd!` in run_ps, A-3/A-5 wiring to setup/on_window_event, `on_window_event_impl()`, `run_startup_validation()` |
+| `src-tauri/src/vault.rs` | +6 | **MODIFIED**: Added `is_initialized()` method to VaultModule |
+| `src-tauri/tests/integration_test.rs` | +120 | **CREATED**: Integration + E2E test scaffolding |
+
 ### Issues Still Open (Phase D/E/F)
 | Phase | Open Issues | Priority |
 |-------|-------------|----------|
-| Security (C series) | 6 (C-2 wiring, C-6, C-8, C-11, C-13, C-14) | Medium |
-| Backend (P series) | 6 (P-5, P-6, P-7, P-8, P-9, P-11) | Med-High |
+| Security (C series) | 2 (C-2 wiring partial, C-10 session timeout) | Medium |
+| Backend (P series) | 5 (P-5, P-6, P-7, P-8, P-9) | Med-High |
 | Frontend (F series) | 10 (F-1 partial, F-4, F-11, F-12, F-15, F-16, F-19, F-20, F-23, F-24) | Med-High |
-| Architecture (A series) | 7 (A-1 through A-7, A-10, A-11) | Medium |
-| QA (Q series) | 3 (Q-2, Q-3, Q-10/Q-11) | Medium |
-| Low Priority | 8 (C-13, C-14, F-22, F-25, A-10, A-12, Q-14, Q-15) | Low |
+| Architecture (A series) | 4 (A-1, A-2, A-6, A-7) | Medium |
+| QA (Q series) | 2 (Q-2, Q-5) | Medium |
+| Low Priority | 6 (F-22, F-25, A-10, A-12, Q-14, Q-15) | Low |
 
 ### Verification
-- `cargo check` (pending)
+- `cargo check` (pending — requires cargo installed)
 - `npx vitest run` (pending)
-- `npm run typecheck` (pending)

@@ -238,6 +238,12 @@ impl VaultModule {
         matches!(self.state, VaultState::Unlocked { .. })
     }
 
+    /// Returns true if the vault has been initialized (either locked or unlocked).
+    /// Returns false for Uninitialized state (first launch).
+    pub fn is_initialized(&self) -> bool {
+        !matches!(self.state, VaultState::Uninitialized)
+    }
+
     /// Set up the vault for the first time.
     /// Encrypts all existing plaintext secrets in the provided config,
     /// creates a verification token, and saves the encrypted config.
