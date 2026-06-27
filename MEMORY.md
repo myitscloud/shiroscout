@@ -54,3 +54,45 @@ This file contains the compacted historical context and architectural decisions 
 - Documented strict Swarm protocols (`zero-trust-ai-security.md`) and persona definitions (`AGENTS.md`) for automated AI handoffs.
 - Enforced global PowerShell execution rate-limiting (10/sec) to prevent IPC flooding.
 - Tightened CSP headers in `tauri.conf.json`.
+
+---
+
+## Session 38 End-of-Session Audit — Pre-New-Work Baseline Check
+
+**Date:** 2026-06-27
+
+### Comprehensive Audit Findings
+
+#### ✅ FEATURES.json: ALL 76 ITEMS ADDRESSED
+Every item (IDs 121-195) with `passes: true` has been completed across Sessions 35-38.
+
+#### 🔴 STALE DOCUMENTS (Need Update Before Next Implementation)
+| Document | Issue |
+|----------|-------|
+| FEATURES.json | `passes: true` means "fails" — all 76 items still marked failing despite completion |
+| docs/COMPREHENSIVE-INVENTORY.md | Generated 2026-06-26 — shows ❌ for items completed in Sessions 37-38 |
+| docs/ROADMAP.md | "Partially Completed" and "Not Started" sections reference done items |
+| SHIROSCOUT-TASKS.md | Last entry is Session 35 — missing Sessions 37-38 |
+| COMPREHENSIVE-INVENTORY.md Section XV | Priority action items show ❌ but are done |
+| COMPREHENSIVE-INVENTORY.md Section XIII | 10+ unstarted tool ideas identified (Teams/Zoom, VPN, etc.) |
+
+#### 🟡 UNVERIFIED BUILD STEPS
+| Gap | Severity |
+|-----|----------|
+| `cargo check` never run after Session 38 | Medium |
+| `cargo test` never run after Session 38 (19 new tests) | Medium |
+| `npm run typecheck` never run after Session 38 | Medium |
+| `npx vitest run` never run after Session 38 | Medium |
+
+#### 📦 Backend Scaffolding (Known Bugs 14.1/14.2)
+- `backend/crypto.rs` — exists, `#[allow(dead_code)]`
+- `backend/ad_ldap.rs` — exists, `#[allow(dead_code)]`
+
+#### 🎯 Next Actions (Priority Order)
+1. Run `cargo check` — validate Rust compilation
+2. Run `cargo test` — validate 19 new tests
+3. Run `npm run typecheck` — validate TypeScript
+4. Run `npx vitest run` — validate frontend tests
+5. Update all stale docs
+6. Commit clean verified baseline
+
