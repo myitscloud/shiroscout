@@ -67,6 +67,14 @@ impl FeatureFlagRegistry {
                 config_key: None,
             },
         );
+        flags.insert(
+            "agent_orchestration".to_string(),
+            FeatureFlag {
+                enabled: true,
+                description: "Multi-agent orchestration system with JIT credentials".to_string(),
+                config_key: None,
+            },
+        );
         Self { flags }
     }
 
@@ -114,6 +122,7 @@ mod tests {
         assert!(reg.all_flags().contains_key("experimental_ui"));
         assert!(reg.all_flags().contains_key("telemetry"));
         assert!(reg.all_flags().contains_key("batch_operations"));
+        assert!(reg.all_flags().contains_key("agent_orchestration"));
     }
 
     #[test]

@@ -1,0 +1,68 @@
+{
+  "name": "RemediationAgent",
+  "agentType": "Remediation",
+  "ttlSeconds": 1800,
+  "intentScope": {
+    "name": "maintenance",
+    "allowRawPs": false,
+    "allowedActions": [
+      {
+        "commandId": "flush_dns",
+        "description": "Flush DNS cache",
+        "requiresGate": false,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "clear_temp",
+        "description": "Clear temporary files",
+        "requiresGate": false,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "restart_service",
+        "description": "Restart a Windows service",
+        "requiresGate": true,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "gpupdate",
+        "description": "Run Group Policy update",
+        "requiresGate": false,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "reboot_system",
+        "description": "Reboot the target system",
+        "requiresGate": true,
+        "minPermission": "Destructive"
+      }
+    ]
+  },
+  "simulationResponses": {
+    "flush_dns": {
+      "success": true,
+      "output": "Successfully flushed the DNS Resolver Cache.",
+      "delayMs": 200
+    },
+    "clear_temp": {
+      "success": true,
+      "output": "Cleaned 1.2 GB from temporary files across 847 files.",
+      "delayMs": 500
+    },
+    "restart_service": {
+      "success": true,
+      "output": "Service 'Spooler' restarted successfully.",
+      "delayMs": 1500
+    },
+    "gpupdate": {
+      "success": true,
+      "output": "Computer Policy update has completed.\nUser Policy update has completed.",
+      "delayMs": 3000
+    },
+    "reboot_system": {
+      "success": true,
+      "output": "{\"status\":\"reboot_initiated\",\"message\":\"System reboot has been initiated. All unsaved work will be lost.\",\"countdownSeconds\":30}",
+      "delayMs": 500
+    }
+  }
+}

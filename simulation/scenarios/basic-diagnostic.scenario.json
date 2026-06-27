@@ -1,0 +1,82 @@
+{
+  "name": "Basic Diagnostic Flow",
+  "description": "Verifies the Diagnostic Agent → Triage Agent → RCA Agent pipeline with canned responses",
+  "agents": [
+    {
+      "agentType": "Diagnostic",
+      "ttlSeconds": 3600,
+      "roleFile": "../agents/diagnostic-agent.agent.json"
+    },
+    {
+      "agentType": "Triage",
+      "ttlSeconds": 3600,
+      "roleFile": "../agents/triage-agent.agent.json"
+    },
+    {
+      "agentType": "RCA",
+      "ttlSeconds": 3600,
+      "roleFile": "../agents/rca-agent.agent.json"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Operator selects 'Triage Target' from Command Palette",
+      "action": "spawn_agent",
+      "agentType": "Diagnostic",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 2,
+      "description": "DiagnosticAgent queries mock endpoint for system info",
+      "action": "execute_command",
+      "agentId": "Diagnostic",
+      "command": "get_system_info",
+      "expectedResult": "success"
+    },
+    {
+      "step": 3,
+      "description": "DiagnosticAgent queries mock endpoint for event logs",
+      "action": "execute_command",
+      "agentId": "Diagnostic",
+      "command": "get_event_logs",
+      "expectedResult": "success"
+    },
+    {
+      "step": 4,
+      "description": "Results are forwarded to RCA Agent for LLM analysis",
+      "action": "spawn_agent",
+      "agentType": "RCA",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 5,
+      "description": "RCA Agent suggests remediation: flush DNS and restart Spooler",
+      "action": "execute_command",
+      "agentId": "RCA",
+      "command": "analyze_findings",
+      "expectedResult": "success"
+    },
+    {
+      "step": 6,
+      "description": "Operator reviews findings and approves remediation",
+      "action": "spawn_agent",
+      "agentType": "Remediation",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 7,
+      "description": "RemediationAgent executes flush_dns (non-destructive, no gate)",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "flush_dns",
+      "expectedResult": "success"
+    },
+    {
+      "step": 8,
+      "description": "Session ends, all agents terminated, credentials zeroized",
+      "action": "end_session",
+      "expectedResult": "all_agents_terminated"
+    }
+  ]
+}

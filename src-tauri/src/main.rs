@@ -54,8 +54,15 @@ mod startup;
 mod feature_flags;
 mod telemetry;
 mod di;
+mod agent;
+mod agent_orchestrator;
 
 use auth_commands::{auth_login, auth_logout, auth_status, auth_check};
+use agent_orchestrator::{
+    orchestrator_start_session, orchestrator_end_session, orchestrator_spawn_agent,
+    orchestrator_terminate_agent, orchestrator_execute_command, orchestrator_list_agents,
+    orchestrator_status, orchestrator_set_simulation,
+};
 use ps::{PsOptions, PsResult};
 use cmd_catalog::{CommandCategory, find_command};
 use environment::{EnvironmentResult};
@@ -2922,6 +2929,7 @@ fn main() {
         .manage(batchops::BatchOpsState(Default::default()))
         .manage(netmon::NetMonState(Default::default()))
         .manage(escalation::EscalationState(Default::default()))
+        .manage(Mutex::new(agent_orchestrator::AgentOrchestrator::new()))
 
         .on_window_event(|window, event| {
             // A-5: Graceful shutdown — log shutdown and clean up resources
@@ -3259,6 +3267,15 @@ Write-Output "PS_WARMUP_OK""#;
             auth_status,
             auth_check,
             health::health_check,
+            // Agent Orchestrator Commands
+            orchestrator_start_session,
+            orchestrator_end_session,
+            orchestrator_spawn_agent,
+            orchestrator_terminate_agent,
+            orchestrator_execute_command,
+            orchestrator_list_agents,
+            orchestrator_status,
+            orchestrator_set_simulation,
         ])
 
         .run(tauri::generate_context!())

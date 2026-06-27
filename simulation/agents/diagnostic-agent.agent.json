@@ -1,0 +1,74 @@
+{
+  "name": "DiagnosticAgent",
+  "agentType": "Diagnostic",
+  "ttlSeconds": 3600,
+  "intentScope": {
+    "name": "diagnostic",
+    "allowRawPs": false,
+    "allowedActions": [
+      {
+        "commandId": "get_system_info",
+        "description": "Gather system information",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "get_services",
+        "description": "List Windows services",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "get_processes",
+        "description": "List running processes",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "get_event_logs",
+        "description": "Query Windows Event Log",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "get_disk_info",
+        "description": "Get disk/volume information",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "get_network_adapters",
+        "description": "List network adapters",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      }
+    ]
+  },
+  "simulationResponses": {
+    "get_system_info": {
+      "success": true,
+      "output": "{\"osName\":\"Windows 11 Pro\",\"osVersion\":\"10.0.22631\",\"manufacturer\":\"Dell Inc.\",\"model\":\"Latitude 5540\",\"totalRamGB\":32,\"cpuName\":\"Intel Core i7-1365U\",\"cpuCores\":10,\"biosVersion\":\"1.14.0\",\"serialNumber\":\"ABC123XYZ\"}",
+      "delayMs": 100
+    },
+    "get_services": {
+      "success": true,
+      "output": "[{\"name\":\"Spooler\",\"displayName\":\"Print Spooler\",\"status\":\"Running\",\"startType\":\"Automatic\"},{\"name\":\"WlanSvc\",\"displayName\":\"WLAN AutoConfig\",\"status\":\"Running\",\"startType\":\"Automatic\"},{\"name\":\"Dnscache\",\"displayName\":\"DNS Client\",\"status\":\"Running\",\"startType\":\"Automatic\"},{\"name\":\"DHCP\",\"displayName\":\"DHCP Client\",\"status\":\"Running\",\"startType\":\"Automatic\"},{\"name\":\"EventLog\",\"displayName\":\"Windows Event Log\",\"status\":\"Running\",\"startType\":\"Automatic\"}]",
+      "delayMs": 80
+    },
+    "get_event_logs": {
+      "success": true,
+      "output": "[{\"timeCreated\":\"2026-06-27T10:30:00Z\",\"id\":41,\"level\":\"Information\",\"provider\":\"Microsoft-Windows-Kernel-Boot\",\"message\":\"The system has rebooted without cleanly shutting down first.\"},{\"timeCreated\":\"2026-06-27T10:29:00Z\",\"id\":1001,\"level\":\"Error\",\"provider\":\"Microsoft-Windows-DNS-Client\",\"message\":\"Name resolution for 'dc01.shiroscout.com' timed out.\"}]",
+      "delayMs": 200
+    },
+    "get_disk_info": {
+      "success": true,
+      "output": "[{\"drive\":\"C:\",\"label\":\"OS\",\"fileSystem\":\"NTFS\",\"totalGB\":476,\"freeGB\":234,\"freePct\":49},{\"drive\":\"D:\",\"label\":\"Data\",\"fileSystem\":\"NTFS\",\"totalGB\":953,\"freeGB\":612,\"freePct\":64}]",
+      "delayMs": 50
+    },
+    "get_network_adapters": {
+      "success": true,
+      "output": "[{\"name\":\"Ethernet0\",\"ipAddress\":\"192.168.1.100\",\"macAddress\":\"00-1A-2B-3C-4D-5E\",\"speedMbps\":1000,\"dhcpEnabled\":true,\"defaultGateway\":\"192.168.1.1\"}]",
+      "delayMs": 30
+    }
+  }
+}

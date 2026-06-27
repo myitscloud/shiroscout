@@ -1,0 +1,6 @@
+{
+  "mode": "agents-only",
+  "scenario": null,
+  "agentRolesPath": "simulation/agents",
+  "mockEndpointScript": "simulation/mocks/mock-endpoint.ps1"
+}

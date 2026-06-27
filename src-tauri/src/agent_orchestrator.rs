@@ -1,0 +1,539 @@
+// src-tauri/src/agent_orchestrator.rs
+// Agent Orchestrator — Wave 6.1 Agent Orchestration Foundation
+//
+// Central registry and lifecycle manager for all agents.
+// - Registers agent types and spawns them with JIT credentials
+// - Manages TTL-based credential expiry
+// - Routes commands to the correct agent
+// - Manages HITL gate requests
+// - Maintains the audit trail
+// - Supports simulation mode for testing
+
+use crate::agent::*;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::sync::oneshot;
+
+// ─── Gate Request Channel ───────────────────────────────────────────────────
+
+struct PendingGate {
+    pub request: GateRequest,
+    pub responder: oneshot::Sender<GateDecision>,
+}
+
+// ─── Orchestrator ───────────────────────────────────────────────────────────
+
+/// Thread-safe agent orchestrator. Manages the full agent lifecycle.
+pub struct AgentOrchestrator {
+    agents: Mutex<HashMap<String, Box<dyn Agent + Send>>>,
+    pending_gates: Mutex<Vec<PendingGate>>,
+    session_id: Mutex<String>,
+    sim_mode: Mutex<bool>,
+    total_commands: AtomicU64,
+    audit_trail: Mutex<Vec<AuditEntry>>,
+}
+
+impl AgentOrchestrator {
+    pub fn new() -> Self {
+        Self {
+            agents: Mutex::new(HashMap::new()),
+            pending_gates: Mutex::new(Vec::new()),
+            session_id: Mutex::new(String::new()),
+            sim_mode: Mutex::new(false),
+            total_commands: AtomicU64::new(0),
+            audit_trail: Mutex::new(Vec::new()),
+        }
+    }
+
+    pub fn start_session(&self) -> String {
+        let session = uuid::Uuid::new_v4().to_string();
+        *self.session_id.lock().unwrap() = session.clone();
+        session
+    }
+
+    pub fn end_session(&self) {
+        let mut agents = self.agents.lock().unwrap();
+        for (_, agent) in agents.iter_mut() {
+            agent.terminate();
+        }
+        agents.clear();
+        *self.session_id.lock().unwrap() = String::new();
+    }
+
+    pub fn set_simulation_mode(&self, enabled: bool) {
+        *self.sim_mode.lock().unwrap() = enabled;
+    }
+
+    pub fn is_simulation_mode(&self) -> bool {
+        *self.sim_mode.lock().unwrap()
+    }
+
+    pub fn spawn_agent(
+        &self,
+        agent_type: AgentType,
+        scope: IntentScope,
+        ttl_seconds: u64,
+    ) -> Result<String, String> {
+        let session = self.session_id.lock().unwrap();
+        if session.is_empty() {
+            return Err("No active session. Call start_session() first.".to_string());
+        }
+        let agent_id = AgentId::new();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let credentials = AgentCredentials {
+            agent_id: agent_id.clone(),
+            session_id: session.clone(),
+            intent_scope: scope,
+            issued_at: now,
+            ttl_seconds,
+            nonce: uuid::Uuid::new_v4().to_string(),
+            orchestrator_signature: None,
+        };
+        let agent = SimulatedAgent::new(agent_id.clone(), agent_type, credentials);
+        let id_str = agent_id.to_string();
+        self.agents.lock().unwrap().insert(id_str.clone(), Box::new(agent));
+        Ok(id_str)
+    }
+
+    pub fn terminate_agent(&self, agent_id: &str) -> Result<(), String> {
+        let mut agents = self.agents.lock().unwrap();
+        if let Some(agent) = agents.get_mut(agent_id) {
+            agent.terminate();
+            agents.remove(agent_id);
+            Ok(())
+        } else {
+            Err(format!("Agent {} not found", agent_id))
+        }
+    }
+
+    pub async fn execute_command(
+        &self,
+        agent_id: &str,
+        request: CommandRequest,
+    ) -> Result<CommandResult, String> {
+        let mut agents = self.agents.lock().unwrap();
+        let agent = agents.get_mut(agent_id)
+            .ok_or_else(|| format!("Agent {} not found", agent_id))?;
+        if agent.credentials().is_expired() {
+            return Err(format!("Agent {} credentials have expired", agent_id));
+        }
+        if !agent.credentials().intent_scope.allows(&request.command_id) {
+            return Err(format!(
+                "Command '{}' not in agent '{}' scope ({})",
+                request.command_id, agent_id, agent.credentials().intent_scope.name
+            ));
+        }
+        if agent.credentials().intent_scope.requires_gate(&request.command_id) {
+            return Err(format!(
+                "Command '{}' requires HITL gate approval.",
+                request.command_id
+            ));
+        }
+        self.total_commands.fetch_add(1, Ordering::Relaxed);
+        Ok(agent.execute(request).await)
+    }
+
+    pub fn request_gate(
+        &self,
+        request: GateRequest,
+    ) -> Result<oneshot::Receiver<GateDecision>, String> {
+        let (tx, rx) = oneshot::channel();
+        let mut gates = self.pending_gates.lock().unwrap();
+        gates.push(PendingGate { request, responder: tx });
+        Ok(rx)
+    }
+
+    pub fn resolve_gate(&self, request_id: &str, decision: GateDecision) -> Result<(), String> {
+        let mut gates = self.pending_gates.lock().unwrap();
+        let pos = gates.iter().position(|g| g.request.request_id == request_id)
+            .ok_or_else(|| format!("Gate request {} not found", request_id))?;
+        let gate = gates.remove(pos);
+        gate.responder.send(decision).map_err(|_| "Failed to send gate decision".to_string())
+    }
+
+    pub fn list_agents(&self) -> Vec<AgentDescriptor> {
+        let agents = self.agents.lock().unwrap();
+        agents.values().map(|a| a.describe()).collect()
+    }
+
+    pub fn agent_count(&self) -> usize {
+        self.agents.lock().unwrap().len()
+    }
+
+    pub fn total_commands_executed(&self) -> u64 {
+        self.total_commands.load(Ordering::Relaxed)
+    }
+
+    pub fn reclaim_expired(&self) -> usize {
+        let mut agents = self.agents.lock().unwrap();
+        let expired_ids: Vec<String> = agents.iter()
+            .filter(|(_, a)| a.credentials().is_expired())
+            .map(|(id, _)| id.clone()).collect();
+        let count = expired_ids.len();
+        for id in expired_ids {
+            if let Some(mut agent) = agents.remove(&id) {
+                agent.terminate();
+            }
+        }
+        count
+    }
+
+    pub fn add_audit_entry(&self, entry: AuditEntry) {
+        let mut trail = self.audit_trail.lock().unwrap();
+        trail.push(entry);
+        if trail.len() > 1000 { trail.remove(0); }
+    }
+
+    pub fn get_audit_trail(&self) -> Vec<AuditEntry> {
+        self.audit_trail.lock().unwrap().clone()
+    }
+}
+
+// ─── Simulated Agent ─────────────────────────────────────────────────────────
+
+pub struct SimulatedAgent {
+    agent_id: AgentId,
+    agent_type: AgentType,
+    credentials: AgentCredentials,
+    status: AgentStatus,
+    command_count: u64,
+}
+
+impl SimulatedAgent {
+    pub fn new(agent_id: AgentId, agent_type: AgentType, credentials: AgentCredentials) -> Self {
+        Self { agent_id, agent_type, credentials, status: AgentStatus::Active, command_count: 0 }
+    }
+}
+
+#[async_trait::async_trait]
+impl Agent for SimulatedAgent {
+    fn agent_id(&self) -> &AgentId { &self.agent_id }
+    fn agent_type(&self) -> AgentType { self.agent_type.clone() }
+    fn status(&self) -> AgentStatus { self.status.clone() }
+    fn credentials(&self) -> &AgentCredentials { &self.credentials }
+
+    async fn execute(&mut self, request: CommandRequest) -> CommandResult {
+        self.command_count += 1;
+        CommandResult {
+            command_id: request.command_id,
+            success: true,
+            output: format!("Simulated response for: {}", request.command_id),
+            error: None,
+            duration_ms: 5,
+            rollback_available: false,
+        }
+    }
+
+    fn heartbeat(&self) -> bool { !self.credentials.is_expired() }
+    fn terminate(&mut self) { self.status = AgentStatus::Terminated; }
+
+    fn describe(&self) -> AgentDescriptor {
+        AgentDescriptor {
+            agent_id: self.credentials.agent_id.to_string(),
+            agent_type: self.agent_type.as_str().to_string(),
+            status: self.status.as_str().to_string(),
+            intent_scope_name: self.credentials.intent_scope.name.clone(),
+            ttl_seconds: self.credentials.ttl_seconds,
+            remaining_ttl: self.credentials.remaining_ttl(),
+            issued_at: self.credentials.issued_at,
+            command_count: self.command_count,
+            human_readable_type: format!("{} Agent", self.agent_type.as_str()),
+        }
+    }
+}
+
+// ─── Tauri Commands ─────────────────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn orchestrator_start_session(
+    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+) -> Result<String, String> {
+    Ok(state.lock().unwrap().start_session())
+}
+
+#[tauri::command]
+pub async fn orchestrator_end_session(
+    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+) -> Result<(), String> {
+    state.lock().unwrap().end_session();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn orchestrator_spawn_agent(
+    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+    agent_type: String,
+    ttl_seconds: u64,
+) -> Result<String, String> {
+    let agent_type_enum = match agent_type.as_str() {
+        "Diagnostic" => AgentType::Diagnostic,
+        "Remediation" => AgentType::Remediation,
+        "RemoteControl" => AgentType::RemoteControl,
+        "LLM" => AgentType::Llm,
+        "Triage" => AgentType::Triage,
+        "RCA" => AgentType::Rca,
+        _ => return Err(format!("Unknown agent type: {}", agent_type)),
+    };
+    let scope = match agent_type_enum {
+        AgentType::Diagnostic => IntentScope::diagnostic_scope(),
+        AgentType::Remediation => IntentScope::maintenance_scope(),
+        _ => IntentScope::diagnostic_scope(),
+    };
+    state.lock().unwrap().spawn_agent(agent_type_enum, scope, ttl_seconds)
+}
+
+#[tauri::command]
+pub async fn orchestrator_terminate_agent(
+    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+    agent_id: String,
+) -> Result<(), String> {
+    state.lock().unwrap().terminate_agent(&agent_id)
+}
+
+#[tauri::command]
+pub async fn orchestrator_execute_command(
+    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+    agent_id: String,
+    command_id: String,
+    args: std::collections::HashMap<String, String>,
+) -> Result<CommandResult, String> {
+    let request = CommandRequest { command_id, args, requester: "operator".to_string() };
+    state.lock().unwrap().execute_command(&agent_id, request).await
+}
+
+#[tauri::command]
+pub async fn orchestrator_list_agents(
+    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+) -> Result<Vec<AgentDescriptor>, String> {
+    Ok(state.lock().unwrap().list_agents())
+}
+
+#[tauri::command]
+pub async fn orchestrator_status(
+    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+) -> Result<serde_json::Value, String> {
+    let orch = state.lock().unwrap();
+    let reclaimed = orch.reclaim_expired();
+    Ok(serde_json::json!({
+        "sessionActive": !orch.list_agents().is_empty() || orch.agent_count() > 0,
+        "agentCount": orch.agent_count(),
+        "totalCommands": orch.total_commands_executed(),
+        "simulationMode": orch.is_simulation_mode(),
+        "reclaimedAgents": reclaimed,
+        "auditEntryCount": orch.get_audit_trail().len(),
+    }))
+}
+
+#[tauri::command]
+pub async fn orchestrator_set_simulation(
+    state: tauri::State<'_, std::sync::Mutex<AgentOrchestrator>>,
+    enabled: bool,
+) -> Result<(), String> {
+    state.lock().unwrap().set_simulation_mode(enabled);
+    Ok(())
+}
+
+// ─── Tests ─────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn test_orchestrator_new() {
+        let orch = AgentOrchestrator::new();
+        assert_eq!(orch.agent_count(), 0);
+        assert!(!orch.is_simulation_mode());
+    }
+
+    #[test]
+    fn test_start_session_creates_session_id() {
+        let orch = AgentOrchestrator::new();
+        let session = orch.start_session();
+        assert!(!session.is_empty());
+        assert_eq!(session.len(), 36);
+    }
+
+    #[test]
+    fn test_spawn_agent_fails_without_session() {
+        let orch = AgentOrchestrator::new();
+        let result = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_spawn_agent_succeeds_with_session() {
+        let orch = AgentOrchestrator::new();
+        orch.start_session();
+        let result = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600);
+        assert!(result.is_ok());
+        assert_eq!(orch.agent_count(), 1);
+    }
+
+    #[test]
+    fn test_list_agents_returns_correct_count() {
+        let orch = AgentOrchestrator::new();
+        orch.start_session();
+        orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600).unwrap();
+        orch.spawn_agent(AgentType::Remediation, IntentScope::maintenance_scope(), 1800).unwrap();
+        let agents = orch.list_agents();
+        assert_eq!(agents.len(), 2);
+    }
+
+    #[test]
+    fn test_terminate_agent_removes_it() {
+        let orch = AgentOrchestrator::new();
+        orch.start_session();
+        let id = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600).unwrap();
+        assert_eq!(orch.agent_count(), 1);
+        orch.terminate_agent(&id).unwrap();
+        assert_eq!(orch.agent_count(), 0);
+    }
+
+    #[test]
+    fn test_simulation_mode_toggle() {
+        let orch = AgentOrchestrator::new();
+        assert!(!orch.is_simulation_mode());
+        orch.set_simulation_mode(true);
+        assert!(orch.is_simulation_mode());
+    }
+
+    #[test]
+    fn test_intent_scope_allows_valid_command() {
+        let scope = IntentScope::diagnostic_scope();
+        assert!(scope.allows("get_system_info"));
+        assert!(!scope.allows("delete_file"));
+    }
+
+    #[test]
+    fn test_intent_scope_requires_gate() {
+        let scope = IntentScope::destructive_scope();
+        assert!(scope.requires_gate("reboot_system"));
+        assert!(scope.requires_gate("delete_file"));
+    }
+
+    #[test]
+    fn test_agent_credentials_expiry() {
+        let mut creds = AgentCredentials {
+            agent_id: AgentId::new(),
+            session_id: "test-session".to_string(),
+            intent_scope: IntentScope::diagnostic_scope(),
+            issued_at: 1000,
+            ttl_seconds: 1,
+            nonce: "test-nonce".to_string(),
+            orchestrator_signature: None,
+        };
+        assert!(creds.is_expired());
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        creds.issued_at = now;
+        creds.ttl_seconds = 3600;
+        assert!(!creds.is_expired());
+    }
+
+    #[test]
+    fn test_execute_command_within_scope() {
+        let orch = AgentOrchestrator::new();
+        orch.start_session();
+        let id = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600).unwrap();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let result = rt.block_on(async {
+            orch.execute_command(&id, CommandRequest {
+                command_id: "get_system_info".to_string(),
+                args: std::collections::HashMap::new(),
+                requester: "operator".to_string(),
+            }).await
+        });
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_execute_command_outside_scope() {
+        let orch = AgentOrchestrator::new();
+        orch.start_session();
+        let id = orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600).unwrap();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let result = rt.block_on(async {
+            orch.execute_command(&id, CommandRequest {
+                command_id: "delete_file".to_string(),
+                args: std::collections::HashMap::new(),
+                requester: "operator".to_string(),
+            }).await
+        });
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_reclaim_expired_agents() {
+        let orch = AgentOrchestrator::new();
+        orch.start_session();
+        orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600).unwrap();
+        assert_eq!(orch.agent_count(), 1);
+        let reclaimed = orch.reclaim_expired();
+        assert_eq!(reclaimed, 0);
+        assert_eq!(orch.agent_count(), 1);
+    }
+
+    #[test]
+    fn test_audit_trail() {
+        let orch = AgentOrchestrator::new();
+        orch.add_audit_entry(AuditEntry {
+            timestamp: "2026-06-27T12:00:00Z".to_string(),
+            agent_id: "agent-1".to_string(),
+            session_id: "session-1".to_string(),
+            command_id: "get_system_info".to_string(),
+            result: "Success".to_string(),
+            duration_ms: 100,
+            approved_by: None,
+        });
+        assert_eq!(orch.get_audit_trail().len(), 1);
+    }
+
+    #[test]
+    fn test_gate_request_flow() {
+        let orch = AgentOrchestrator::new();
+        orch.start_session();
+        let request = GateRequest {
+            request_id: "gate-1".to_string(),
+            agent_id: "agent-1".to_string(),
+            command_id: "reboot_system".to_string(),
+            command_args: std::collections::HashMap::new(),
+            risk_level: "High".to_string(),
+            rollback_plan: "No rollback".to_string(),
+            expires_at: SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() + 60,
+        };
+        let _rx = orch.request_gate(request).unwrap();
+        let decision = GateDecision {
+            request_id: "gate-1".to_string(),
+            approved: true,
+            approved_by: Some("operator".to_string()),
+            reason: Some("Approved".to_string()),
+            decided_at: SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs(),
+        };
+        orch.resolve_gate("gate-1", decision).unwrap();
+        let err = orch.resolve_gate("nonexistent", GateDecision {
+            request_id: "nonexistent".to_string(), approved: false,
+            approved_by: None, reason: None, decided_at: 0,
+        });
+        assert!(err.is_err());
+    }
+}
+
+
+    #[test]
+    fn test_end_session_clears_all_agents() {
+        let orch = AgentOrchestrator::new();
+        orch.start_session();
+        orch.spawn_agent(AgentType::Diagnostic, IntentScope::diagnostic_scope(), 3600).unwrap();
+        orch.spawn_agent(AgentType::Remediation, IntentScope::maintenance_scope(), 1800).unwrap();
+        assert_eq!(orch.agent_count(), 2);
+        orch.end_session();
+        assert_eq!(orch.agent_count(), 0);
+    }
+}
+
+

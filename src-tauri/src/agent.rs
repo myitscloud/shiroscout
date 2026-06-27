@@ -1,0 +1,327 @@
+// src-tauri/src/agent.rs
+// Agent trait & core types — Wave 6.1 Agent Orchestration Foundation
+//
+// Defines the Agent trait that all agents (Diagnostic, Remediation, RemoteControl,
+// LLM, Triage, RCA) must implement. Also defines the intent scope system,
+// JIT credential model, and agent lifecycle states.
+
+use serde::{Deserialize, Serialize};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+// ─── Agent Identity ─────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+pub struct AgentId(pub String);
+
+impl AgentId {
+    pub fn new() -> Self {
+        Self(uuid::Uuid::new_v4().to_string())
+    }
+}
+
+impl std::fmt::Display for AgentId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+// ─── Agent Types ─────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum AgentType {
+    Diagnostic,
+    Remediation,
+    RemoteControl,
+    Llm,
+    Triage,
+    Rca,
+}
+
+impl AgentType {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AgentType::Diagnostic => "Diagnostic",
+            AgentType::Remediation => "Remediation",
+            AgentType::RemoteControl => "RemoteControl",
+            AgentType::Llm => "LLM",
+            AgentType::Triage => "Triage",
+            AgentType::Rca => "RCA",
+        }
+    }
+}
+
+
+// ─── Intent Scope ────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AllowedAction {
+    pub command_id: String,
+    pub description: String,
+    pub requires_gate: bool,
+    pub min_permission: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IntentScope {
+    pub name: String,
+    pub allowed_actions: Vec<AllowedAction>,
+    pub allow_raw_ps: bool,
+}
+
+impl IntentScope {
+    pub fn allows(&self, command_id: &str) -> bool {
+        self.allowed_actions.iter().any(|a| a.command_id == command_id)
+    }
+
+    pub fn requires_gate(&self, command_id: &str) -> bool {
+        self.allowed_actions
+            .iter()
+            .any(|a| a.command_id == command_id && a.requires_gate)
+    }
+
+    pub fn diagnostic_scope() -> Self {
+        Self {
+            name: "diagnostic".to_string(),
+            allowed_actions: vec![
+                AllowedAction { command_id: "get_system_info".into(), description: "Gather system information".into(), requires_gate: false, min_permission: "ReadOnly".into() },
+                AllowedAction { command_id: "get_services".into(), description: "List Windows services".into(), requires_gate: false, min_permission: "ReadOnly".into() },
+                AllowedAction { command_id: "get_processes".into(), description: "List running processes".into(), requires_gate: false, min_permission: "ReadOnly".into() },
+                AllowedAction { command_id: "get_event_logs".into(), description: "Query Windows Event Log".into(), requires_gate: false, min_permission: "ReadOnly".into() },
+                AllowedAction { command_id: "get_disk_info".into(), description: "Get disk/volume information".into(), requires_gate: false, min_permission: "ReadOnly".into() },
+                AllowedAction { command_id: "get_network_adapters".into(), description: "List network adapters".into(), requires_gate: false, min_permission: "ReadOnly".into() },
+            ],
+            allow_raw_ps: false,
+        }
+    }
+
+    pub fn maintenance_scope() -> Self {
+        Self {
+            name: "maintenance".to_string(),
+            allowed_actions: vec![
+                AllowedAction { command_id: "flush_dns".into(), description: "Flush DNS cache".into(), requires_gate: false, min_permission: "Maintenance".into() },
+                AllowedAction { command_id: "clear_temp".into(), description: "Clear temporary files".into(), requires_gate: false, min_permission: "Maintenance".into() },
+                AllowedAction { command_id: "restart_service".into(), description: "Restart a Windows service".into(), requires_gate: true, min_permission: "Maintenance".into() },
+                AllowedAction { command_id: "ipconfig_renew".into(), description: "Renew DHCP lease".into(), requires_gate: false, min_permission: "Maintenance".into() },
+                AllowedAction { command_id: "gpupdate".into(), description: "Run Group Policy update".into(), requires_gate: false, min_permission: "Maintenance".into() },
+            ],
+            allow_raw_ps: false,
+        }
+    }
+
+    pub fn destructive_scope() -> Self {
+        Self {
+            name: "destructive".to_string(),
+            allowed_actions: vec![
+                AllowedAction { command_id: "stop_service".into(), description: "Stop a Windows service".into(), requires_gate: true, min_permission: "Destructive".into() },
+                AllowedAction { command_id: "delete_file".into(), description: "Delete a file or folder".into(), requires_gate: true, min_permission: "Destructive".into() },
+                AllowedAction { command_id: "disable_user".into(), description: "Disable an AD user account".into(), requires_gate: true, min_permission: "Destructive".into() },
+                AllowedAction { command_id: "reset_user_password".into(), description: "Reset AD user password".into(), requires_gate: true, min_permission: "Destructive".into() },
+                AllowedAction { command_id: "reboot_system".into(), description: "Reboot the target system".into(), requires_gate: true, min_permission: "Destructive".into() },
+            ],
+            allow_raw_ps: false,
+        }
+    }
+}
+
+
+// ─── JIT Credential Model ────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentCredentials {
+    pub agent_id: AgentId,
+    pub session_id: String,
+    pub intent_scope: IntentScope,
+    pub issued_at: u64,
+    pub ttl_seconds: u64,
+    pub nonce: String,
+    pub orchestrator_signature: Option<String>,
+}
+
+impl AgentCredentials {
+    pub fn is_expired(&self) -> bool {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        now.saturating_sub(self.issued_at) >= self.ttl_seconds
+    }
+
+    pub fn remaining_ttl(&self) -> u64 {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        self.ttl_seconds.saturating_sub(now.saturating_sub(self.issued_at))
+    }
+}
+
+// ─── Agent Lifecycle States ──────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum AgentStatus {
+    Spawning,
+    Active,
+    Expiring,
+    Terminated,
+    Error,
+}
+
+impl AgentStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AgentStatus::Spawning => "Spawning",
+            AgentStatus::Active => "Active",
+            AgentStatus::Expiring => "Expiring",
+            AgentStatus::Terminated => "Terminated",
+            AgentStatus::Error => "Error",
+        }
+    }
+}
+
+// ─── Agent Messages ─────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommandRequest {
+    pub command_id: String,
+    pub args: std::collections::HashMap<String, String>,
+    pub requester: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommandResult {
+    pub command_id: String,
+    pub success: bool,
+    pub output: String,
+    pub error: Option<String>,
+    pub duration_ms: u64,
+    pub rollback_available: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GateRequest {
+    pub request_id: String,
+    pub agent_id: String,
+    pub command_id: String,
+    pub command_args: std::collections::HashMap<String, String>,
+    pub risk_level: String,
+    pub rollback_plan: String,
+    pub expires_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GateDecision {
+    pub request_id: String,
+    pub approved: bool,
+    pub approved_by: Option<String>,
+    pub reason: Option<String>,
+    pub decided_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditEntry {
+    pub timestamp: String,
+    pub agent_id: String,
+    pub session_id: String,
+    pub command_id: String,
+    pub result: String,
+    pub duration_ms: u64,
+    pub approved_by: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentDescriptor {
+    pub agent_id: String,
+    pub agent_type: String,
+    pub status: String,
+    pub intent_scope_name: String,
+    pub ttl_seconds: u64,
+    pub remaining_ttl: u64,
+    pub issued_at: u64,
+    pub command_count: u64,
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentDescriptor {
+    pub agent_id: String,
+    pub agent_type: String,
+    pub status: String,
+    pub intent_scope_name: String,
+    pub ttl_seconds: u64,
+    pub remaining_ttl: u64,
+    pub issued_at: u64,
+    pub command_count: u64,
+    pub human_readable_type: String,
+}
+
+// ─── Agent Trait ─────────────────────────────────────────────────────────────
+
+#[async_trait::async_trait]
+pub trait Agent: Send + Sync {
+    fn agent_id(&self) -> &AgentId;
+    fn agent_type(&self) -> AgentType;
+    fn status(&self) -> AgentStatus;
+    fn credentials(&self) -> &AgentCredentials;
+    async fn execute(&mut self, request: CommandRequest) -> CommandResult;
+    fn heartbeat(&self) -> bool;
+    fn terminate(&mut self);
+    fn describe(&self) -> AgentDescriptor {
+        let creds = self.credentials();
+        AgentDescriptor {
+            agent_id: creds.agent_id.to_string(),
+            agent_type: self.agent_type().as_str().to_string(),
+            status: self.status().as_str().to_string(),
+            intent_scope_name: creds.intent_scope.name.clone(),
+            ttl_seconds: creds.ttl_seconds,
+            remaining_ttl: creds.remaining_ttl(),
+            issued_at: creds.issued_at,
+            command_count: 0,
+            human_readable_type: format!("{} Agent", self.agent_type().as_str()),
+        }
+    }
+}
+
+// ─── Simulation / Agent Role Definitions ─────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentRoleDefinition {
+    pub name: String,
+    pub agent_type: AgentType,
+    pub intent_scope: IntentScope,
+    pub ttl_seconds: u64,
+    pub simulation_responses: std::collections::HashMap<String, SimulationResponse>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SimulationResponse {
+    pub success: bool,
+    pub output: String,
+    pub delay_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimulationConfig {
+    pub mode: SimulationMode,
+    pub scenario: Option<String>,
+    pub agent_roles_path: Option<String>,
+    pub mock_endpoint_script: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum SimulationMode {
+    Off,
+    AgentsOnly,
+    Full,
+}
+
+impl std::fmt::Display for SimulationMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SimulationMode::Off => write!(f, "off"),
+            SimulationMode::AgentsOnly => write!(f, "agents-only"),
+            SimulationMode::Full => write!(f, "full"),
+        }
+    }
+}
+
+    pub human_readable_type: String,
+}
