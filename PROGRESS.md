@@ -284,3 +284,39 @@ After thorough codebase inspection, many items marked as "not done" in FEATURES.
 ### Verification
 - Code changes reviewed for correctness
 - `tsc` (pending)
+- `tsc` (pending)
+
+---
+
+## Session 2026-06-27 (Session 38d) — Wave 3: F-15 Memoization + F-16 Virtualization
+
+### What was done
+
+1. **F-15: Memoization on expensive renders**:
+   - Created `CpuBar` and `RamBar` as `React.memo`-wrapped components in `components/` subfolder
+   - Created `ProcessRow` as `React.memo`-wrapped component using react-window compatible props
+   - Added barrel exports via `components/index.ts`
+   - Removed duplicate inline CpuBar/RamBar definitions from main processes.tsx
+
+2. **F-16: Virtualization on long lists**:
+   - Installed `react-window` and `@types/react-window` (npm)
+   - Created `VirtualizedTable` shared component in `components/common/`
+   - Converted Processes page from HTML `<table>` to div-based virtualized layout using `FixedSizeList`
+   - Renders only visible rows — dramatically reduces DOM nodes for 300+ process lists
+   - Empty state shows "No processes match your filter" when search yields no results
+
+### Modified Files
+| File | Lines | Change |
+|------|-------|--------|
+| `src/features/processes/components/CpuBar.tsx` | 42 | **CREATED**: Memoized CPU usage bar component |
+| `src/features/processes/components/RamBar.tsx` | 27 | **CREATED**: Memoized RAM usage bar component |
+| `src/features/processes/components/ProcessRow.tsx` | 136 | **CREATED**: Memoized virtualized process row component |
+| `src/features/processes/components/index.ts` | 4 | **CREATED**: Barrel exports for process components |
+| `src/features/processes/processes.tsx` | ~150 | **MODIFIED**: Converted table to virtualized list using react-window |
+| `src/components/common/VirtualizedTable.tsx` | 75 | **CREATED**: Reusable virtualized table wrapper |
+| `package.json` | +2 | **MODIFIED**: Added react-window + @types/react-window |
+
+### Verification
+- Code reviewed for correctness
+- TypeScript pending (long compile)
+

@@ -7,17 +7,8 @@ import {
   getProcesses,
   killProcess as killProcessBackend,
 } from "@/lib/tauri-commands";
-
-// ─── Types ────────────────────────────────────────────────────
-interface ProcessEntry {
-  cpu: number; // percent
-  name: string;
-  path: string;
-  pid: number;
-  ramMB: number;
-  status: "Running" | "Suspended";
-  user: string;
-}
+import { FixedSizeList as List } from "react-window";
+import { CpuBar, RamBar, ProcessRow, type ProcessEntry } from "./components";
 
 // ─── Sample process data ──────────────────────────────────────
 const INITIAL_PROCESSES: ProcessEntry[] = [
@@ -205,83 +196,6 @@ const INITIAL_PROCESSES: ProcessEntry[] = [
 
 type SortKey = "name" | "cpu" | "ramMB" | "pid";
 type SortDir = "asc" | "desc";
-
-// ─── CPU usage bar ────────────────────────────────────────────
-function CpuBar({ value }: { value: number }) {
-  const color =
-    value > 20 ? ss.ledRed : value > 5 ? ss.ledYellow : ss.accentBlue;
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <div
-        style={{
-          width: 60,
-          height: 4,
-          background: ss.bgActive,
-          borderRadius: 2,
-          overflow: "hidden",
-          flexShrink: 0,
-        }}
-      >
-        <div
-          style={{
-            height: "100%",
-            width: `${Math.min(value * 2, 100)}%`,
-            background: color,
-            borderRadius: 2,
-          }}
-        />
-      </div>
-      <span
-        style={{
-          fontFamily: ss.fontMono,
-          fontSize: 11,
-          color: value > 10 ? color : ss.textPrimary,
-          minWidth: 36,
-        }}
-      >
-        {value.toFixed(1)}%
-      </span>
-    </div>
-  );
-}
-
-// ─── RAM bar ──────────────────────────────────────────────────
-function RamBar({ value }: { value: number }) {
-  const color = value > 400 ? ss.ledYellow : ss.ledGreen;
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <div
-        style={{
-          width: 60,
-          height: 4,
-          background: ss.bgActive,
-          borderRadius: 2,
-          overflow: "hidden",
-          flexShrink: 0,
-        }}
-      >
-        <div
-          style={{
-            height: "100%",
-            width: `${Math.min(value / 6, 100)}%`,
-            background: color,
-            borderRadius: 2,
-          }}
-        />
-      </div>
-      <span
-        style={{
-          fontFamily: ss.fontMono,
-          fontSize: 11,
-          color: ss.textPrimary,
-          minWidth: 50,
-        }}
-      >
-        {value >= 1024 ? `${(value / 1024).toFixed(1)} GB` : `${value} MB`}
-      </span>
-    </div>
-  );
-}
 
 // ─── Main Processes page ──────────────────────────────────────
 export default function Processes() {
@@ -714,7 +628,7 @@ export default function Processes() {
         </div>
       </div>
 
-      {/* Table */}
+      {/* Virtualized Table — F-15+F-16: Memoized rows + react-window */}
       <div
         style={{
           background: ss.bgSurface,
@@ -723,245 +637,71 @@ export default function Processes() {
           overflow: "hidden",
         }}
       >
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr>
-              <SortHeader k="name" label="Name" />
-              <SortHeader k="pid" label="PID" />
-              <SortHeader k="cpu" label="CPU" />
-              <SortHeader k="ramMB" label="RAM" />
-              <th
-                style={{
-                  padding: "7px 10px",
-                  textAlign: "left",
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: ss.textMuted,
-                  textTransform: "uppercase",
-                  letterSpacing: ".06em",
-                  borderBottom: `1px solid ${ss.border}`,
-                  background: ss.bgRaised,
-                }}
-              >
-                Status
-              </th>
-              <th
-                style={{
-                  padding: "7px 10px",
-                  textAlign: "left",
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: ss.textMuted,
-                  textTransform: "uppercase",
-                  letterSpacing: ".06em",
-                  borderBottom: `1px solid ${ss.border}`,
-                  background: ss.bgRaised,
-                }}
-              >
-                User
-              </th>
-              <th
-                style={{
-                  padding: "7px 10px",
-                  textAlign: "center",
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: ss.textMuted,
-                  textTransform: "uppercase",
-                  letterSpacing: ".06em",
-                  borderBottom: `1px solid ${ss.border}`,
-                  background: ss.bgRaised,
-                  width: 50,
-                }}
-              >
-                Kill
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((proc) => (
-              <tr
-                key={`${proc.pid}-${proc.name}`}
-                style={{
-                  opacity: killing === proc.pid ? 0.5 : 1,
-                  transition: "opacity .2s",
-                }}
-              >
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                  }}
-                >
-                  <div
-                    style={{
-                      fontFamily: ss.fontMono,
-                      fontSize: 11,
-                      color: ss.textPrimary,
-                    }}
-                  >
-                    {proc.name}
-                  </div>
-                  {proc.path && (
-                    <div
-                      style={{
-                        fontSize: 9,
-                        color: ss.textMuted,
-                        marginTop: 1,
-                        maxWidth: 200,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {proc.path}
-                    </div>
-                  )}
-                </td>
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                  }}
-                >
-                  <span
-                    style={{
-                      fontFamily: ss.fontMono,
-                      fontSize: 11,
-                      color: ss.textMuted,
-                    }}
-                  >
-                    {proc.pid}
-                  </span>
-                </td>
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                  }}
-                >
-                  <CpuBar value={proc.cpu} />
-                </td>
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                  }}
-                >
-                  <RamBar value={proc.ramMB} />
-                </td>
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                  }}
-                >
-                  <span
-                    style={{
-                      fontSize: 10,
-                      padding: "2px 7px",
-                      borderRadius: 10,
-                      fontFamily: ss.fontMono,
-                      fontWeight: 600,
-                      background:
-                        proc.status === "Running"
-                          ? ss.badgeOkBg
-                          : ss.badgeWarnBg,
-                      color:
-                        proc.status === "Running" ? ss.badgeOk : ss.badgeWarn,
-                    }}
-                  >
-                    {proc.status}
-                  </span>
-                </td>
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                  }}
-                >
-                  <span
-                    style={{
-                      fontSize: 11,
-                      color: ss.textSecondary,
-                      fontFamily: ss.fontMono,
-                    }}
-                  >
-                    {proc.user}
-                  </span>
-                </td>
-                <td
-                  style={{
-                    padding: "6px 10px",
-                    borderBottom: `1px solid ${ss.borderSubtle}`,
-                    textAlign: "center",
-                  }}
-                >
-                  <button
-                    disabled={killing === proc.pid}
-                    onClick={() => killProc(proc)}
-                    onMouseEnter={(e) => {
-                      (e.target as HTMLButtonElement).style.background =
-                        ss.badgeErrBg;
-                      (e.target as HTMLButtonElement).style.color = ss.badgeErr;
-                      (e.target as HTMLButtonElement).style.borderColor =
-                        "rgba(248,81,73,.4)";
-                    }}
-                    onMouseLeave={(e) => {
-                      (e.target as HTMLButtonElement).style.background = "none";
-                      (e.target as HTMLButtonElement).style.color =
-                        ss.textMuted;
-                      (e.target as HTMLButtonElement).style.borderColor =
-                        ss.border;
-                    }}
-                    style={{
-                      background: "none",
-                      border: `1px solid ${ss.border}`,
-                      borderRadius: 4,
-                      width: 22,
-                      height: 22,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      cursor: killing === proc.pid ? "wait" : "pointer",
-                      color: ss.textMuted,
-                      transition: "all .12s",
-                    }}
-                    title={`Terminate ${proc.name} (PID ${proc.pid})`}
-                  >
-                    {killing === proc.pid ? (
-                      <svg
-                        fill="none"
-                        height="10"
-                        stroke={ss.accentBlue}
-                        strokeWidth="2.5"
-                        style={{ animation: "ss-spin .8s linear infinite" }}
-                        viewBox="0 0 24 24"
-                        width="10"
-                      >
-                        <path d="M21 12a9 9 0 01-9 9M3 12a9 9 0 019-9" />
-                        <polyline points="21 3 21 9 15 9" />
-                      </svg>
-                    ) : (
-                      <svg
-                        fill="none"
-                        height="10"
-                        stroke="currentColor"
-                        strokeWidth="2.5"
-                        viewBox="0 0 24 24"
-                        width="10"
-                      >
-                        <line x1="18" x2="6" y1="6" y2="18" />
-                        <line x1="6" x2="18" y1="6" y2="18" />
-                      </svg>
-                    )}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+        {/* Column headers as a flex row */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            borderBottom: `1px solid ${ss.border}`,
+            background: ss.bgRaised,
+            fontSize: 10,
+            fontWeight: 600,
+            color: ss.textMuted,
+            textTransform: "uppercase",
+            letterSpacing: ".06em",
+            userSelect: "none",
+          }}
+        >
+              <div onClick={() => toggleSort("name")} style={{ flex: 2, padding: "7px 10px", cursor: "pointer", color: sortKey === "name" ? ss.accentBlue : ss.textMuted }}>Name {sortKey === "name" ? (sortDir === "asc" ? "↑" : "↓") : ""}</div>
+              <div onClick={() => toggleSort("pid")} style={{ flex: 1, padding: "7px 10px", cursor: "pointer", color: sortKey === "pid" ? ss.accentBlue : ss.textMuted }}>PID {sortKey === "pid" ? (sortDir === "asc" ? "↑" : "↓") : ""}</div>
+              <div onClick={() => toggleSort("cpu")} style={{ flex: 1.5, padding: "7px 10px", cursor: "pointer", color: sortKey === "cpu" ? ss.accentBlue : ss.textMuted }}>CPU {sortKey === "cpu" ? (sortDir === "asc" ? "↑" : "↓") : ""}</div>
+              <div onClick={() => toggleSort("ramMB")} style={{ flex: 1, padding: "7px 10px", cursor: "pointer", color: sortKey === "ramMB" ? ss.accentBlue : ss.textMuted }}>RAM {sortKey === "ramMB" ? (sortDir === "asc" ? "↑" : "↓") : ""}</div>
+              <div style={{ flex: 1, padding: "7px 10px" }}>Status</div>
+              <div style={{ flex: 1.5, padding: "7px 10px" }}>User</div>
+              <div style={{ flex: "0 0 50px", padding: "7px 10px", textAlign: "center" }}>Kill</div>
+            </div>
+
+        {/* Virtualized rows */}
+        {filtered.length > 0 ? (
+            <List
+              height={Math.min(filtered.length * 44, 600)}
+              itemCount={filtered.length}
+              itemSize={44}
+              width="100%"
+              itemData={{
+                data: filtered,
+                killingPid: killing,
+                onKill: killProc,
+              }}
+              overscanCount={5}
+            >
+              {({ data, index, style }: any) => {
+                const d = data as any;
+                return (
+                  <ProcessRow
+                    data={d.data}
+                    index={index}
+                    style={style}
+                    killingPid={d.killingPid}
+                    onKill={d.onKill}
+                    borderColor={ss.borderSubtle}
+                  />
+                );
+              }}
+            </List>
+          ) : (
+            <div
+              style={{
+                padding: 24,
+                textAlign: "center",
+                color: ss.textMuted,
+                fontSize: 12,
+              }}
+            >
+              {search ? "No processes match your filter" : "No processes found"}
+            </div>
+            )}
+            </div>
     </div>
   );
 }
