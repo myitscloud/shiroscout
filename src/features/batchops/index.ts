@@ -1,1 +1,1 @@
-export { default as BatchOpsPanel } from './BatchOpsPanel';
+export { BatchOpsPanel } from './BatchOpsPanel';

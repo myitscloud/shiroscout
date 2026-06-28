@@ -24,22 +24,23 @@ export function VirtualizedTable<T>({
   children,
   itemData,
   overscanCount = 5,
-  style,
+  style: outerStyle,
   className,
 }: VirtualizedTableProps<T>) {
   if (itemCount === 0) return null;
 
   const RowComponent = children as React.ComponentType<any>;
+  // In react-window v2, height and width are set via CSS (style prop instead of direct props)
+  // rowProps and rowComponent are still the v2 API for passing data to row renderers
   return (
-    <div style={{ ...style }} className={className}>
+    <div style={{ height, width, ...outerStyle }} className={className}>
       <List
-        height={height}
+        style={{ height: "100%", width: "100%" }}
         rowCount={itemCount}
         rowHeight={itemSize}
-        width={width}
-        rowProps={{ data: itemData } as any}
         overscanCount={overscanCount}
         rowComponent={RowComponent as any}
+        rowProps={{ data: itemData } as any}
       />
     </div>
   );

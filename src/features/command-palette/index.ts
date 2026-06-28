@@ -1,1 +1,1 @@
-export { default as CommandPalette } from './CommandPalette';
+export { CommandPalette } from './CommandPalette';

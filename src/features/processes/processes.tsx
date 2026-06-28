@@ -301,31 +301,6 @@ export default function Processes() {
     }
   }
 
-  function SortHeader({ label, k }: { label: string; k: SortKey }) {
-    const active = sortKey === k;
-    return (
-      <th
-        onClick={() => toggleSort(k)}
-        style={{
-          padding: "7px 10px",
-          textAlign: "left",
-          fontSize: 10,
-          fontWeight: 600,
-          color: active ? ss.accentBlue : ss.textMuted,
-          textTransform: "uppercase",
-          letterSpacing: ".06em",
-          borderBottom: `1px solid ${ss.border}`,
-          cursor: "pointer",
-          userSelect: "none",
-          background: ss.bgRaised,
-          whiteSpace: "nowrap",
-        }}
-      >
-        {label} {active ? (sortDir === "asc" ? "↑" : "↓") : ""}
-      </th>
-    );
-  }
-
   return (
     <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary }}>
       <style>{"@keyframes ss-spin { to { transform: rotate(360deg) } }"}</style>
@@ -664,17 +639,12 @@ export default function Processes() {
         {/* Virtualized rows */}
             {filtered.length > 0 ? (
             <List
-              height={Math.min(filtered.length * 44, 600)}
+              style={{ height: Math.min(filtered.length * 44, 600), width: "100%" }}
               rowCount={filtered.length}
               rowHeight={44}
-              width="100%"
-              rowProps={({
-                data: filtered,
-                killingPid: killing,
-                onKill: killProc,
-              }) as any}
               overscanCount={5}
               rowComponent={ProcessRow as any}
+              rowProps={{ data: filtered, killingPid: killing, onKill: killProc } as any}
             />
           ) : (
             <div

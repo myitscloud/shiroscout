@@ -1,4 +1,4 @@
-import { Alert, Button, Snackbar, Stack } from "@mui/material";
+import { Alert, Snackbar, Stack } from "@mui/material";
 import type React from "react";
 import type { Toast } from "./ToastProvider";
 
@@ -34,26 +34,15 @@ export function ToastContainer({
       {toasts.map((toast) => (
         <Snackbar
           anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-          autoHideDuration={toast.duration ?? 4000}
-          key={toast.id}
-          onClose={() => onRemove(toast.id)}
+          autoHideDuration={4000}
+          key={String(toast.id)}
+          onClose={() => onRemove(String(toast.id))}
           open={true}
           sx={{ position: "static" }}
         >
           <Alert
-            action={
-              toast.action ? (
-                <Button
-                  color="inherit"
-                  onClick={toast.action.onClick}
-                  size="small"
-                >
-                  {toast.action.label}
-                </Button>
-              ) : undefined
-            }
-            onClose={() => onRemove(toast.id)}
-            severity={toast.severity}
+            onClose={() => onRemove(String(toast.id))}
+            severity={toast.type}
             sx={{ width: "100%" }}
             variant="filled"
           >

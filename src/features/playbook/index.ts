@@ -1,1 +1,1 @@
-export { PlaybookPanel } from './PlaybookPanel';
+export { default as PlaybookPanel } from './PlaybookPanel';
