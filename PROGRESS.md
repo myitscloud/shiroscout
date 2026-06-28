@@ -100,6 +100,6 @@ WAVE 7.1 — Simulation            [████████░░░░] 50%  �
 | `747132f` | Session 46 Item 6: TTL credential expiry - zeroize signing key on end_session, background watcher flag, reclaim_expired on status queries |
 
 ### Next Priorities (Session 48)
-1. **Wave 8 — Fleet View+ multi-PC management** — Scale agent orchestration to fleet
-2. **Wave 6.4 — WMI crate upgrade** — Upgrade windows crate to v0.61+ for native WMI
-3. **Documentation refresh** — Update SHIRO-SCOUT.md and ROADMAP.md for current Phase 6 state
+1. **Wave 6.4 — WMI shield tests** — End-to-end v0.61+ WMI query verification
+2. **Wave 2.5 — Desktop Health batch fix** — Resolve remaining "Unknown" results
+3. **Frontend: Fleet View UI** — Build a FleetViewPanel with group filtering and batch commands
