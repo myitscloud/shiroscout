@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-28 (Session 54 — Wave 6.1.4 Agent Protocol)
+> **Last Updated:** 2026-06-28 (Session 55 — Wave 6.1 Routing Table)
 
 ---
 
@@ -25,7 +25,7 @@
 | **Phase 6 Completion** | ~70% |
 | **Phase 7 Completion** | ~35% |
 | **Phase 8 Completion** | ~30% (scope not fully defined) |
-| **Last Session** | Session 54 — Wave 6.1.4 Agent Communication Protocol |
+| **Last Session** | Session 55 — Wave 6.1 Routing Table |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | 364/373 (9 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, vault.rs:4) |
 | **Frontend TypeCheck** | ✅ Clean |
@@ -269,7 +269,7 @@ These correspond to items in THE ROADMAP above. Presented here for quick referen
 | | 51–52 | 6.5 | KTM + System Restore + Atomic execution | ✅ Done (Session 51) |
 | | 53–54 | 7.1 | Simulation framework — Agent role files, mock endpoints, Ollama bridge | ❌ Not started |
 | | 54 | 6.1 | Agent Communication Protocol (tokio mpsc/oneshot) — `agent_protocol.rs` | ✅ Done |
-| | 55 | 6.1 | Wire AgentProtocol routing table into orchestrator (spawn/terminate endpoints) | ❌ Not started |
+| | 55 | 6.1 | Wire AgentRoutingTable into AgentOrchestrator (spawn/terminate register/unregister routes) | ✅ Done |
 | | 56 | 7.2 | Simulation scenarios — All 4 playbooks | ❌ Not started |
 | | 57 | 6.6 | Wasmtime sandbox (optional) | ❌ Not started |
 
@@ -283,24 +283,25 @@ These correspond to items in THE ROADMAP above. Presented here for quick referen
 | | 2026-06-28 | 52 | **TODO.md merge + file cleanup:** Created unified TODO.md merging ROADMAP+FEATURES+PROGRESS. Updated `.clinerules` references. Moved 28 obsolete/reference files to Reference-Docs. | Verified dir state ✅ |
 | | 2026-06-28 | 53 | **Folder cleanup pass:** Moved `-p/`, `graphify-out/`, `backups/`, `screenshots/` from root + `src-tauri/audit/`, `src-tauri/gen/` from backend to Reference-Docs. | Verified root dirs ✅ |
 | | 2026-06-28 | 54 | **Wave 6.1.4 Agent Communication Protocol:** Created `agent_protocol.rs` with `AgentMessage` enum (8 message types), `AgentMailbox`/`AgentMailboxHandle` (mpsc), `AgentRoutingTable`, oneshot request-response helpers. 11 Rust tests all passing. Registered module in main.rs. | `npm run build` ✅, 11/11 tests ✅ |
+| | 2026-06-28 | 55 | **Wave 6.1 Routing Table Integration:** Wired `AgentRoutingTable` into `AgentOrchestrator`. spawn_agent() registers mailbox routes, terminate_agent() unregisters, end_session() clears all. Added send_agent_message(), broadcast_to_all(), route_count(), list_routes() methods. 3 new Tauri commands exposed. 9 new tests. | `npm run build` ✅, 37/37 tests ✅ |
 
 ---
 
-## 📊 CUMULATIVE PHASE 6-7 PROGRESS (as of Session 54)
+## 📊 CUMULATIVE PHASE 6-7 PROGRESS (as of Session 55)
 
 ```
-WAVE 6.1 — Agent Foundation      [████████████] 70%  ✅ agent.rs, orchestrator, 17 tests, Ed25519 signing, PROTOCOL
+WAVE 6.1 — Agent Foundation      [████████████] 80%  ✅ agent.rs, orchestrator, 20 tests, Ed25519 signing, PROTOCOL, ROUTING TABLE
 WAVE 6.2 — Frontend + Wrappers   [████████████] 95%  ✅ Types, commands, HITL, dashboard, Triage/RCA, args input
 WAVE 6.3 — Remote Control        [████████████] 60%  ✅ broker.rs, JSON surface, mTLS device signing
 WAVE 6.4 — ETW + WMI             [████████░░░░] 45%  ✅ provider consts, start_provider, native StartTraceW, frontend monitor UI
 WAVE 6.5 — Transactional Safety  [████████████] 75%  ✅ transaction.rs, 18 tests, restore point, ATOMIC EXECUTOR
 WAVE 7.1 — Simulation            [████████████] 70%  ✅ 6 scenarios
--- Phase 6 Cross-cutting         [████████░░░░] 50%  ✅ Device identity, TTL watcher, TS baseline, BUILD FIXES, ATOMIC CMDS, PROTOCOL
+-- Phase 6 Cross-cutting         [████████░░░░] 55%  ✅ Device identity, TTL watcher, TS baseline, BUILD FIXES, ATOMIC CMDS, PROTOCOL, ROUTING TABLE
 ```
 
 ---
 
 ## 🧠 AGENT RUNTIME NOTES
 
-- Session 54 complete: `agent_protocol.rs` implements Wave 6.1.4 — typing for 8 message variants, mpsc mailbox per agent, routing table for orchestrator, oneshot request-response. 11 tests cover send/receive, routing, broadcast, try_send overflow, message display, correlation IDs.
-- Next session priority: Wire the `AgentRoutingTable` into `AgentOrchestrator` so agent spawn/terminate registers/unregisters routes, then proceed to 6.2.3 HITL verification or 6.3.1 broker protocol enhancement per roadmap.
+- Session 55 complete: `AgentRoutingTable` fully integrated into `AgentOrchestrator`. Agent spawn/terminate now registers/unregisters mailbox routes. 9 new tests cover route lifecycle, messaging, broadcast, and cleanup. 3 new Tauri commands exposed for frontend routing operations. Total orchestrator tests: 20.
+- Next session priority: Verify 6.2.3 HITL backend wiring, then proceed to 6.3.1 broker protocol enhancement per roadmap.
