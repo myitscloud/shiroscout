@@ -28,7 +28,9 @@ pub struct HealthFinding {
     pub passed: bool,
 }
 
-/// A raw finding from PowerShell JSON (snake_case fields)
+/// A raw finding from PowerShell JSON (snake_case fields).
+/// Uses serde_json::Value for fields that PS may emit as integers or nulls
+/// (e.g. `current_value: 1` instead of `current_value: "1"`).
 #[derive(serde::Deserialize)]
 #[allow(non_snake_case)]
 struct RawFinding {
@@ -37,8 +39,10 @@ struct RawFinding {
     description: String,
     severity: String,
     fix_id: String,
-    current_value: String,
-    recommended_value: String,
+    #[serde(default)]
+    current_value: serde_json::Value,
+    #[serde(default)]
+    recommended_value: serde_json::Value,
     passed: bool,
 }
 
@@ -46,6 +50,17 @@ struct RawFinding {
 fn resolve_fix(fix_id: &str) -> (String, String) {
     let (cmd, desc) = crate::rca::resolve_fix_id(fix_id);
     (cmd.to_string(), desc.to_string())
+}
+
+/// Safely convert a serde_json::Value to a string for display.
+fn json_val_to_string(val: &serde_json::Value) -> String {
+    match val {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Number(n) => n.to_string(),
+        serde_json::Value::Bool(b) => b.to_string(),
+        serde_json::Value::Null => "N/A".to_string(),
+        other => other.to_string(),
+    }
 }
 
 /// Convert a RawFinding to a HealthFinding with resolved command.
@@ -62,8 +77,8 @@ fn enrich(raw: RawFinding) -> HealthFinding {
         severity: raw.severity,
         fix_id: raw.fix_id,
         command: cmd_ref.to_string(),
-        current_value: raw.current_value,
-        recommended_value: raw.recommended_value,
+        current_value: json_val_to_string(&raw.current_value),
+        recommended_value: json_val_to_string(&raw.recommended_value),
         passed: raw.passed,
     }
 }
