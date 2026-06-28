@@ -70,6 +70,7 @@ use agent_orchestrator::{
     orchestrator_start_session, orchestrator_end_session, orchestrator_spawn_agent,
     orchestrator_terminate_agent, orchestrator_execute_command, orchestrator_list_agents,
     orchestrator_status, orchestrator_set_simulation, orchestrator_get_public_key,
+    orchestrator_send_agent_message, orchestrator_broadcast_message, orchestrator_list_routes,
 };
 use ps::{PsOptions, PsResult};
 use cmd_catalog::{CommandCategory, find_command};
@@ -3302,6 +3303,9 @@ Write-Output "PS_WARMUP_OK""#;
             orchestrator_status,
             orchestrator_set_simulation,
             orchestrator_get_public_key,
+            orchestrator_send_agent_message,
+            orchestrator_broadcast_message,
+            orchestrator_list_routes,
             // Device Identity Commands
             device_identity::device_get_identity,
             device_identity::device_get_public_key,
