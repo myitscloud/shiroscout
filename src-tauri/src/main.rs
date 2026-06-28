@@ -66,6 +66,8 @@ mod transaction;
 mod ktm;
 mod mtls;
 mod ttl_watcher;
+mod crash_analysis;
+mod sysinternals;
 
 use auth_commands::{auth_login, auth_logout, auth_status, auth_check};
 use agent_orchestrator::{
