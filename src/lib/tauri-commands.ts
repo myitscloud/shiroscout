@@ -1968,6 +1968,41 @@ export async function fleetScanComputer(
   return safeInvoke<FleetComputer>("fleet_scan_computer", { hostname });
 }
 
+// --- Wave 8: Fleet Multi-PC Management ---
+
+export interface FleetGroup {
+  name: string;
+  description: string;
+  memberCount: number;
+}
+
+export interface FleetSummary {
+  total: number;
+  ready: number;
+  offline: number;
+  accessDenied: number;
+  scanning: number;
+  groups: number;
+}
+
+/** Get fleet computers grouped by group_name. */
+export async function fleetGetGroups(): Promise<FleetGroup[]> {
+  return safeInvoke<FleetGroup[]>("fleet_get_groups");
+}
+
+/** Run a batch command on multiple fleet computers. */
+export async function fleetBatchCommand(
+  hostnames: string[],
+  commandId: string
+): Promise<{ hostname: string; commandId: string; status: string; message: string }[]> {
+  return safeInvoke("fleet_batch_command", { hostnames, commandId });
+}
+
+/** Get a fleet summary with counts by status. */
+export async function fleetGetSummary(): Promise<FleetSummary> {
+  return safeInvoke<FleetSummary>("fleet_get_summary");
+}
+
 // ── Playbook Scheduler ──────────────────────────────────────────
 
 export interface ScheduledJob {

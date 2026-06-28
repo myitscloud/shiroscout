@@ -3182,6 +3182,9 @@ Write-Output "PS_WARMUP_OK""#;
             fleet_remove_computer,
             fleet_update_computer,
             fleet_scan_computer,
+            fleet_get_groups,
+            fleet_batch_command,
+            fleet_get_summary,
             // Ã¢â€â‚¬Ã¢â€â‚¬ Session Recording (Phase 2 Ã¢â‚¬â€ Item 9) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
             session_start,
             session_record_ps_command,
