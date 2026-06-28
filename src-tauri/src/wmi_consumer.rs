@@ -4,6 +4,15 @@
 // Native WMI query consumer using PowerShell (via run_ps) as fallback
 // when native COM WMI bindings are impractical. Falls back to simulation
 // mode for testing when real WMI APIs are unavailable.
+//
+// Supported WMI classes:
+//   - Win32_ComputerSystem, Win32_BIOS, Win32_LogicalDisk
+//   - Win32_NetworkAdapterConfiguration, Win32_OperatingSystem
+//   - Win32_PhysicalMemory
+//   - Win32_DiskDrive (SMART status)
+//   - Win32_EncryptableVolume (BitLocker)
+//   - MSFT_MpComputerStatus (Defender)
+//   - Win32_ReliabilityRecords or Win32_ReliabilityStabilityMetrics (Reliability)
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -38,6 +47,7 @@ pub type WmiResult<T> = Result<T, WmiError>;
 
 fn simulate_wmi_query(class_name: &str) -> WmiResult<Vec<HashMap<String, String>>> {
     let rows = match class_name {
+        // ── Existing classes ──
         "Win32_ComputerSystem" => vec![{
             let mut m = HashMap::new();
             m.insert("Manufacturer".into(), "Microsoft Corporation".into());
@@ -103,6 +113,132 @@ fn simulate_wmi_query(class_name: &str) -> WmiResult<Vec<HashMap<String, String>
             m.insert("ConfiguredClockSpeed".into(), "3200".into());
             m
         }],
+
+        // ── NEW: SMART / Disk Drive ──
+        "Win32_DiskDrive" => vec![{
+            let mut m = HashMap::new();
+            m.insert("Model".into(), "Samsung SSD 870 EVO 1TB".into());
+            m.insert("Size".into(), "1000204886016".into());
+            m.insert("InterfaceType".into(), "SATA".into());
+            m.insert("MediaType".into(), "Fixed hard disk media".into());
+            m.insert("Status".into(), "OK".into());
+            m.insert("HealthStatus".into(), "Healthy (SMART: OK)".into());
+            m.insert("SerialNumber".into(), "S4P9NF0M123456".into());
+            m.insert("FirmwareRevision".into(), "SVTB2B6Q".into());
+            m.insert("Partitions".into(), "3".into());
+            m.insert("BytesPerSector".into(), "512".into());
+            m
+        }],
+
+        // ── NEW: BitLocker / EncryptableVolume ──
+        "Win32_EncryptableVolume" => vec![
+            {
+                let mut m = HashMap::new();
+                m.insert("DriveLetter".into(), "C:".into());
+                m.insert("ProtectionStatus".into(), "1".into()); // 1=protected
+                m.insert("EncryptionMethod".into(), "7".into()); // 7=AES256
+                m.insert("ConversionStatus".into(), "1".into()); // 1=fully encrypted
+                m.insert("IsVolumeInitializedForProtection".into(), "TRUE".into());
+                m.insert("VolumeType".into(), "1".into()); // 1=OS volume
+                m
+            },
+            {
+                let mut m = HashMap::new();
+                m.insert("DriveLetter".into(), "D:".into());
+                m.insert("ProtectionStatus".into(), "0".into()); // 0=unprotected
+                m.insert("EncryptionMethod".into(), "0".into());
+                m.insert("ConversionStatus".into(), "0".into());
+                m.insert("IsVolumeInitializedForProtection".into(), "FALSE".into());
+                m.insert("VolumeType".into(), "2".into()); // 2=data volume
+                m
+            },
+        ],
+
+        // ── NEW: Microsoft Defender ──
+        "MSFT_MpComputerStatus" => vec![{
+            let mut m = HashMap::new();
+            m.insert("AMRunningMode".into(), "Normal".into());
+            m.insert("AMProductVersion".into(), "4.18.24040.4".into());
+            m.insert("AMEngineVersion".into(), "1.1.24040.1".into());
+            m.insert("AntivirusSignatureVersion".into(), "1.407.1234.0".into());
+            m.insert("AntispywareSignatureVersion".into(), "1.407.1234.0".into());
+            m.insert("AntivirusEnabled".into(), "True".into());
+            m.insert("AntispywareEnabled".into(), "True".into());
+            m.insert("RealTimeProtectionEnabled".into(), "True".into());
+            m.insert("NISEnabled".into(), "True".into());
+            m.insert("QuickScanSignatureVersion".into(), "1.407.1234.0".into());
+            m.insert("FullScanAge".into(), "7".into());
+            m.insert("QuickScanAge".into(), "1".into());
+            m.insert("LastFullScanTimestamp".into(), "20240101030000.000000+000".into());
+            m.insert("LastQuickScanTimestamp".into(), "20240627180000.000000+000".into());
+            m
+        }],
+
+        // ── NEW: Reliability Monitor records ──
+        "Win32_ReliabilityRecords" => vec![
+            {
+                let mut m = HashMap::new();
+                m.insert("RecordNumber".into(), "1".into());
+                m.insert("TimeGenerated".into(), "20240627120000.000000+000".into());
+                m.insert("ProductName".into(), "Windows".into());
+                m.insert("Category".into(), "Crash".into());
+                m.insert("Message".into(), "The previous system shutdown was unexpected".into());
+                m
+            },
+            {
+                let mut m = HashMap::new();
+                m.insert("RecordNumber".into(), "2".into());
+                m.insert("TimeGenerated".into(), "20240626180000.000000+000".into());
+                m.insert("ProductName".into(), "Application".into());
+                m.insert("Category".into(), "Application Hang".into());
+                m.insert("Message".into(), "Program explorer.exe stopped responding".into());
+                m
+            },
+            {
+                let mut m = HashMap::new();
+                m.insert("RecordNumber".into(), "3".into());
+                m.insert("TimeGenerated".into(), "20240625143000.000000+000".into());
+                m.insert("ProductName".into(), "Windows".into());
+                m.insert("Category".into(), "Blue Screen".into());
+                m.insert("Message".into(), "The computer has rebooted from a bugcheck (0x0000003B)".into());
+                m
+            },
+        ],
+
+        // ── NEW: Reliability Stability Index ──
+        "Win32_ReliabilityStabilityMetrics" => vec![{
+            let mut m = HashMap::new();
+            m.insert("SystemStabilityIndex".into(), "7.5".into());
+            m.insert("TotalSystemUptimeDays".into(), "14.2".into());
+            m.insert("TotalCrashCountLast28Days".into(), "2".into());
+            m.insert("TotalBlueScreenCountLast28Days".into(), "1".into());
+            m.insert("TotalApplicationCrashCountLast28Days".into(), "3".into());
+            m.insert("WmiStartDate".into(), "20240101000000.000000+000".into());
+            m
+        }],
+
+        // ── NEW: Defender Health Report ──
+        "Win32_Product" => vec![
+            {
+                let mut m = HashMap::new();
+                m.insert("Name".into(), "Microsoft Defender Antivirus".into());
+                m.insert("Version".into(), "4.18.24040.4".into());
+                m.insert("Vendor".into(), "Microsoft Corporation".into());
+                m.insert("InstallDate".into(), "20240101".into());
+                m.insert("PackageName".into(), "Windows-Defender-Update".into());
+                m
+            },
+            {
+                let mut m = HashMap::new();
+                m.insert("Name".into(), "ShiroScout".into());
+                m.insert("Version".into(), "0.1.0".into());
+                m.insert("Vendor".into(), "My IT Cloud".into());
+                m.insert("InstallDate".into(), "20240601".into());
+                m.insert("PackageName".into(), "ShiroScout-Installer".into());
+                m
+            },
+        ],
+
         _ => return Err(WmiError::SimulationUnavailable(class_name.to_string())),
     };
     Ok(rows)
@@ -424,5 +560,96 @@ mod tests {
                 assert!(msg.contains("WMI") || msg.contains("query") || msg.contains("error") || msg.contains("simulation"));
             }
         }
+    }
+
+    // ── NEW: Wave 6.4.2 Simulation Data Tests ──
+
+    #[test]
+    fn test_simulation_disk_drive() {
+        let exec = WmiQueryExecutor::new();
+        exec.set_simulation_mode(true);
+        let result = exec.query_class("Win32_DiskDrive");
+        assert!(result.is_ok());
+        let records = result.unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].get("Model").unwrap(), "Samsung SSD 870 EVO 1TB");
+        assert_eq!(records[0].get("Status").unwrap(), "OK");
+        assert!(records[0].get("HealthStatus").unwrap().contains("SMART"));
+    }
+
+    #[test]
+    fn test_simulation_bitlocker() {
+        let exec = WmiQueryExecutor::new();
+        exec.set_simulation_mode(true);
+        let result = exec.query_class("Win32_EncryptableVolume");
+        assert!(result.is_ok());
+        let records = result.unwrap();
+        assert_eq!(records.len(), 2);
+        // C: drive is protected
+        assert_eq!(records[0].get("DriveLetter").unwrap(), "C:");
+        assert_eq!(records[0].get("ProtectionStatus").unwrap(), "1");
+        // D: drive is unprotected
+        assert_eq!(records[1].get("DriveLetter").unwrap(), "D:");
+        assert_eq!(records[1].get("ProtectionStatus").unwrap(), "0");
+    }
+
+    #[test]
+    fn test_simulation_defender() {
+        let exec = WmiQueryExecutor::new();
+        exec.set_simulation_mode(true);
+        let result = exec.query_class("MSFT_MpComputerStatus");
+        assert!(result.is_ok());
+        let records = result.unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].get("AMRunningMode").unwrap(), "Normal");
+        assert!(records[0].get("RealTimeProtectionEnabled").unwrap().contains("True"));
+    }
+
+    #[test]
+    fn test_simulation_reliability_records() {
+        let exec = WmiQueryExecutor::new();
+        exec.set_simulation_mode(true);
+        let result = exec.query_class("Win32_ReliabilityRecords");
+        assert!(result.is_ok());
+        let records = result.unwrap();
+        assert_eq!(records.len(), 3);
+        assert!(records[0].get("Category").unwrap() == "Crash" ||
+                records[0].get("Category").unwrap() == "Application Hang" ||
+                records[0].get("Category").unwrap() == "Blue Screen");
+    }
+
+    #[test]
+    fn test_simulation_reliability_stability() {
+        let exec = WmiQueryExecutor::new();
+        exec.set_simulation_mode(true);
+        let result = exec.query_class("Win32_ReliabilityStabilityMetrics");
+        assert!(result.is_ok());
+        let records = result.unwrap();
+        assert_eq!(records.len(), 1);
+        let stability: f64 = records[0].get("SystemStabilityIndex").unwrap().parse().unwrap();
+        assert!(stability > 0.0 && stability <= 10.0);
+    }
+
+    #[test]
+    fn test_simulation_defender_product() {
+        let exec = WmiQueryExecutor::new();
+        exec.set_simulation_mode(true);
+        let result = exec.query_class("Win32_Product");
+        assert!(result.is_ok());
+        let records = result.unwrap();
+        assert_eq!(records.len(), 2);
+        assert!(records[0].get("Name").unwrap().contains("Defender"));
+    }
+
+    #[test]
+    fn test_simulation_all_new_classes() {
+        let exec = WmiQueryExecutor::new();
+        exec.set_simulation_mode(true);
+        assert!(exec.query_class("Win32_DiskDrive").is_ok());
+        assert!(exec.query_class("Win32_EncryptableVolume").is_ok());
+        assert!(exec.query_class("MSFT_MpComputerStatus").is_ok());
+        assert!(exec.query_class("Win32_ReliabilityRecords").is_ok());
+        assert!(exec.query_class("Win32_ReliabilityStabilityMetrics").is_ok());
+        assert!(exec.query_class("Win32_Product").is_ok());
     }
 }

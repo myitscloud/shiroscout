@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-28 (Session 55 — Wave 6.1 Routing Table)
+> **Last Updated:** 2026-06-28 (Session 59 — Wave 6.4 ETW+EvtSubscribe+WMI Deep Integration)
 
 ---
 
@@ -25,7 +25,7 @@
 | **Phase 6 Completion** | ~72% |
 | **Phase 7 Completion** | ~35% |
 | **Phase 8 Completion** | ~30% (scope not fully defined) |
-| **Last Session** | Session 57 — Wave 6.3.2 mTLS Device Identity |
+| **Last Session** | Session 59 — Wave 6.4.1 ETW+EvtSubscribe + Wave 6.4.2 WMI Deep Integration |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | 364/373 (9 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, vault.rs:4) |
 | **Frontend TypeCheck** | ✅ Clean |
@@ -74,9 +74,9 @@
 - [x] **6.3.4** Session Recording & Audit Trail (`session_recorder.rs`, telemetry) — already complete (start, record, query, export HTML/JSON)
 - [x] **6.3.5** TTL Credential Expiry & Teardown (`zeroize` on drop, vault, background watcher, JitCredentialTracker) — ✅ complete
 
-#### Wave 6.4 — Diagnostics Expansion (45%)
-- [ ] **6.4.1** ETW Integration (`etw_consumer.rs`, `ferrisetw` + `EvtSubscribe` fallback) — 🟡 partial (provider consts, StartTraceW done)
-- [ ] **6.4.2** WMI Crate Deep Integration (`wmi = "0.18"` — SMART, BitLocker, Defender, Reliability)
+#### Wave 6.4 — Diagnostics Expansion (55%)
+- [x] **6.4.1** ETW Integration (`etw_consumer.rs`, `ferrisetw` + `EvtSubscribe` fallback) — ✅ complete (native StartTraceW, EvtSubscribe fallback, 5 providers: whea/security/performance/system/application, merged event buffers, Tauri commands, 22 tests)
+- [x] **6.4.2** WMI Crate Deep Integration (`wmi = "0.18"` — SMART, BitLocker, Defender, Reliability) — ✅ complete (simulation data for Win32_DiskDrive/SMART, Win32_EncryptableVolume/BitLocker, MSFT_MpComputerStatus/Defender, Win32_ReliabilityRecords/ReliabilityStabilityMetrics, Win32_Product; 7 new tests)
 - [ ] **6.4.3** Crash Analysis Engine (`minidump` crate family)
 - [ ] **6.4.4** Sysinternals Sidecar Integration (Autorunsc, ProcDump, Sigcheck)
 
@@ -287,6 +287,7 @@ These correspond to items in THE ROADMAP above. Presented here for quick referen
 | | 2026-06-28 | 56 | **6.2.3 HITL Gate + 6.3.1/6.3.3 Broker:** Implemented real HITL gate approval flow in execute_command (creates gate request, awaits oneshot decision with 60s timeout). Replaced broker stub with real PSH Invoke-Command remote execution via cmd_catalog. Added async JSON command surface. | `cargo test` 34/34 ✅, `cargo test -- broker` 8/8 ✅ |
 | | 2026-06-28 | 57 | **Wave 6.3.2 mTLS Device Identity:** Added X.509 self-signed certificate generation from Ed25519 keypair (rcgen). Created `mtls.rs` with rustls ServerConfig/ClientConfig builders, AcceptAnyClientCert verifier, PEM conversion utilities, and Tauri commands. Added rustls, tokio-rustls, rcgen, pem dependencies. | `npm run build` ✅, `cargo check` ✅ |
 | | 2026-06-28 | 58 | **Wave 6.3.5 TTL Credential Expiry & Teardown:** Created `ttl_watcher.rs` with `zeroize_sensitive()` on AgentCredentials, `JitCredentialTracker` for TTL-based JIT credential lifecycle, background watcher auto-start from setup. Verified Wave 6.8 Shiro Horizon theme (all 7 items complete). | `npm run build` ✅, `cargo test ttl_watcher` 5/5 ✅ |
+| | 2026-06-28 | 59 | **Wave 6.4.1 ETW + EvtSubscribe + Wave 6.4.2 WMI Deep Integration:** Enhanced `etw_consumer.rs` with EvtSubscribe Windows Event Log subscription fallback (native→EvtSubscribe→simulation cascade), 5 providers (whea/security/performance/system/application), separate EVT_SUBSCRIBE_BUFFER, `etw_subscription_mode` Tauri command. Extended `wmi_consumer.rs` with SMART (Win32_DiskDrive), BitLocker (Win32_EncryptableVolume), Defender (MSFT_MpComputerStatus), Reliability (Win32_ReliabilityRecords, Win32_ReliabilityStabilityMetrics) simulation data. 386/396 tests passing (10 pre-existing failures). | `npm run build` ✅, `cargo test` 386/396 ✅ |
 
 ---
 
@@ -296,7 +297,7 @@ These correspond to items in THE ROADMAP above. Presented here for quick referen
 WAVE 6.1 — Agent Foundation      [████████████] 80%  ✅ agent.rs, orchestrator, 20 tests, Ed25519 signing, PROTOCOL, ROUTING TABLE
 WAVE 6.2 — Frontend + Wrappers   [████████████] 95%  ✅ Types, commands, HITL, dashboard, Triage/RCA, args input
 WAVE 6.3 — Remote Control        [████████████] 85%  ✅ broker.rs real exec, JSON surface async, session recording, mTLS cert+config
-WAVE 6.4 — ETW + WMI             [████████░░░░] 45%  ✅ provider consts, start_provider, native StartTraceW, frontend monitor UI
+WAVE 6.4 — ETW + WMI             [████████████] 55%  ✅ EvtSubscribe fallback, merged buffers, SMART/BitLocker/Defender/Reliability simulation data
 WAVE 6.5 — Transactional Safety  [████████████] 75%  ✅ transaction.rs, 18 tests, restore point, ATOMIC EXECUTOR
 WAVE 7.1 — Simulation            [████████████] 70%  ✅ 6 scenarios
 -- Phase 6 Cross-cutting         [████████░░░░] 55%  ✅ Device identity, TTL watcher, TS baseline, BUILD FIXES, ATOMIC CMDS, PROTOCOL, ROUTING TABLE

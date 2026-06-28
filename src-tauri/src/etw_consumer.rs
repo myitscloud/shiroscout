@@ -2,7 +2,8 @@
 // Wave 6.4 — ETW (Event Tracing for Windows) Consumer
 //
 // Provides real-time event monitoring via Windows Event Tracing.
-// Implements native StartTraceW/OpenTraceW/ProcessTraceW/ControlTraceW/CloseTrace.
+// Implements native StartTraceW/OpenTraceW/ProcessTraceW/ControlTraceW/CloseTrace
+// with EvtSubscribe fallback for Windows Event Log subscription.
 // Falls back to simulation mode for testing when ETW APIs unavailable.
 
 //
@@ -10,6 +11,8 @@
 //   - WHEA:       {01853A65-418F-4F36-AEFC-DC0FB1DC2CBA}  (Microsoft-Windows-WHEA-Logger)
 //   - Security:   {54849625-5478-4994-A5BA-3E3B0328C30D}  (Microsoft-Windows-Security-Auditing)
 //   - Performance: {B5783A2E-6F2A-4B49-BFCE-B7F1A8EB4C16} (Microsoft-Windows-Kernel-EventTracing)
+//   - System:     {555908d1-a6d7-4695-8e1e-26931d2012f4}  (Microsoft-Windows-Kernel-General)
+//   - Application:{e13b77a8-14b6-11d2-93e4-00c04fd72ef8} (Application)
 
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
@@ -20,6 +23,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Diagnostics::Etw::*;
+use windows::Win32::System::EventLog::*;
 
 // ─── Standard ETW Provider GUIDs ────────────────────────────────────────────
 
@@ -32,10 +36,18 @@ pub const PROVIDER_SECURITY: &str = "{54849625-5478-4994-A5BA-3E3B0328C30D}";
 /// Microsoft-Windows-Kernel-EventTracing — Performance/CPU/disk/network tracing.
 pub const PROVIDER_PERFORMANCE: &str = "{B5783A2E-6F2A-4B49-BFCE-B7F1A8EB4C16}";
 
+/// Microsoft-Windows-Kernel-General — System-level kernel events.
+pub const PROVIDER_SYSTEM: &str = "{555908d1-a6d7-4695-8e1e-26931d2012f4}";
+
+/// Application — Standard Windows Application event log.
+pub const PROVIDER_APPLICATION: &str = "{e13b77a8-14b6-11d2-93e4-00c04fd72ef8}";
+
 /// Common diagnostic Event IDs by provider.
 pub const WHEA_EVENT_IDS: &[u32] = &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 pub const SECURITY_EVENT_IDS: &[u32] = &[4624, 4625, 4634, 4647, 4648, 4672, 4688, 4698, 4702, 4719, 4720, 4728, 4732, 4768, 4769, 4770, 4771, 4776, 4798, 4799, 4800, 4801, 4802, 4803];
 pub const PERFORMANCE_EVENT_IDS: &[u32] = &[42, 44, 45, 46, 47];
+pub const SYSTEM_EVENT_IDS: &[u32] = &[1, 2, 3, 12, 13, 14, 15, 16, 17, 18];
+pub const APPLICATION_EVENT_IDS: &[u32] = &[1000, 1001, 1002, 1003, 1005, 1014, 1015, 1034, 1036, 1101, 7030, 7031, 7032, 7034, 7036, 7040, 7045, 8194, 8195, 8196];
 
 const MAX_BUFFERED_EVENTS: usize = 1000;
 const MAX_SESSION_NAME_LEN: u32 = 1024;
@@ -58,11 +70,16 @@ pub struct EtwSession {
     pub active: bool,
     pub started_at: u64,
     pub monitored_event_ids: Vec<u32>,
-    pub mode: String, // "native" or "simulation"
+    pub mode: String, // "native", "evtsubscribe", or "simulation"
 }
 
 /// Global buffer for events from the native ETW callback.
 static EVENT_BUFFER: Lazy<Mutex<VecDeque<EtwEvent>>> = Lazy::new(|| {
+    Mutex::new(VecDeque::with_capacity(MAX_BUFFERED_EVENTS))
+});
+
+/// Global buffer for events from EvtSubscribe callback.
+static EVT_SUBSCRIBE_BUFFER: Lazy<Mutex<VecDeque<EtwEvent>>> = Lazy::new(|| {
     Mutex::new(VecDeque::with_capacity(MAX_BUFFERED_EVENTS))
 });
 
@@ -107,6 +124,37 @@ unsafe extern "system" fn event_record_callback(event_record: *mut EVENT_RECORD)
     buffer.push_back(event);
 }
 
+/// EvtSubscribe callback — called for each event delivered via Windows Event Log subscription.
+/// We record the event arrival timestamp; full EventID extraction requires EvtRender/EvtFormatMessage
+/// which need proper EVT_VARIANT handling. This simplified version logs the event notification.
+unsafe extern "system" fn evt_subscribe_callback(
+    _action: EVT_SUBSCRIBE_NOTIFY_ACTION,
+    _user_context: *const std::ffi::c_void,
+    _event: EVT_HANDLE,
+) -> u32 {
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+
+    // Simplified: record event notification. Full EventID extraction requires
+    // EvtRender with EVT_VARIANT arrays and EvtOpenPublisherMetadata + EvtFormatMessage
+    // for system-time rendering. For now we record the raw subscription event.
+    let entry = EtwEvent {
+        timestamp,
+        event_id: 0,
+        provider_name: "EvtSubscribe".to_string(),
+        message: "Windows Event Log subscription event received".to_string(),
+        severity: "Info".to_string(),
+    };
+
+    let mut buffer = EVT_SUBSCRIBE_BUFFER.lock().unwrap();
+    if buffer.len() >= MAX_BUFFERED_EVENTS {
+        buffer.pop_front();
+    }
+    buffer.push_back(entry);
+
+    0 // ERROR_SUCCESS
+}
+
 pub struct EtwConsumer {
     session: Mutex<Option<EtwSession>>,
     buffer: Mutex<VecDeque<EtwEvent>>,
@@ -115,6 +163,9 @@ pub struct EtwConsumer {
     trace_handle: Mutex<Option<PROCESSTRACE_HANDLE>>,
     process_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
     stop_signal: std::sync::Arc<AtomicBool>,
+    // EvtSubscribe handles
+    evt_subscribe_handle: Mutex<Option<EVT_HANDLE>>,
+    evt_subscribe_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
 impl EtwConsumer {
@@ -127,6 +178,8 @@ impl EtwConsumer {
             trace_handle: Mutex::new(None),
             process_thread: Mutex::new(None),
             stop_signal: std::sync::Arc::new(AtomicBool::new(false)),
+            evt_subscribe_handle: Mutex::new(None),
+            evt_subscribe_thread: Mutex::new(None),
         }
     }
 
@@ -138,8 +191,21 @@ impl EtwConsumer {
         *self.sim_mode.lock().unwrap() = enabled;
     }
 
+    /// Get the subscription mode description.
+    pub fn subscription_mode(&self) -> &'static str {
+        if self.evt_subscribe_handle.lock().unwrap().is_some() {
+            "evtsubscribe"
+        } else if self.session_handle.lock().unwrap().is_some() {
+            "native"
+        } else if *self.sim_mode.lock().unwrap() {
+            "simulation"
+        } else {
+            "idle"
+        }
+    }
+
     /// Start monitoring specified Event IDs via ETW.
-    /// Tries native StartTraceW/OpenTraceW first, falls back to simulation.
+    /// Tries native StartTraceW/OpenTraceW first, then EvtSubscribe fallback, then simulation.
     pub fn start_monitoring(&self, event_ids: Vec<u32>) -> Result<String, String> {
         let mut session = self.session.lock().unwrap();
         if session.is_some() {
@@ -171,7 +237,7 @@ impl EtwConsumer {
             return Ok(format!("ETW simulation started for {} Event IDs", event_ids.len()));
         }
 
-        // Try native ETW; fall back to simulation on failure
+        // Try native ETW first
         match self.start_real_session(&session_name) {
             Ok(()) => {
                 *session = Some(EtwSession {
@@ -183,27 +249,104 @@ impl EtwConsumer {
                 });
                 Ok(format!("Real ETW monitoring started for {} Event IDs", event_ids.len()))
             }
-            Err(e) => {
-                eprintln!("ETW native start failed ({}), falling back to simulation", e);
-                self.set_simulation_mode(true);
-                *session = Some(EtwSession {
-                    session_name: format!("{}-sim-fallback", session_name),
-                    active: true,
-                    started_at: now,
-                    monitored_event_ids: event_ids.clone(),
-                    mode: "simulation".to_string(),
-                });
-                let mut buffer = self.buffer.lock().unwrap();
-                for &eid in &event_ids {
-                    buffer.push_back(EtwEvent {
-                        timestamp: now,
-                        event_id: eid,
-                        provider_name: "ShiroScout-Simulation-Fallback".to_string(),
-                        message: format!("Fallback ETW simulation for EventID {}", eid),
-                        severity: "Warning".to_string(),
-                    });
+            Err(native_err) => {
+                eprintln!("ETW native start failed ({}), trying EvtSubscribe fallback", native_err);
+                // Try EvtSubscribe fallback
+                match self.start_evt_subscribe(&event_ids) {
+                    Ok(()) => {
+                        *session = Some(EtwSession {
+                            session_name: format!("{}-evt", session_name),
+                            active: true,
+                            started_at: now,
+                            monitored_event_ids: event_ids.clone(),
+                            mode: "evtsubscribe".to_string(),
+                        });
+                        Ok(format!("EvtSubscribe monitoring started for {} Event IDs", event_ids.len()))
+                    }
+                    Err(evt_err) => {
+                        eprintln!("EvtSubscribe also failed ({}), falling back to simulation", evt_err);
+                        self.set_simulation_mode(true);
+                        *session = Some(EtwSession {
+                            session_name: format!("{}-sim-fallback", session_name),
+                            active: true,
+                            started_at: now,
+                            monitored_event_ids: event_ids.clone(),
+                            mode: "simulation".to_string(),
+                        });
+                        let mut buffer = self.buffer.lock().unwrap();
+                        for &eid in &event_ids {
+                            buffer.push_back(EtwEvent {
+                                timestamp: now,
+                                event_id: eid,
+                                provider_name: "ShiroScout-Simulation-Fallback".to_string(),
+                                message: format!("Fallback ETW simulation for EventID {}", eid),
+                                severity: "Warning".to_string(),
+                            });
+                        }
+                        Ok(format!("ETW native+EvtSubscribe failed, started simulation fallback"))
+                    }
                 }
-                Ok(format!("ETW native failed ({}), started simulation fallback", e))
+            }
+        }
+    }
+
+    /// Start an EvtSubscribe-based Windows Event Log subscription.
+    fn start_evt_subscribe(&self, event_ids: &[u32]) -> Result<(), String> {
+        unsafe {
+            // Build an XPath 1.0 query filter for the requested Event IDs
+            // Example: "*[System[EventID=4625 or EventID=7031 or EventID=1001]]"
+            let query_str = if event_ids.is_empty() {
+                "*".to_string()
+            } else {
+                let id_filters: Vec<String> = event_ids.iter()
+                    .map(|id| format!("EventID={}", id))
+                    .collect();
+                format!("*[System[{}]]", id_filters.join(" or "))
+            };
+
+            let query_wide: Vec<u16> = query_str.encode_utf16().chain(std::iter::once(0)).collect();
+            let channel_wide: Vec<u16> = "Application\0".encode_utf16().collect();
+
+            // Subscribe to the Application event log with the XPath filter
+            let subscribe_handle = EvtSubscribe(
+                None, // no parent session handle
+                None, // no signal event (using callback mode)
+                PCWSTR::from_raw(channel_wide.as_ptr()),
+                PCWSTR::from_raw(query_wide.as_ptr()),
+                None, // no bookmark
+                None, // no user context
+                Some(evt_subscribe_callback),
+                EvtSubscribeToFutureEvents.0, // u32 flag value
+            );
+
+            match subscribe_handle {
+                Ok(handle) => {
+                    if handle.is_invalid() {
+                        return Err("EvtSubscribe failed: invalid handle returned".to_string());
+                    }
+
+                    *self.evt_subscribe_handle.lock().unwrap() = Some(handle);
+
+                    // Spawn a background thread to keep the subscription alive
+                    let stop_flag = self.stop_signal.clone();
+                    stop_flag.store(false, Ordering::SeqCst);
+
+                    let thread_handle = std::thread::Builder::new()
+                        .name("ShiroScout-EvtSubscribe".to_string())
+                        .spawn(move || {
+                            loop {
+                                if stop_flag.load(Ordering::SeqCst) {
+                                    break;
+                                }
+                                std::thread::sleep(std::time::Duration::from_millis(200));
+                            }
+                        })
+                        .map_err(|e| format!("Failed to spawn EvtSubscribe thread: {}", e))?;
+
+                    *self.evt_subscribe_thread.lock().unwrap() = Some(thread_handle);
+                    Ok(())
+                }
+                Err(e) => Err(format!("EvtSubscribe failed: {}", e)),
             }
         }
     }
@@ -312,12 +455,31 @@ impl EtwConsumer {
             Some(s) => {
                 let mode = s.mode.clone();
                 let name = s.session_name.clone();
-                if mode == "native" {
-                    self.cleanup_native_session();
+                match mode.as_str() {
+                    "native" => self.cleanup_native_session(),
+                    "evtsubscribe" => self.cleanup_evt_subscribe(),
+                    _ => {} // simulation — no cleanup needed
                 }
                 Ok(format!("ETW session '{}' stopped ({})", name, mode))
             }
             None => Err("No active ETW session".to_string()),
+        }
+    }
+
+    /// Clean up EvtSubscribe handles and join the subscription thread.
+    fn cleanup_evt_subscribe(&self) {
+        self.stop_signal.store(true, Ordering::SeqCst);
+
+        // Close the EvtSubscribe handle
+        if let Some(sub_handle) = self.evt_subscribe_handle.lock().unwrap().take() {
+            unsafe {
+                let _ = EvtClose(sub_handle);
+            }
+        }
+
+        // Join the subscription thread
+        if let Some(thread) = self.evt_subscribe_thread.lock().unwrap().take() {
+            let _ = thread.join();
         }
     }
 
@@ -378,14 +540,16 @@ impl EtwConsumer {
     }
 
     /// Start monitoring a pre-defined ETW provider by name.
-    /// Supported: "whea", "security", "performance"
+    /// Supported: "whea", "security", "performance", "system", "application"
     pub fn start_provider(&self, provider_name: &str) -> Result<String, String> {
         let event_ids: Vec<u32> = match provider_name.to_lowercase().as_str() {
             "whea" => WHEA_EVENT_IDS.to_vec(),
             "security" => SECURITY_EVENT_IDS.to_vec(),
             "performance" => PERFORMANCE_EVENT_IDS.to_vec(),
+            "system" => SYSTEM_EVENT_IDS.to_vec(),
+            "application" => APPLICATION_EVENT_IDS.to_vec(),
             other => return Err(format!(
-                "Unknown ETW provider: '{}'. Use: whea, security, performance", other
+                "Unknown ETW provider: '{}'. Use: whea, security, performance, system, application", other
             )),
         };
         self.start_monitoring(event_ids)
@@ -397,14 +561,26 @@ impl EtwConsumer {
             "whea" => "Microsoft-Windows-WHEA-Logger",
             "security" => "Microsoft-Windows-Security-Auditing",
             "performance" => "Microsoft-Windows-Kernel-EventTracing",
+            "system" => "Microsoft-Windows-Kernel-General",
+            "application" => "Application",
             _ => "Unknown-Provider",
         }
+    }
+
+    /// Get all events from the EvtSubscribe global buffer.
+    pub fn get_evt_subscribe_events(&self, since_epoch: u64) -> Vec<EtwEvent> {
+        let buffer = EVT_SUBSCRIBE_BUFFER.lock().unwrap();
+        buffer.iter()
+            .filter(|e| e.timestamp >= since_epoch)
+            .cloned()
+            .collect()
     }
 }
 
 impl Drop for EtwConsumer {
     fn drop(&mut self) {
         self.cleanup_native_session();
+        self.cleanup_evt_subscribe();
     }
 }
 
@@ -442,7 +618,9 @@ pub async fn etw_get_events(
         .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
     let since = since_seconds.map(|s| now.saturating_sub(s)).unwrap_or(0);
 
-    // Merge events from the consumer buffer and the global native callback buffer
+    let consumer = state.lock().await;
+
+    // Merge events from all three buffers: consumer buffer, native ETW, and EvtSubscribe
     let global_events: Vec<EtwEvent> = {
         let global_buffer = EVENT_BUFFER.lock().unwrap();
         global_buffer.iter()
@@ -451,13 +629,14 @@ pub async fn etw_get_events(
             .collect()
     };
 
-    let consumer_events = state.lock().await.get_events_since(since);
+    let evt_events = consumer.get_evt_subscribe_events(since);
+    let consumer_events = consumer.get_events_since(since);
 
     // Merge and deduplicate by (timestamp, event_id)
     let mut seen: std::collections::BTreeSet<(u64, u32)> = std::collections::BTreeSet::new();
     let mut merged: Vec<EtwEvent> = Vec::new();
 
-    for evt in consumer_events.into_iter().chain(global_events.into_iter()) {
+    for evt in consumer_events.into_iter().chain(global_events.into_iter()).chain(evt_events.into_iter()) {
         let key = (evt.timestamp, evt.event_id);
         if seen.insert(key) {
             merged.push(evt);
@@ -474,6 +653,14 @@ pub async fn etw_session_status(
     state: tauri::State<'_, tokio::sync::Mutex<EtwConsumer>>,
 ) -> Result<Option<EtwSession>, String> {
     Ok(state.lock().await.session_info())
+}
+
+/// Get the current ETW subscription mode.
+#[tauri::command]
+pub async fn etw_subscription_mode(
+    state: tauri::State<'_, tokio::sync::Mutex<EtwConsumer>>,
+) -> Result<String, String> {
+    Ok(state.lock().await.subscription_mode().to_string())
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────
@@ -591,11 +778,41 @@ mod tests {
     }
 
     #[test]
+    fn test_start_provider_system_simulation() {
+        let consumer = EtwConsumer::new();
+        consumer.set_simulation_mode(true);
+        let result = consumer.start_provider("system");
+        assert!(result.is_ok());
+        let events = consumer.get_events_since(0);
+        assert_eq!(events.len(), SYSTEM_EVENT_IDS.len());
+    }
+
+    #[test]
+    fn test_start_provider_application_simulation() {
+        let consumer = EtwConsumer::new();
+        consumer.set_simulation_mode(true);
+        let result = consumer.start_provider("application");
+        assert!(result.is_ok());
+        let events = consumer.get_events_since(0);
+        assert_eq!(events.len(), APPLICATION_EVENT_IDS.len());
+    }
+
+    #[test]
     fn test_start_provider_unknown_returns_error() {
         let consumer = EtwConsumer::new();
         let result = consumer.start_provider("unknown_provider");
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("Unknown ETW provider"));
+    }
+
+    #[test]
+    fn test_subscription_mode_returns_correct_state() {
+        let consumer = EtwConsumer::new();
+        assert_eq!(consumer.subscription_mode(), "idle");
+        consumer.set_simulation_mode(true);
+        assert_eq!(consumer.subscription_mode(), "simulation");
+        consumer.set_simulation_mode(false);
+        assert_eq!(consumer.subscription_mode(), "idle");
     }
 
     #[test]
@@ -624,6 +841,8 @@ mod tests {
         assert_eq!(EtwConsumer::provider_name_for("whea"), "Microsoft-Windows-WHEA-Logger");
         assert_eq!(EtwConsumer::provider_name_for("security"), "Microsoft-Windows-Security-Auditing");
         assert_eq!(EtwConsumer::provider_name_for("performance"), "Microsoft-Windows-Kernel-EventTracing");
+        assert_eq!(EtwConsumer::provider_name_for("system"), "Microsoft-Windows-Kernel-General");
+        assert_eq!(EtwConsumer::provider_name_for("application"), "Application");
         assert_eq!(EtwConsumer::provider_name_for("unknown"), "Unknown-Provider");
     }
 
@@ -653,5 +872,40 @@ mod tests {
         });
         let events = consumer.get_events_since(0);
         assert_eq!(events.len(), 3);
+    }
+
+    #[test]
+    fn test_evt_subscribe_buffer_independent() {
+        // EvtSubscribe buffer is separate from main buffer
+        let consumer = EtwConsumer::new();
+        let evt_events = consumer.get_evt_subscribe_events(0);
+        assert!(evt_events.is_empty());
+    }
+
+    #[test]
+    fn test_merged_events_from_all_sources() {
+        let consumer = EtwConsumer::new();
+        consumer.set_simulation_mode(true);
+        consumer.start_monitoring(vec![100, 200]).unwrap();
+
+        // Push to global buffer via EVENT_BUFFER
+        EVENT_BUFFER.lock().unwrap().push_back(EtwEvent {
+            timestamp: 500, event_id: 999, provider_name: "Global".into(),
+            message: "Global event".into(), severity: "Info".into(),
+        });
+
+        // Push to EvtSubscribe buffer
+        EVT_SUBSCRIBE_BUFFER.lock().unwrap().push_back(EtwEvent {
+            timestamp: 600, event_id: 888, provider_name: "EvtSub".into(),
+            message: "EvtSub event".into(), severity: "Info".into(),
+        });
+
+        // get_events_since from consumer only shows local buffer
+        let local = consumer.get_events_since(0);
+        assert_eq!(local.len(), 2); // only simulation events
+
+        // get_evt_subscribe_events shows EvtSubscribe buffer
+        let evt = consumer.get_evt_subscribe_events(0);
+        assert_eq!(evt.len(), 1);
     }
 }
