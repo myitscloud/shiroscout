@@ -1,0 +1,147 @@
+// src-tauri/src/device_identity.rs
+// Device Identity — persistent Ed25519 keypair bound to this machine.
+//
+// Generates a unique device keypair on first run, stores the private key
+// encrypted with DPAPI (machine + user bound). On subsequent runs the key
+// is loaded from DPAPI-protected storage and used for mTLS identity.
+//
+// Architecture:
+//   - Private key: PKCS#8 v2 encoded, stored encrypted via DPAPI
+//   - Public key: hex-encoded, exposed via Tauri command
+//   - Storage path: %APPDATA%/ShiroScout/device-key.enc
+
+use ring::signature::{Ed25519KeyPair, KeyPair};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+/// Device identity state, managed as Tauri state.
+pub struct DeviceIdentity {
+    keypair: Mutex<Option<Ed25519KeyPair>>,
+    public_key_hex: Mutex<String>,
+    device_id: Mutex<String>,
+}
+
+/// Serializable device identity stored via DPAPI.
+#[derive(Serialize, Deserialize)]
+struct DeviceIdentityStore {
+    device_id: String,
+    /// PKCS#8 v2 encoded Ed25519 private key bytes
+    private_key_pkcs8: Vec<u8>,
+}
+
+impl DeviceIdentity {
+    /// Create or load device identity. Generates a fresh keypair on first run.
+    pub fn new(app_handle: &tauri::AppHandle) -> Self {
+        let path = device_key_path(app_handle);
+        let (keypair, device_id) = match load_device_key(&path) {
+            Ok((kp, did)) => {
+                eprintln!("[device_identity] Loaded existing device key: {}", did);
+                (kp, did)
+            }
+            Err(e) => {
+                eprintln!("[device_identity] No existing key found ({}), generating...", e);
+                let (kp, did) = generate_and_store(&path);
+                (kp, did)
+            }
+        };
+        let public_key_hex = hex_encode(keypair.public_key().as_ref());
+        Self {
+            keypair: Mutex::new(Some(keypair)),
+            public_key_hex: Mutex::new(public_key_hex),
+            device_id: Mutex::new(device_id),
+        }
+    }
+
+    /// Return the hex-encoded Ed25519 public key.
+    pub fn public_key_hex(&self) -> String {
+        self.public_key_hex.lock().map(|k| k.clone()).unwrap_or_default()
+    }
+
+    /// Return the device ID (UUID v4).
+    pub fn device_id(&self) -> String {
+        self.device_id.lock().map(|d| d.clone()).unwrap_or_default()
+    }
+
+    /// Return the raw PKCS#8 private key bytes for use with rustls/etc.
+    pub fn private_key_pkcs8(&self) -> Vec<u8> {
+        let kp = self.keypair.lock().ok().and_then(|k| k.clone());
+        match kp {
+            Some(k) => Vec::from(k.as_ref()),
+            None => Vec::new(),
+        }
+    }
+}
+
+/// Get the path where the encrypted device key is stored.
+fn device_key_path(app_handle: &tauri::AppHandle) -> PathBuf {
+    let mut path = app_handle.path().app_data_dir().unwrap_or_else(|_| PathBuf::from("."));
+    path.push("device-key.enc");
+    path
+}
+
+/// Generate a fresh Ed25519 keypair and store it encrypted via DPAPI.
+fn generate_and_store(path: &PathBuf) -> (Ed25519KeyPair, String) {
+    let rng = ring::rand::SystemRandom::new();
+    let key_bytes = Ed25519KeyPair::generate_pkcs8(&rng)
+        .expect("Device Ed25519 keypair generation failed");
+    let keypair = Ed25519KeyPair::from_pkcs8(key_bytes.as_ref())
+        .expect("Device Ed25519 keypair deserialization failed");
+    let device_id = uuid::Uuid::new_v4().to_string();
+
+    let store = DeviceIdentityStore {
+        device_id: device_id.clone(),
+        private_key_pkcs8: key_bytes.as_ref().to_vec(),
+    };
+    let json = serde_json::to_vec(&store).expect("Device identity serialization failed");
+    let encrypted = crate::dpapi::protect(&json)
+        .expect("DPAPI encryption of device key failed");
+
+    // Ensure parent directory exists
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::write(path, &encrypted)
+        .unwrap_or_else(|e| panic!("Failed to write device key: {e}"));
+
+    (keypair, device_id)
+}
+
+/// Load an existing device key from DPAPI-encrypted storage.
+fn load_device_key(path: &PathBuf) -> Result<(Ed25519KeyPair, String), String> {
+    if !path.exists() {
+        return Err("Device key file does not exist".to_string());
+    }
+    let encrypted = std::fs::read(path).map_err(|e| format!("Failed to read device key: {e}"))?;
+    let decrypted = crate::dpapi::unprotect(&encrypted)
+        .map_err(|e| format!("DPAPI decryption failed: {e}"))?;
+    let store: DeviceIdentityStore = serde_json::from_slice(&decrypted)
+        .map_err(|e| format!("Device identity deserialization failed: {e}"))?;
+    let keypair = Ed25519KeyPair::from_pkcs8(&store.private_key_pkcs8)
+        .map_err(|e| format!("Ed25519 keypair deserialization failed: {e}"))?;
+    Ok((keypair, store.device_id))
+}
+
+/// Hex-encode bytes (mirrors the helper in agent_orchestrator.rs).
+fn hex_encode(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+// ─── Tauri Commands ─────────────────────────────────────────────────────────
+
+#[tauri::command]
+pub fn device_get_identity(
+    state: tauri::State<'_, DeviceIdentity>,
+) -> Result<serde_json::Value, String> {
+    Ok(serde_json::json!({
+        "deviceId": state.device_id(),
+        "publicKey": state.public_key_hex(),
+    }))
+}
+
+#[tauri::command]
+pub fn device_get_public_key(
+    state: tauri::State<'_, DeviceIdentity>,
+) -> Result<String, String> {
+    Ok(state.public_key_hex())
+}

@@ -56,6 +56,7 @@ mod telemetry;
 mod di;
 mod agent;
 mod agent_orchestrator;
+mod device_identity;
 mod etw_consumer;
 mod wmi_consumer;
 mod broker;
@@ -2938,7 +2939,6 @@ fn main() {
         .manage(tokio::sync::Mutex::new(broker::CommandRelay::new()))
         .manage(tokio::sync::Mutex::new(agent_orchestrator::AgentOrchestrator::new()))
         .manage(tokio::sync::Mutex::new(transaction::TransactionManager::new()))
-
         .on_window_event(|window, event| {
             // A-5: Graceful shutdown — log shutdown and clean up resources
             crate::on_window_event_impl(&window, &event);
@@ -2979,6 +2979,11 @@ fn main() {
 
             // A-7: Record startup telemetry
             telemetry::record_event("startup", "app_start", 0, true, String::new());
+
+            // Initialize Device Identity (Ed25519 keypair via DPAPI)
+            let device_id = device_identity::DeviceIdentity::new(app.handle());
+            app.manage(device_id);
+            eprintln!("[device_identity] Device ID: {}", app.state::<device_identity::DeviceIdentity>().device_id());
 
             // â”€â”€ Spawn idle session lock checker â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             let idle_handle = app.handle().clone();
@@ -3285,6 +3290,9 @@ Write-Output "PS_WARMUP_OK""#;
             orchestrator_status,
             orchestrator_set_simulation,
             orchestrator_get_public_key,
+            // Device Identity Commands
+            device_identity::device_get_identity,
+            device_identity::device_get_public_key,
             // ETW Consumer Commands
             etw_consumer::etw_start_monitoring,
             etw_consumer::etw_stop_monitoring,

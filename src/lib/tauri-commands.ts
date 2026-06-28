@@ -2311,3 +2311,20 @@ export async function orchestratorSetSimulation(
 export async function orchestratorGetPublicKey(): Promise<string> {
   return safeInvoke<string>("orchestrator_get_public_key");
 }
+
+// ─── Device Identity Commands ───────────────────────────────────────────────
+
+export interface DeviceIdentityInfo {
+  deviceId: string;
+  publicKey: string;
+}
+
+/** Get the persistent device identity (Ed25519 keypair stored via DPAPI). */
+export async function deviceGetIdentity(): Promise<DeviceIdentityInfo> {
+  return safeInvoke<DeviceIdentityInfo>("device_get_identity");
+}
+
+/** Get the device Ed25519 public key (hex-encoded). */
+export async function deviceGetPublicKey(): Promise<string> {
+  return safeInvoke<string>("device_get_public_key");
+}
