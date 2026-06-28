@@ -85,13 +85,13 @@
 - [x] **6.5.2** System Restore Point Integration
 - [x] **6.5.3** Atomic Command Execution Model (begin→execute→commit/rollback, dry-run)
 
-#### Wave 6.6 — Wasmtime Sandbox (0%) [Optional / Advanced]
-- [ ] **6.6.1** Wasmtime Runtime Integration
-- [ ] **6.6.2** Playbook → WASM Compiler
-- [ ] **6.6.3** Capability Manifest Validation
+#### Wave 6.6 — Wasmtime Sandbox [SKIPPED — deferred until after full production build]
+- [ ] **6.6.1** Wasmtime Runtime Integration — ⏭️ SKIP (revisit post-production)
+- [ ] **6.6.2** Playbook → WASM Compiler — ⏭️ SKIP (revisit post-production)
+- [ ] **6.6.3** Capability Manifest Validation — ⏭️ SKIP (revisit post-production)
 
-#### Wave 6.7 — Telemetry Noise Filtering Pipeline (0%) [NEW]
-- [ ] **6.7.1–6.7.10** (See prior sessions for details)
+#### Wave 6.7 — Telemetry Noise Filtering Pipeline (0%) [NEXT]
+- [ ] **6.7.1–6.7.10** Telemetry Noise Filtering Pipeline
 
 #### Wave 6.8 — Shiro Horizon Theme (100%) ✅
 - [x] **6.8.1–6.8.7** All theme items complete
@@ -150,4 +150,4 @@ WAVE 7.1 — Simulation            [████████████] 70%  �
 ## 🧠 AGENT RUNTIME NOTES
 
 - Session 60 complete: **Wave 6.4.3 + 6.4.4** implemented. All 4 Wave 6.4 diagnostics items now complete (55% → 65%).
-- Next session priority: Wave 6.6 Wasmtime Sandbox or Wave 6.7 Noise Filtering Pipeline.
+- Next session priority: Wave 6.7 Noise Filtering Pipeline (Wave 6.6 Wasmtime deferred until after full production build).
