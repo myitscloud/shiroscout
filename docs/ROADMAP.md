@@ -1,7 +1,7 @@
 # ShiroScout — Unified Roadmap & Architecture Implementation Plan
 
 > **Last Updated:** 2026-06-27  
-> **Status:** Phase 6 — Multi-Agent Orchestration & Ephemeral Remote Control  
+> **Status:** Phase 6-8 — Multi-Agent Orchestration, Fleet Management & Enterprise Simulation  
 > **Guiding Documents:** `docs/Remote-Agents-Implementation/ShiroScout-Architecture.md`, `docs/Remote-Agents-Implementation/ShiroScout Architecture Enhancement Recommendations.md`
 
 ---
@@ -12,7 +12,7 @@ ShiroScout is evolving from a monolithic Windows diagnostic Tauri app into a **d
 
 ---
 
-## ✅ COMPLETED PHASES (All 5)
+## ✅ COMPLETED PHASES (All 5 + Phase 6 foundation)
 
 | Phase | Core Deliverables | Status |
 |-------|-------------------|--------|
@@ -21,6 +21,9 @@ ShiroScout is evolving from a monolithic Windows diagnostic Tauri app into a **d
 | **3** | AI Assist Enhanced — Chat-bot, Ticketing, ServiceNow/Jira webhooks, Credential Vault | ✅ |
 | **4** | Enterprise — Active Directory, Azure AD/Intune, SCCM, Group Policy | ✅ |
 | **5** | Native Rust Transition — SCM, Network Adapter, Wake-on-LAN, Performance Ports | ✅ |
+| **6** | Multi-Agent Orchestration — Agent trait, orchestrator, JIT Ed25519, HITL gate, dashboard, broker, ETW/WMI, transactions | 🟡 ~50% |
+| **7** | Simulation Framework — 6 scenarios, mock endpoints, agent configs | 🟡 ~70% |
+| **8** | Fleet Management — Groups, batch commands, multi-PC orchestration | 🟡 ~30% |
 
 ---
 

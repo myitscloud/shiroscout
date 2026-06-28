@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Mutex;
+use wmi::WMIConnection;
 
 // ── Error type ─────────────────────────────────────────────────────────────────
 
@@ -64,11 +65,26 @@ impl WmiQueryExecutor {
             return self.simulate_query(class_name);
         }
 
-        // Real query path — currently returns fallback; will use wmi crate when available
-        Err(WmiError::QueryFailed(format!(
-            "Native WMI not enabled. Use simulation mode or PowerShell fallback for class '{}'",
-            class_name
-        )))
+        // Real query path using wmi crate (windows crate v0.61+)
+        match WMIConnection::new(Default::default()) {
+            Ok(con) => {
+                match con.query::<HashMap<String, String>>(&format!("SELECT * FROM {}", class_name)) {
+                    Ok(results) => {
+                        if results.is_empty() {
+                            Err(WmiError::NoResults(class_name.to_string()))
+                        } else {
+                            Ok(results)
+                        }
+                    }
+                    Err(e) => Err(WmiError::QueryFailed(format!(
+                        "WMI query error for '{}': {}", class_name, e
+                    ))),
+                }
+            }
+            Err(e) => Err(WmiError::QueryFailed(format!(
+                "WMI connection failed for '{}': {}", class_name, e
+            ))),
+        }
     }
 
     /// Query a WMI class on a remote machine. In simulation mode, returns canned data.
