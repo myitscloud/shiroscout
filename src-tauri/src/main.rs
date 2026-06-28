@@ -62,6 +62,7 @@ mod etw_consumer;
 mod wmi_consumer;
 mod broker;
 mod transaction;
+mod ktm;
 
 use auth_commands::{auth_login, auth_logout, auth_status, auth_check};
 use agent_orchestrator::{
@@ -2940,6 +2941,12 @@ fn main() {
         .manage(tokio::sync::Mutex::new(broker::CommandRelay::new()))
         .manage(tokio::sync::Mutex::new(agent_orchestrator::AgentOrchestrator::new()))
         .manage(tokio::sync::Mutex::new(transaction::TransactionManager::new()))
+        .manage(tokio::sync::Mutex::new(transaction::AtomicExecutorState {
+            executor: transaction::AtomicCommandExecutor::new(),
+        }))
+        .manage(tokio::sync::Mutex::new(ktm::KtmManagerState {
+            manager: ktm::KtmManager::new(),
+        }))
         .on_window_event(|window, event| {
             // A-5: Graceful shutdown — log shutdown and clean up resources
             crate::on_window_event_impl(&window, &event);
@@ -3322,6 +3329,22 @@ Write-Output "PS_WARMUP_OK""#;
             transaction::transaction_rollback,
             transaction::transaction_list,
             transaction::transaction_set_simulation,
+            // Atomic Command Executor (Wave 6.5.3)
+            transaction::atomic_preview,
+            transaction::atomic_execute,
+            // KTM Registry Transaction Manager (Wave 6.5.1 + 6.5.2)
+            ktm::ktm_create_restore_point,
+            ktm::ktm_begin_transaction,
+            ktm::ktm_backup_registry_key,
+            ktm::ktm_restore_registry_key,
+            ktm::ktm_commit_transaction,
+            ktm::ktm_rollback_transaction,
+            ktm::ktm_list_transactions,
+            ktm::ktm_list_restore_points,
+            ktm::ktm_is_available,
+            ktm::ktm_set_simulation,
+            ktm::ktm_clear_transactions,
+            ktm::ktm_atomic_registry_op,
         ])
 
         .run(tauri::generate_context!())

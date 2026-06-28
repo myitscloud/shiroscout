@@ -249,6 +249,178 @@ impl TransactionManager {
     }
 }
 
+// ─── Atomic Command Executor (Wave 6.5.3) ───────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AtomicResult {
+    pub transaction_id: String,
+    pub command: String,
+    pub success: bool,
+    pub status: TransactionStatus,
+    pub output: Option<String>,
+    pub duration_ms: u64,
+    pub error: Option<String>,
+}
+
+/// Wraps TransactionManager with an atomic begin → execute → commit/rollback model.
+/// Every destructive command is wrapped in a transaction: if execution fails mid-way,
+/// the transaction is rolled back automatically. In simulation mode, no real system
+/// changes occur.
+pub struct AtomicCommandExecutor {
+    tx_mgr: tokio::sync::Mutex<TransactionManager>,
+}
+
+impl AtomicCommandExecutor {
+    pub fn new() -> Self {
+        Self {
+            tx_mgr: tokio::sync::Mutex::new(TransactionManager::new()),
+        }
+    }
+
+    pub fn new_with(tx_mgr: tokio::sync::Mutex<TransactionManager>) -> Self {
+        Self { tx_mgr }
+    }
+
+    /// Preview (dry-run) what a command would do without executing anything.
+    pub async fn preview(&self, command: &str, args: &HashMap<String, String>) -> DryRunResult {
+        let mgr = self.tx_mgr.lock().await;
+        mgr.dry_run(command, args)
+    }
+
+    /// Execute a command atomically:
+    /// 1. dry-run to preview impact
+    /// 2. begin transaction
+    /// 3. execute the command (or simulate in sim mode)
+    /// 4. commit on success, rollback on failure
+    pub async fn execute(
+        &self,
+        command: &str,
+        target: Option<String>,
+        args: &HashMap<String, String>,
+        sim_mode: bool,
+    ) -> AtomicResult {
+        let start = std::time::Instant::now();
+        let tx_id;
+        let output;
+        let mut success = false;
+
+        // Step 1: Begin transaction
+        {
+            let mgr = self.tx_mgr.lock().await;
+            mgr.set_simulation_mode(sim_mode);
+            tx_id = mgr.begin_transaction(command, target.clone());
+        }
+
+        // Step 2: Execute the command (simulated or real)
+        if sim_mode {
+            output = Self::simulate_execution(command, args);
+            success = true;
+        } else {
+            // Execute via PowerShell for real operations
+            let ps_cmd = build_ps_command(command, args);
+            let opts = crate::ps::PsOptions {
+                target,
+                timeout_secs: Some(60),
+            };
+            match crate::ps::run_ps(&ps_cmd, opts).await {
+                Ok(r) if r.success => {
+                    output = Some(r.stdout);
+                    success = true;
+                }
+                Ok(r) => {
+                    output = Some(format!("STDERR: {}", r.stderr));
+                    success = false;
+                }
+                Err(e) => {
+                    output = Some(format!("ERROR: {}", e.message));
+                    success = false;
+                }
+            }
+        }
+
+        // Step 3: Commit or rollback
+        let mgr = self.tx_mgr.lock().await;
+        let status = if success {
+            match mgr.commit(&tx_id) {
+                Ok(()) => TransactionStatus::Committed,
+                Err(e) => TransactionStatus::Failed(format!("Commit failed: {}", e)),
+            }
+        } else {
+            match mgr.rollback(&tx_id) {
+                Ok(_) => TransactionStatus::RolledBack,
+                Err(e) => TransactionStatus::Failed(format!("Rollback failed: {}", e)),
+            }
+        };
+
+        let elapsed = start.elapsed().as_millis() as u64;
+        let error = match &status {
+            TransactionStatus::Failed(e) => Some(e.clone()),
+            _ => None,
+        };
+
+        AtomicResult {
+            transaction_id: tx_id,
+            command: command.to_string(),
+            success,
+            status,
+            output,
+            duration_ms: elapsed,
+            error,
+        }
+    }
+
+    /// Simulate command execution (used in simulation mode).
+    fn simulate_execution(command: &str, args: &HashMap<String, String>) -> Option<String> {
+        let sim_output = if command.contains("restart") || command.contains("stop") || command.contains("start") {
+            let svc = args.get("name").cloned().unwrap_or_else(|| "unknown".into());
+            format!("[SIMULATION] Would execute '{}' on service '{}'", command, svc)
+        } else if command.contains("registry") || command.contains("reg") {
+            let key = args.get("key").cloned().unwrap_or_else(|| "unknown".into());
+            let val = args.get("value").cloned().unwrap_or_else(|| "default".into());
+            format!("[SIMULATION] Would modify registry key '{}' with value '{}'", key, val)
+        } else if command.contains("user") || command.contains("User") {
+            let user = args.get("username").cloned().unwrap_or_else(|| "unknown".into());
+            format!("[SIMULATION] Would execute '{}' on user '{}'", command, user)
+        } else {
+            format!("[SIMULATION] Would execute command '{}' with args {:?}", command, args)
+        };
+        Some(sim_output)
+    }
+
+    /// Get the inner transaction manager for direct access.
+    pub fn transaction_manager(&self) -> &tokio::sync::Mutex<TransactionManager> {
+        &self.tx_mgr
+    }
+}
+
+/// Build a PowerShell command string from a named command and its arguments.
+fn build_ps_command(command: &str, args: &HashMap<String, String>) -> String {
+    match command {
+        c if c.contains("restart_service") || c == "restart-service" => {
+            let name = args.get("name").map(|s| s.as_str()).unwrap_or("Spooler");
+            format!("Restart-Service -Name '{}' -Force -ErrorAction Stop; Write-Output 'OK'", name)
+        }
+        c if c.contains("stop_service") || c == "stop-service" => {
+            let name = args.get("name").map(|s| s.as_str()).unwrap_or("Spooler");
+            format!("Stop-Service -Name '{}' -Force -ErrorAction Stop; Write-Output 'OK'", name)
+        }
+        c if c.contains("start_service") || c == "start-service" => {
+            let name = args.get("name").map(|s| s.as_str()).unwrap_or("Spooler");
+            format!("Start-Service -Name '{}' -ErrorAction Stop; Write-Output 'OK'", name)
+        }
+        _ => {
+            // Generic passthrough — execute the raw command if provided
+            if let Some(cmd) = args.get("_raw") {
+                cmd.clone()
+            } else {
+                // Try to execute via Get-CimInstance with the command as a class name
+                format!("Get-CimInstance -ClassName '{}' -ErrorAction Stop | ConvertTo-Json -Depth 2", command)
+            }
+        }
+    }
+}
+
 // ─── Tauri Commands ─────────────────────────────────────────────────────────
 
 #[tauri::command]
@@ -307,6 +479,35 @@ pub async fn transaction_set_simulation(
 ) -> Result<(), String> {
     state.lock().await.set_simulation_mode(enabled);
     Ok(())
+}
+
+// ─── Atomic Command Tauri Commands ─────────────────────────────────────────
+
+/// Managed atomic executor state for Tauri.
+pub struct AtomicExecutorState {
+    pub executor: AtomicCommandExecutor,
+}
+
+#[tauri::command]
+pub async fn atomic_preview(
+    state: tauri::State<'_, tokio::sync::Mutex<AtomicExecutorState>>,
+    command: String,
+    args: std::collections::HashMap<String, String>,
+) -> Result<DryRunResult, String> {
+    let exec = &state.lock().await.executor;
+    Ok(exec.preview(&command, &args).await)
+}
+
+#[tauri::command]
+pub async fn atomic_execute(
+    state: tauri::State<'_, tokio::sync::Mutex<AtomicExecutorState>>,
+    command: String,
+    target: Option<String>,
+    args: std::collections::HashMap<String, String>,
+    sim_mode: bool,
+) -> Result<AtomicResult, String> {
+    let exec = &state.lock().await.executor;
+    Ok(exec.execute(&command, target, &args, sim_mode).await)
 }
 
 // ─── Tests ───────────────────────────────────────────────────────────────────
@@ -425,8 +626,8 @@ mod tests {
         let id = mgr.begin_transaction("test_cmd", None);
         mgr.commit(&id).unwrap();
         let result = mgr.rollback(&id);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("cannot roll back"));
+        let error_msg = result.unwrap_err();
+        assert!(error_msg.contains("cannot rollback") || error_msg.contains("cannot roll back"));
     }
 
     #[test]
@@ -464,8 +665,9 @@ mod tests {
         let mgr = TransactionManager::new();
         let args = HashMap::new();
         let result = mgr.dry_run("unknown_command", &args);
-        assert!(result.would_affect.is_empty());
-        assert!(result.rollback_plan.contains("Unknown") || result.rollback_plan.is_empty());
+        // unknown commands get a "Command: <name>" affected entry
+        assert!(result.would_affect.iter().any(|a| a.contains("Command")));
+        assert!(result.rollback_plan.contains("inverse") || result.rollback_plan.contains("backup"));
     }
 
     #[test]

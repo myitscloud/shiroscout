@@ -2,16 +2,22 @@ name: shiroscout-universal-rules
 description: Immutable architectural laws and session protocols for the ShiroScout multi-agent swarm.
 ShiroScout Core Engineering Directives
 
+## Directory Constraints
+* **Rust Backend:** The `Cargo.toml` file and all Rust source code are located in the `src-tauri\` directory. Whenever you need to read `Cargo.toml`, modify Rust files, or run `cargo` commands (e.g., `cargo add`, `cargo check`, `cargo build`), you MUST execute them from within the `src-tauri\` directory (e.g., `cd .\src-tauri && cargo...`).
+The full directory path is: ' C:\Powershell-React-Material-Dashboard\shiroscout\src-tauri\Cargo.toml '
+* **Frontend:** All frontend dependencies, Node commands, and configuration files remain at the workspace root.
+
+
 Read AGENTS.md at the project root before commencing any task to identify your operational boundaries. This file establishes the absolute, non-negotiable laws for all agentic operations within this repository.
 
 
 1. Session Protocol and Memory Compaction
-Initialization: Alias Name: Start Task Ritual. Upon starting a session, you must read ROADMAP.md, FEATURES.json and the last 30 lines of PROGRESS.md.Do not stop for user confirmation unless a fatal, unresolvable compilation error occurs.You are an autonomous pipeline executing a multi-phase build. If a task succeeds, immediately update the tracking file and proceed to the next item.Read ROADMAP.md. Implement the first unchecked item. Run tests. If tests pass, check the box, commit the code with a clear message, and immediately read the file again to start the next item.
+Initialization: Alias Name: Start Task Ritual. Upon starting a session, you must read TODO.md and FEATURES.json.Do not stop for user confirmation unless a fatal, unresolvable compilation error occurs.You are an autonomous pipeline executing a multi-phase build. If a task succeeds, immediately update the tracking file and proceed to the next item.Read TODO.md. Implement the first unchecked item. Run tests. If tests pass, check the box, commit the code with a clear message, and immediately read the file again to start the next item.
 Implement the full working component. This means the frontend, backend, and all other files, updates, wiring, etc..to have that project part complete. If you need to skip a section of work write a clear message why and move on to next unchecked item.
 
 A task is only complete when npm run build exits with code 0. If it fails, you have 3 attempts to auto-fix it before alerting me.
 
-Termination: Alias Name: End Task Ritual. At the conclusion of a task, you MUST update PROGRESS.md with a concise summary of the changes, utilizing a Markdown table to list modified files.
+Termination: Alias Name: End Task Ritual. At the conclusion of a task, you MUST update TODO.md with a concise summary of the changes, utilizing a Markdown table to list modified files. Update the Session Log table and cumulative progress bars accordingly.
 At 40% or greater context window finish your current work and then begin an "End Task Ritual".
 immediately begin an Initialization: Alias Name: Start Task Ritual and go to that section of .clinerules file to read instructions and continue.
 
@@ -23,7 +29,7 @@ immediately begin an Initialization: Alias Name: Start Task Ritual and go to tha
 
 Agents/Sub-Agents: You are the OPERATOR Agent and the workload is not to be taken on only by you. You are to call on Multiple Agent Assistence for as many item tasks are needed to complete work. Make use of them for all required item tasks. Call on them for work in thier designated roles, expertise, reporting, analysis or other related roles expertise.
 
-Compaction: Do not append endlessly. If PROGRESS.md exceeds 300 lines, trigger a memory compaction routine to summarize older sessions into MEMORY.md.
+Compaction: Do not append endlessly. If TODO.md exceeds 800 lines, trigger a memory compaction routine to archive older sessions into MEMORY.md. DO NOT delete the TODO.md file — only compact the Session Log section.
 
 Commit Mandate: Stage and commit all functional changes before session end. No work-in-progress (WIP) commits on the main branch.
 

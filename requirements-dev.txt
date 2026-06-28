@@ -1,7 +1,0 @@
-# ShiroScout Developer Tool Dependencies
-# Install: pip install -r requirements-dev.txt (into .venv)
-# Or: .venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-
-headroom>=0.2.7
-openai>=2.0
-git+https://github.com/safishamsi/graphify.git

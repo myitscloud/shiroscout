@@ -2440,3 +2440,178 @@ export async function etwGetEvents(sinceSeconds?: number): Promise<EtwEvent[]> {
 export async function etwSessionStatus(): Promise<EtwSessionInfo | null> {
   return safeInvoke<EtwSessionInfo | null>("etw_session_status");
 }
+
+// ─── Transaction Commands (Wave 6.5) ──────────────────────────────────────
+
+export interface DryRunResult {
+  command: string;
+  wouldAffect: string[];
+  rollbackPlan: string;
+  estimatedImpact: string;
+}
+
+export interface TransactionRecord {
+  id: string;
+  command: string;
+  target: string | null;
+  status: "Pending" | "Committed" | "RolledBack" | { Failed: string };
+  createdAt: number;
+  committedAt: number | null;
+  rollbackAvailable: boolean;
+  backupPath: string | null;
+}
+
+export interface AtomicResult {
+  transactionId: string;
+  command: string;
+  success: boolean;
+  status: "Pending" | "Committed" | "RolledBack" | { Failed: string };
+  output: string | null;
+  durationMs: number;
+  error: string | null;
+}
+
+/** Create a System Restore Point before destructive operations. */
+export async function transactionCreateRestorePoint(description: string): Promise<string> {
+  return safeInvoke<string>("transaction_create_restore_point", { description });
+}
+
+/** Preview what a command would do (dry-run). */
+export async function transactionDryRun(command: string, args: Record<string, string>): Promise<DryRunResult> {
+  return safeInvoke<DryRunResult>("transaction_dry_run", { command, args });
+}
+
+/** Begin a new transaction. */
+export async function transactionBegin(command: string, target?: string): Promise<string> {
+  return safeInvoke<string>("transaction_begin", { command, target: target ?? null });
+}
+
+/** Commit a transaction by ID. */
+export async function transactionCommit(id: string): Promise<void> {
+  return safeInvoke<void>("transaction_commit", { id });
+}
+
+/** Rollback a transaction by ID. */
+export async function transactionRollback(id: string): Promise<string> {
+  return safeInvoke<string>("transaction_rollback", { id });
+}
+
+/** List all transaction records. */
+export async function transactionList(): Promise<TransactionRecord[]> {
+  return safeInvoke<TransactionRecord[]>("transaction_list");
+}
+
+/** Set simulation mode for transaction management. */
+export async function transactionSetSimulation(enabled: boolean): Promise<void> {
+  return safeInvoke<void>("transaction_set_simulation", { enabled });
+}
+
+/** Preview (dry-run) an atomic command execution. */
+export async function atomicPreview(command: string, args: Record<string, string>): Promise<DryRunResult> {
+  return safeInvoke<DryRunResult>("atomic_preview", { command, args });
+}
+
+/** Execute a command atomically (begin → execute → commit/rollback). */
+export async function atomicExecute(
+  command: string,
+  target: string | null,
+  args: Record<string, string>,
+  simMode: boolean,
+): Promise<AtomicResult> {
+  return safeInvoke<AtomicResult>("atomic_execute", { command, target, args, simMode });
+}
+
+// ─── KTM Registry Transaction Manager (Wave 6.5.1 + 6.5.2) ───
+
+export interface KtmTransaction {
+  id: string;
+  description: string;
+  registryKey: string;
+  backupPath: string | null;
+  status: "NotAttempted" | "Active" | "Committed" | "RolledBack" | "Failed";
+  createdAt: number;
+  committedAt: number | null;
+  hasNativeHandle: boolean;
+  restorePointSeq: number | null;
+}
+
+export interface KtmRegistryBackup {
+  key: string;
+  backupFile: string;
+  timestamp: number;
+  sizeBytes: number;
+  succeeded: boolean;
+}
+
+export interface SystemRestorePoint {
+  sequenceNumber: number;
+  description: string;
+  createdAt: number;
+  rpType: string;
+}
+
+/** Create a System Restore Point via PowerShell Checkpoint-Computer. */
+export async function ktmCreateRestorePoint(description: string): Promise<SystemRestorePoint> {
+  return safeInvoke<SystemRestorePoint>("ktm_create_restore_point", { description });
+}
+
+/** Begin a KTM-managed transaction for a registry key. */
+export async function ktmBeginTransaction(description: string, registryKey: string): Promise<string> {
+  return safeInvoke<string>("ktm_begin_transaction", { description, registryKey });
+}
+
+/** Backup a registry key to a .hiv file before modification. */
+export async function ktmBackupRegistryKey(key: string): Promise<KtmRegistryBackup> {
+  return safeInvoke<KtmRegistryBackup>("ktm_backup_registry_key", { key });
+}
+
+/** Restore a registry key from a .hiv backup file. */
+export async function ktmRestoreRegistryKey(key: string, backupFile: string): Promise<void> {
+  return safeInvoke<void>("ktm_restore_registry_key", { key, backupFile });
+}
+
+/** Commit the active KTM transaction. */
+export async function ktmCommitTransaction(id: string): Promise<void> {
+  return safeInvoke<void>("ktm_commit_transaction", { id });
+}
+
+/** Rollback the active KTM transaction (restores from backup first). */
+export async function ktmRollbackTransaction(id: string): Promise<void> {
+  return safeInvoke<void>("ktm_rollback_transaction", { id });
+}
+
+/** List all KTM transaction records. */
+export async function ktmListTransactions(): Promise<KtmTransaction[]> {
+  return safeInvoke<KtmTransaction[]>("ktm_list_transactions");
+}
+
+/** List all System Restore Points created by ShiroScout. */
+export async function ktmListRestorePoints(): Promise<SystemRestorePoint[]> {
+  return safeInvoke<SystemRestorePoint[]>("ktm_list_restore_points");
+}
+
+/** Check if native KTM API is available on this system. */
+export async function ktmIsAvailable(): Promise<boolean> {
+  return safeInvoke<boolean>("ktm_is_available");
+}
+
+/** Enable/disable simulation mode for KTM operations. */
+export async function ktmSetSimulation(enabled: boolean): Promise<void> {
+  return safeInvoke<void>("ktm_set_simulation", { enabled });
+}
+
+/** Clear all KTM transaction records and close any active handle. */
+export async function ktmClearTransactions(): Promise<void> {
+  return safeInvoke<void>("ktm_clear_transactions");
+}
+
+/** Atomic registry operation: restore point → begin → backup → commit/rollback. */
+export async function ktmAtomicRegistryOp(
+  description: string,
+  registryKey: string,
+  operation: string,
+  valueName: string | null,
+  valueData: string | null,
+): Promise<string> {
+  return safeInvoke<string>("ktm_atomic_registry_op", { description, registryKey, operation, valueName, valueData });
+}
