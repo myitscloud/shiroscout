@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
+use windows::Win32::Foundation::ERROR_SUCCESS;
+use windows::Win32::System::Diagnostics::Etw::*;
 
 // ─── Standard ETW Provider GUIDs ────────────────────────────────────────────
 
@@ -30,10 +32,6 @@ pub const PROVIDER_PERFORMANCE: &str = "{B5783A2E-6F2A-4B49-BFCE-B7F1A8EB4C16}";
 pub const WHEA_EVENT_IDS: &[u32] = &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 pub const SECURITY_EVENT_IDS: &[u32] = &[4624, 4625, 4634, 4647, 4648, 4672, 4688, 4698, 4702, 4719, 4720, 4728, 4732, 4768, 4769, 4770, 4771, 4776, 4798, 4799, 4800, 4801, 4802, 4803];
 pub const PERFORMANCE_EVENT_IDS: &[u32] = &[42, 44, 45, 46, 47];
-use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
-use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_BUFFERED_EVENTS: usize = 1000;
 
