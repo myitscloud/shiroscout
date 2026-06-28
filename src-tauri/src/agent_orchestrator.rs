@@ -228,11 +228,10 @@ impl AgentOrchestrator {
         agent_id: &str,
         request: CommandRequest,
     ) -> Result<CommandResult, String> {
-        let mut agent_box: Box<dyn Agent + Send>;
-        let _cmd_id = request.command_id.clone();
-        {
-            let mut agents = self.agents.lock().unwrap();
-            let agent = agents.get_mut(agent_id)
+        // Phase 1: Validate agent state and check gate requirements (under lock)
+        let needs_gate = {
+            let agents = self.agents.lock().unwrap();
+            let agent = agents.get(agent_id)
                 .ok_or_else(|| format!("Agent {} not found", agent_id))?;
             if agent.credentials().is_expired() {
                 return Err(format!("Agent {} credentials have expired", agent_id));
@@ -243,12 +242,43 @@ impl AgentOrchestrator {
                     request.command_id, agent_id, agent.credentials().intent_scope.name
                 ));
             }
-            if agent.credentials().intent_scope.requires_gate(&request.command_id) {
+            agent.credentials().intent_scope.requires_gate(&request.command_id)
+        };
+        // Phase 2: Gate HITL approval (if required) — no lock held
+        if needs_gate {
+            let gate_request = GateRequest {
+                request_id: uuid::Uuid::new_v4().to_string(),
+                agent_id: agent_id.to_string(),
+                command_id: request.command_id.clone(),
+                command_args: request.args.clone(),
+                risk_level: "High".to_string(),
+                rollback_plan: format!("Rollback available for command: {}", request.command_id),
+                expires_at: SystemTime::now()
+                    .duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
+                    + 60,
+            };
+            let rx = self.request_gate(gate_request)?;
+            // Await the gate decision with 60-second timeout
+            let decision = tokio::time::timeout(
+                std::time::Duration::from_secs(60),
+                rx,
+            ).await.map_err(|_| format!(
+                "HITL gate timeout for command '{}'. No approval received within 60 seconds.",
+                request.command_id
+            ))?.map_err(|_| "HITL gate channel closed unexpectedly.".to_string())?;
+            if !decision.approved {
                 return Err(format!(
-                    "Command '{}' requires HITL gate approval.",
-                    request.command_id
+                    "HITL gate denied command '{}'. Reason: {}",
+                    request.command_id, decision.reason.unwrap_or_default()
                 ));
             }
+        }
+        // Phase 3: Extract agent from map for execution
+        let mut agent_box: Box<dyn Agent + Send>;
+        {
+            let mut agents = self.agents.lock().unwrap();
+            let agent = agents.get_mut(agent_id)
+                .ok_or_else(|| format!("Agent {} not found during execution", agent_id))?;
             let temp = Box::new(SimulatedAgent::new(
                 AgentId::new(),
                 AgentType::Diagnostic,
@@ -264,17 +294,16 @@ impl AgentOrchestrator {
             ));
             agent_box = std::mem::replace(agent, temp);
         }
-
+        // Phase 4: Execute the command (no lock held)
         self.total_commands.fetch_add(1, Ordering::Relaxed);
         let result = agent_box.execute(request).await;
-
+        // Phase 5: Re-insert the agent back into the map
         {
             let mut agents = self.agents.lock().unwrap();
             if let Some(existing) = agents.get_mut(agent_id) {
                 let _ = std::mem::replace(existing, agent_box);
             }
         }
-
         Ok(result)
     }
 
