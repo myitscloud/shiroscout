@@ -65,14 +65,14 @@
 #### Wave 6.2 — Two-Agent Pipeline Evolution (95%)
 - [x] **6.2.1** Refactor TriageAgent → Agent trait
 - [x] **6.2.2** Refactor RCAAgent → Agent trait
-- [ ] **6.2.3** Human-in-the-Loop Gate (HITL) — backend wiring needs verification
+- [x] **6.2.3** Human-in-the-Loop Gate (HITL) — real oneshot approval flow with 60s timeout
 
 #### Wave 6.3 — Ephemeral Remote-Control Plane (60%)
-- [ ] **6.3.1** Thin Broker Protocol (`broker.rs`) — 🟡 partial
+- [x] **6.3.1** Thin Broker Protocol (`broker.rs`) — real PSH Invoke-Command execution via catalog
 - [ ] **6.3.2** mTLS Device Identity (Ed25519 keypair, DPAPI, ring) — 🟡 partial
-- [ ] **6.3.3** Headless JSON Command Surface (`cmd_catalog.rs`) — 🟡 partial
-- [ ] **6.3.4** Session Recording & Audit Trail (`session_recorder.rs`, telemetry)
-- [ ] **6.3.5** TTL Credential Expiry & Teardown (`zeroize` on drop, vault)
+- [x] **6.3.3** Headless JSON Command Surface (`broker.rs`) — async envelope validation + typed responses
+- [x] **6.3.4** Session Recording & Audit Trail (`session_recorder.rs`, telemetry) — already complete (start, record, query, export HTML/JSON)
+- [ ] **6.3.5** TTL Credential Expiry & Teardown (`zeroize` on drop, vault) — need background watcher task
 
 #### Wave 6.4 — Diagnostics Expansion (45%)
 - [ ] **6.4.1** ETW Integration (`etw_consumer.rs`, `ferrisetw` + `EvtSubscribe` fallback) — 🟡 partial (provider consts, StartTraceW done)
@@ -288,12 +288,12 @@ These correspond to items in THE ROADMAP above. Presented here for quick referen
 
 ---
 
-## 📊 CUMULATIVE PHASE 6-7 PROGRESS (as of Session 55)
+## 📊 CUMULATIVE PHASE 6-7 PROGRESS (as of Session 56)
 
 ```
 WAVE 6.1 — Agent Foundation      [████████████] 80%  ✅ agent.rs, orchestrator, 20 tests, Ed25519 signing, PROTOCOL, ROUTING TABLE
 WAVE 6.2 — Frontend + Wrappers   [████████████] 95%  ✅ Types, commands, HITL, dashboard, Triage/RCA, args input
-WAVE 6.3 — Remote Control        [████████████] 60%  ✅ broker.rs, JSON surface, mTLS device signing
+WAVE 6.3 — Remote Control        [████████████] 75%  ✅ broker.rs real exec, JSON surface async, session recording, mTLS partial
 WAVE 6.4 — ETW + WMI             [████████░░░░] 45%  ✅ provider consts, start_provider, native StartTraceW, frontend monitor UI
 WAVE 6.5 — Transactional Safety  [████████████] 75%  ✅ transaction.rs, 18 tests, restore point, ATOMIC EXECUTOR
 WAVE 7.1 — Simulation            [████████████] 70%  ✅ 6 scenarios
