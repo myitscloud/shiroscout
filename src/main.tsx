@@ -4,6 +4,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "@/app";
 import { ThemeModeProvider, useThemeMode } from "@/features/shell/theme-mode";
+import { shiroHorizonTheme } from "@/config/theme-horizon";
 import "@/styles/index.css";
 import "@/styles/print.css";
 import "@/styles/focus.css";
@@ -45,8 +46,9 @@ const LIGHT_THEME = createTheme({
 });
 
 function ThemedApp() {
-  const { resolvedMode } = useThemeMode();
-  const theme = resolvedMode === "dark" ? DARK_THEME : LIGHT_THEME;
+  const { mode, resolvedMode } = useThemeMode();
+  const theme = mode === "horizon" ? shiroHorizonTheme
+    : resolvedMode === "dark" ? DARK_THEME : LIGHT_THEME;
 
   return (
     <ThemeProvider theme={theme}>
