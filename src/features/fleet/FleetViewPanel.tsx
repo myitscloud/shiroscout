@@ -7,13 +7,17 @@ import { useTarget } from "@/features/host-management/TargetContext";
 import { useSs } from "@/features/shell/theme";
 import {
   fleetAddComputer,
+  fleetBatchCommand,
   fleetGetComputers,
+  fleetGetSummary,
   fleetRemoveComputer,
   fleetScanComputer,
   launchRdp,
   loadConfig,
 } from "@/lib/tauri-commands";
+import type { FleetSummary } from "@/lib/tauri-commands";
 import type { FleetComputer } from "./types";
+import type { ThemeTokens } from "@/features/shell/theme";
 
 export function FleetViewPanel() {
   const ss = useSs();
@@ -47,6 +51,23 @@ export function FleetViewPanel() {
   const [batchLogs, setBatchLogs] = useState<string[]>([]);
   const [showBatchLogs, setShowBatchLogs] = useState(false);
 
+  // Wave 8: Summary stats
+  const [summary, setSummary] = useState<FleetSummary | null>(null);
+  // _fleetGroups reserved for future group tree UI
+
+  // Wave 8: Run Command dialog
+  const [runCmdOpen, setRunCmdOpen] = useState(false);
+  const [runCmdId, setRunCmdId] = useState("flush_dns");
+  const [runCmdResult, setRunCmdResult] = useState<string[]>([]);
+  const [runCmdRunning, setRunCmdRunning] = useState(false);
+  const AVAILABLE_COMMANDS = [
+    { id: "flush_dns", label: "Flush DNS" },
+    { id: "gpupdate", label: "Run GPUpdate" },
+    { id: "clear_temp", label: "Clear Temp Files" },
+    { id: "restart_service", label: "Restart Spooler" },
+    { id: "ipconfig_renew", label: "Renew DHCP" },
+  ];
+
   // Fetch computers on mount
   const refreshComputers = useCallback(
     async (silent = false) => {
@@ -55,8 +76,13 @@ export function FleetViewPanel() {
       }
       setError(null);
       try {
-        const list = await fleetGetComputers();
+        const [list, summaryData] = await Promise.all([
+          fleetGetComputers(),
+          fleetGetSummary(),
+        ]);
         setComputers(list);
+        setSummary(summaryData);
+
 
         // Check if simulation mode is active
         const config = await loadConfig();
@@ -397,6 +423,32 @@ export function FleetViewPanel() {
           </button>
         </div>
       </div>
+
+      {/* Wave 8: Summary stats cards */}
+      {summary && (
+        <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+          <StatCard ss={ss} label="Total" value={summary.total} color={ss.textPrimary} />
+          <StatCard ss={ss} label="Ready" value={summary.ready} color={ss.badgeOk} />
+          <StatCard ss={ss} label="Offline" value={summary.offline} color={ss.badgeErr} />
+          <StatCard ss={ss} label="Denied" value={summary.accessDenied} color={ss.badgeWarn} />
+          <StatCard ss={ss} label="Groups" value={summary.groups} color={ss.accentBlue} />
+          <div style={{ flex: 1 }} />
+          <button
+            onClick={() => setRunCmdOpen(true)}
+            disabled={selectedHosts.length === 0}
+            style={{
+              padding: "6px 12px", borderRadius: 4,
+              background: selectedHosts.length > 0 ? ss.accentBlueBg : ss.bgSurface,
+              border: `1px solid ${selectedHosts.length > 0 ? ss.accentBlueBorder : ss.border}`,
+              color: selectedHosts.length > 0 ? ss.accentBlue : ss.textMuted,
+              fontSize: 11, fontWeight: 600, cursor: selectedHosts.length > 0 ? "pointer" : "not-allowed",
+            }}
+            title={selectedHosts.length === 0 ? "Select computers first" : `Run command on ${selectedHosts.length} computer(s)`}
+          >
+            ▶ Run Command ({selectedHosts.length})
+          </button>
+        </div>
+      )}
 
       {/* Filter and search bar */}
       <div
@@ -1253,6 +1305,124 @@ export function FleetViewPanel() {
           </form>
         </div>
       )}
+
+      {/* Wave 8: Run Command dialog */}
+      {runCmdOpen && (
+        <div
+          style={{
+            position: "fixed", inset: 0, zIndex: 1200,
+            background: "rgba(0,0,0,0.5)", display: "flex",
+            alignItems: "center", justifyContent: "center",
+          }}
+          onClick={() => setRunCmdOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: ss.bgSurface, border: `1px solid ${ss.border}`,
+              borderRadius: 8, padding: 24, width: 500,
+              boxShadow: "0 10px 25px rgba(0,0,0,0.5)",
+            }}
+          >
+            <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 16 }}>
+              Run Command on {selectedHosts.length} Computer(s)
+            </div>
+            <div style={{ marginBottom: 12 }}>
+              <label style={{ display: "block", fontSize: 11, color: ss.textSecondary, marginBottom: 4 }}>
+                Command
+              </label>
+              <select
+                onChange={(e) => setRunCmdId(e.target.value)}
+                value={runCmdId}
+                style={{
+                  width: "100%", padding: "8px 12px", background: ss.bgBase,
+                  border: `1px solid ${ss.border}`, borderRadius: 4,
+                  color: ss.textPrimary, fontSize: 12, outline: "none",
+                }}
+              >
+                {AVAILABLE_COMMANDS.map((c) => (
+                  <option key={c.id} value={c.id}>{c.label}</option>
+                ))}
+              </select>
+            </div>
+            <div style={{ marginBottom: 16 }}>
+              <label style={{ display: "block", fontSize: 11, color: ss.textSecondary, marginBottom: 4 }}>
+                Targets
+              </label>
+              <div style={{ fontSize: 11, color: ss.textMuted, maxHeight: 80, overflowY: "auto" }}>
+                {selectedHosts.map((h) => (
+                  <div key={h} style={{ padding: "2px 0" }}>{h}</div>
+                ))}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button
+                onClick={async () => {
+                  setRunCmdRunning(true);
+                  setRunCmdResult([]);
+                  try {
+                    const results = await fleetBatchCommand(selectedHosts, runCmdId);
+                    setRunCmdResult(results.map((r: { message: string }) => r.message));
+                  } catch (err) {
+                    setRunCmdResult([`Error: ${String(err)}`]);
+                  }
+                  setRunCmdRunning(false);
+                }}
+                disabled={runCmdRunning}
+                style={{
+                  padding: "6px 12px", borderRadius: 4,
+                  background: ss.accentBlueBg, border: `1px solid ${ss.accentBlueBorder}`,
+                  color: ss.accentBlue, fontSize: 11, fontWeight: 600,
+                  cursor: runCmdRunning ? "wait" : "pointer",
+                }}
+              >
+                {runCmdRunning ? "Running..." : "Execute"}
+              </button>
+              <button
+                onClick={() => setRunCmdOpen(false)}
+                style={{
+                  padding: "6px 12px", borderRadius: 4,
+                  background: ss.bgSurface, border: `1px solid ${ss.border}`,
+                  color: ss.textPrimary, fontSize: 11, cursor: "pointer",
+                }}
+              >
+                Close
+              </button>
+            </div>
+            {runCmdResult.length > 0 && (
+              <div
+                style={{
+                  marginTop: 12, padding: 8, background: ss.bgBase,
+                  border: `1px solid ${ss.border}`, borderRadius: 4,
+                  fontSize: 11, fontFamily: "monospace",
+                  maxHeight: 150, overflowY: "auto", color: ss.textPrimary,
+                }}
+              >
+                {runCmdResult.map((msg, i) => (
+                  <div key={i} style={{ padding: "2px 0" }}>{msg}</div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── StatCard component ──────────────────────────────────────────
+function StatCard({ ss, label, value, color }: { ss: ThemeTokens; label: string; value: number; color: string }) {
+  return (
+    <div
+      style={{
+        display: "flex", flexDirection: "column", alignItems: "center",
+        minWidth: 64, padding: "8px 14px",
+        background: ss.bgSurface, border: `1px solid ${ss.border}`,
+        borderRadius: 6,
+      }}
+    >
+      <span style={{ fontSize: 18, fontWeight: 700, color, lineHeight: 1.2 }}>{value}</span>
+      <span style={{ fontSize: 9, color: ss.textMuted, textTransform: "uppercase", letterSpacing: ".06em" }}>{label}</span>
     </div>
   );
 }
