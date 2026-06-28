@@ -1,0 +1,80 @@
+{
+  "name": "Active Directory Diagnostic Flow",
+  "description": "Verifies the Diagnostic Agent → RCA Agent → Remediation Agent pipeline for Active Directory diagnostics with canned responses",
+  "agents": [
+    {
+      "agentType": "Diagnostic",
+      "ttlSeconds": 3600,
+      "roleFile": "../agents/diagnostic-agent.agent.json"
+    },
+    {
+      "agentType": "RCA",
+      "ttlSeconds": 3600,
+      "roleFile": "../agents/rca-agent.agent.json"
+    },
+    {
+      "agentType": "Remediation",
+      "ttlSeconds": 3600,
+      "roleFile": "../agents/remediation-agent.agent.json"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Operator selects 'AD Diagnostic' from Command Palette",
+      "action": "spawn_agent",
+      "agentType": "Diagnostic",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 2,
+      "description": "DiagnosticAgent queries AD user status via mock endpoint",
+      "action": "execute_command",
+      "agentId": "Diagnostic",
+      "command": "get_system_info",
+      "params": { "scope": "domain" },
+      "expectedSuccess": true
+    },
+    {
+      "step": 3,
+      "description": "DiagnosticAgent checks domain trust and group membership",
+      "action": "execute_command",
+      "agentId": "Diagnostic",
+      "command": "get_event_logs",
+      "params": { "event_ids": "4740,4648,4625" },
+      "expectedSuccess": true
+    },
+    {
+      "step": 4,
+      "description": "Operator reviews AD findings and spawns RCA Agent",
+      "action": "spawn_agent",
+      "agentType": "RCA",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 5,
+      "description": "RCA Agent analyzes AD findings and suggests remediation",
+      "action": "execute_command",
+      "agentId": "RCA",
+      "command": "analyze",
+      "params": { "hours_back": "48", "user_complaint": "User account locked out and unable to authenticate to domain resources" },
+      "expectedSuccess": true
+    },
+    {
+      "step": 6,
+      "description": "Operator approves RCA suggestion and spawns RemediationAgent",
+      "action": "spawn_agent",
+      "agentType": "Remediation",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 7,
+      "description": "RemediationAgent executes AD repair (unlock user account)",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "reset_user_password",
+      "expectedSuccess": true,
+      "requiresGate": true
+    }
+  ]
+}

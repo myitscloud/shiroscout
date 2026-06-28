@@ -18,6 +18,7 @@ This file contains the compacted historical context and architectural decisions 
 - **Active Directory (AD):** Added tools for querying user states and executing unlocks/resets.
 - **Azure AD / Intune:** Implemented diagnostic endpoints (`dsregcmd`) and compliance checks.
 - **SCCM:** Wired up actions for CcmExec restarts, hardware/software inventory cycles, and policy retrieval.
+
 ## Archival Summary (Sessions 35 - 37)
 
 **Session 35 — C-1 Whitelist + C-7 Auth + F-3 Retry + Q-1 Tests:**
@@ -40,59 +41,73 @@ This file contains the compacted historical context and architectural decisions 
 - Created integration test scaffolding (Q-3/Q-4)
 
 **Phase 5 System Diagnostics & Migration (Completed):**
-- Ported many core queries (Network Adapters, Services, Active Processes, Disk Volumes) from legacy PowerShell scripts to pure Rust via `windows-rs` and `sysinfo` crates to drastically decrease latency and eliminate PowerShell overhead.
-- Implemented Wake-on-LAN directly inside Rust using UDP sockets with a secondary .NET fallback.
+- Ported many core queries (Network Adapters, Services, Active Processes, Disk Volumes) from legacy PowerShell scripts to pure Rust via `windows-rs` and `sysinfo` crates.
+- Implemented Wake-on-LAN directly inside Rust using UDP sockets with a .NET fallback.
 
 **UI/UX Improvements:**
-- Built the **TargetBar Autocomplete** and persistent history using LocalStorage and Rust synchronization.
-- **Runbook Scheduler:** Integrated `tokio-cron-scheduler` to execute headless playbooks in the background and export JSON reports.
-- Overhauled the **Sidenav** to be collapsible with beautiful CSS transitions and Radix Tooltips.
-- Decoupled bottom **Terminal/Activity Panels** to prevent flexbox layout collisions.
-- Refactored the **Settings Page** into a clean 6-tab layout for Integrations, Theme, AI Providers, etc.
+- Built the **TargetBar Autocomplete** and persistent history.
+- **Runbook Scheduler:** Integrated `tokio-cron-scheduler`.
+- Overhauled the **Sidenav** to be collapsible with CSS transitions and Radix Tooltips.
+- Refactored the **Settings Page** into a clean 6-tab layout.
 
 **Security & Multi-Agent Swarm (Zero-Trust):**
-- Documented strict Swarm protocols (`zero-trust-ai-security.md`) and persona definitions (`AGENTS.md`) for automated AI handoffs.
-- Enforced global PowerShell execution rate-limiting (10/sec) to prevent IPC flooding.
+- Documented strict Swarm protocols (`zero-trust-ai-security.md`) and persona definitions (`AGENTS.md`).
+- Enforced global PowerShell execution rate-limiting (10/sec).
 - Tightened CSP headers in `tauri.conf.json`.
 
 ---
 
-## Session 38 End-of-Session Audit — Pre-New-Work Baseline Check
+## Archival Summary (Sessions 38 - 44) — Phase 6 Multi-Agent Orchestration
 
-**Date:** 2026-06-27
+### Session 38 — All 6 Feature Waves Complete
+| Wave | Items | Status |
+|------|-------|--------|
+| 1 | P-5, P-7 | ✅ Backend security |
+| 2 | F-1, F-4, F-11 | ✅ Frontend foundations |
+| 3 | F-15, F-16 | ✅ Memoization + virtualization |
+| 4 | F-19, F-20 | ✅ Search/filter + column sort |
+| 5 | Q-2 | ✅ Rust unit tests (19 new) |
+| 6 | A-1, A-6, A-7 | ✅ Architecture patterns |
 
-### Comprehensive Audit Findings
+### Session 39 — Build Verification + Compilation Fixes
+- Fixed `di.rs` (OwnedRwLock → Option<T> + Clone), `auth_commands.rs` (partial move fix), `health.rs` (Manager import), `ps.rs` (RegKey::predef), `main.rs` (auth_commands imports), `auth.rs` (unused var), `discovery.rs` (test assertion)
 
-#### ✅ FEATURES.json: ALL 76 ITEMS ADDRESSED
-Every item (IDs 121-195) with `passes: true` has been completed across Sessions 35-38.
+### Session 40 — Frontend Splash Screen Fix
+- `ca0c8a4` — Fix F-11: Export useToastContext from ToastProvider + align useToast API
 
-#### 🔴 STALE DOCUMENTS (Need Update Before Next Implementation)
-| Document | Issue |
-|----------|-------|
-| FEATURES.json | `passes: true` means "fails" — all 76 items still marked failing despite completion |
-| docs/COMPREHENSIVE-INVENTORY.md | Generated 2026-06-26 — shows ❌ for items completed in Sessions 37-38 |
-| docs/ROADMAP.md | "Partially Completed" and "Not Started" sections reference done items |
-| SHIROSCOUT-TASKS.md | Last entry is Session 35 — missing Sessions 37-38 |
-| COMPREHENSIVE-INVENTORY.md Section XV | Priority action items show ❌ but are done |
-| COMPREHENSIVE-INVENTORY.md Section XIII | 10+ unstarted tool ideas identified (Teams/Zoom, VPN, etc.) |
+### Session 41 — Phase 6 Kickoff: Agent Orchestration Foundation (Wave 6.1)
+- **NEW** `agent.rs` — Agent trait + core types (AgentId, AgentType, IntentScope, JIT credentials, AgentStatus, CommandRequest/Result, GateRequest, AuditEntry)
+- **NEW** `agent_orchestrator.rs` — AgentOrchestrator struct with session management, registry, spawn/kill, TTL expiry, HITL gate queue, audit trail, SimulatedAgent, 9 Tauri commands, 18 unit tests
+- **NEW** Simulation framework: diagnostic-agent.agent.json, remediation-agent.agent.json, basic-diagnostic.scenario.json, mock-endpoint.ps1, simulation-config.json
+- **REWRITTEN** `docs/ROADMAP.md` with Phase 6-7 waves
 
-#### 🟡 UNVERIFIED BUILD STEPS
-| Gap | Severity |
-|-----|----------|
-| `cargo check` never run after Session 38 | Medium |
-| `cargo test` never run after Session 38 (19 new tests) | Medium |
-| `npm run typecheck` never run after Session 38 | Medium |
-| `npx vitest run` never run after Session 38 | Medium |
+### Session 42 — Wave 6.2: Frontend Components + HITL Gate
+- **NEW** `src/types/agent.ts` — Full TypeScript type definitions
+- **MODIFIED** `src/lib/tauri-commands.ts` — 8 orchestrator command wrappers
+- **NEW** `HITLGateDialog.tsx` — alertdialog with auto-reject countdown, WCAG compliance
+- **NEW** `AgentDashboard.tsx` — spawn/kill, TTL bars, command execution, simulation toggle
 
-#### 📦 Backend Scaffolding (Known Bugs 14.1/14.2)
-- `backend/crypto.rs` — exists, `#[allow(dead_code)]`
-- `backend/ad_ldap.rs` — exists, `#[allow(dead_code)]`
+### Session 43 — Wave 6.2 Complete: Triage/RCA Wrappers + Sidenav Route
+- Added `TriageAgent` and `RcaAgent` wrappers (implement Agent trait) in `agent_orchestrator.rs`
+- Added AgentIcon, sidenav link at `/tools/agents`, lazy route in router
 
-#### 🎯 Next Actions (Priority Order)
-1. Run `cargo check` — validate Rust compilation
-2. Run `cargo test` — validate 19 new tests
-3. Run `npm run typecheck` — validate TypeScript
-4. Run `npx vitest run` — validate frontend tests
-5. Update all stale docs
-6. Commit clean verified baseline
+### Session 44 — Waves 6.3 + 6.4 + Build Fixes + E2E Test
+- **NEW** `etw_consumer.rs` — ETW consumer with simulation mode, session management, 1000-cap buffer, 3 Tauri commands, 7 tests
+- **NEW** `wmi_consumer.rs` — WMI query executor with simulation data for 4 Win32 classes, 3 Tauri commands, 6 tests
+- **NEW** `broker.rs` — Remote command relay with status tracking, 4 Tauri commands, 6 tests
+- **FIXED** 5 compilation errors from Sessions 41-43
+- **NEW** E2E simulation scenario test
+- Verification: `cargo check` ✅, `cargo test` (agent_orchestrator 17 ✅, etw_consumer 7 ✅, wmi_consumer 6 ✅, broker 6 ✅)
 
+---
+
+## Session 38 End-of-Session Audit — Baseline Check
+
+### ✅ FEATURES.json: ALL 76 ITEMS ADDRESSED
+Items IDs 121-195 all marked `passes: true` (meaning "failing").
+### 🔴 STALE DOCUMENTS
+- FEATURES.json — passes: true means "fails" — all 76 marked failing despite completion
+- docs/COMPREHENSIVE-INVENTORY.md — shows ❌ for items done in S37-38
+- docs/ROADMAP.md — partially completed/not started sections reference done items
+### 🟡 UNVERIFIED BUILD STEPS (from S38 baseline)
+- `cargo check`, `cargo test`, `npm run typecheck`, `npx vitest run` never run after S38

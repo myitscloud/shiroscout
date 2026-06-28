@@ -2,13 +2,15 @@
 // Agent orchestration dashboard — shows active agents, TTL, intent scopes.
 // Allows spawning, inspecting, and terminating agents.
 // Integrates simulation mode toggle + HITL gate approval.
+// Features per-agent command selector dropdown + rollback availability indicator.
 
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import PlayCircleFilledIcon from "@mui/icons-material/PlayCircleFilled";
 import ScienceIcon from "@mui/icons-material/Science";
 import StopCircleIcon from "@mui/icons-material/StopCircle";
 import TimelineIcon from "@mui/icons-material/Timeline";
-import { Box, Button, Card, CardContent, Chip, CircularProgress, FormControlLabel, IconButton, LinearProgress, List, Switch, Tooltip, Typography } from "@mui/material";
+import UndoIcon from "@mui/icons-material/Undo";
+import { Box, Button, Card, CardContent, Chip, CircularProgress, FormControlLabel, IconButton, LinearProgress, List, MenuItem, Select, Switch, Tooltip, Typography } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import type { AgentDescriptor, CommandResult, GateDecision, GateRequest, OrchestratorStatus } from "@/types/agent";
 import { orchestratorEndSession, orchestratorExecuteCommand, orchestratorListAgents, orchestratorSetSimulation, orchestratorSpawnAgent, orchestratorStartSession, orchestratorStatus, orchestratorTerminateAgent } from "@/lib/tauri-commands";
@@ -17,6 +19,47 @@ import { HITLGateDialog } from "./HITLGateDialog";
 const AGENT_TYPE_COLORS: Record<string, string> = {
   Diagnostic: "#4CAF50", Remediation: "#FF9800", RemoteControl: "#F44336",
   LLM: "#9C27B0", Triage: "#2196F3", RCA: "#00BCD4",
+};
+
+// Per-agent-type command catalog — maps agent types to available command IDs
+const AGENT_COMMANDS: Record<string, { id: string; label: string }[]> = {
+  Diagnostic: [
+    { id: "get_system_info", label: "System Info" },
+    { id: "get_services", label: "List Services" },
+    { id: "get_processes", label: "List Processes" },
+    { id: "get_event_logs", label: "Event Logs" },
+    { id: "get_disk_info", label: "Disk Info" },
+    { id: "get_network_adapters", label: "Network Adapters" },
+  ],
+  Triage: [
+    { id: "quick_scan", label: "Quick Scan (24h)" },
+    { id: "deep_scan", label: "Deep Scan" },
+  ],
+  RCA: [
+    { id: "analyze", label: "Analyze Findings" },
+  ],
+  Remediation: [
+    { id: "flush_dns", label: "Flush DNS" },
+    { id: "clear_temp", label: "Clear Temp Files" },
+    { id: "restart_service", label: "Restart Service" },
+    { id: "gpupdate", label: "Run GPUpdate" },
+    { id: "ipconfig_renew", label: "Renew DHCP" },
+  ],
+  RemoteControl: [
+    { id: "remote_command", label: "Execute Remote" },
+  ],
+  LLM: [
+    { id: "llm_query", label: "Query LLM" },
+  ],
+};
+
+const DEFAULT_COMMAND: Record<string, string> = {
+  Diagnostic: "get_system_info",
+  Triage: "quick_scan",
+  RCA: "analyze",
+  Remediation: "flush_dns",
+  RemoteControl: "remote_command",
+  LLM: "llm_query",
 };
 
 function ttlColor(pct: number): "success" | "warning" | "error" {
@@ -36,10 +79,12 @@ export function AgentDashboard(): JSX.Element {
   const [loading, setLoading] = useState(false);
   const [spawning, setSpawning] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [executing, setExecuting] = useState(false);
+  const [executingAgents, setExecutingAgents] = useState<Record<string, boolean>>({});
   const [cmdResult, setCmdResult] = useState<CommandResult | null>(null);
   const [gateRequest, setGateRequest] = useState<GateRequest | null>(null);
   const [gateOpen, setGateOpen] = useState(false);
+  // Per-agent selected command
+  const [selectedCommands, setSelectedCommands] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
     try {
@@ -56,31 +101,38 @@ export function AgentDashboard(): JSX.Element {
   const kill = async (id: string) => { try { await orchestratorTerminateAgent(id); await refresh(); } catch (e) { setError(String(e)); } };
 
   const execute = async (agentId: string, commandId: string) => {
-    setExecuting(true); setCmdResult(null);
-    try { setCmdResult(await orchestratorExecuteCommand(agentId, commandId, {})); }
-    catch (err) {
+    setExecutingAgents(prev => ({ ...prev, [agentId]: true }));
+    setCmdResult(null);
+    try {
+      setCmdResult(await orchestratorExecuteCommand(agentId, commandId, {}));
+    } catch (err) {
       const msg = String(err);
       if (msg.includes("requires HITL gate")) {
         setGateRequest({ requestId: `gate-${Date.now()}`, agentId, commandId, commandArgs: {}, riskLevel: "High", rollbackPlan: "Manual verification required.", expiresAt: Math.floor(Date.now() / 1000) + 60 });
         setGateOpen(true);
-      } else { setCmdResult({ commandId, success: false, output: "", error: msg, durationMs: 0, rollbackAvailable: false }); }
+      } else {
+        setCmdResult({ commandId, success: false, output: "", error: msg, durationMs: 0, rollbackAvailable: false });
+      }
     }
-    setExecuting(false);
+    setExecutingAgents(prev => ({ ...prev, [agentId]: false }));
   };
 
   const gateDecision = async (d: GateDecision) => {
     setGateOpen(false);
     if (d.approved && gateRequest) {
-      setExecuting(true);
-      try { setCmdResult(await orchestratorExecuteCommand(gateRequest.agentId, gateRequest.commandId, gateRequest.commandArgs)); }
-      catch (e) { setCmdResult({ commandId: gateRequest.commandId, success: false, output: "", error: String(e), durationMs: 0, rollbackAvailable: false }); }
-      setExecuting(false);
+      setExecutingAgents(prev => ({ ...prev, [gateRequest.agentId]: true }));
+      try {
+        setCmdResult(await orchestratorExecuteCommand(gateRequest.agentId, gateRequest.commandId, gateRequest.commandArgs));
+      } catch (e) {
+        setCmdResult({ commandId: gateRequest.commandId, success: false, output: "", error: String(e), durationMs: 0, rollbackAvailable: false });
+      }
+      setExecutingAgents(prev => ({ ...prev, [gateRequest.agentId]: false }));
     }
     setGateRequest(null);
   };
 
   const toggleSim = async () => { try { const v = !simulationMode; await orchestratorSetSimulation(v); setSimulationMode(v); } catch (e) { setError(String(e)); } };
-  const endSession = async () => { try { await orchestratorEndSession(); setAgents([]); setSessionActive(false); } catch (e) { setError(String(e)); } };
+  const endSession = async () => { try { await orchestratorEndSession(); setAgents([]); setSessionActive(false); setCmdResult(null); } catch (e) { setError(String(e)); } };
 
   if (loading) return <Box sx={{ display:"flex", justifyContent:"center", p:4 }}><CircularProgress /></Box>;
 
@@ -91,7 +143,7 @@ export function AgentDashboard(): JSX.Element {
         <Typography sx={{ flex:1 }} variant="h5">Agent Orchestrator</Typography>
         <FormControlLabel control={<Switch checked={simulationMode} onChange={toggleSim} />}
           label={<Box sx={{ display:"flex", alignItems:"center", gap:0.5 }}><ScienceIcon fontSize="small" />Sim</Box>} />
-        {sessionActive && <Button color="error" onClick={endSession} size="small" variant="outlined">End</Button>}
+        {sessionActive && <Button color="error" onClick={endSession} size="small" variant="outlined">End Session</Button>}
       </Box>
 
       {status && <Box sx={{ display:"flex", gap:2, mb:2, flexWrap:"wrap" }}>
@@ -120,6 +172,10 @@ export function AgentDashboard(): JSX.Element {
         <List>
           {agents.map(a => {
             const ttlPct = (a.remainingTtl / a.ttlSeconds) * 100;
+            const commands = AGENT_COMMANDS[a.agentType] ?? [];
+            const selCmd = selectedCommands[a.agentId] ?? DEFAULT_COMMAND[a.agentType] ?? commands[0]?.id ?? "get_system_info";
+            const isExecuting = executingAgents[a.agentId] ?? false;
+
             return (
               <Card key={a.agentId} sx={{ mb:1 }}>
                 <CardContent sx={{ "&:last-child":{pb:2}, py:1.5 }}>
@@ -130,8 +186,33 @@ export function AgentDashboard(): JSX.Element {
                       <Typography color="text.secondary" variant="caption">{a.agentId.slice(0,8)}... | {a.intentScopeName} | Cmds:{a.commandCount}</Typography>
                     </Box>
                     <Chip color={a.status==="Active"?"success":a.status==="Expiring"?"warning":"default"} label={a.status} size="small" />
-                    <Tooltip title="Execute"><IconButton disabled={executing} onClick={()=>execute(a.agentId,"get_system_info")} size="small"><PlayCircleFilledIcon fontSize="small" /></IconButton></Tooltip>
-                    <Tooltip title="Terminate"><IconButton onClick={()=>kill(a.agentId)} size="small"><StopCircleIcon fontSize="small" /></IconButton></Tooltip>
+                    {/* Command selector dropdown */}
+                    {commands.length > 0 && (
+                      <Select
+                        size="small"
+                        value={selCmd}
+                        onChange={(e) => setSelectedCommands(prev => ({ ...prev, [a.agentId]: e.target.value }))}
+                        sx={{ minWidth: 120, fontSize: 12 }}
+                      >
+                        {commands.map(c => (
+                          <MenuItem key={c.id} value={c.id}>{c.label}</MenuItem>
+                        ))}
+                      </Select>
+                    )}
+                    {isExecuting ? (
+                      <CircularProgress size={24} />
+                    ) : (
+                      <Tooltip title={`Execute: ${selCmd}`}>
+                        <IconButton disabled={!sessionActive} onClick={() => execute(a.agentId, selCmd)} size="small">
+                          <PlayCircleFilledIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    <Tooltip title="Terminate">
+                      <IconButton onClick={() => kill(a.agentId)} size="small">
+                        <StopCircleIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
                   </Box>
                   <LinearProgress color={ttlColor(ttlPct)} sx={{ height:3, borderRadius:2, mt:1 }} value={ttlPct} variant="determinate" />
                   <Typography align="right" color="text.secondary" variant="caption">TTL: {a.remainingTtl}s / {a.ttlSeconds}s</Typography>
@@ -146,7 +227,16 @@ export function AgentDashboard(): JSX.Element {
           <Typography variant="subtitle2">{cmdResult.success?"✅ Success":"❌ Failed"} — {cmdResult.commandId}</Typography>
           {cmdResult.output && <Typography sx={{ whiteSpace:"pre-wrap", fontFamily:"monospace", fontSize:12, mt:1 }}>{cmdResult.output.slice(0,500)}</Typography>}
           {cmdResult.error && <Typography color="error" sx={{ mt:1 }} variant="body2">{cmdResult.error}</Typography>}
-          <Typography color="text.secondary" variant="caption">{cmdResult.durationMs}ms | Rollback: {cmdResult.rollbackAvailable?"Yes":"N/A"}</Typography>
+          <Box sx={{ display:"flex", alignItems:"center", gap:1, mt:1 }}>
+            <Typography color="text.secondary" variant="caption">{cmdResult.durationMs}ms</Typography>
+            <Chip
+              icon={cmdResult.rollbackAvailable ? <UndoIcon /> : undefined}
+              label={cmdResult.rollbackAvailable ? "Rollback Available" : "Rollback: N/A"}
+              color={cmdResult.rollbackAvailable ? "warning" : "default"}
+              size="small"
+              variant="outlined"
+            />
+          </Box>
         </CardContent>
       </Card>)}
 

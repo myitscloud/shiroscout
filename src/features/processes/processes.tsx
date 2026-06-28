@@ -7,8 +7,8 @@ import {
   getProcesses,
   killProcess as killProcessBackend,
 } from "@/lib/tauri-commands";
-import { FixedSizeList as List } from "react-window";
-import { CpuBar, RamBar, ProcessRow, type ProcessEntry } from "./components";
+import { List } from "react-window";
+import { ProcessRow, type ProcessEntry } from "./components";
 
 // ─── Sample process data ──────────────────────────────────────
 const INITIAL_PROCESSES: ProcessEntry[] = [
@@ -662,33 +662,20 @@ export default function Processes() {
             </div>
 
         {/* Virtualized rows */}
-        {filtered.length > 0 ? (
+            {filtered.length > 0 ? (
             <List
               height={Math.min(filtered.length * 44, 600)}
-              itemCount={filtered.length}
-              itemSize={44}
+              rowCount={filtered.length}
+              rowHeight={44}
               width="100%"
-              itemData={{
+              rowProps={({
                 data: filtered,
                 killingPid: killing,
                 onKill: killProc,
-              }}
+              }) as any}
               overscanCount={5}
-            >
-              {({ data, index, style }: any) => {
-                const d = data as any;
-                return (
-                  <ProcessRow
-                    data={d.data}
-                    index={index}
-                    style={style}
-                    killingPid={d.killingPid}
-                    onKill={d.onKill}
-                    borderColor={ss.borderSubtle}
-                  />
-                );
-              }}
-            </List>
+              rowComponent={ProcessRow as any}
+            />
           ) : (
             <div
               style={{

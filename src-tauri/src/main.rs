@@ -59,6 +59,7 @@ mod agent_orchestrator;
 mod etw_consumer;
 mod wmi_consumer;
 mod broker;
+mod transaction;
 
 use auth_commands::{auth_login, auth_logout, auth_status, auth_check};
 use agent_orchestrator::{
@@ -2936,6 +2937,7 @@ fn main() {
         .manage(tokio::sync::Mutex::new(wmi_consumer::WmiQueryExecutor::new()))
         .manage(tokio::sync::Mutex::new(broker::CommandRelay::new()))
         .manage(tokio::sync::Mutex::new(agent_orchestrator::AgentOrchestrator::new()))
+        .manage(tokio::sync::Mutex::new(transaction::TransactionManager::new()))
 
         .on_window_event(|window, event| {
             // A-5: Graceful shutdown — log shutdown and clean up resources
@@ -3295,6 +3297,14 @@ Write-Output "PS_WARMUP_OK""#;
             broker::broker_relay_status,
             broker::broker_set_simulation,
             broker::broker_clear_relays,
+            // Transaction Commands (Wave 6.5)
+            transaction::transaction_create_restore_point,
+            transaction::transaction_dry_run,
+            transaction::transaction_begin,
+            transaction::transaction_commit,
+            transaction::transaction_rollback,
+            transaction::transaction_list,
+            transaction::transaction_set_simulation,
         ])
 
         .run(tauri::generate_context!())

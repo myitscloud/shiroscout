@@ -1,0 +1,85 @@
+{
+  "name": "Network Diagnostic Flow",
+  "description": "Verifies the Diagnostic Agent → RCA Agent → Remediation Agent pipeline for network diagnostics with canned responses",
+  "agents": [
+    {
+      "agentType": "Diagnostic",
+      "ttlSeconds": 3600,
+      "roleFile": "../agents/diagnostic-agent.agent.json"
+    },
+    {
+      "agentType": "RCA",
+      "ttlSeconds": 3600,
+      "roleFile": "../agents/rca-agent.agent.json"
+    },
+    {
+      "agentType": "Remediation",
+      "ttlSeconds": 3600,
+      "roleFile": "../agents/remediation-agent.agent.json"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Operator selects 'Network Diagnostic' from Command Palette",
+      "action": "spawn_agent",
+      "agentType": "Diagnostic",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 2,
+      "description": "DiagnosticAgent queries mock endpoint for network configuration",
+      "action": "execute_command",
+      "agentId": "Diagnostic",
+      "command": "get_network_adapters",
+      "expectedSuccess": true
+    },
+    {
+      "step": 3,
+      "description": "DiagnosticAgent performs DNS resolution test via mock endpoint",
+      "action": "execute_command",
+      "agentId": "Diagnostic",
+      "command": "get_event_logs",
+      "params": { "event_ids": "1014,1015" },
+      "expectedSuccess": true
+    },
+    {
+      "step": 4,
+      "description": "Operator reviews network findings and spawns RCA Agent",
+      "action": "spawn_agent",
+      "agentType": "RCA",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 5,
+      "description": "RCA Agent analyzes network findings and suggests remediation",
+      "action": "execute_command",
+      "agentId": "RCA",
+      "command": "analyze",
+      "params": { "hours_back": "24", "user_complaint": "Intermittent network connectivity and DNS resolution failures" },
+      "expectedSuccess": true
+    },
+    {
+      "step": 6,
+      "description": "Operator approves RCA suggestion and spawns RemediationAgent",
+      "action": "spawn_agent",
+      "agentType": "Remediation",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 7,
+      "description": "RemediationAgent executes network repair (flush_dns, ipconfig renew)",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "flush_dns",
+      "expectedSuccess": true,
+      "requiresGate": false
+    },
+    {
+      "step": 8,
+      "description": "Operator ends session — all agent credentials zeroized",
+      "action": "end_session",
+      "expectedAgentCount": 0
+    }
+  ]
+}

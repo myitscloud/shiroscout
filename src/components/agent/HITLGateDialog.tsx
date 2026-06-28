@@ -30,12 +30,22 @@ const RISK_COLORS: Record<string, "warning" | "error" | "info" | "success"> = {
   Low: "success", Medium: "info", High: "warning", Critical: "error",
 };
 
-function formatTimeLeft(expiresAt: number): string {
+function formatTimeLeftStr(expiresAt: number): string {
   const now = Math.floor(Date.now() / 1000);
   const diff = Math.max(0, expiresAt - now);
   if (diff <= 0) return "Expired";
+  if (diff < 60) return `${diff}s`;
+  return `${Math.floor(diff / 60)}m ${diff % 60}s`;
+}
 
-  // Auto-dismiss countdown
+export function HITLGateDialog({
+  request, open, onDecision, onDismiss,
+}: HITLGateDialogProps): JSX.Element {
+  const [timeLeft, setTimeLeft] = useState("");
+  const [countdown, setCountdown] = useState(100);
+  const focusRef = useRef<HTMLButtonElement>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
   useEffect(() => {
     if (!open || !request) {
       if (intervalRef.current) clearInterval(intervalRef.current);
@@ -44,7 +54,7 @@ function formatTimeLeft(expiresAt: number): string {
     intervalRef.current = setInterval(() => {
       const now = Math.floor(Date.now() / 1000);
       const remaining = Math.max(0, request.expiresAt - now);
-      setTimeLeft(formatTimeLeft(request.expiresAt));
+      setTimeLeft(formatTimeLeftStr(request.expiresAt));
       const total = 60;
       const pct = (remaining / total) * 100;
       setCountdown(Math.min(100, Math.max(0, pct)));
@@ -145,15 +155,3 @@ function formatTimeLeft(expiresAt: number): string {
 }
 
 export default HITLGateDialog;
-
-  if (diff < 60) return `${diff}s`;
-  return `${Math.floor(diff / 60)}m ${diff % 60}s`;
-}
-
-export function HITLGateDialog({
-  request, open, onDecision, onDismiss,
-}: HITLGateDialogProps): JSX.Element {
-  const [timeLeft, setTimeLeft] = useState("");
-  const [countdown, setCountdown] = useState(100);
-  const focusRef = useRef<HTMLButtonElement>(null);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
