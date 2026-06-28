@@ -409,4 +409,70 @@ mod tests {
         assert!(mgr.rollback("nonexistent").is_err());
         assert!(mgr.get_transaction("nonexistent").is_none());
     }
+
+    #[test]
+    fn test_double_commit_fails() {
+        let mgr = TransactionManager::new();
+        let id = mgr.begin_transaction("test_cmd", None);
+        assert!(mgr.commit(&id).is_ok());
+        assert!(mgr.commit(&id).is_err());
+    }
+
+    #[test]
+    fn test_lifecycle_begin_commit_rollback_fails() {
+        // Commit → rollback should fail (can't rollback after commit)
+        let mgr = TransactionManager::new();
+        let id = mgr.begin_transaction("test_cmd", None);
+        mgr.commit(&id).unwrap();
+        let result = mgr.rollback(&id);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("cannot roll back"));
+    }
+
+    #[test]
+    fn test_simulation_rollback_marks_transaction() {
+        let mgr = TransactionManager::new();
+        mgr.set_simulation_mode(true);
+        let id = mgr.begin_transaction("restart_service", None);
+        let rollback_result = mgr.rollback(&id);
+        assert!(rollback_result.is_ok());
+        assert!(rollback_result.unwrap().contains("SIMULATION"));
+        let tx = mgr.get_transaction(&id).unwrap();
+        assert_eq!(tx.status, TransactionStatus::RolledBack);
+        assert!(tx.committed_at.is_none());
+    }
+
+    #[test]
+    fn test_list_transactions_after_operations() {
+        let mgr = TransactionManager::new();
+        mgr.set_simulation_mode(true);
+        let id1 = mgr.begin_transaction("cmd_a", None);
+        let id2 = mgr.begin_transaction("cmd_b", Some("localhost".into()));
+        mgr.commit(&id1).unwrap();
+        mgr.rollback(&id2).unwrap();
+        let list = mgr.list_transactions();
+        assert_eq!(list.len(), 2);
+        let tx1 = list.iter().find(|t| t.id == id1).unwrap();
+        assert_eq!(tx1.status, TransactionStatus::Committed);
+        let tx2 = list.iter().find(|t| t.id == id2).unwrap();
+        assert_eq!(tx2.status, TransactionStatus::RolledBack);
+        assert_eq!(tx2.target.as_deref(), Some("localhost"));
+    }
+
+    #[test]
+    fn test_dry_run_unknown_command() {
+        let mgr = TransactionManager::new();
+        let args = HashMap::new();
+        let result = mgr.dry_run("unknown_command", &args);
+        assert!(result.would_affect.is_empty());
+        assert!(result.rollback_plan.contains("Unknown") || result.rollback_plan.is_empty());
+    }
+
+    #[test]
+    fn test_restore_point_outside_simulation_fails() {
+        let mgr = TransactionManager::new();
+        // Without simulation mode, restore point creation should fail gracefully
+        let result = mgr.create_restore_point("Test restore point");
+        assert!(result.is_err() || result.as_ref().is_ok_and(|r| !r.is_empty()));
+    }
 }

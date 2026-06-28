@@ -1,0 +1,17 @@
+{
+  "name": "Remote Triage Flow",
+  "description": "Spawn a TriageAgent to scan a remote target for recent errors, then escalate to RCA for analysis.",
+  "agents": [
+    {
+      "name": "TriageAgent",
+      "type": "Triage",
+      "ttl": 1800
+    }
+  ],
+  "steps": [
+    { "action": "spawn", "agent": "TriageAgent" },
+    { "action": "execute", "agent": "TriageAgent", "command": "quick_scan", "args": { "hours_back": "24" }, "expected": "success" },
+    { "action": "execute", "agent": "TriageAgent", "command": "deep_scan", "args": { "hours_back": "72" }, "expected": "success" },
+    { "action": "terminate", "agent": "TriageAgent" }
+  ]
+}

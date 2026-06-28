@@ -673,5 +673,59 @@
     "area": "QA",
     "assigned_to": "docs-writer",
     "passes": true
+  },
+  {
+    "id": 196,
+    "category": "backend",
+    "priority": "medium",
+    "description": "Phase 6.1: Agent orchestration foundation with Ed25519 signing",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 197,
+    "category": "frontend",
+    "priority": "medium",
+    "description": "Phase 6.2: Agent dashboard UI with args input",
+    "area": "Frontend",
+    "assigned_to": "frontend-agent",
+    "passes": false
+  },
+  {
+    "id": 198,
+    "category": "backend",
+    "priority": "medium",
+    "description": "Phase 6.3: Remote control broker with JSON command surface",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 199,
+    "category": "security",
+    "priority": "medium",
+    "description": "Phase 6.4: ETW/WMI native consumers",
+    "area": "Security",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 200,
+    "category": "backend",
+    "priority": "medium",
+    "description": "Phase 6.5: Transactional safety and rollback",
+    "area": "Backend",
+    "assigned_to": "rust-agent",
+    "passes": false
+  },
+  {
+    "id": 201,
+    "category": "qa",
+    "priority": "low",
+    "description": "Phase 7.1: Simulation framework and scenarios",
+    "area": "QA",
+    "assigned_to": "qa",
+    "passes": false
   }
 ]

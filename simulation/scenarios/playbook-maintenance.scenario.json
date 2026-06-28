@@ -1,0 +1,18 @@
+{
+  "name": "Playbook Maintenance Flow",
+  "description": "Spawn a RemediationAgent to execute a multi-step maintenance playbook: flush DNS, clear temp files, and run GPUpdate.",
+  "agents": [
+    {
+      "name": "RemediationAgent",
+      "type": "Remediation",
+      "ttl": 3600
+    }
+  ],
+  "steps": [
+    { "action": "spawn", "agent": "RemediationAgent" },
+    { "action": "execute", "agent": "RemediationAgent", "command": "flush_dns", "expected": "success" },
+    { "action": "execute", "agent": "RemediationAgent", "command": "clear_temp", "expected": "success" },
+    { "action": "execute", "agent": "RemediationAgent", "command": "gpupdate", "expected": "success" },
+    { "action": "terminate", "agent": "RemediationAgent" }
+  ]
+}
