@@ -1,0 +1,24 @@
+Act as an expert Senior UI/UX Designer and Frontend Developer specializing in modern desktop applications. 
+
+I need component designs and a cohesive CSS/styled architecture for a premium, visually stunning desktop application. 
+
+**My Tech Stack:**
+- Framework: Tauri (Desktop App)
+- Frontend: React with Vite
+- Styling: [Specify: Tailwind CSS, CSS Modules, or Styled Components]
+- Icons: [Specify: Lucide-React, FontAwesome, or Heroicons]
+
+**The Aesthetic Blueprint:**
+- **Theme:** Modern Dark Mode. Use a sophisticated dark background color palette (e.g., deep slates/charcoals) with vibrant accent colors (e.g., electric violet, neon cyan) for highlights and statuses.
+- **Style:** "Glassmorphism" / Fluent Design. Use subtle background transparency, `backdrop-blur` effects, card-based layouts with very fine, low-opacity borders, and smooth border-radii (12px–16px).
+- **Depth:** Use layering, soft drop-shadows, and implicit boundaries instead of harsh borders or gridlines to separate UI sections.
+
+**UI Component Requirements:**
+Please provide the React + [Tailwind/CSS] code for the following UI elements:
+1. **Custom Title Bar:** A sleek, borderless custom title bar that handles app dragging, window minimize/maximize/close buttons, and blends seamlessly into the main app layout.
+2. **Side Navigation:** A collapsible or fixed minimalist sidebar using clean icon-and-text layouts with elegant hover/active states (e.g., a subtle glow or accent bar).
+3. **The Core Workspace / Main Dashboard Grid:** A clean layout using responsive cards or panels to display real-time data, logs, or control parameters.
+4. **Interactive States:** Ensure all buttons, inputs, and clickable items have micro-interactions (e.g., smooth scale-down on click, soft transitions on hover).
+
+**Output Expectations:**
+Provide clean, modular, and highly organized React component code. Prioritize scannable code layouts, use semantic HTML elements, and include brief comments explaining any complex layout styles or animation logic.
