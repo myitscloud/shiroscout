@@ -244,3 +244,37 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
+    #[test]
+    fn test_query_without_simulation_attempts_real_connection() {
+        let exec = WmiQueryExecutor::new();
+        let result = exec.query_class("Win32_ComputerSystem");
+        match result {
+            Ok(records) => { assert!(!records.is_empty()); }
+            Err(e) => {
+                let msg = e.to_string();
+                assert!(msg.contains("WMI") || msg.contains("connection") || msg.contains("query"));
+            }
+        }
+    }
+
+    #[test]
+    fn test_simulation_multiple_classes() {
+        let exec = WmiQueryExecutor::new();
+        exec.set_simulation_mode(true);
+        assert!(exec.query_class("Win32_ComputerSystem").is_ok());
+        assert!(exec.query_class("Win32_LogicalDisk").is_ok());
+        assert!(exec.query_class("Win32_BIOS").is_ok());
+        assert!(exec.query_class("Win32_NetworkAdapterConfiguration").is_ok());
+        assert!(exec.query_class("Win32_Unknown").is_err());
+    }
+
+    #[test]
+    fn test_simulation_remote_empty_target() {
+        let exec = WmiQueryExecutor::new();
+        exec.set_simulation_mode(true);
+        let result = exec.query_class_remote("", "Win32_ComputerSystem");
+        assert!(result.is_err());
+        assert!(matches!(result.unwrap_err(), WmiError::RemoteNotImplemented(_)));
+    }
+}
