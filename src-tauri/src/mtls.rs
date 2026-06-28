@@ -146,7 +146,7 @@ pub fn mtls_export_device_pubkey(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ring::signature::Ed25519KeyPair;
+    use ring::signature::{Ed25519KeyPair, KeyPair};
 
     fn create_test_cert_and_key() -> (
         CertificateDer<'static>,

@@ -65,6 +65,7 @@ mod agent_protocol;
 mod transaction;
 mod ktm;
 mod mtls;
+mod ttl_watcher;
 
 use auth_commands::{auth_login, auth_logout, auth_status, auth_check};
 use agent_orchestrator::{
@@ -3000,6 +3001,9 @@ fn main() {
             // â”€â”€ Spawn idle session lock checker â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             let idle_handle = app.handle().clone();
             idle_lock::spawn_idle_checker(idle_handle);
+
+            // â”€â”€ Auto-start TTL credential expiry watcher (Wave 6.3.5) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            crate::ttl_watcher::start_ttl_watcher(&app.handle());
 
             // â”€â”€ Initialize health check (A-4) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             health::init_health();

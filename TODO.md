@@ -72,7 +72,7 @@
 - [x] **6.3.2** mTLS Device Identity (Ed25519 keypair, DPAPI, ring, X.509 cert via rcgen, rustls ServerConfig/ClientConfig) — ✅ complete
 - [x] **6.3.3** Headless JSON Command Surface (`broker.rs`) — async envelope validation + typed responses
 - [x] **6.3.4** Session Recording & Audit Trail (`session_recorder.rs`, telemetry) — already complete (start, record, query, export HTML/JSON)
-- [ ] **6.3.5** TTL Credential Expiry & Teardown (`zeroize` on drop, vault) — need background watcher task
+- [x] **6.3.5** TTL Credential Expiry & Teardown (`zeroize` on drop, vault, background watcher, JitCredentialTracker) — ✅ complete
 
 #### Wave 6.4 — Diagnostics Expansion (45%)
 - [ ] **6.4.1** ETW Integration (`etw_consumer.rs`, `ferrisetw` + `EvtSubscribe` fallback) — 🟡 partial (provider consts, StartTraceW done)
@@ -102,14 +102,14 @@
 - [ ] **6.7.9 Frontend UI — Diagnostic Bundle Viewer:** Display ranked findings, token budget usage, dropped-by-baseline summary
 - [ ] **6.7.10 Frontend UI — Collector Controls:** Lookback hours, focus time, baseline selection, trigger collection/unified bundle output
 
-#### Wave 6.8 — Shiro Horizon Theme (0%) [NEW]
-- [ ] **6.8.1 Theme Definition File:** `src/config/theme-horizon.ts` with `#659900` (leaf green), `#006699` (teal), `#990066` (magenta), `#483D8B` (dark slate blue) ✅ *file created*
-- [ ] **6.8.2 Glassmorphism CSS:** `backdrop-filter: blur()` on Paper, Card, Drawer, AppBar — frosted glass effect ✅ *file created*
-- [ ] **6.8.3 Micro-interactions:** scale(0.97) on button click, hover glow shadows ✅ *file created*
-- [ ] **6.8.4 Theme Toggle Integration:** Wire Shiro Horizon into `ThemeModeProvider` as a selectable option
-- [ ] **6.8.5 Component Audit:** Verify all MUI components render correctly with glassmorphism backgrounds + green accents
-- [ ] **6.8.6 Color Accessibility Check:** Verify WCAG contrast ratios on text/background combos
-- [ ] **6.8.7 npm run build:** Verify build passes with new theme
+#### Wave 6.8 — Shiro Horizon Theme (100%) ✅
+- [x] **6.8.1 Theme Definition File:** `src/config/theme-horizon.ts` with `#659900` (leaf green), `#006699` (teal), `#990066` (magenta), `#483D8B` (dark slate blue) ✅
+- [x] **6.8.2 Glassmorphism CSS:** `backdrop-filter: blur()` on Paper, Card, Drawer, AppBar — frosted glass effect ✅
+- [x] **6.8.3 Micro-interactions:** scale(0.97) on button click, hover glow shadows ✅
+- [x] **6.8.4 Theme Toggle Integration:** Wire Shiro Horizon into `ThemeModeProvider` as a selectable option ✅
+- [x] **6.8.5 Component Audit:** Verify all MUI components render correctly with glassmorphism backgrounds + green accents ✅
+- [x] **6.8.6 Color Accessibility Check:** Verify WCAG contrast ratios on text/background combos ✅
+- [x] **6.8.7 npm run build:** Verify build passes with new theme ✅
 
 ---
 
@@ -286,6 +286,7 @@ These correspond to items in THE ROADMAP above. Presented here for quick referen
 | | 2026-06-28 | 55 | **Wave 6.1 Routing Table Integration:** Wired `AgentRoutingTable` into `AgentOrchestrator`. spawn_agent() registers mailbox routes, terminate_agent() unregisters, end_session() clears all. Added send_agent_message(), broadcast_to_all(), route_count(), list_routes() methods. 3 new Tauri commands exposed. 9 new tests. | `npm run build` ✅, 37/37 tests ✅ |
 | | 2026-06-28 | 56 | **6.2.3 HITL Gate + 6.3.1/6.3.3 Broker:** Implemented real HITL gate approval flow in execute_command (creates gate request, awaits oneshot decision with 60s timeout). Replaced broker stub with real PSH Invoke-Command remote execution via cmd_catalog. Added async JSON command surface. | `cargo test` 34/34 ✅, `cargo test -- broker` 8/8 ✅ |
 | | 2026-06-28 | 57 | **Wave 6.3.2 mTLS Device Identity:** Added X.509 self-signed certificate generation from Ed25519 keypair (rcgen). Created `mtls.rs` with rustls ServerConfig/ClientConfig builders, AcceptAnyClientCert verifier, PEM conversion utilities, and Tauri commands. Added rustls, tokio-rustls, rcgen, pem dependencies. | `npm run build` ✅, `cargo check` ✅ |
+| | 2026-06-28 | 58 | **Wave 6.3.5 TTL Credential Expiry & Teardown:** Created `ttl_watcher.rs` with `zeroize_sensitive()` on AgentCredentials, `JitCredentialTracker` for TTL-based JIT credential lifecycle, background watcher auto-start from setup. Verified Wave 6.8 Shiro Horizon theme (all 7 items complete). | `npm run build` ✅, `cargo test ttl_watcher` 5/5 ✅ |
 
 ---
 
