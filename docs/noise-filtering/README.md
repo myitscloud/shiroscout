@@ -190,6 +190,59 @@ The query config and weight tables are **opinionated starting points, not univer
 
 So: PowerShell collects → Rust optimizes (PS optimizer for CLI) → bundle → agents.
 
+## Relationship to the current ShiroScout AI pipeline
+
+The current `ai_analyze_session` command works but does filtering and analysis in one LLM call:
+
+```
+raw events (Get-EventLog dump)
+  └→ ~500-line system prompt teaches the LLM how to filter
+      └→ LLM does dual duty: noise removal + root cause analysis
+```
+
+This noise filtering pipeline **replaces, not supplements**, that approach:
+
+```
+raw events
+  └→ Layer 2 Collector (targeted queries, only relevant event IDs)
+      └→ NDJSON output (structured, canonical format)
+          └→ Layer 3 Optimizer
+              ├─ normalize (mask GUIDs, paths, hex, numbers)
+              ├─ signature (SHA1 of provider|id|template)
+              ├─ baseline diff (subtract known-good machine patterns)
+              ├─ fold (1 entry per signature with count: N)
+              ├─ score (severity × category × novelty × recency)
+              └─ token budget (truncate to ~8K tokens)
+                  └→ LLM-ready bundle (ranked findings, folded counts)
+                      └→ LLM does ONLY: root cause + remediation
+```
+
+### What changes in the ShiroScout app during Wave 6.7 implementation
+
+| Component | Current | After Wave 6.7 |
+|-----------|---------|----------------|
+| **LLM provider/model** | Unchanged (OpenRouter, Ollama, etc.) | Same models — no change needed |
+| **Input data** | Raw event text dump | Pre-optimized bundle (ranked, folded, baseline-diffed) |
+| **System prompt** | ~500 lines (filtering rules + Windows expertise) | ~50 lines (just "analyze this bundle") |
+| **Lookback window** | ~24 hours (limited by context) | ~168 hours (folded findings fit same budget) |
+| **Duplicate events** | Each line sent to LLM | Folded to `count: N` — huge token savings |
+| **Baseline comparison** | None | Known-good baseline removes expected noise |
+| **Token cost per call** | Higher (duplicates + big prompt) | Lower (compact bundle + small prompt) |
+
+**Validated incrementally:** The two paths run side-by-side until the bundle approach proves equal or better, then the old path becomes a fallback.
+
+### Long-standing prompts vs. the noise filter
+
+The existing `ai_analyze_session` system prompt (**~500 lines in `main.rs`**) is the *current* noise filter — it manually tells the LLM:
+- "Ignore TPM/SecureBoot/Battery/Firmware events on VMs"
+- "Extract exit codes, hex errors, HRESULT values"
+- "Classify into PERMISSIONS/NETWORK/DEPENDENCY/etc."
+- "Fold similar events mentally"
+
+The noise filtering pipeline **automates all of this in code** — cheaper, deterministic, and no token overhead. The system prompt shrinks to purely analytical instructions. The model you keep; the data and the prompt both improve.
+
+So: PowerShell collects → Rust optimizes (PS optimizer for CLI) → bundle → agents.
+
 ---
 
 ## Honest caveats (the irreducible human touchpoints)
