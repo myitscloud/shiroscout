@@ -284,6 +284,7 @@ These correspond to items in THE ROADMAP above. Presented here for quick referen
 | | 2026-06-28 | 53 | **Folder cleanup pass:** Moved `-p/`, `graphify-out/`, `backups/`, `screenshots/` from root + `src-tauri/audit/`, `src-tauri/gen/` from backend to Reference-Docs. | Verified root dirs ✅ |
 | | 2026-06-28 | 54 | **Wave 6.1.4 Agent Communication Protocol:** Created `agent_protocol.rs` with `AgentMessage` enum (8 message types), `AgentMailbox`/`AgentMailboxHandle` (mpsc), `AgentRoutingTable`, oneshot request-response helpers. 11 Rust tests all passing. Registered module in main.rs. | `npm run build` ✅, 11/11 tests ✅ |
 | | 2026-06-28 | 55 | **Wave 6.1 Routing Table Integration:** Wired `AgentRoutingTable` into `AgentOrchestrator`. spawn_agent() registers mailbox routes, terminate_agent() unregisters, end_session() clears all. Added send_agent_message(), broadcast_to_all(), route_count(), list_routes() methods. 3 new Tauri commands exposed. 9 new tests. | `npm run build` ✅, 37/37 tests ✅ |
+| | 2026-06-28 | 56 | **6.2.3 HITL Gate + 6.3.1/6.3.3 Broker:** Implemented real HITL gate approval flow in execute_command (creates gate request, awaits oneshot decision with 60s timeout). Replaced broker stub with real PSH Invoke-Command remote execution via cmd_catalog. Added async JSON command surface. | `cargo test` 34/34 ✅, `cargo test -- broker` 8/8 ✅ |
 
 ---
 
