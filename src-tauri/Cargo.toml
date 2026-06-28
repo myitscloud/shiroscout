@@ -125,4 +125,10 @@ cron = "0.12"
 xcap = "0.0.14"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
+# mTLS device identity — X.509 cert generation, rustls TLS transport
+rustls          = { version = "0.23", features = ["ring"] }
+tokio-rustls    = "0.26"
+rcgen           = { version = "0.13", features = ["pem"] }
+pem             = "3"
+
 

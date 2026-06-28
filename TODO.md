@@ -22,10 +22,10 @@
 | Metric | Value |
 |--------|-------|
 | **Active Phase** | Phase 6 — Multi-Agent Orchestration |
-| **Phase 6 Completion** | ~70% |
+| **Phase 6 Completion** | ~72% |
 | **Phase 7 Completion** | ~35% |
 | **Phase 8 Completion** | ~30% (scope not fully defined) |
-| **Last Session** | Session 55 — Wave 6.1 Routing Table |
+| **Last Session** | Session 57 — Wave 6.3.2 mTLS Device Identity |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | 364/373 (9 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, vault.rs:4) |
 | **Frontend TypeCheck** | ✅ Clean |
@@ -67,9 +67,9 @@
 - [x] **6.2.2** Refactor RCAAgent → Agent trait
 - [x] **6.2.3** Human-in-the-Loop Gate (HITL) — real oneshot approval flow with 60s timeout
 
-#### Wave 6.3 — Ephemeral Remote-Control Plane (60%)
+#### Wave 6.3 — Ephemeral Remote-Control Plane (75%)
 - [x] **6.3.1** Thin Broker Protocol (`broker.rs`) — real PSH Invoke-Command execution via catalog
-- [ ] **6.3.2** mTLS Device Identity (Ed25519 keypair, DPAPI, ring) — 🟡 partial
+- [x] **6.3.2** mTLS Device Identity (Ed25519 keypair, DPAPI, ring, X.509 cert via rcgen, rustls ServerConfig/ClientConfig) — ✅ complete
 - [x] **6.3.3** Headless JSON Command Surface (`broker.rs`) — async envelope validation + typed responses
 - [x] **6.3.4** Session Recording & Audit Trail (`session_recorder.rs`, telemetry) — already complete (start, record, query, export HTML/JSON)
 - [ ] **6.3.5** TTL Credential Expiry & Teardown (`zeroize` on drop, vault) — need background watcher task
@@ -285,6 +285,7 @@ These correspond to items in THE ROADMAP above. Presented here for quick referen
 | | 2026-06-28 | 54 | **Wave 6.1.4 Agent Communication Protocol:** Created `agent_protocol.rs` with `AgentMessage` enum (8 message types), `AgentMailbox`/`AgentMailboxHandle` (mpsc), `AgentRoutingTable`, oneshot request-response helpers. 11 Rust tests all passing. Registered module in main.rs. | `npm run build` ✅, 11/11 tests ✅ |
 | | 2026-06-28 | 55 | **Wave 6.1 Routing Table Integration:** Wired `AgentRoutingTable` into `AgentOrchestrator`. spawn_agent() registers mailbox routes, terminate_agent() unregisters, end_session() clears all. Added send_agent_message(), broadcast_to_all(), route_count(), list_routes() methods. 3 new Tauri commands exposed. 9 new tests. | `npm run build` ✅, 37/37 tests ✅ |
 | | 2026-06-28 | 56 | **6.2.3 HITL Gate + 6.3.1/6.3.3 Broker:** Implemented real HITL gate approval flow in execute_command (creates gate request, awaits oneshot decision with 60s timeout). Replaced broker stub with real PSH Invoke-Command remote execution via cmd_catalog. Added async JSON command surface. | `cargo test` 34/34 ✅, `cargo test -- broker` 8/8 ✅ |
+| | 2026-06-28 | 57 | **Wave 6.3.2 mTLS Device Identity:** Added X.509 self-signed certificate generation from Ed25519 keypair (rcgen). Created `mtls.rs` with rustls ServerConfig/ClientConfig builders, AcceptAnyClientCert verifier, PEM conversion utilities, and Tauri commands. Added rustls, tokio-rustls, rcgen, pem dependencies. | `npm run build` ✅, `cargo check` ✅ |
 
 ---
 
@@ -293,7 +294,7 @@ These correspond to items in THE ROADMAP above. Presented here for quick referen
 ```
 WAVE 6.1 — Agent Foundation      [████████████] 80%  ✅ agent.rs, orchestrator, 20 tests, Ed25519 signing, PROTOCOL, ROUTING TABLE
 WAVE 6.2 — Frontend + Wrappers   [████████████] 95%  ✅ Types, commands, HITL, dashboard, Triage/RCA, args input
-WAVE 6.3 — Remote Control        [████████████] 75%  ✅ broker.rs real exec, JSON surface async, session recording, mTLS partial
+WAVE 6.3 — Remote Control        [████████████] 85%  ✅ broker.rs real exec, JSON surface async, session recording, mTLS cert+config
 WAVE 6.4 — ETW + WMI             [████████░░░░] 45%  ✅ provider consts, start_provider, native StartTraceW, frontend monitor UI
 WAVE 6.5 — Transactional Safety  [████████████] 75%  ✅ transaction.rs, 18 tests, restore point, ATOMIC EXECUTOR
 WAVE 7.1 — Simulation            [████████████] 70%  ✅ 6 scenarios
@@ -304,5 +305,5 @@ WAVE 7.1 — Simulation            [████████████] 70%  �
 
 ## 🧠 AGENT RUNTIME NOTES
 
-- Session 55 complete: `AgentRoutingTable` fully integrated into `AgentOrchestrator`. Agent spawn/terminate now registers/unregisters mailbox routes. 9 new tests cover route lifecycle, messaging, broadcast, and cleanup. 3 new Tauri commands exposed for frontend routing operations. Total orchestrator tests: 20.
-- Next session priority: Verify 6.2.3 HITL backend wiring, then proceed to 6.3.1 broker protocol enhancement per roadmap.
+- Session 57 complete: **Wave 6.3.2 mTLS Device Identity** implemented. Added X.509 self-signed certificate generation from Ed25519 keypair via rcgen. New `mtls.rs` module provides `build_server_config()` (with WebPkiClientVerifier + .allow_unauthenticated() for self-signed mode), `build_client_config()`, PEM conversion utilities. Two new Tauri commands: `mtls_export_device_cert`, `mtls_export_device_pubkey`. Dependencies added: rustls 0.23 (ring feature), tokio-rustls 0.26, rcgen 0.13 (pem feature), pem 3.0.
+- Next session priority: Wave 6.3.5 — TTL Credential Expiry & Teardown background watcher task.

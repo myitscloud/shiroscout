@@ -8,6 +8,7 @@
 // Architecture:
 //   - Private key: PKCS#8 v2 encoded, stored encrypted via DPAPI
 //   - Public key: hex-encoded, exposed via Tauri command
+//   - X.509 self-signed certificate: generated from Ed25519 keypair, stored alongside
 //   - Storage path: %APPDATA%/ShiroScout/device-key.enc
 
 use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -16,6 +17,12 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::Manager;
 
+/// Self-signed X.509 certificate data (raw DER bytes).
+pub struct SelfSignedCert {
+    pub cert_der: Vec<u8>,
+    pub cert_pem: String,
+}
+
 /// Device identity state, managed as Tauri state.
 /// Ed25519KeyPair does not implement Clone, so we store the PKCS#8 bytes
 /// and reconstruct the keypair on each operation.
@@ -23,6 +30,7 @@ pub struct DeviceIdentity {
     private_key_pkcs8: Mutex<Option<Vec<u8>>>,
     public_key_hex: Mutex<String>,
     device_id: Mutex<String>,
+    cert_pem: Mutex<Option<String>>,
 }
 
 /// Serializable device identity stored via DPAPI.
@@ -48,10 +56,14 @@ impl DeviceIdentity {
                 (pkcs8, pub_hex, did)
             }
         };
+        // Generate X.509 certificate from the loaded/generated keypair
+        let cert_val = generate_self_signed_cert(&pkcs8_bytes, &hex_decode(&public_key_hex));
+
         Self {
             private_key_pkcs8: Mutex::new(Some(pkcs8_bytes)),
             public_key_hex: Mutex::new(public_key_hex),
             device_id: Mutex::new(device_id),
+            cert_pem: Mutex::new(cert_val.map(|c| c.cert_pem)),
         }
     }
 
@@ -93,6 +105,67 @@ impl DeviceIdentity {
             Ok(crate::agent_orchestrator::hex_encode(signature.as_ref()))
         })
     }
+
+    /// Return the cached X.509 certificate in PEM format, or generate it on demand.
+    pub fn cert_pem(&self) -> Option<String> {
+        let cert_guard = self.cert_pem.lock().ok()?;
+        if let Some(pem) = cert_guard.as_ref() {
+            return Some(pem.clone());
+        }
+        // Not cached — generate from keypair
+        let pkcs8_guard = self.private_key_pkcs8.lock().ok()?;
+        let pkcs8_bytes = pkcs8_guard.as_ref()?;
+        let pub_key_hex = self.public_key_hex.lock().ok()?;
+
+        // Decode public key bytes from hex
+        let pub_key_bytes = (0..pub_key_hex.len())
+            .step_by(2)
+            .filter_map(|i| u8::from_str_radix(&pub_key_hex[i..i + 2], 16).ok())
+            .collect::<Vec<_>>();
+
+        let cert = generate_self_signed_cert(pkcs8_bytes, &pub_key_bytes)?;
+        drop(cert_guard);
+        if let Ok(mut guard) = self.cert_pem.lock() {
+            *guard = Some(cert.cert_pem.clone());
+        }
+        Some(cert.cert_pem)
+    }
+}
+
+/// Generate a self-signed X.509 certificate from an Ed25519 keypair.
+/// Returns the certificate in both DER and PEM formats.
+pub fn generate_self_signed_cert(pkcs8_bytes: &[u8], _pub_key_bytes: &[u8]) -> Option<SelfSignedCert> {
+    use rcgen::{CertificateParams, KeyPair, DistinguishedName, DnType, IsCa, BasicConstraints};
+    use rcgen::Ia5String;
+
+    // Parse the Ed25519 keypair into rcgen's format
+    let pkcs8_pem = pem::encode(&pem::Pem::new("PRIVATE KEY", pkcs8_bytes.to_vec()));
+    let key_pair = KeyPair::from_pem(&pkcs8_pem).ok()?;
+
+    // Build certificate parameters
+    let mut params = CertificateParams::default();
+    params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+
+    // Set subject to device identity fingerprint
+    let computer_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "SHIROSCOUT-DEVICE".to_string());
+    
+    let mut dn = DistinguishedName::new();
+    dn.push(DnType::CommonName, &computer_name);
+    dn.push(DnType::OrganizationName, "ShiroScout");
+    dn.push(DnType::OrganizationalUnitName, "Device Identity");
+    params.distinguished_name = dn;
+
+    // Convert to Ia5String for SAN
+    let san_name: Ia5String = computer_name.as_str().try_into().ok()?;
+    params.subject_alt_names = vec![
+        rcgen::SanType::DnsName(san_name),
+    ];
+
+    let cert = params.self_signed(&key_pair).ok()?;
+    let cert_der = cert.der().to_vec();
+    let cert_pem = cert.pem();
+
+    Some(SelfSignedCert { cert_der, cert_pem })
 }
 
 /// Get the path where the encrypted device key is stored.
@@ -151,6 +224,14 @@ fn load_device_key(path: &PathBuf) -> Result<(Vec<u8>, String, String), String> 
 /// Hex-encode bytes (mirrors the helper in agent_orchestrator.rs).
 fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+/// Decode a hex string to bytes.
+fn hex_decode(hex: &str) -> Vec<u8> {
+    (0..hex.len())
+        .step_by(2)
+        .filter_map(|i| u8::from_str_radix(&hex[i..i + 2], 16).ok())
+        .collect()
 }
 
 // ─── Tauri Commands ─────────────────────────────────────────────────────────

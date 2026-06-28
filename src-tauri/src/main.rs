@@ -64,6 +64,7 @@ mod broker;
 mod agent_protocol;
 mod transaction;
 mod ktm;
+mod mtls;
 
 use auth_commands::{auth_login, auth_logout, auth_status, auth_check};
 use agent_orchestrator::{
@@ -3310,6 +3311,9 @@ Write-Output "PS_WARMUP_OK""#;
             device_identity::device_get_identity,
             device_identity::device_get_public_key,
             device_identity::device_sign_data,
+            // mTLS Commands (Wave 6.3.2)
+            crate::mtls::mtls_export_device_cert,
+            crate::mtls::mtls_export_device_pubkey,
             // ETW Consumer Commands
             etw_consumer::etw_start_monitoring,
             etw_consumer::etw_stop_monitoring,
