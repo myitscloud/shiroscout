@@ -14,10 +14,13 @@ use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Mutex;
+use tauri::Manager;
 
 /// Device identity state, managed as Tauri state.
+/// Ed25519KeyPair does not implement Clone, so we store the PKCS#8 bytes
+/// and reconstruct the keypair on each operation.
 pub struct DeviceIdentity {
-    keypair: Mutex<Option<Ed25519KeyPair>>,
+    private_key_pkcs8: Mutex<Option<Vec<u8>>>,
     public_key_hex: Mutex<String>,
     device_id: Mutex<String>,
 }
@@ -34,23 +37,34 @@ impl DeviceIdentity {
     /// Create or load device identity. Generates a fresh keypair on first run.
     pub fn new(app_handle: &tauri::AppHandle) -> Self {
         let path = device_key_path(app_handle);
-        let (keypair, device_id) = match load_device_key(&path) {
-            Ok((kp, did)) => {
+        let (pkcs8_bytes, public_key_hex, device_id) = match load_device_key(&path) {
+            Ok((pkcs8, pub_hex, did)) => {
                 eprintln!("[device_identity] Loaded existing device key: {}", did);
-                (kp, did)
+                (pkcs8, pub_hex, did)
             }
             Err(e) => {
                 eprintln!("[device_identity] No existing key found ({}), generating...", e);
-                let (kp, did) = generate_and_store(&path);
-                (kp, did)
+                let (pkcs8, pub_hex, did) = generate_and_store(&path);
+                (pkcs8, pub_hex, did)
             }
         };
-        let public_key_hex = hex_encode(keypair.public_key().as_ref());
         Self {
-            keypair: Mutex::new(Some(keypair)),
+            private_key_pkcs8: Mutex::new(Some(pkcs8_bytes)),
             public_key_hex: Mutex::new(public_key_hex),
             device_id: Mutex::new(device_id),
         }
+    }
+
+    /// Reconstruct an Ed25519KeyPair from stored PKCS#8 bytes for a single operation.
+    fn with_keypair<F, T>(&self, f: F) -> Result<T, String>
+    where
+        F: FnOnce(&Ed25519KeyPair) -> Result<T, String>,
+    {
+        let guard = self.private_key_pkcs8.lock().map_err(|e| e.to_string())?;
+        let bytes = guard.as_ref().ok_or("Device keypair not available")?;
+        let keypair = Ed25519KeyPair::from_pkcs8(bytes)
+            .map_err(|e| format!("Failed to reconstruct device keypair: {e}"))?;
+        f(&keypair)
     }
 
     /// Return the hex-encoded Ed25519 public key.
@@ -65,20 +79,19 @@ impl DeviceIdentity {
 
     /// Return the raw PKCS#8 private key bytes for use with rustls/etc.
     pub fn private_key_pkcs8(&self) -> Vec<u8> {
-        let kp = self.keypair.lock().ok().and_then(|k| k.clone());
-        match kp {
-            Some(k) => Vec::from(k.as_ref()),
-            None => Vec::new(),
-        }
+        self.private_key_pkcs8.lock()
+            .ok()
+            .and_then(|g| g.clone())
+            .unwrap_or_default()
     }
 
     /// Sign an arbitrary byte payload with the device Ed25519 key.
     /// Returns the hex-encoded signature.
     pub fn sign_data(&self, data: &[u8]) -> Result<String, String> {
-        let kp = self.keypair.lock().map_err(|e| e.to_string())?;
-        let keypair = kp.as_ref().ok_or("Device keypair not available")?;
-        let signature = keypair.sign(data);
-        Ok(crate::agent_orchestrator::hex_encode(signature.as_ref()))
+        self.with_keypair(|keypair| {
+            let signature = keypair.sign(data);
+            Ok(crate::agent_orchestrator::hex_encode(signature.as_ref()))
+        })
     }
 }
 
@@ -90,12 +103,14 @@ fn device_key_path(app_handle: &tauri::AppHandle) -> PathBuf {
 }
 
 /// Generate a fresh Ed25519 keypair and store it encrypted via DPAPI.
-fn generate_and_store(path: &PathBuf) -> (Ed25519KeyPair, String) {
+/// Returns (pkcs8_bytes, public_key_hex, device_id).
+fn generate_and_store(path: &PathBuf) -> (Vec<u8>, String, String) {
     let rng = ring::rand::SystemRandom::new();
     let key_bytes = Ed25519KeyPair::generate_pkcs8(&rng)
         .expect("Device Ed25519 keypair generation failed");
     let keypair = Ed25519KeyPair::from_pkcs8(key_bytes.as_ref())
         .expect("Device Ed25519 keypair deserialization failed");
+    let public_key_hex = hex_encode(keypair.public_key().as_ref());
     let device_id = uuid::Uuid::new_v4().to_string();
 
     let store = DeviceIdentityStore {
@@ -113,11 +128,12 @@ fn generate_and_store(path: &PathBuf) -> (Ed25519KeyPair, String) {
     std::fs::write(path, &encrypted)
         .unwrap_or_else(|e| panic!("Failed to write device key: {e}"));
 
-    (keypair, device_id)
+    (key_bytes.as_ref().to_vec(), public_key_hex, device_id)
 }
 
 /// Load an existing device key from DPAPI-encrypted storage.
-fn load_device_key(path: &PathBuf) -> Result<(Ed25519KeyPair, String), String> {
+/// Returns (pkcs8_bytes, public_key_hex, device_id) on success.
+fn load_device_key(path: &PathBuf) -> Result<(Vec<u8>, String, String), String> {
     if !path.exists() {
         return Err("Device key file does not exist".to_string());
     }
@@ -128,7 +144,8 @@ fn load_device_key(path: &PathBuf) -> Result<(Ed25519KeyPair, String), String> {
         .map_err(|e| format!("Device identity deserialization failed: {e}"))?;
     let keypair = Ed25519KeyPair::from_pkcs8(&store.private_key_pkcs8)
         .map_err(|e| format!("Ed25519 keypair deserialization failed: {e}"))?;
-    Ok((keypair, store.device_id))
+    let public_key_hex = hex_encode(keypair.public_key().as_ref());
+    Ok((store.private_key_pkcs8, public_key_hex, store.device_id))
 }
 
 /// Hex-encode bytes (mirrors the helper in agent_orchestrator.rs).

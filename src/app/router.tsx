@@ -169,6 +169,9 @@ const KpiRoute = React.lazy(() =>
 const SessionPlaybackRoute = React.lazy(() =>
   import("@/app/routes/session-playback").then((m) => ({ default: m.Component }))
 );
+const EtwMonitorRoute = React.lazy(() =>
+  import("@/app/routes/etw-monitor").then((m) => ({ default: m.Component }))
+);
 
 function ShiroLoadingScreen() {
   return (
@@ -405,6 +408,7 @@ const routeTitles: Record<string, string> = {
   "/tools/escalation": "Triage Board",
   "/tools/agents": "Agent Orchestrator",
   "/tools/kpi": "KPI Dashboard",
+  "/tools/etw-monitor": "ETW Event Monitor",
 };
 
 // ─── Wrapper that sets page title ─────────────────────────────────────────
@@ -502,6 +506,7 @@ const createAppRouter = () =>
         route("/tools/escalation", EscalationRoute),
         route("/tools/agents", AgentsRoute),
         route("/tools/kpi", KpiRoute),
+        route("/tools/etw-monitor", EtwMonitorRoute),
 
         // ── Settings ──────────────────────────────────────
         route("/settings", SettingsRoute),

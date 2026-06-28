@@ -303,8 +303,8 @@ pub async fn broker_relay_command(
 pub async fn broker_relay_json_command(
     state: tauri::State<'_, tokio::sync::Mutex<CommandRelay>>,
     envelope: JsonCommandEnvelope,
-) -> JsonCommandResponse {
-    state.lock().await.relay_json_command(&envelope)
+) -> Result<JsonCommandResponse, String> {
+    Ok(state.lock().await.relay_json_command(&envelope))
 }
 
 #[tauri::command]

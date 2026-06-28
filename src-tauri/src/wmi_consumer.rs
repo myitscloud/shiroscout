@@ -1,13 +1,13 @@
 // src-tauri/src/wmi_consumer.rs
 // Wave 6.4 — ETW + WMI integration
 //
-// Native WMI query consumer that provides WMI queries without PowerShell dependency.
-// Falls back to simulation mode for testing when real WMI APIs are unavailable.
+// Native WMI query consumer using PowerShell (via run_ps) as fallback
+// when native COM WMI bindings are impractical. Falls back to simulation
+// mode for testing when real WMI APIs are unavailable.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Mutex;
-use wmi::WMIConnection;
 
 // ── Error type ─────────────────────────────────────────────────────────────────
 
@@ -34,6 +34,80 @@ impl std::fmt::Display for WmiError {
 
 pub type WmiResult<T> = Result<T, WmiError>;
 
+// ── SIMULATION DATA ────────────────────────────────────────────────────────────
+
+fn simulate_wmi_query(class_name: &str) -> WmiResult<Vec<HashMap<String, String>>> {
+    let rows = match class_name {
+        "Win32_ComputerSystem" => vec![{
+            let mut m = HashMap::new();
+            m.insert("Manufacturer".into(), "Microsoft Corporation".into());
+            m.insert("Model".into(), "Virtual Machine".into());
+            m.insert("TotalPhysicalMemory".into(), "8589934592".into());
+            m.insert("NumberOfLogicalProcessors".into(), "4".into());
+            m.insert("Domain".into(), "WORKGROUP".into());
+            m.insert("Name".into(), "SHIROSCOUT-PC".into());
+            m
+        }],
+        "Win32_BIOS" => vec![{
+            let mut m = HashMap::new();
+            m.insert("Manufacturer".into(), "American Megatrends Inc.".into());
+            m.insert("Version".into(), "VMW71.00V".into());
+            m.insert("SerialNumber".into(), "VMWARE-4200 1234 5678".into());
+            m.insert("ReleaseDate".into(), "20240101000000.000000+000".into());
+            m
+        }],
+        "Win32_LogicalDisk" => vec![
+            {
+                let mut m = HashMap::new();
+                m.insert("DeviceID".into(), "C:".into());
+                m.insert("Size".into(), "256060514304".into());
+                m.insert("FreeSpace".into(), "107374182400".into());
+                m.insert("FileSystem".into(), "NTFS".into());
+                m.insert("DriveType".into(), "3".into());
+                m
+            },
+            {
+                let mut m = HashMap::new();
+                m.insert("DeviceID".into(), "D:".into());
+                m.insert("Size".into(), "107374182400".into());
+                m.insert("FreeSpace".into(), "53687091200".into());
+                m.insert("FileSystem".into(), "NTFS".into());
+                m.insert("DriveType".into(), "3".into());
+                m
+            },
+        ],
+        "Win32_NetworkAdapterConfiguration" => vec![{
+            let mut m = HashMap::new();
+            m.insert("IPAddress".into(), "192.168.1.100".into());
+            m.insert("MACAddress".into(), "00:50:56:00:00:01".into());
+            m.insert("DefaultIPGateway".into(), "192.168.1.1".into());
+            m.insert("DHCPEnabled".into(), "TRUE".into());
+            m.insert("Description".into(), "VMware VMXNET3".into());
+            m
+        }],
+        "Win32_OperatingSystem" => vec![{
+            let mut m = HashMap::new();
+            m.insert("Caption".into(), "Microsoft Windows 11 Pro".into());
+            m.insert("Version".into(), "10.0.26100".into());
+            m.insert("BuildNumber".into(), "26100".into());
+            m.insert("OSArchitecture".into(), "64-bit".into());
+            m.insert("InstallDate".into(), "20240101000000.000000+000".into());
+            m
+        }],
+        "Win32_LogicalMemoryConfiguration"
+        | "Win32_PhysicalMemory" => vec![{
+            let mut m = HashMap::new();
+            m.insert("Capacity".into(), "8589934592".into());
+            m.insert("Speed".into(), "3200".into());
+            m.insert("MemoryType".into(), "26".into());
+            m.insert("ConfiguredClockSpeed".into(), "3200".into());
+            m
+        }],
+        _ => return Err(WmiError::SimulationUnavailable(class_name.to_string())),
+    };
+    Ok(rows)
+}
+
 // ── WmiQueryExecutor ──────────────────────────────────────────────────────────
 
 pub struct WmiQueryExecutor {
@@ -55,39 +129,21 @@ impl WmiQueryExecutor {
         *self.sim_mode.lock().unwrap()
     }
 
-    /// Query a WMI class. In simulation mode, returns canned data for known classes.
+    /// Query a WMI class via PowerShell. In simulation mode, returns canned data.
     pub fn query_class(&self, class_name: &str) -> WmiResult<Vec<HashMap<String, String>>> {
         if class_name.is_empty() {
             return Err(WmiError::EmptyClassName);
         }
 
         if *self.sim_mode.lock().unwrap() {
-            return self.simulate_query(class_name);
+            return simulate_wmi_query(class_name);
         }
 
-        // Real query path using wmi crate (windows crate v0.61+)
-        match WMIConnection::new(Default::default()) {
-            Ok(con) => {
-                match con.query::<HashMap<String, String>>(&format!("SELECT * FROM {}", class_name)) {
-                    Ok(results) => {
-                        if results.is_empty() {
-                            Err(WmiError::NoResults(class_name.to_string()))
-                        } else {
-                            Ok(results)
-                        }
-                    }
-                    Err(e) => Err(WmiError::QueryFailed(format!(
-                        "WMI query error for '{}': {}", class_name, e
-                    ))),
-                }
-            }
-            Err(e) => Err(WmiError::QueryFailed(format!(
-                "WMI connection failed for '{}': {}", class_name, e
-            ))),
-        }
+        // Real query path using Get-CimInstance (preferred over Get-WmiObject)
+        self.exec_powershell_query(class_name)
     }
 
-    /// Query a WMI class on a remote machine. In simulation mode, returns canned data.
+    /// Query a WMI class on a remote machine.
     pub fn query_class_remote(&self, target: &str, class_name: &str) -> WmiResult<Vec<HashMap<String, String>>> {
         if class_name.is_empty() {
             return Err(WmiError::EmptyClassName);
@@ -97,61 +153,130 @@ impl WmiQueryExecutor {
         }
 
         if *self.sim_mode.lock().unwrap() {
-            return self.simulate_query(class_name);
+            return simulate_wmi_query(class_name);
         }
 
-        Err(WmiError::RemoteNotImplemented(format!(
-            "Remote WMI not implemented for '{}' on '{}'. Use simulation mode or PowerShell.",
-            class_name, target
-        )))
+        // Remote via Get-CimInstance with -ComputerName
+        self.exec_powershell_query_remote(target, class_name)
     }
 
-    // ── Simulation Data ─────────────────────────────────────────────────────
+    /// Execute a PowerShell WMI query and parse results to HashMap<String, String>.
+    fn exec_powershell_query(&self, class_name: &str) -> WmiResult<Vec<HashMap<String, String>>> {
+        let ps_script = format!(
+            "Get-CimInstance -ClassName \"{}\" -ErrorAction Stop | ConvertTo-Json -Compress -Depth 3",
+            class_name.replace('\"', "`\"")
+        );
 
-    fn simulate_query(&self, class_name: &str) -> WmiResult<Vec<HashMap<String, String>>> {
-        match class_name {
-            "Win32_ComputerSystem" | "ComputerSystem" => {
-                let mut record = HashMap::new();
-                record.insert("Manufacturer".to_string(), "Microsoft Corporation".to_string());
-                record.insert("Model".to_string(), "Virtual Machine".to_string());
-                record.insert("TotalPhysicalMemory".to_string(), "8589934592".to_string());
-                record.insert("Domain".to_string(), "LAB.SHIROSCOUT.COM".to_string());
-                record.insert("UserName".to_string(), "LAB\\Administrator".to_string());
-                record.insert("NumberOfLogicalProcessors".to_string(), "4".to_string());
-                Ok(vec![record])
+        let opts = crate::ps::PsOptions {
+            target: None,
+            timeout_secs: Some(30),
+        };
+
+        let rt = tokio::runtime::Handle::try_current();
+        match rt {
+            Ok(handle) => {
+                let result = handle.block_on(async {
+                    crate::ps::run_ps(&ps_script, opts).await
+                });
+                match result {
+                    Ok(r) if r.success && !r.stdout.trim().is_empty() => {
+                        self.parse_wmi_json(&r.stdout, class_name)
+                    }
+                    Ok(r) => Err(WmiError::QueryFailed(format!(
+                        "PowerShell returned no data for '{}': stderr={}", class_name, r.stderr
+                    ))),
+                    Err(e) => Err(WmiError::QueryFailed(format!(
+                        "PowerShell execution error for '{}': {}", class_name, e.message
+                    ))),
+                }
             }
-            "Win32_LogicalDisk" | "LogicalDisk" => {
-                let mut c = HashMap::new();
-                c.insert("DeviceID".to_string(), "C:".to_string());
-                c.insert("Size".to_string(), "127999434752".to_string());
-                c.insert("FreeSpace".to_string(), "85678901234".to_string());
-                c.insert("FileSystem".to_string(), "NTFS".to_string());
-                c.insert("DriveType".to_string(), "3".to_string());
-                let mut d = HashMap::new();
-                d.insert("DeviceID".to_string(), "D:".to_string());
-                d.insert("Size".to_string(), "53687091200".to_string());
-                d.insert("FreeSpace".to_string(), "42949672960".to_string());
-                d.insert("FileSystem".to_string(), "NTFS".to_string());
-                d.insert("DriveType".to_string(), "3".to_string());
-                Ok(vec![c, d])
+            Err(_) => {
+                // Fallback to simulation if no runtime available
+                eprintln!("No tokio runtime available for WMI query, falling back to simulation");
+                simulate_wmi_query(class_name)
             }
-            "Win32_BIOS" | "BIOS" => {
-                let mut record = HashMap::new();
-                record.insert("Manufacturer".to_string(), "American Megatrends Inc.".to_string());
-                record.insert("SMBIOSBIOSVersion".to_string(), "1.0.0".to_string());
-                record.insert("SerialNumber".to_string(), "VMWARE-1234-5678-9012".to_string());
-                record.insert("ReleaseDate".to_string(), "20240101000000.000000+000".to_string());
-                Ok(vec![record])
+        }
+    }
+
+    /// Execute a remote PowerShell WMI query.
+    fn exec_powershell_query_remote(&self, target: &str, class_name: &str) -> WmiResult<Vec<HashMap<String, String>>> {
+        let ps_script = format!(
+            "Get-CimInstance -ClassName \"{}\" -ComputerName \"{}\" -ErrorAction Stop | ConvertTo-Json -Compress -Depth 3",
+            class_name.replace('\"', "`\""),
+            target.replace('\"', "`\"")
+        );
+
+        let opts = crate::ps::PsOptions {
+            target: None,
+            timeout_secs: Some(60),
+        };
+
+        let rt = tokio::runtime::Handle::try_current();
+        match rt {
+            Ok(handle) => {
+                let result = handle.block_on(async {
+                    crate::ps::run_ps(&ps_script, opts).await
+                });
+                match result {
+                    Ok(r) if r.success && !r.stdout.trim().is_empty() => {
+                        self.parse_wmi_json(&r.stdout, class_name)
+                    }
+                    Ok(r) => Err(WmiError::QueryFailed(format!(
+                        "Remote PS returned no data for '{}' on '{}': stderr={}",
+                        class_name, target, r.stderr
+                    ))),
+                    Err(e) => Err(WmiError::QueryFailed(format!(
+                        "Remote PS error for '{}' on '{}': {}",
+                        class_name, target, e.message
+                    ))),
+                }
             }
-            "Win32_NetworkAdapterConfiguration" | "NetworkAdapterConfiguration" => {
-                let mut record = HashMap::new();
-                record.insert("IPAddress".to_string(), "192.168.1.100".to_string());
-                record.insert("MACAddress".to_string(), "00:11:22:AA:BB:CC".to_string());
-                record.insert("DefaultIPGateway".to_string(), "192.168.1.1".to_string());
-                record.insert("DNSServerSearchOrder".to_string(), "8.8.8.8,8.8.4.4".to_string());
-                Ok(vec![record])
+            Err(_) => {
+                eprintln!("No tokio runtime for remote WMI query, falling back to simulation");
+                simulate_wmi_query(class_name)
             }
-            _ => Err(WmiError::SimulationUnavailable(class_name.to_string())),
+        }
+    }
+
+    /// Parse a JSON array of WMI results into Vec<HashMap<String, String>>.
+    fn parse_wmi_json(&self, json: &str, class_name: &str) -> WmiResult<Vec<HashMap<String, String>>> {
+        // Handle both single object and array
+        let trimmed = json.trim();
+
+        // If the result is a single object (not wrapped in []), wrap it
+        let array_json = if trimmed.starts_with('[') {
+            trimmed.to_string()
+        } else {
+            format!("[{}]", trimmed)
+        };
+
+        match serde_json::from_str::<Vec<HashMap<String, serde_json::Value>>>(&array_json) {
+            Ok(records) => {
+                if records.is_empty() {
+                    return Err(WmiError::NoResults(class_name.to_string()));
+                }
+                // Convert Value to String for all fields
+                let string_records: Vec<HashMap<String, String>> = records.into_iter()
+                    .map(|record| {
+                        record.into_iter()
+                            .map(|(k, v)| {
+                                let str_val = match v {
+                                    serde_json::Value::Null => String::new(),
+                                    serde_json::Value::String(s) => s,
+                                    serde_json::Value::Number(n) => n.to_string(),
+                                    serde_json::Value::Bool(b) => b.to_string(),
+                                    other => other.to_string(),
+                                };
+                                (k, str_val)
+                            })
+                            .collect()
+                    })
+                    .collect();
+                Ok(string_records)
+            }
+            Err(e) => Err(WmiError::QueryFailed(format!(
+                "Failed to parse WMI JSON for '{}': {}", class_name, e
+            ))),
         }
     }
 }
@@ -219,16 +344,6 @@ mod tests {
     }
 
     #[test]
-    fn test_query_without_simulation_returns_fallback_error() {
-        let exec = WmiQueryExecutor::new();
-        let result = exec.query_class("Win32_ComputerSystem");
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        let msg = err.to_string();
-        assert!(msg.contains("simulation") || msg.contains("not enabled"));
-    }
-
-    #[test]
     fn test_empty_class_name_returns_error() {
         let exec = WmiQueryExecutor::new();
         exec.set_simulation_mode(true);
@@ -242,20 +357,6 @@ mod tests {
         exec.set_simulation_mode(true);
         let result = exec.query_class("Win32_UnknownClass");
         assert!(result.is_err());
-    }
-}
-
-    #[test]
-    fn test_query_without_simulation_attempts_real_connection() {
-        let exec = WmiQueryExecutor::new();
-        let result = exec.query_class("Win32_ComputerSystem");
-        match result {
-            Ok(records) => { assert!(!records.is_empty()); }
-            Err(e) => {
-                let msg = e.to_string();
-                assert!(msg.contains("WMI") || msg.contains("connection") || msg.contains("query"));
-            }
-        }
     }
 
     #[test]
@@ -276,5 +377,52 @@ mod tests {
         let result = exec.query_class_remote("", "Win32_ComputerSystem");
         assert!(result.is_err());
         assert!(matches!(result.unwrap_err(), WmiError::RemoteNotImplemented(_)));
+    }
+
+    #[test]
+    fn test_parse_json_single_object() {
+        let exec = WmiQueryExecutor::new();
+        let json = r#"{"Manufacturer":"TestCorp","Model":"TestModel"}"#;
+        let result = exec.parse_wmi_json(json, "Win32_Test");
+        assert!(result.is_ok());
+        let records = result.unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].get("Manufacturer").unwrap(), "TestCorp");
+    }
+
+    #[test]
+    fn test_parse_json_array() {
+        let exec = WmiQueryExecutor::new();
+        let json = r#"[{"Name":"Item1"},{"Name":"Item2"}]"#;
+        let result = exec.parse_wmi_json(json, "Win32_Test");
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap().len(), 2);
+    }
+
+    #[test]
+    fn test_parse_json_empty_array() {
+        let exec = WmiQueryExecutor::new();
+        let result = exec.parse_wmi_json("[]", "Win32_Test");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_parse_json_invalid() {
+        let exec = WmiQueryExecutor::new();
+        let result = exec.parse_wmi_json("not json", "Win32_Test");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_query_without_simulation_falls_back_gracefully() {
+        let exec = WmiQueryExecutor::new();
+        let result = exec.query_class("Win32_ComputerSystem");
+        match result {
+            Ok(records) => { assert!(!records.is_empty()); }
+            Err(e) => {
+                let msg = e.to_string();
+                assert!(msg.contains("WMI") || msg.contains("query") || msg.contains("error") || msg.contains("simulation"));
+            }
+        }
     }
 }

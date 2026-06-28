@@ -7,11 +7,9 @@
 name: CI/CD
 
 on:
-  push:
-    branches: [main]
-    tags: ["v*"]
-  schedule:
-    - cron: "0 0 * * *"  # daily at midnight UTC
+  workflow_dispatch:
+
+# GitHub push and scheduled triggers are disabled to remove automatic GitHub CI execution.
 
 env:
   CARGO_TERM_COLOR: always

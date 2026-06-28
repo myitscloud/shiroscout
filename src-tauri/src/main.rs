@@ -1,5 +1,6 @@
 // src-tauri/src/main.rs
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![allow(dependency_on_unit_never_type_fallback)]
 
 mod ps;
 mod environment;
@@ -82,7 +83,7 @@ use crate::gp::{
     gp_check_gpo_errors, gp_list_logon_scripts, gp_check_domain_shares,
 };
 use crate::entra_intune::{entra_get_diagnostics, intune_sync_policy, entra_test_endpoints};
-use crate::fleet::{fleet_get_computers, fleet_add_computer, fleet_remove_computer, fleet_update_computer, fleet_scan_computer};
+use crate::fleet::{fleet_get_computers, fleet_add_computer, fleet_remove_computer, fleet_update_computer, fleet_scan_computer, fleet_get_groups, fleet_batch_command, fleet_get_summary};
 
 use tauri::Manager;
 use std::sync::Mutex;
@@ -3301,6 +3302,8 @@ Write-Output "PS_WARMUP_OK""#;
             etw_consumer::etw_start_monitoring,
             etw_consumer::etw_stop_monitoring,
             etw_consumer::etw_get_events,
+            etw_consumer::etw_start_provider,
+            etw_consumer::etw_session_status,
             // WMI Consumer Commands
             wmi_consumer::wmi_query_class,
             wmi_consumer::wmi_query_class_remote,

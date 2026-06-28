@@ -3,7 +3,7 @@ use tauri::{AppHandle, command, Manager};
 use sha2::{Sha256, Digest};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use windows::core::w;
-use windows::Win32::Foundation::{HWND, BOOL, ERROR_CANCELLED, ERROR_SUCCESS};
+use windows::Win32::Foundation::{HWND, ERROR_CANCELLED, ERROR_SUCCESS};
 use windows::Win32::Security::Credentials::{
     CredUIPromptForWindowsCredentialsW, CREDUI_INFOW, CREDUIWIN_GENERIC
 };
@@ -82,7 +82,6 @@ pub async fn prompt_windows_hello() -> Result<bool, String> {
     let mut auth_package: u32 = 0;
     let mut out_cred_buffer: *mut std::ffi::c_void = ptr::null_mut();
     let mut out_cred_size: u32 = 0;
-    let mut save: BOOL = false.into();
     
     // In Tauri, blocking UI calls in async commands run on a threadpool,
     // so this won't freeze the main app loop.
@@ -95,7 +94,7 @@ pub async fn prompt_windows_hello() -> Result<bool, String> {
             0,
             &mut out_cred_buffer,
             &mut out_cred_size,
-            Some(&mut save),
+            None,
             CREDUIWIN_GENERIC,
         )
     };

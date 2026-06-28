@@ -80,11 +80,9 @@ windows       = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_Diagnostics_Etw",
     "Win32_System_Diagnostics_Debug",
+    "Win32_System_Time",
     "Win32_System_Wmi",
 ] }
-
-# Native WMI queries (replaces PowerShell-based WMI)
-wmi           = "0.18.4"
 
 # Windows Registry access (native)
 winreg        = "0.52"

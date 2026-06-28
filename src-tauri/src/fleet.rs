@@ -3,6 +3,7 @@
 // Works seamlessly in both Real Connection and Lab Simulation Mode.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use tauri::Manager;
 use rand::Rng;
@@ -379,7 +380,7 @@ pub struct FleetGroup {
 /// Get group summary from the fleet — groups computers by their group_name field.
 #[tauri::command]
 pub async fn fleet_get_groups(app: tauri::AppHandle) -> Result<Vec<FleetGroup>, String> {
-    let computers = fleet_get_computers(app).await?;
+    let computers = fleet_get_computers(app.clone()).await?;
     let mut groups: HashMap<String, (String, usize)> = HashMap::new();
     for c in &computers {
         let group_name = c.group_name.clone().unwrap_or_else(|| "Ungrouped".to_string());
@@ -424,7 +425,7 @@ pub async fn fleet_batch_command(
 /// Get a fleet summary with counts by status and group.
 #[tauri::command]
 pub async fn fleet_get_summary(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
-    let computers = fleet_get_computers(app).await?;
+    let computers = fleet_get_computers(app.clone()).await?;
     let total = computers.len();
     let ready = computers.iter().filter(|c| c.status == "Ready").count();
     let offline = computers.iter().filter(|c| c.status == "Offline").count();

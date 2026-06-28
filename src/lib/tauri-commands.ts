@@ -2397,3 +2397,46 @@ export async function deviceGetPublicKey(): Promise<string> {
 export async function deviceSignData(data: string): Promise<string> {
   return safeInvoke<string>("device_sign_data", { data });
 }
+
+// ─── ETW Monitoring (Wave 6.4) ─────────────────────────────────────────
+
+export interface EtwEvent {
+  timestamp: number;
+  eventId: number;
+  providerName: string;
+  message: string;
+  severity: string;
+}
+
+export interface EtwSessionInfo {
+  sessionName: string;
+  active: boolean;
+  startedAt: number;
+  monitoredEventIds: number[];
+  mode: string;
+}
+
+/** Start ETW monitoring for a list of Event IDs. */
+export async function etwStartMonitoring(eventIds: number[]): Promise<string> {
+  return safeInvoke<string>("etw_start_monitoring", { eventIds });
+}
+
+/** Start ETW monitoring for a named provider (whea, security, performance). */
+export async function etwStartProvider(providerName: string): Promise<string> {
+  return safeInvoke<string>("etw_start_provider", { providerName });
+}
+
+/** Stop the active ETW monitoring session. */
+export async function etwStopMonitoring(): Promise<string> {
+  return safeInvoke<string>("etw_stop_monitoring");
+}
+
+/** Get buffered ETW events, optionally filtered to the last N seconds. */
+export async function etwGetEvents(sinceSeconds?: number): Promise<EtwEvent[]> {
+  return safeInvoke<EtwEvent[]>("etw_get_events", { sinceSeconds: sinceSeconds ?? null });
+}
+
+/** Get current ETW session status. */
+export async function etwSessionStatus(): Promise<EtwSessionInfo | null> {
+  return safeInvoke<EtwSessionInfo | null>("etw_session_status");
+}
