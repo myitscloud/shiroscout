@@ -61,6 +61,7 @@ mod device_identity;
 mod etw_consumer;
 mod wmi_consumer;
 mod broker;
+mod agent_protocol;
 mod transaction;
 mod ktm;
 

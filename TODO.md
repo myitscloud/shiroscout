@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-28 (Session 52 — cleanup pass)
+> **Last Updated:** 2026-06-28 (Session 54 — Wave 6.1.4 Agent Protocol)
 
 ---
 
@@ -22,12 +22,12 @@
 | Metric | Value |
 |--------|-------|
 | **Active Phase** | Phase 6 — Multi-Agent Orchestration |
-| **Phase 6 Completion** | ~65% |
+| **Phase 6 Completion** | ~70% |
 | **Phase 7 Completion** | ~35% |
 | **Phase 8 Completion** | ~30% (scope not fully defined) |
-| **Last Session** | Session 52 — TODO.md merge + file cleanup |
+| **Last Session** | Session 54 — Wave 6.1.4 Agent Communication Protocol |
 | **Verification Command** | `npm run build` |
-| **Rust Tests Passing** | 328/337 (9 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, vault.rs:4) |
+| **Rust Tests Passing** | 364/373 (9 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, vault.rs:4) |
 | **Frontend TypeCheck** | ✅ Clean |
 
 ---
@@ -54,13 +54,13 @@
 
 ---
 
-### ⬜ Phase 6: Multi-Agent Orchestration & Ephemeral Remote Control (~65%)
+### ⬜ Phase 6: Multi-Agent Orchestration & Ephemeral Remote Control (~70%)
 
-#### Wave 6.1 — Agent Orchestration Foundation (60%)
+#### Wave 6.1 — Agent Orchestration Foundation (70%)
 - [x] **6.1.1** Agent Registry & Lifecycle Manager (`agent_orchestrator.rs`)
 - [x] **6.1.2** Ephemeral Agent Identity Model (JIT credential minting, Ed25519 signing)
 - [x] **6.1.3** Intent Scope Definition System (`cmd_catalog.rs`)
-- [ ] **6.1.4** Agent Communication Protocol (tokio `mpsc`/`oneshot` channels)
+- [x] **6.1.4** Agent Communication Protocol (tokio `mpsc`/`oneshot` channels)
 
 #### Wave 6.2 — Two-Agent Pipeline Evolution (95%)
 - [x] **6.2.1** Refactor TriageAgent → Agent trait
@@ -209,12 +209,12 @@ These correspond to items in THE ROADMAP above. Presented here for quick referen
 
 | ID | Description | Area | Priority | Linked Roadmap Item |
 |----|-------------|------|----------|---------------------|
-| 196 | Phase 6.1: Agent orchestration foundation with Ed25519 signing | Backend | Medium | Wave 6.1 (partial) |
-| 197 | Phase 6.2: Agent dashboard UI with args input | Frontend | Medium | Wave 6.2 (partial) |
-| 198 | Phase 6.3: Remote control broker with JSON command surface | Backend | Medium | Wave 6.3 (partial) |
-| 199 | Phase 6.4: ETW/WMI native consumers | Security | Medium | Wave 6.4 |
-| 200 | Phase 6.5: Transactional safety and rollback | Backend | Medium | Wave 6.5 (partial — 6.5.3 just finished) |
-| 201 | Phase 7.1: Simulation framework and scenarios | QA | Low | Wave 7.1 / 7.2 |
+| | 196 | Phase 6.1: Agent orchestration foundation with Ed25519 signing | Backend | Medium | Wave 6.1 (partial — 6.1.4 just completed) |
+| | 197 | Phase 6.2: Agent dashboard UI with args input | Frontend | Medium | Wave 6.2 (partial) |
+| | 198 | Phase 6.3: Remote control broker with JSON command surface | Backend | Medium | Wave 6.3 (partial) |
+| | 199 | Phase 6.4: ETW/WMI native consumers | Security | Medium | Wave 6.4 |
+| | 200 | Phase 6.5: Transactional safety and rollback | Backend | Medium | Wave 6.5 (partial — 6.5.3 just finished) |
+| | 201 | Phase 7.1: Simulation framework and scenarios | QA | Low | Wave 7.1 / 7.2 |
 
 ---
 
@@ -222,13 +222,13 @@ These correspond to items in THE ROADMAP above. Presented here for quick referen
 
 | Crate | Current | Target | Purpose | Priority | Status |
 |-------|---------|--------|---------|----------|--------|
-| `windows` | 0.58 | ≥0.59, ≤0.62 | Access newer Win32 APIs (KTM, WHEA), reduce duplicate versions | High | ❌ Not done |
-| `ferrisetw` | — | latest | Real-time ETW kernel/provider tracing | High | ❌ Not done |
-| `wmi` | — | 0.18.4 | Native WMI queries (SMART, BitLocker, Defender, Reliability) | High | ❌ Not done |
-| `minidump` | — | latest | Crash dump parsing | Medium | ❌ Not done |
-| `wasmtime` | — | latest | WebAssembly sandbox for untrusted playbooks | Low (Advanced) | ❌ Not done |
-| `tonic` | — | latest | gRPC for agent↔broker communication (optional; WS fallback) | Medium | ❌ Not done |
-| `rustls` | — | latest | mTLS for device identity | High | ❌ Not done |
+| | `windows` | 0.58 | ≥0.59, ≤0.62 | Access newer Win32 APIs (KTM, WHEA), reduce duplicate versions | High | ❌ Not done |
+| | `ferrisetw` | — | latest | Real-time ETW kernel/provider tracing | High | ❌ Not done |
+| | `wmi` | — | 0.18.4 | Native WMI queries (SMART, BitLocker, Defender, Reliability) | High | ❌ Not done |
+| | `minidump` | — | latest | Crash dump parsing | Medium | ❌ Not done |
+| | `wasmtime` | — | latest | WebAssembly sandbox for untrusted playbooks | Low (Advanced) | ❌ Not done |
+| | `tonic` | — | latest | gRPC for agent↔broker communication (optional; WS fallback) | Medium | ❌ Not done |
+| | `rustls` | — | latest | mTLS for device identity | High | ❌ Not done |
 
 ---
 
@@ -236,19 +236,21 @@ These correspond to items in THE ROADMAP above. Presented here for quick referen
 
 | Session | Wave | Deliverable | Status |
 |---------|------|-------------|--------|
-| 41 | 6.1 | `agent_orchestrator.rs` — Registry, Lifecycle, Intent Scopes | ✅ Done |
-| 42 | 6.1 | Ephemeral Identity model + JIT credential minting + Agent Trait | ✅ Done |
-| 43 | 6.2 | Refactor TriageAgent → Agent trait + HITL gate | ✅ Done |
-| 44 | 6.2 | Refactor RCAAgent → Agent trait + HITL UI | ✅ Done |
-| 45–46 | 6.4 | ETW integration (`etw_consumer.rs`) + WMI crate | 🟡 Partial (ETW started) |
-| 47 | 6.4 | Crash analysis + Sysinternals sidecars | ❌ Not started |
-| 48 | 6.3 | Broker protocol + mTLS device identity | 🟡 Partial |
-| 49 | 6.3 | Headless JSON command surface + session recording | 🟡 Partial |
-| 50 | 6.3 | TTL credential expiry + teardown | ❌ Not started |
-| 51–52 | 6.5 | KTM + System Restore + Atomic execution | ✅ Done (Session 51) |
-| 53–54 | 7.1 | Simulation framework — Agent role files, mock endpoints, Ollama bridge | ❌ Not started |
-| 55 | 7.2 | Simulation scenarios — All 4 playbooks | ❌ Not started |
-| 56 | 6.6 | Wasmtime sandbox (optional) | ❌ Not started |
+| | 41 | 6.1 | `agent_orchestrator.rs` — Registry, Lifecycle, Intent Scopes | ✅ Done |
+| | 42 | 6.1 | Ephemeral Identity model + JIT credential minting + Agent Trait | ✅ Done |
+| | 43 | 6.2 | Refactor TriageAgent → Agent trait + HITL gate | ✅ Done |
+| | 44 | 6.2 | Refactor RCAAgent → Agent trait + HITL UI | ✅ Done |
+| | 45–46 | 6.4 | ETW integration (`etw_consumer.rs`) + WMI crate | 🟡 Partial (ETW started) |
+| | 47 | 6.4 | Crash analysis + Sysinternals sidecars | ❌ Not started |
+| | 48 | 6.3 | Broker protocol + mTLS device identity | 🟡 Partial |
+| | 49 | 6.3 | Headless JSON command surface + session recording | 🟡 Partial |
+| | 50 | 6.3 | TTL credential expiry + teardown | ❌ Not started |
+| | 51–52 | 6.5 | KTM + System Restore + Atomic execution | ✅ Done (Session 51) |
+| | 53–54 | 7.1 | Simulation framework — Agent role files, mock endpoints, Ollama bridge | ❌ Not started |
+| | 54 | 6.1 | Agent Communication Protocol (tokio mpsc/oneshot) — `agent_protocol.rs` | ✅ Done |
+| | 55 | 6.1 | Wire AgentProtocol routing table into orchestrator (spawn/terminate endpoints) | ❌ Not started |
+| | 56 | 7.2 | Simulation scenarios — All 4 playbooks | ❌ Not started |
+| | 57 | 6.6 | Wasmtime sandbox (optional) | ❌ Not started |
 
 ---
 
@@ -256,31 +258,28 @@ These correspond to items in THE ROADMAP above. Presented here for quick referen
 
 | Date | Session | Summary | Verification |
 |------|---------|---------|-------------|
-| 2026-06-28 | 51 | Wave 6.5.3 Atomic Command Executor — begin→execute→commit/rollback, Tauri commands, TS wrappers. Fixed 2 test assertions in `transaction.rs`. | `cargo test` 328/337 ✅, `npx tsc --noEmit` ✅ |
-| 2026-06-28 | 52 | **TODO.md merge + file cleanup:** Created unified TODO.md merging ROADMAP+FEATURES+PROGRESS. Updated `.clinerules` references. Moved 28 obsolete/reference files to Reference-Docs. | Verified dir state ✅ |
-| 2026-06-28 | 53 | **Folder cleanup pass:** Moved `-p/`, `graphify-out/`, `backups/`, `screenshots/` from root + `src-tauri/audit/`, `src-tauri/gen/` from backend to Reference-Docs. | Verified root dirs ✅ |
+| | 2026-06-28 | 51 | Wave 6.5.3 Atomic Command Executor — begin→execute→commit/rollback, Tauri commands, TS wrappers. Fixed 2 test assertions in `transaction.rs`. | `cargo test` 328/337 ✅, `npx tsc --noEmit` ✅ |
+| | 2026-06-28 | 52 | **TODO.md merge + file cleanup:** Created unified TODO.md merging ROADMAP+FEATURES+PROGRESS. Updated `.clinerules` references. Moved 28 obsolete/reference files to Reference-Docs. | Verified dir state ✅ |
+| | 2026-06-28 | 53 | **Folder cleanup pass:** Moved `-p/`, `graphify-out/`, `backups/`, `screenshots/` from root + `src-tauri/audit/`, `src-tauri/gen/` from backend to Reference-Docs. | Verified root dirs ✅ |
+| | 2026-06-28 | 54 | **Wave 6.1.4 Agent Communication Protocol:** Created `agent_protocol.rs` with `AgentMessage` enum (8 message types), `AgentMailbox`/`AgentMailboxHandle` (mpsc), `AgentRoutingTable`, oneshot request-response helpers. 11 Rust tests all passing. Registered module in main.rs. | `npm run build` ✅, 11/11 tests ✅ |
 
 ---
 
-## 📊 CUMULATIVE PHASE 6-7 PROGRESS (as of Session 51)
+## 📊 CUMULATIVE PHASE 6-7 PROGRESS (as of Session 54)
 
 ```
-WAVE 6.1 — Agent Foundation      [████████████] 60%  ✅ agent.rs, orchestrator, 17 tests, Ed25519 signing
+WAVE 6.1 — Agent Foundation      [████████████] 70%  ✅ agent.rs, orchestrator, 17 tests, Ed25519 signing, PROTOCOL
 WAVE 6.2 — Frontend + Wrappers   [████████████] 95%  ✅ Types, commands, HITL, dashboard, Triage/RCA, args input
 WAVE 6.3 — Remote Control        [████████████] 60%  ✅ broker.rs, JSON surface, mTLS device signing
 WAVE 6.4 — ETW + WMI             [████████░░░░] 45%  ✅ provider consts, start_provider, native StartTraceW, frontend monitor UI
 WAVE 6.5 — Transactional Safety  [████████████] 75%  ✅ transaction.rs, 18 tests, restore point, ATOMIC EXECUTOR
 WAVE 7.1 — Simulation            [████████████] 70%  ✅ 6 scenarios
--- Phase 6 Cross-cutting         [████████░░░░] 45%  ✅ Device identity, TTL watcher, TS baseline, BUILD FIXES, ATOMIC CMDS
+-- Phase 6 Cross-cutting         [████████░░░░] 50%  ✅ Device identity, TTL watcher, TS baseline, BUILD FIXES, ATOMIC CMDS, PROTOCOL
 ```
 
 ---
 
 ## 🧠 AGENT RUNTIME NOTES
 
-<!-- Cline: Use this section to leave short, 1-sentence handoffs for yourself between loops. Wipe old notes to save tokens. -->
-- Session 52 complete: TODO.md is now the single truth source. ROADMAP.md and PROGRESS.md moved to Reference-Docs.
-- 28 files cleaned from shiroscout root to Reference-Docs.
-- Session 53: 6 folders moved (backups, screenshots, -p, graphify-out, src-tauri/audit, src-tauri/gen).
-- shiroscout root now contains only 15 essential directories.
-- Next session priority per roadmap order: Session 48 (Wave 6.3 — Broker protocol + mTLS device identity).
+- Session 54 complete: `agent_protocol.rs` implements Wave 6.1.4 — typing for 8 message variants, mpsc mailbox per agent, routing table for orchestrator, oneshot request-response. 11 tests cover send/receive, routing, broadcast, try_send overflow, message display, correlation IDs.
+- Next session priority: Wire the `AgentRoutingTable` into `AgentOrchestrator` so agent spawn/terminate registers/unregisters routes, then proceed to 6.2.3 HITL verification or 6.3.1 broker protocol enhancement per roadmap.
