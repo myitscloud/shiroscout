@@ -12,6 +12,7 @@
 use crate::agent::*;
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -41,6 +42,8 @@ pub struct AgentOrchestrator {
     signing_key: Mutex<Option<Ed25519KeyPair>>,
     /// Cached public key bytes (32 bytes, hex-encoded) for fast retrieval.
     public_key_hex: Mutex<String>,
+    /// Flag to control the background TTL expiry watcher.
+    ttl_watcher_active: AtomicBool,
 }
 
 impl AgentOrchestrator {
@@ -56,6 +59,7 @@ impl AgentOrchestrator {
             audit_trail: Mutex::new(Vec::new()),
             signing_key: Mutex::new(Some(signing_key)),
             public_key_hex: Mutex::new(public_key_hex),
+            ttl_watcher_active: AtomicBool::new(false),
         }
     }
 
@@ -96,6 +100,21 @@ impl AgentOrchestrator {
         }
         agents.clear();
         *self.session_id.lock().unwrap() = String::new();
+        // Zeroize the signing key — no more credentials can be minted
+        *self.signing_key.lock().unwrap() = None;
+        *self.public_key_hex.lock().unwrap() = String::new();
+    }
+
+    /// Mark the TTL expiry watcher as active.
+    /// The actual background reaper runs independently (spawned from main.rs setup).
+    /// Expired agents are also reclaimed on every `orchestrator_status` query.
+    pub fn spawn_ttl_watcher(&self, _interval_secs: u64) {
+        self.ttl_watcher_active.store(true, Ordering::Release);
+    }
+
+    /// Returns true if the TTL watcher has been activated.
+    pub fn is_ttl_watcher_active(&self) -> bool {
+        self.ttl_watcher_active.load(Ordering::Acquire)
     }
 
     pub fn set_simulation_mode(&self, enabled: bool) {
