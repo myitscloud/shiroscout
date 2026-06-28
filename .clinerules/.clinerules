@@ -4,9 +4,9 @@ ShiroScout Core Engineering Directives
 Read AGENTS.md at the project root before commencing any task to identify your operational boundaries. This file establishes the absolute, non-negotiable laws for all agentic operations within this repository.
 
 1. Session Protocol and Memory Compaction
-Initialization: Upon starting a session, you must read FEATURES.json and the last 30 lines of PROGRESS.md.
+Initialization: Alias Name: Start Task Ritual. Upon starting a session, you must read FEATURES.json and the last 30 lines of PROGRESS.md. Read the ROADMAP.md file and list partially completed items, not started items, and recommend  the next 5 items to to begin work on.
 
-Termination: At the conclusion of a task, you MUST update PROGRESS.md with a concise summary of the changes, utilizing a Markdown table to list modified files.
+Termination: Alias Name: End Task Ritual. At the conclusion of a task, you MUST update PROGRESS.md with a concise summary of the changes, utilizing a Markdown table to list modified files.
 
 Compaction: Do not append endlessly. If PROGRESS.md exceeds 300 lines, trigger a memory compaction routine to summarize older sessions into MEMORY.md.
 

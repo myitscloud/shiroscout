@@ -4,12 +4,73 @@
 // Wave 6.3 — Provides a CommandRelay that forwards commands to remote targets,
 // tracks relay status per session, supports simulation mode for testing,
 // and enforces rate limits using the shared rate limiter.
+//
+// Wave 6.3.3 — Headless JSON Command Surface: accepts versioned JSON command
+// envelopes, validates against the command catalog, and returns typed responses.
 
 use crate::agent::CommandResult;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+// ─── JSON Command Protocol (v1) ─────────────────────────────────────────────
+//
+// The headless JSON command surface allows remote agents to send structured
+// commands without raw PowerShell strings. Every command is:
+// 1. Versioned (protocol version field)
+// 2. Typed (JSON envelope with validated command_id)
+// 3. Scoped (validated against the agent's intent scope)
+// 4. Audited (response includes execution metadata)
+
+/// Protocol version identifier for JSON command envelopes.
+pub const JSON_PROTOCOL_VERSION: &str = "1.0";
+
+/// Incoming JSON command envelope.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JsonCommandEnvelope {
+    /// Protocol version (e.g. "1.0"). Must match JSON_PROTOCOL_VERSION.
+    pub version: String,
+    /// Unique command identifier — must match a registered cmd_catalog entry.
+    pub command_id: String,
+    /// Optional target hostname for remote execution.
+    #[serde(default)]
+    pub target: String,
+    /// Command arguments as key-value pairs.
+    #[serde(default)]
+    pub args: HashMap<String, String>,
+    /// Optional agent/session identifier for audit trail.
+    #[serde(default)]
+    pub agent_id: String,
+    /// Client-generated request ID for idempotency tracing.
+    #[serde(default)]
+    pub request_id: String,
+}
+
+/// Outgoing JSON command response — typed, structured result.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JsonCommandResponse {
+    /// Protocol version echoing the request.
+    pub version: String,
+    /// Echoed command identifier.
+    pub command_id: String,
+    /// Execution status: "success", "error", "rejected"
+    pub status: String,
+    /// Human-readable output from the command.
+    pub output: String,
+    /// Detailed error message if status is "error" or "rejected".
+    #[serde(default)]
+    pub error: String,
+    /// Execution duration in milliseconds.
+    pub duration_ms: u64,
+    /// Exit code (0 = success, non-zero = failure, -1 = rejected).
+    pub exit_code: i32,
+    /// Echoed request ID for tracing.
+    #[serde(default)]
+    pub request_id: String,
+}
 
 // ─── Relay Status ───────────────────────────────────────────────────────────
 
@@ -65,6 +126,81 @@ impl CommandRelay {
 
     pub fn is_simulation_mode(&self) -> bool {
         *self.sim_mode.lock().unwrap()
+    }
+
+    /// Validate an incoming JSON command envelope against the protocol version
+    /// and the registered command catalog. Returns Ok(()) on success.
+    pub fn validate_envelope(envelope: &JsonCommandEnvelope) -> Result<(), String> {
+        if envelope.version != JSON_PROTOCOL_VERSION {
+            return Err(format!(
+                "Unsupported protocol version '{}'. Expected '{}'",
+                envelope.version, JSON_PROTOCOL_VERSION
+            ));
+        }
+        if envelope.command_id.is_empty() {
+            return Err("Command ID cannot be empty".to_string());
+        }
+        // Validate against the command catalog
+        crate::cmd_catalog::find_command(&envelope.command_id)
+            .ok_or_else(|| format!("Unknown command: '{}'", envelope.command_id))?;
+        Ok(())
+    }
+
+    /// Execute a command via the headless JSON command surface.
+    /// Validates the envelope, dispatches to the relay, and returns a typed response.
+    pub fn relay_json_command(
+        &self,
+        envelope: &JsonCommandEnvelope,
+    ) -> JsonCommandResponse {
+        let start = SystemTime::now();
+
+        // Step 1: Validate the envelope
+        if let Err(e) = Self::validate_envelope(envelope) {
+            return JsonCommandResponse {
+                version: JSON_PROTOCOL_VERSION.to_string(),
+                command_id: envelope.command_id.clone(),
+                status: "rejected".to_string(),
+                output: String::new(),
+                error: e,
+                duration_ms: 0,
+                exit_code: -1,
+                request_id: envelope.request_id.clone(),
+            };
+        }
+
+        // Step 2: Dispatch through relay_command for tracking
+        let cmd_result = self.relay_command(
+            &envelope.agent_id,
+            &envelope.target,
+            &envelope.command_id,
+            &envelope.args,
+        );
+
+        let elapsed = SystemTime::now()
+            .duration_since(start).unwrap_or_default().as_millis() as u64;
+
+        match cmd_result {
+            Ok(result) => JsonCommandResponse {
+                version: JSON_PROTOCOL_VERSION.to_string(),
+                command_id: result.command_id,
+                status: if result.success { "success".to_string() } else { "error".to_string() },
+                output: result.output,
+                error: result.error.unwrap_or_default(),
+                duration_ms: elapsed,
+                exit_code: if result.success { 0 } else { 1 },
+                request_id: envelope.request_id.clone(),
+            },
+            Err(e) => JsonCommandResponse {
+                version: JSON_PROTOCOL_VERSION.to_string(),
+                command_id: envelope.command_id.clone(),
+                status: "error".to_string(),
+                output: String::new(),
+                error: e,
+                duration_ms: elapsed,
+                exit_code: 1,
+                request_id: envelope.request_id.clone(),
+            },
+        }
     }
 
     /// Relay a command to a remote target agent.
@@ -158,6 +294,17 @@ pub async fn broker_relay_command(
     args: HashMap<String, String>,
 ) -> Result<CommandResult, String> {
     state.lock().await.relay_command(&agent_id, &target, &command_id, &args)
+}
+
+/// Headless JSON command surface — accepts a versioned JSON envelope,
+/// validates it, executes the command, and returns a typed response.
+/// This is the primary entry point for remote agents and automation scripts.
+#[tauri::command]
+pub async fn broker_relay_json_command(
+    state: tauri::State<'_, tokio::sync::Mutex<CommandRelay>>,
+    envelope: JsonCommandEnvelope,
+) -> JsonCommandResponse {
+    state.lock().await.relay_json_command(&envelope)
 }
 
 #[tauri::command]

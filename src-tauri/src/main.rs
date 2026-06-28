@@ -3303,6 +3303,7 @@ Write-Output "PS_WARMUP_OK""#;
             wmi_consumer::wmi_set_simulation,
             // Broker Commands
             broker::broker_relay_command,
+            broker::broker_relay_json_command,
             broker::broker_relay_status,
             broker::broker_set_simulation,
             broker::broker_clear_relays,

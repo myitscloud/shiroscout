@@ -2312,6 +2312,35 @@ export async function orchestratorGetPublicKey(): Promise<string> {
   return safeInvoke<string>("orchestrator_get_public_key");
 }
 
+// ─── JSON Command Surface (Wave 6.3.3) ──────────────────────────────────────
+
+export interface JsonCommandEnvelope {
+  version: string;
+  commandId: string;
+  target: string;
+  args: Record<string, string>;
+  agentId: string;
+  requestId: string;
+}
+
+export interface JsonCommandResponse {
+  version: string;
+  commandId: string;
+  status: "success" | "error" | "rejected";
+  output: string;
+  error: string;
+  durationMs: number;
+  exitCode: number;
+  requestId: string;
+}
+
+/** Send a versioned JSON command envelope to the headless command surface. */
+export async function brokerRelayJsonCommand(
+  envelope: JsonCommandEnvelope
+): Promise<JsonCommandResponse> {
+  return safeInvoke<JsonCommandResponse>("broker_relay_json_command", { envelope });
+}
+
 // ─── Device Identity Commands ───────────────────────────────────────────────
 
 export interface DeviceIdentityInfo {
