@@ -102,6 +102,15 @@
 - [ ] **6.7.9 Frontend UI — Diagnostic Bundle Viewer:** Display ranked findings, token budget usage, dropped-by-baseline summary
 - [ ] **6.7.10 Frontend UI — Collector Controls:** Lookback hours, focus time, baseline selection, trigger collection/unified bundle output
 
+#### Wave 6.8 — Shiro Horizon Theme (0%) [NEW]
+- [ ] **6.8.1 Theme Definition File:** `src/config/theme-horizon.ts` with `#659900` (leaf green), `#006699` (teal), `#990066` (magenta), `#483D8B` (dark slate blue) ✅ *file created*
+- [ ] **6.8.2 Glassmorphism CSS:** `backdrop-filter: blur()` on Paper, Card, Drawer, AppBar — frosted glass effect ✅ *file created*
+- [ ] **6.8.3 Micro-interactions:** scale(0.97) on button click, hover glow shadows ✅ *file created*
+- [ ] **6.8.4 Theme Toggle Integration:** Wire Shiro Horizon into `ThemeModeProvider` as a selectable option
+- [ ] **6.8.5 Component Audit:** Verify all MUI components render correctly with glassmorphism backgrounds + green accents
+- [ ] **6.8.6 Color Accessibility Check:** Verify WCAG contrast ratios on text/background combos
+- [ ] **6.8.7 npm run build:** Verify build passes with new theme
+
 ---
 
 ### ⬜ Phase 7: Single-Machine Simulation & Testing Layer (~35%)
