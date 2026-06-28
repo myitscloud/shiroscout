@@ -10,6 +10,8 @@
 // - Supports simulation mode for testing
 
 use crate::agent::*;
+use ring::rand::SystemRandom;
+use ring::signature::{Ed25519KeyPair, KeyPair};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -26,6 +28,7 @@ struct PendingGate {
 // ─── Orchestrator ───────────────────────────────────────────────────────────
 
 /// Thread-safe agent orchestrator. Manages the full agent lifecycle.
+/// Holds an Ed25519 keypair for signing JIT agent credentials (ephemeral identity).
 pub struct AgentOrchestrator {
     agents: Mutex<HashMap<String, Box<dyn Agent + Send>>>,
     pending_gates: Mutex<Vec<PendingGate>>,
@@ -33,10 +36,17 @@ pub struct AgentOrchestrator {
     sim_mode: Mutex<bool>,
     total_commands: AtomicU64,
     audit_trail: Mutex<Vec<AuditEntry>>,
+    /// Ed25519 keypair for signing JIT credentials — generated once at orchestrator creation.
+    /// The public key is exposed via `orchestrator_public_key()` for external verification.
+    signing_key: Mutex<Option<Ed25519KeyPair>>,
+    /// Cached public key bytes (32 bytes, hex-encoded) for fast retrieval.
+    public_key_hex: Mutex<String>,
 }
 
 impl AgentOrchestrator {
     pub fn new() -> Self {
+        // Generate ephemeral Ed25519 keypair for JIT credential signing
+        let (signing_key, public_key_hex) = Self::generate_keypair();
         Self {
             agents: Mutex::new(HashMap::new()),
             pending_gates: Mutex::new(Vec::new()),
@@ -44,7 +54,33 @@ impl AgentOrchestrator {
             sim_mode: Mutex::new(false),
             total_commands: AtomicU64::new(0),
             audit_trail: Mutex::new(Vec::new()),
+            signing_key: Mutex::new(Some(signing_key)),
+            public_key_hex: Mutex::new(public_key_hex),
         }
+    }
+
+    /// Generate a fresh Ed25519 keypair. Returns (keypair, hex-encoded public key).
+    fn generate_keypair() -> (Ed25519KeyPair, String) {
+        let rng = ring::rand::SystemRandom::new();
+        let key_bytes = Ed25519KeyPair::generate_pkcs8(&rng)
+            .expect("Ed25519 keypair generation failed");
+        let keypair = Ed25519KeyPair::from_pkcs8(key_bytes.as_ref())
+            .expect("Ed25519 keypair deserialization failed");
+        let public_key_hex = hex_encode(keypair.public_key().as_ref());
+        (keypair, public_key_hex)
+    }
+
+    /// Sign a credential payload and return the hex-encoded signature.
+    fn sign_credential_payload(&self, payload: &str) -> Result<String, String> {
+        let key_lock = self.signing_key.lock().map_err(|e| e.to_string())?;
+        let keypair = key_lock.as_ref().ok_or("No signing key available")?;
+        let signature = keypair.sign(payload.as_bytes());
+        Ok(hex_encode(signature.as_ref()))
+    }
+
+    /// Return the orchestrator's Ed25519 public key (hex-encoded) for external verification.
+    pub fn orchestrator_public_key(&self) -> String {
+        self.public_key_hex.lock().map(|k| k.clone()).unwrap_or_default()
     }
 
     pub fn start_session(&self) -> String {
@@ -84,14 +120,23 @@ impl AgentOrchestrator {
         let agent_id = AgentId::new();
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let nonce = uuid::Uuid::new_v4().to_string();
+
+        // Build a canonical credential payload for Ed25519 signing
+        let payload = format!(
+            "agent_id={}&session_id={}&scope={}&issued_at={}&ttl={}&nonce={}",
+            agent_id, session, scope.name, now, ttl_seconds, nonce
+        );
+        let signature = self.sign_credential_payload(&payload).ok();
+
         let credentials = AgentCredentials {
             agent_id: agent_id.clone(),
             session_id: session.clone(),
             intent_scope: scope,
             issued_at: now,
             ttl_seconds,
-            nonce: uuid::Uuid::new_v4().to_string(),
-            orchestrator_signature: None,
+            nonce,
+            orchestrator_signature: signature,
         };
         let id_str = agent_id.to_string();
         let mut agents = self.agents.lock().unwrap();
@@ -468,6 +513,7 @@ pub async fn orchestrator_status(
         "simulationMode": orch.is_simulation_mode(),
         "reclaimedAgents": reclaimed,
         "auditEntryCount": orch.get_audit_trail().len(),
+        "publicKey": orch.orchestrator_public_key(),
     }))
 }
 
@@ -478,6 +524,22 @@ pub async fn orchestrator_set_simulation(
 ) -> Result<(), String> {
     state.lock().await.set_simulation_mode(enabled);
     Ok(())
+}
+
+/// Return the orchestrator's Ed25519 public key (hex-encoded) for
+/// external verification of JIT agent credential signatures.
+#[tauri::command]
+pub async fn orchestrator_get_public_key(
+    state: tauri::State<'_, tokio::sync::Mutex<AgentOrchestrator>>,
+) -> Result<String, String> {
+    Ok(state.lock().await.orchestrator_public_key())
+}
+
+// ─── hex_encode helper ──────────────────────────────────────────────────────
+
+/// Encode bytes as a lowercase hex string (no external hex crate dependency).
+pub(crate) fn hex_encode(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{:02x}", b)).collect()
 }
 
 // ─── Tests ─────────────────────────────────────────────────────────────────

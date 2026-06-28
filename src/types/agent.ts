@@ -108,6 +108,8 @@ export interface OrchestratorStatus {
   simulationMode: boolean;
   reclaimedAgents: number;
   auditEntryCount: number;
+  /** Ed25519 public key (hex-encoded) for verifying JIT credential signatures */
+  publicKey: string;
 }
 
 // ─── Simulation Config ─────────────────────────────────────────────────────

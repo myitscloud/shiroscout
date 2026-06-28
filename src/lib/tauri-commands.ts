@@ -2306,3 +2306,8 @@ export async function orchestratorSetSimulation(
 ): Promise<void> {
   return safeInvoke<void>("orchestrator_set_simulation", { enabled });
 }
+
+/** Get orchestrator Ed25519 public key (hex-encoded) for JIT credential verification. */
+export async function orchestratorGetPublicKey(): Promise<string> {
+  return safeInvoke<string>("orchestrator_get_public_key");
+}

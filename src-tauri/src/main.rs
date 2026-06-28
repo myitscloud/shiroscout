@@ -65,7 +65,7 @@ use auth_commands::{auth_login, auth_logout, auth_status, auth_check};
 use agent_orchestrator::{
     orchestrator_start_session, orchestrator_end_session, orchestrator_spawn_agent,
     orchestrator_terminate_agent, orchestrator_execute_command, orchestrator_list_agents,
-    orchestrator_status, orchestrator_set_simulation,
+    orchestrator_status, orchestrator_set_simulation, orchestrator_get_public_key,
 };
 use ps::{PsOptions, PsResult};
 use cmd_catalog::{CommandCategory, find_command};
@@ -3284,6 +3284,7 @@ Write-Output "PS_WARMUP_OK""#;
             orchestrator_list_agents,
             orchestrator_status,
             orchestrator_set_simulation,
+            orchestrator_get_public_key,
             // ETW Consumer Commands
             etw_consumer::etw_start_monitoring,
             etw_consumer::etw_stop_monitoring,
