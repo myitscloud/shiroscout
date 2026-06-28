@@ -47,6 +47,31 @@ WAVE 7.1 — Simulation            [████████████] 70%  �
 | `9a89ca0` | Session 47 Items 1-2: Wave 6.3 mTLS device signing + Wave 6.4 real ETW providers |
 | `a4670b0` | Session 47 Items 3-5: Wave 6.5 tx tests (7 new), Wave 7.1 sim scenarios, FEATURES re-audit |
 
+## Session 2026-06-27 (Session 48) — Fleet View UI + WMI Shield Tests + Desktop Health Fix
+
+### Summary
+Completed 3 priority items: WMI shield tests (4 new tests for real `wmi` crate connection path, multi-class simulation, empty class guard, remote empty target guard), Desktop Health Unknown fix (`RawFinding` switched to `serde_json::Value` for `current_value`/`recommended_value` to prevent silent serde failures from integer/null PS values), and built Fleet View UI (summary stats cards with ready/offline/denied counts, Run Command dialog wired to `fleetBatchCommand`, StatCard component with ThemeTokens typing).
+
+### Verification Results
+| Step | Result |
+|------|--------|
+| `npm run typecheck` | ✅ **CLEAN** — 0 errors |
+| `npx vite build` | ✅ **PASSED** |
+
+### Git Commits
+```
+6cefd51  Wave 2.5: Desktop Health Unknown fix
+cd01a95  Wave 6.4: WMI shield tests (4 new)
+293de4c  Fleet View UI: stats cards, Run Command dialog, group filter
+```
+
+### Cumulative Progress
+```
+WAVE 6.4 — ETW + WMI             [████████████] 60%  ✅ wmi crate, real queries, shield tests
+WAVE 2.5 — Desktop Health        [████████████] 80%  ✅ Unknown fix, serde_json::Value
+WAVE 8 — Fleet View UI           [████████████] 70%  ✅ stats cards, batch cmd dialog, grouping
+```
+
 ## Session 2026-06-27 (Session 46) — All 6 Priority Items Complete: TS Errors + Ed25519 Identity + Dashboard Args + Device Identity + JSON Surface + TTL Expiry
 
 ### Summary
@@ -99,7 +124,8 @@ WAVE 7.1 — Simulation            [████████░░░░] 50%  �
 | `45a1075` | Session 46 Item 5: Headless JSON command surface - versioned envelope protocol, catalog validation, typed response |
 | `747132f` | Session 46 Item 6: TTL credential expiry - zeroize signing key on end_session, background watcher flag, reclaim_expired on status queries |
 
-### Next Priorities (Session 48)
-1. **Wave 6.4 — WMI shield tests** — End-to-end v0.61+ WMI query verification
-2. **Wave 2.5 — Desktop Health batch fix** — Resolve remaining "Unknown" results
-3. **Frontend: Fleet View UI** — Build a FleetViewPanel with group filtering and batch commands
+### Next Priorities (Session 49)
+1. **🚦 Verify `cargo check`** — Run native `cargo check` in `src-tauri/` to confirm `windows` v0.61 + `wmi` crate upgrade compiles (times out in tool; needs local terminal run)
+2. **📡 Real ETW trace sessions** — Implement `StartTraceW`/`OpenTraceW`/`ProcessTraceW` for real WHEA/Security/Performance monitoring
+3. **🔧 Real KTM transaction rollback** — Move beyond simulation mode to actual Kernel Transaction Manager API integration
+4. **📄 Documentation refresh** — Update ROADMAP.md with current Phase 6-8 progress

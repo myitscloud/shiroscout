@@ -7,3 +7,9 @@ The full directory path is: ' C:\Powershell-React-Material-Dashboard\shiroscout\
 * **Frontend:** All frontend dependencies, Node commands, and configuration files remain at the workspace root.
 
 ## Common Commands
+- `npm run typecheck` — TypeScript type checking
+- `npm run test` — Run Vitest frontend tests
+- `npm run build` — Full production build (tsc + vite)
+- `cd src-tauri && cargo check` — Rust compilation check
+- `cd src-tauri && cargo test` — Run Rust unit tests
+- `cd src-tauri && cargo build` — Full Tauri build

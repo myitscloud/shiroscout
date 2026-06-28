@@ -1,12 +1,27 @@
 name: shiroscout-universal-rules
 description: Immutable architectural laws and session protocols for the ShiroScout multi-agent swarm.
 ShiroScout Core Engineering Directives
+
 Read AGENTS.md at the project root before commencing any task to identify your operational boundaries. This file establishes the absolute, non-negotiable laws for all agentic operations within this repository.
 
-1. Session Protocol and Memory Compaction
-Initialization: Upon starting a session, you must read FEATURES.json and the last 30 lines of PROGRESS.md.
 
-Termination: At the conclusion of a task, you MUST update PROGRESS.md with a concise summary of the changes, utilizing a Markdown table to list modified files.
+1. Session Protocol and Memory Compaction
+Initialization: Alias Name: Start Task Ritual. Upon starting a session, you must read ROADMAP.md, FEATURES.json and the last 30 lines of PROGRESS.md.Do not stop for user confirmation unless a fatal, unresolvable compilation error occurs.You are an autonomous pipeline executing a multi-phase build. If a task succeeds, immediately update the tracking file and proceed to the next item.Read ROADMAP.md. Implement the first unchecked item. Run tests. If tests pass, check the box, commit the code with a clear message, and immediately read the file again to start the next item.
+Implement the full working component. This means the frontend, backend, and all other files, updates, wiring, etc..to have that project part complete. If you need to skip a section of work write a clear message why and move on to next unchecked item.
+
+A task is only complete when npm run build exits with code 0. If it fails, you have 3 attempts to auto-fix it before alerting me.
+
+Termination: Alias Name: End Task Ritual. At the conclusion of a task, you MUST update PROGRESS.md with a concise summary of the changes, utilizing a Markdown table to list modified files.
+At 40% or greater context window finish your current work and then begin an "End Task Ritual".
+immediately begin an Initialization: Alias Name: Start Task Ritual and go to that section of .clinerules file to read instructions and continue.
+
+# Token Optimization Rules
+- Never read whole files if you only need a specific function. Use the `grep` or search tool first.
+- When generating code, output ONLY the changed lines or specific functions. Never rewrite a whole 500-line file just to fix 3 lines.
+- Do not output polite conversational filler, explanations, or greeting text. Go straight to tool execution.
+- If you need context from a file, extract its structural outline (function names and types) rather than full implementation details.
+
+Agents/Sub-Agents: You are the OPERATOR Agent and the workload is not to be taken on only by you. You are to call on Multiple Agent Assistence for as many item tasks are needed to complete work. Make use of them for all required item tasks. Call on them for work in thier designated roles, expertise, reporting, analysis or other related roles expertise.
 
 Compaction: Do not append endlessly. If PROGRESS.md exceeds 300 lines, trigger a memory compaction routine to summarize older sessions into MEMORY.md.
 
