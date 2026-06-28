@@ -55,6 +55,11 @@ const PRESET_META: PresetMeta[] = [
     label: "Tokyo Night",
     colors: ["#1a1b26", "#24283b", "#2f3347", "#7aa2f7"],
   },
+  {
+    name: "horizon",
+    label: "Shiro Horizon",
+    colors: ["#1a1a2e", "#232544", "#659900", "#990066"],
+  },
 ];
 
 // ─── Color section config ───────────────────────────────────────

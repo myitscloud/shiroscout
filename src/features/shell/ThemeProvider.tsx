@@ -22,6 +22,7 @@ import { applyTokensAsCssVars, bumpThemeVersion, DARK } from "./theme";
 import {
   DRACULA,
   GITHUB_DARK,
+  HORIZON,
   LIGHT,
   NORD,
   SOLARIZED_DARK,
@@ -36,7 +37,8 @@ export type ThemePresetName =
   | "nord"
   | "dracula"
   | "solarized-dark"
-  | "tokyo-night";
+  | "tokyo-night"
+  | "horizon";
 
 export interface ThemeContextValue {
   /** Apply specific overrides on top of current tokens */
@@ -66,6 +68,7 @@ const PRESETS: Record<ThemePresetName, ThemeTokens> = {
   dracula: DRACULA,
   "solarized-dark": SOLARIZED_DARK,
   "tokyo-night": TOKYO_NIGHT,
+  horizon: HORIZON,
 };
 
 // ─── Diff helper: returns only keys that differ from DARK ────────

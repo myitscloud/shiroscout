@@ -173,6 +173,41 @@ export const SOLARIZED_DARK: ThemeTokens = {
   badgePurple: "#d33682",
 };
 
+// ─── Shiro Horizon (leaf green + magenta) ─────────────────────
+export const HORIZON: ThemeTokens = {
+  ...DARK,
+  bgBase: "#1a1a2e",
+  bgSurface: "#232544",
+  bgRaised: "#2d2f5a",
+  bgHover: "#353871",
+  bgActive: "#3d4182",
+  border: "#3d4182",
+  borderSubtle: "#353871",
+  textPrimary: "#e8e8f0",
+  textSecondary: "#b0b0c8",
+  textMuted: "#7a7a9a",
+  accentBlue: "#659900",
+  accentBlueBg: "#1a2e00",
+  accentBlueBorder: "#2d4f00",
+  ledGreen: "#659900",
+  ledGreenGlow: "rgba(101,153,0,0.45)",
+  ledYellow: "#D4A017",
+  ledYellowGlow: "rgba(212,160,23,0.45)",
+  ledRed: "#990066",
+  ledRedGlow: "rgba(153,0,102,0.45)",
+  ledGrey: "#5a5a7a",
+  badgeOkBg: "#1a2e00",
+  badgeOk: "#659900",
+  badgeWarnBg: "#2d2000",
+  badgeWarn: "#D4A017",
+  badgeErrBg: "#2d0020",
+  badgeErr: "#990066",
+  badgeInfoBg: "#003366",
+  badgeInfo: "#006699",
+  badgePurpleBg: "#1a0033",
+  badgePurple: "#9900cc",
+};
+
 // ─── Tokyo Night ────────────────────────────────────────────────
 export const TOKYO_NIGHT: ThemeTokens = {
   ...DARK,
