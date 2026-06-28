@@ -85,6 +85,8 @@ export function AgentDashboard(): JSX.Element {
   const [gateOpen, setGateOpen] = useState(false);
   // Per-agent selected command
   const [selectedCommands, setSelectedCommands] = useState<Record<string, string>>({});
+  // Per-agent command arguments (stored as JSON-serializable key-value pairs)
+  const [commandArgs, setCommandArgs] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
     try {
@@ -103,8 +105,25 @@ export function AgentDashboard(): JSX.Element {
   const execute = async (agentId: string, commandId: string) => {
     setExecutingAgents(prev => ({ ...prev, [agentId]: true }));
     setCmdResult(null);
+    // Parse per-agent command args from the stored JSON string
+    let args: Record<string, string> = {};
     try {
-      setCmdResult(await orchestratorExecuteCommand(agentId, commandId, {}));
+      const raw = commandArgs[agentId] || '';
+      if (raw.trim()) {
+        // Support both JSON objects and simple key=value pairs
+        if (raw.trim().startsWith('{')) {
+          args = JSON.parse(raw);
+        } else {
+          // Parse "key=value, key2=value2" format
+          raw.split(',').forEach(pair => {
+            const [k, ...v] = pair.split('=').map(s => s.trim());
+            if (k) args[k] = v.join('=');
+          });
+        }
+      }
+    } catch { /* ignore parse errors — execute with empty args */ }
+    try {
+      setCmdResult(await orchestratorExecuteCommand(agentId, commandId, args));
     } catch (err) {
       const msg = String(err);
       if (msg.includes("requires HITL gate")) {
@@ -199,6 +218,13 @@ export function AgentDashboard(): JSX.Element {
                         ))}
                       </Select>
                     )}
+                    {/* Command args input */}
+                    <Box component="input"
+                      placeholder="args (key=val)"
+                      value={commandArgs[a.agentId] ?? ''}
+                      onChange={(e) => setCommandArgs(prev => ({ ...prev, [a.agentId]: e.target.value }))}
+                      sx={{ width: 110, fontSize: 11, fontFamily: 'monospace', border: '1px solid', borderColor: 'divider', borderRadius: 1, px: 0.8, py: 0.3, bgcolor: 'background.default', outline: 'none', '&:focus': { borderColor: 'primary.main' } }}
+                    />
                     {isExecuting ? (
                       <CircularProgress size={24} />
                     ) : (
