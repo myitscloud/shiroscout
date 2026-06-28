@@ -4,6 +4,32 @@
 // Provides real-time event monitoring via Windows Event Tracing.
 // Falls back to simulation mode for testing when ETW APIs unavailable.
 
+//
+// Standard ETW provider GUIDs:
+//   - WHEA:       {01853A65-418F-4F36-AEFC-DC0FB1DC2CBA}
+//   - Security:   {54849625-5478-4994-A5BA-3E3B0328C30D} (Microsoft-Windows-Security-Auditing)
+//   - Performance: {B5783A2E-6F2A-4B49-BFCE-B7F1A8EB4C16} (Microsoft-Windows-Kernel-EventTracing)
+
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+// ─── Standard ETW Provider GUIDs ────────────────────────────────────────────
+
+/// Microsoft-Windows-WHEA-Logger — Windows Hardware Error Architecture events.
+pub const PROVIDER_WHEA: &str = "{01853A65-418F-4F36-AEFC-DC0FB1DC2CBA}";
+
+/// Microsoft-Windows-Security-Auditing — Security audit events (logons, policy changes).
+pub const PROVIDER_SECURITY: &str = "{54849625-5478-4994-A5BA-3E3B0328C30D}";
+
+/// Microsoft-Windows-Kernel-EventTracing — Performance/CPU/disk/network tracing.
+pub const PROVIDER_PERFORMANCE: &str = "{B5783A2E-6F2A-4B49-BFCE-B7F1A8EB4C16}";
+
+/// Common diagnostic Event IDs by provider.
+pub const WHEA_EVENT_IDS: &[u32] = &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+pub const SECURITY_EVENT_IDS: &[u32] = &[4624, 4625, 4634, 4647, 4648, 4672, 4688, 4698, 4702, 4719, 4720, 4728, 4732, 4768, 4769, 4770, 4771, 4776, 4798, 4799, 4800, 4801, 4802, 4803];
+pub const PERFORMANCE_EVENT_IDS: &[u32] = &[42, 44, 45, 46, 47];
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -118,6 +144,18 @@ impl EtwConsumer {
             buffer.pop_front();
         }
         buffer.push_back(event);
+    }
+
+    /// Start monitoring a pre-defined ETW provider by name.
+    /// Supported providers: "whea", "security", "performance"
+    pub fn start_provider(&self, provider_name: &str) -> Result<String, String> {
+        let event_ids: Vec<u32> = match provider_name.to_lowercase().as_str() {
+            "whea" => WHEA_EVENT_IDS.to_vec(),
+            "security" => SECURITY_EVENT_IDS.to_vec(),
+            "performance" => PERFORMANCE_EVENT_IDS.to_vec(),
+            other => return Err(format!("Unknown ETW provider: '{}'. Use: whea, security, performance", other)),
+        };
+        self.start_monitoring(event_ids)
     }
 }
 

@@ -3293,6 +3293,7 @@ Write-Output "PS_WARMUP_OK""#;
             // Device Identity Commands
             device_identity::device_get_identity,
             device_identity::device_get_public_key,
+            device_identity::device_sign_data,
             // ETW Consumer Commands
             etw_consumer::etw_start_monitoring,
             etw_consumer::etw_stop_monitoring,

@@ -2357,3 +2357,8 @@ export async function deviceGetIdentity(): Promise<DeviceIdentityInfo> {
 export async function deviceGetPublicKey(): Promise<string> {
   return safeInvoke<string>("device_get_public_key");
 }
+
+/** Sign an arbitrary string payload with the device Ed25519 key (mTLS attestation). */
+export async function deviceSignData(data: string): Promise<string> {
+  return safeInvoke<string>("device_sign_data", { data });
+}

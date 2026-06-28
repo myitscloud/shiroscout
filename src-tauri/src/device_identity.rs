@@ -71,6 +71,15 @@ impl DeviceIdentity {
             None => Vec::new(),
         }
     }
+
+    /// Sign an arbitrary byte payload with the device Ed25519 key.
+    /// Returns the hex-encoded signature.
+    pub fn sign_data(&self, data: &[u8]) -> Result<String, String> {
+        let kp = self.keypair.lock().map_err(|e| e.to_string())?;
+        let keypair = kp.as_ref().ok_or("Device keypair not available")?;
+        let signature = keypair.sign(data);
+        Ok(crate::agent_orchestrator::hex_encode(signature.as_ref()))
+    }
 }
 
 /// Get the path where the encrypted device key is stored.
@@ -144,4 +153,14 @@ pub fn device_get_public_key(
     state: tauri::State<'_, DeviceIdentity>,
 ) -> Result<String, String> {
     Ok(state.public_key_hex())
+}
+
+/// Sign an arbitrary string payload with the device Ed25519 key.
+/// Returns hex-encoded signature. Used by the broker for mTLS command attestation.
+#[tauri::command]
+pub fn device_sign_data(
+    state: tauri::State<'_, DeviceIdentity>,
+    data: String,
+) -> Result<String, String> {
+    state.sign_data(data.as_bytes())
 }
