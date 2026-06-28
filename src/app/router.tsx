@@ -172,6 +172,9 @@ const SessionPlaybackRoute = React.lazy(() =>
 const EtwMonitorRoute = React.lazy(() =>
   import("@/app/routes/etw-monitor").then((m) => ({ default: m.Component }))
 );
+const TelemetryNoiseFilterRoute = React.lazy(() =>
+  import("@/app/routes/telemetry-noise-filter").then((m) => ({ default: m.Component }))
+);
 
 function ShiroLoadingScreen() {
   return (
@@ -409,6 +412,7 @@ const routeTitles: Record<string, string> = {
   "/tools/agents": "Agent Orchestrator",
   "/tools/kpi": "KPI Dashboard",
   "/tools/etw-monitor": "ETW Event Monitor",
+  "/tools/telemetry-noise-filter": "Telemetry Noise Filter",
 };
 
 // ─── Wrapper that sets page title ─────────────────────────────────────────
@@ -507,6 +511,7 @@ const createAppRouter = () =>
         route("/tools/agents", AgentsRoute),
         route("/tools/kpi", KpiRoute),
         route("/tools/etw-monitor", EtwMonitorRoute),
+        route("/tools/telemetry-noise-filter", TelemetryNoiseFilterRoute),
 
         // ── Settings ──────────────────────────────────────
         route("/settings", SettingsRoute),

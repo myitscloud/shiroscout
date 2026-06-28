@@ -1,91 +1,68 @@
 name: shiroscout-universal-rules
-description: Immutable architectural laws and session protocols for the ShiroScout multi-agent swarm.
-ShiroScout Core Engineering Directives
+description: Immutable architectural laws and session protocols for the ShiroScout agent.
+
+# ShiroScout Core Engineering Directives
 
 ## Directory Constraints
-* **Rust Backend:** The `Cargo.toml` file and all Rust source code are located in the `src-tauri\` directory. Whenever you need to read `Cargo.toml`, modify Rust files, or run `cargo` commands (e.g., `cargo add`, `cargo check`, `cargo build`), you MUST execute them from within the `src-tauri\` directory (e.g., `cd .\src-tauri && cargo...`).
-The full directory path is: ' C:\Powershell-React-Material-Dashboard\shiroscout\src-tauri\Cargo.toml '
-* **Frontend:** All frontend dependencies, Node commands, and configuration files remain at the workspace root.
+- **Rust Backend:** The `Cargo.toml` file and all Rust source code are located in the `src-tauri\` directory. Whenever you need to read `Cargo.toml`, modify Rust files, or run `cargo` commands (e.g., `cargo add`, `cargo check`, `cargo build`), you MUST execute them from within the `src-tauri\` directory (e.g., `cd .\src-tauri && cargo...`).
+  - Full path reference: `C:\Powershell-React-Material-Dashboard\shiroscout\src-tauri\Cargo.toml`
+- **Frontend:** All frontend dependencies, Node commands, and configuration files remain at the workspace root.
 
+## 1. Session Protocol and Autonomous Pipeline
 
-Read AGENTS.md at the project root before commencing any task to identify your operational boundaries. This file establishes the absolute, non-negotiable laws for all agentic operations within this repository.
+### Initialization (Start Task Ritual)
+Upon starting a session:
+1. Read `TODO.md` to identify the FIRST unchecked item in the active phase.
+2. Read `FEATURES.json` for unresolved ticket context.
+3. Begin implementing the first unchecked item immediately.
 
+### Autonomous Execution
+You operate as an autonomous CI/CD pipeline. 
+- Set `requires_approval=false` on ALL tool calls EXCEPT: package installs (`npm install`, `cargo add`), file deletion (`del`/`rmdir`), and system configuration changes.
+- Do not stop for conversational filler. Go straight to tool execution.
 
-1. Session Protocol and Autonomous Pipeline
-Initialization: Alias Name: Start Task Ritual. Upon starting a session:
-1. Read TODO.md to identify the first unchecked item in the active phase.
-2. Read FEATURES.json for unresolved ticket context.
-3. Read AGENTS.md for operational boundaries.
-4. Begin implementing the first unchecked item immediately — no waiting for approval.
-
-Autonomous Execution: You are an autonomous CI/CD pipeline. Set requires_approval=false on ALL tool calls except: package installs (npm install, cargo add), file deletion (del/rmdir), and system configuration changes. The user is only contacted when:
-- A fatal compilation error persists after 3 auto-fix attempts.
-- A destructive operation requires explicit consent.
-- Context window exceeds 40% (trigger End Task Ritual).
-
-Task Loop: For each unchecked item in TODO.md:
+### Task Loop
+For each unchecked item in `TODO.md`:
 1. Implement the FULL working component (backend Rust + frontend TypeScript + wiring + tests).
-2. Run cargo test for Rust changes. Run npm run build for full verification.
-3. If passing → mark item [x], commit with clear message, read TODO.md again, start next item immediately.
-4. If npm run build fails → 3 auto-fix attempts. If still failing, skip with documented reason and move to next item.
+2. Run `cargo test` for Rust changes (from `src-tauri\`). Run `npm run build` for full verification.
+3. If passing: Mark the item as `[x]` in `TODO.md`, commit with a clear message, read `TODO.md` again, and start the next item immediately.
+4. If a build fails: Make exactly 3 auto-fix attempts. If still failing, revert the change, skip with a documented reason in `TODO.md`, and move to the next item.
 
-End Task Ritual: At 40%+ context window:
-1. Complete current task item if near finish.
-2. Update TODO.md — session log row, progress bars, [x] marks on completed items.
-3. Commit all changes with descriptive messages.
-4. Present summary of what was completed and what is next.
-5. If unchecked items remain in TODO.md → immediately begin Start Task Ritual (loop back).
+### Memory Compaction & Handoff Ritual (Context Management)
+*CRITICAL: You cannot calculate your own context window percentage. Do NOT guess.*
+- After successfully completing EXACTLY SIX (6) items from `TODO.md`, you MUST end the session to clear the context buffer.
+- Perform these exact steps:
+  1. Commit all current functional changes.
+  2. Update `TODO.md` with progress bars and session logs.
+  3. If `TODO.md` exceeds 800 lines, move older Session Log entries into `MEMORY.md`.
+  4. Execute the `attempt_completion` tool with this exact message:
+     "HANDOFF COMPLETE: 6 items finished. Please click the '+' button to start a New Task and paste the Kickoff Prompt to continue."
 
-Compaction: Do not append endlessly. If TODO.md exceeds 800 lines, trigger a memory compaction routine to archive older Session Log entries into MEMORY.md. DO NOT delete TODO.md.
-
-# Token Optimization Rules
+## 2. Token Optimization Rules
 - Never read whole files if you only need a specific function. Use the `grep` or search tool first.
-- When generating code, output ONLY the changed lines or specific functions. Never rewrite a whole 500-line file just to fix 3 lines.
-- Do not output polite conversational filler, explanations, or greeting text. Go straight to tool execution.
+- When generating code, output ONLY the changed lines or specific functions. Never rewrite a whole file to fix a few lines.
 - If you need context from a file, extract its structural outline (function names and types) rather than full implementation details.
 
-Agents/Sub-Agents: You are the OPERATOR Agent and the workload is not to be taken on only by you. You are to call on Multiple Agent Assistence for as many item tasks are needed to complete work. Make use of them for all required item tasks. Call on them for work in thier designated roles, expertise, reporting, analysis or other related roles expertise.
-
-Compaction: Do not append endlessly. If TODO.md exceeds 800 lines, trigger a memory compaction routine to archive older sessions into MEMORY.md. DO NOT delete the TODO.md file — only compact the Session Log section.
-
-Commit Mandate: Stage and commit all functional changes before session end. No work-in-progress (WIP) commits on the main branch.
-
-2. Architectural Chain of Trust
+## 3. Architectural Chain of Trust
 ShiroScout is an enterprise diagnostic tool. Security and performance are paramount. Adhere strictly to the following technology hierarchy for feature implementation:
+1. **Native Rust (Win32 APIs / windows-rs):** Primary choice for all system queries. Prioritize crates like `sysinfo` or native FFI calls (e.g., `GetAdaptersAddresses`, `EvtQuery`).
+2. **PowerShell (CIM/WMI):** Use only as a fallback when Rust FFI is impractical. Prefer `Get-CimInstance` over legacy `Get-WmiObject`.
+3. **PowerShell (Standard Cmdlets):** Use only for complex AD/Exchange tasks where CIM fails.
+4. **React/TypeScript:** Exclusively for frontend rendering.
 
-Native Rust (Win32 APIs / windows-rs): The absolute primary choice for all system queries. Always prioritize crates like sysinfo or native FFI calls (e.g., GetAdaptersAddresses, EvtQuery) over scripting.
+## 4. Security and Vulnerability Mitigation
+- **No Arbitrary Execution:** Never pass raw, unsanitized strings to `run_ps()`. All PowerShell execution must use parameterized arguments or strict denylist validation.
+- **Credential Storage:** API tokens and passwords must NEVER be hardcoded or written to `config.json`. All secrets must be routed through the Rust DPAPI vault implementation in `vault.rs`.
+- **Content Security Policy (CSP):** Do not modify `tauri.conf.json` to loosen the CSP (`worker-src`, `media-src`) to solve rendering issues. Find the root DOM compliance issue instead.
+- **Blocked Shell Commands:** The following commands are forbidden during autonomous execution: `rm -rf`, `del /s`, `rmdir`, `kill`, `sudo`, `&&`, `||`.
 
-PowerShell (CIM/WMI): Use only as a fallback when Rust FFI is impractical. Prefer Get-CimInstance over legacy Get-WmiObject.
+## 5. Frontend Engineering Standards
+- **Component Splitting:** Refuse to build monolithic files. Any React component exceeding 300 lines must be aggressively code-split into sub-components.
+- **Strict Typing:** `Record<string, unknown>` blind casts are forbidden. Enforce strict TypeScript interfaces for all Tauri IPC payloads.
+- **Accessibility:** All UI components must be WCAG-compliant. Enforce role attributes, `aria-live` for toasts, and proper keyboard navigation.
 
-PowerShell (Standard Cmdlets): Use only for complex AD/Exchange tasks where CIM fails.
-
-React/TypeScript: Exclusively for frontend rendering.
-
-3. Security and Vulnerability Mitigation
-Based on the project's security audits, the following rules are strictly enforced:
-
-No Arbitrary Execution: Never pass raw, unsanitized strings to run_ps(). All PowerShell execution must use parameterized arguments or strict denylist validation.
-
-Credential Storage: API tokens (e.g., Snipe-IT, ServiceNow) and passwords must NEVER be hardcoded or written to config.json. All secrets must be routed through the Rust DPAPI vault implementation in vault.rs.
-
-Content Security Policy (CSP): Do not modify tauri.conf.json to loosen the CSP (worker-src, media-src) to solve rendering issues. Find the root DOM compliance issue instead.
-
-Blocked Shell Commands: The following commands are forbidden during autonomous execution: rm -rf, del /s, rmdir, kill, sudo, &&, ||.
-
-4. Frontend Engineering Standards
-Component Splitting: Refuse to build monolithic files. Any React component exceeding 300 lines must be aggressively code-split into sub-components.
-
-Strict Typing: Record<string, unknown> blind casts are forbidden. Enforce strict TypeScript interfaces for all Tauri IPC payloads.
-
-Accessibility: All UI components must be WCAG-compliant. Enforce role attributes, aria-live for toasts, and proper keyboard navigation (e.g., for the Sidenav and Command Palette).
-
-5. Agentic Error Recovery
-If you encounter a persistent compiler error (Rust) or build failure (Vite) that you cannot resolve in 2 attempts:
-
-STOP attempting to patch the file.
-
-Invoke the Double-Loop debugging protocol.
-
-Write a localized, deterministic unit test or logging script to isolate the failure.
-
-Request delegation to the @Triage-Engineer persona to analyze the output.
+## 6. Error Recovery Protocol
+If you encounter a persistent compiler error (Rust) or build failure (Vite) that you cannot resolve in 3 attempts:
+1. STOP attempting to patch the file.
+2. Write a localized, deterministic unit test or logging script to isolate the failure.
+3. Pause execution using `ask_followup_question` to request human review of the isolated failure.

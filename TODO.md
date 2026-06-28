@@ -90,8 +90,15 @@
 - [ ] **6.6.2** Playbook → WASM Compiler — ⏭️ SKIP (revisit post-production)
 - [ ] **6.6.3** Capability Manifest Validation — ⏭️ SKIP (revisit post-production)
 
-#### Wave 6.7 — Telemetry Noise Filtering Pipeline (0%) [NEXT]
-- [ ] **6.7.1–6.7.10** Telemetry Noise Filtering Pipeline
+#### Wave 6.7 — Telemetry Noise Filtering Pipeline (~35%) [ACTIVE]
+- [x] **6.7.1** Core Rust Module (`noise_filter.rs`) — normalize → signature → baseline diff → fold → score → budget pipeline with 11 unit tests ✅
+- [x] **6.7.2** Tauri Commands (`optimize_telemetry_bundle`, `parse_ndjson_events`, `create_telem_baseline`, `noise_filter_options`, `noise_filter_version`) registered in invoke_handler ✅
+- [x] **6.7.3** Frontend Panel (`TelemetryNoiseFilterPanel.tsx`) — three-tab UI with NDJSON input, bundle results viewer, baseline management ✅
+- [ ] **6.7.4** Sidebar navigation menu entry for Telemetry Noise Filter
+- [ ] **6.7.5** Baseline persistence (save/load baseline signatures to local file)
+- [ ] **6.7.6** Integration with existing triage/RCA pipeline (feed noise-filtered bundles to AI analysis)
+- [ ] **6.7.7** PowerShell collector integration (`Invoke-SSTelemetryCollection.ps1` → Tauri command)
+- [ ] **6.7.8** Bundle export (save bundle as JSON file)
 
 #### Wave 6.8 — Shiro Horizon Theme (100%) ✅
 - [x] **6.8.1–6.8.7** All theme items complete

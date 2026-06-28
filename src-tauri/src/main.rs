@@ -68,6 +68,7 @@ mod mtls;
 mod ttl_watcher;
 mod crash_analysis;
 mod sysinternals;
+mod noise_filter;
 
 use auth_commands::{auth_login, auth_logout, auth_status, auth_check};
 use agent_orchestrator::{
@@ -92,6 +93,7 @@ use crate::gp::{
 };
 use crate::entra_intune::{entra_get_diagnostics, intune_sync_policy, entra_test_endpoints};
 use crate::fleet::{fleet_get_computers, fleet_add_computer, fleet_remove_computer, fleet_update_computer, fleet_scan_computer, fleet_get_groups, fleet_batch_command, fleet_get_summary};
+use noise_filter::{Bundle, Options, RawEvent, baseline_signatures, optimize, parse_ndjson, W_SEVERITY, W_CATEGORY, W_NOVELTY, W_RECENCY, W_FOCUS};
 
 use tauri::Manager;
 use std::sync::Mutex;
@@ -2808,8 +2810,116 @@ async fn session_export_json(
 
 
 
-// â”€â”€ Playbook Engine Tauri Commands â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â”€â”€â”€â”€ Telemetry Noise Filter Commands (Wave 6.7) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+/// Optimize raw NDJSON telemetry into an LLM-ready bundle.
+/// Accepts raw NDJSON string and optional baseline NDJSON string.
+/// Returns a Bundle with ranked, folded, scored findings.
+#[tauri::command]
+fn optimize_telemetry_bundle(
+    ndjson: String,
+    baseline: Option<String>,
+    token_budget: Option<usize>,
+    max_findings: Option<usize>,
+    score_threshold: Option<f64>,
+) -> Result<Bundle, String> {
+    let events = parse_ndjson(&ndjson);
+    if events.is_empty() {
+        return Ok(Bundle {
+            schema_version: "1.0".to_string(),
+            generated_utc: chrono::Utc::now().to_rfc3339(),
+            summary: noise_filter::Summary {
+                events_considered: 0,
+                distinct_signatures: 0,
+                findings_returned: 0,
+                dropped_by_baseline: 0,
+                dropped_by_threshold: 0,
+                dropped_by_budget: 0,
+                token_budget: token_budget.unwrap_or(8000),
+                est_tokens_used: 0,
+                baseline_used: baseline.is_some(),
+            },
+            findings: vec![],
+            notable_trimmed: vec![],
+            dropped_by_baseline_category: std::collections::HashMap::new(),
+            dropped_by_budget_category: std::collections::HashMap::new(),
+        });
+    }
+
+    let base = baseline
+        .filter(|b| !b.trim().is_empty())
+        .map(|b| baseline_signatures(&parse_ndjson(&b)));
+
+    let opts = Options {
+        token_budget: token_budget.unwrap_or(8000),
+        max_findings: max_findings.unwrap_or(60),
+        score_threshold: score_threshold.unwrap_or(0.30),
+        focus_time: None,
+        window_from: None,
+    };
+
+    Ok(optimize(events, base, &opts))
+}
+
+/// Parse NDJSON telemetry into a count of valid events.
+/// Returns the number of successfully parsed events (for frontend preview).
+#[tauri::command]
+fn parse_ndjson_events(ndjson: String) -> Result<usize, String> {
+    let events = parse_ndjson(&ndjson);
+    Ok(events.len())
+}
+
+/// Create a baseline signature set from NDJSON telemetry.
+/// Returns the number of distinct signatures captured in the baseline.
+#[tauri::command]
+fn create_telem_baseline(ndjson: String) -> Result<usize, String> {
+    let events = parse_ndjson(&ndjson);
+    let sigs = baseline_signatures(&events);
+    Ok(sigs.len())
+}
+
+/// Get the current default noise filter options/weights.
+#[tauri::command]
+fn noise_filter_options() -> Result<serde_json::Value, String> {
+    Ok(serde_json::json!({
+        "weights": {
+            "severity": W_SEVERITY,
+            "category": W_CATEGORY,
+            "novelty": W_NOVELTY,
+            "recency": W_RECENCY,
+            "focus": W_FOCUS
+        },
+        "categoryWeights": {
+            "bugcheck": 1.00, "hardware": 1.00, "disk": 0.95,
+            "power": 0.85, "driver": 0.85, "service": 0.80,
+            "memory": 0.75, "profile": 0.70, "application": 0.70,
+            "performance": 0.60, "update": 0.60, "network": 0.60,
+            "policy": 0.55, "context": 0.10
+        },
+        "severityWeights": {
+            "Critical": 1.00, "Error": 0.80, "Warning": 0.50,
+            "Information": 0.20, "Verbose": 0.05
+        },
+        "defaults": {
+            "tokenBudget": 8000,
+            "maxFindings": 60,
+            "scoreThreshold": 0.30
+        }
+    }))
+}
+
+/// Get noise filter module version info.
+#[tauri::command]
+fn noise_filter_version() -> Result<serde_json::Value, String> {
+    Ok(serde_json::json!({
+        "module": "noise_filter",
+        "version": "1.0.0",
+        "schema": "1.0",
+        "pipeline": "normalize -> signature -> baseline diff -> fold -> score -> token budget"
+    }))
+}
+
+// â”€â”€ Playbook Engine Tauri Commands â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 /// Execute a playbook by ID with optional variables.
 /// Returns the structured PlaybookResult with per-step details.
 #[tauri::command]
@@ -3362,6 +3472,12 @@ Write-Output "PS_WARMUP_OK""#;
             ktm::ktm_set_simulation,
             ktm::ktm_clear_transactions,
             ktm::ktm_atomic_registry_op,
+            // Telemetry Noise Filter Commands (Wave 6.7)
+            optimize_telemetry_bundle,
+            parse_ndjson_events,
+            create_telem_baseline,
+            noise_filter_options,
+            noise_filter_version,
         ])
 
         .run(tauri::generate_context!())

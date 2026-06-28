@@ -31,6 +31,7 @@ export * from "./startup";
 export * from "./system-info";
 export * from "./terminal";
 export * from "./terminal-console";
+export * from "./telemetry-noise-filter";
 export * from "./tickets";
 export * from "./users";
 export * from "./windows-update";
