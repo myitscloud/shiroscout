@@ -90,6 +90,18 @@
 - [ ] **6.6.2** Playbook → WASM Compiler
 - [ ] **6.6.3** Capability Manifest Validation
 
+#### Wave 6.7 — Telemetry Noise Filtering Pipeline (0%) [NEW]
+- [ ] **6.7.1 Noise Filtering Reference Docs:** Files moved to `docs/noise-filtering/`, architecture summary in TODO.md
+- [ ] **6.7.2 Layer 2 Collector Wiring:** Integrate `Invoke-SSTelemetryCollection.ps1` as a Tauri command (invoke via `ps::run_ps`, parse NDJSON output)
+- [ ] **6.7.3 Event Log Query Config:** Ship `eventlog-queries.json` as embedded resource or config asset, wire into collector
+- [ ] **6.7.4 Rust noise_filter.rs Port:** Drop `noise_filter.rs` into `src-tauri/src/`, add Cargo deps (regex, sha1, chrono), wire as module
+- [ ] **6.7.5 Tauri Command — optimize_bundle:** Expose NDJSON → LLM-ready bundle pipeline with baseline path, token budget, focus time params
+- [ ] **6.7.6 Baseline Capture Command:** Expose `Invoke-SSTelemetryCollection.ps1 -AsBaseline` as a Tauri command
+- [ ] **6.7.7 ETW Live Tracing (Optional):** Wire `Start-SSEtwTrace.ps1` for active-repro scenarios (admin-gated)
+- [ ] **6.7.8 Sysmon Config (Optional):** Ship `sysmon-troubleshooting.xml` for deployment scenarios
+- [ ] **6.7.9 Frontend UI — Diagnostic Bundle Viewer:** Display ranked findings, token budget usage, dropped-by-baseline summary
+- [ ] **6.7.10 Frontend UI — Collector Controls:** Lookback hours, focus time, baseline selection, trigger collection/unified bundle output
+
 ---
 
 ### ⬜ Phase 7: Single-Machine Simulation & Testing Layer (~35%)

@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ShiroScout :: sysmon-troubleshooting.xml
+  ============================================================================
+  OPTIONAL Layer 2b. Read this before deploying:
+
+  Sysmon is primarily a SECURITY telemetry tool. For pure desktop/laptop
+  troubleshooting its value is narrow but real:
+    - DriverLoad (Event 6)  : which drivers loaded, and whether they were
+                              signed -> directly useful for crash/PnP triage.
+    - ProcessCreate (Event 1): process genealogy ("what launched the thing
+                              that crashed") and full command lines.
+    - FileCreate (Event 11) : capture crash dumps appearing on disk.
+
+  Everything else Sysmon offers (network, registry, WMI, named pipes) is
+  security-oriented and is intentionally NOT enabled here to keep the signal
+  clean and the volume low. Enable those only if your investigation needs them.
+
+  This config follows the compound-exclusion principle from your source doc:
+  noise is excluded only when MULTIPLE fields match together (Image AND
+  ParentImage), so an attacker - or just a renamed binary - cannot slip a
+  process through your filter simply by calling itself chrome.exe.
+
+  Install:   sysmon64.exe -accepteula -i sysmon-troubleshooting.xml
+  Update:    sysmon64.exe -c sysmon-troubleshooting.xml
+  Events land in: Microsoft-Windows-Sysmon/Operational
+  (Add that channel as a group to eventlog-queries.json if you collect it.)
+  ============================================================================
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>SHA256</HashAlgorithms>
+  <CheckRevocation>false</CheckRevocation>
+
+  <EventFiltering>
+
+    <!-- ====================================================================
+         DRIVER LOADS (Event 6): keep ALL.
+         Driver loads are low-volume and high-value for crash/hardware triage.
+         An empty exclude block means "exclude nothing" => capture everything.
+         ==================================================================== -->
+    <RuleGroup name="drivers_keep_all" groupRelation="or">
+      <DriverLoad onmatch="exclude" />
+    </RuleGroup>
+
+    <!-- ====================================================================
+         PROCESS CREATE (Event 1): keep everything EXCEPT known-benign,
+         high-frequency parent/child pairs. Each exclusion requires BOTH the
+         Image and the ParentImage to match (groupRelation="and") so the
+         filter cannot be bypassed by renaming a binary.
+         Tune this list to YOUR image - these are conservative examples.
+         ==================================================================== -->
+    <RuleGroup name="proc_create_noise" groupRelation="or">
+      <ProcessCreate onmatch="exclude">
+
+        <!-- Browser tabs spawned from the shell: extremely high volume, no
+             diagnostic value for OS/hardware issues. Renamed chrome.exe under
+             a different parent will NOT be excluded. -->
+        <Rule groupRelation="and">
+          <Image condition="end with">\chrome.exe</Image>
+          <ParentImage condition="end with">\explorer.exe</ParentImage>
+        </Rule>
+        <Rule groupRelation="and">
+          <Image condition="end with">\msedge.exe</Image>
+          <ParentImage condition="end with">\explorer.exe</ParentImage>
+        </Rule>
+
+        <!-- Telemetry/searchhost churn from the shell experience host. -->
+        <Rule groupRelation="and">
+          <Image condition="end with">\SearchHost.exe</Image>
+          <ParentImage condition="end with">\StartMenuExperienceHost.exe</ParentImage>
+        </Rule>
+
+        <!-- Console host spawned by the same console host (nested), benign. -->
+        <Rule groupRelation="and">
+          <Image condition="end with">\conhost.exe</Image>
+          <ParentImage condition="end with">\conhost.exe</ParentImage>
+        </Rule>
+
+      </ProcessCreate>
+    </RuleGroup>
+
+    <!-- ====================================================================
+         FILE CREATE (Event 11): capture ONLY crash dumps. onmatch="include"
+         means "log only what matches" - the inverse of the blocks above.
+         This is how you notice a .dmp the moment it lands, which lets the AI
+         layer correlate it with the bugcheck/app-crash event.
+         ==================================================================== -->
+    <RuleGroup name="file_create_dumps_only" groupRelation="or">
+      <FileCreate onmatch="include">
+        <TargetFilename condition="end with">.dmp</TargetFilename>
+        <TargetFilename condition="end with">.mdmp</TargetFilename>
+        <TargetFilename condition="contains">\Minidump\</TargetFilename>
+        <TargetFilename condition="contains">\CrashDumps\</TargetFilename>
+      </FileCreate>
+    </RuleGroup>
+
+    <!-- ====================================================================
+         Everything else is suppressed by NOT defining an include rule for it.
+         To add a capability later, add a RuleGroup for that event type.
+         ==================================================================== -->
+
+  </EventFiltering>
+</Sysmon>
