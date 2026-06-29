@@ -10,10 +10,8 @@ import 'http';
 import 'http2';
 import 'stream';
 import 'crypto';
-import 'hono\\dist\\utils\\mime.js';
 import 'fs';
 import 'process';
-import 'hono\\dist\\helper\\html\\index.js';
 import '@mastra/core/tools';
 import 'zod/v4';
 import '@mastra/core/memory';
@@ -43,13 +41,6 @@ import '@mastra/core/stream';
 import 'stream/promises';
 import '@mastra/core/server';
 import 'buffer';
-import 'hono\\dist\\middleware\\body-limit\\index.js';
-import 'hono\\dist\\helper\\streaming\\index.js';
-import 'hono\\dist\\middleware\\compress\\index.js';
-import 'hono\\dist\\middleware\\cors\\index.js';
-import 'hono\\dist\\middleware\\logger\\index.js';
-import 'hono\\dist\\middleware\\timeout\\index.js';
-import 'hono\\dist\\http-exception.js';
 import './tools.mjs';
 
 // src/server/server-adapter/api-schema-manifest.ts

@@ -43,7 +43,7 @@ async fn run_ps(
     let opts = PsOptions {
         target,
         timeout_secs: Some(timeout_secs.unwrap_or(60)),
-    };
+     require_allowlist: false};
     ps::run_ps(&cmd, opts)
         .await
         .map_err(|e| e.message)
@@ -129,7 +129,7 @@ Get-LocalUser | ForEach-Object {
 } | ConvertTo-Json -Compress
 "#;
 
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = ps::run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
 
     if result.stdout.is_empty() {
@@ -156,7 +156,7 @@ async fn disable_local_user(username: String) -> Result<(), String> {
         "Disable-LocalUser -Name {} -ErrorAction Stop",
         shell_escape_single(&username)
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!(
@@ -175,7 +175,7 @@ async fn enable_local_user(username: String) -> Result<(), String> {
         "Enable-LocalUser -Name {} -ErrorAction Stop",
         shell_escape_single(&username)
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!(
@@ -220,7 +220,7 @@ async fn reset_local_user_password(
          {must_change_cmd}"
     );
 
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!(
@@ -239,7 +239,7 @@ async fn reset_local_user_password(
 async fn check_ps7() -> Result<bool, String> {
     let result = ps::run_ps(
         "$PSVersionTable.PSVersion.Major -ge 7",
-        PsOptions { target: None, timeout_secs: Some(10) },
+        PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false},
     )
     .await
     .map_err(|e| e.message)?;
@@ -339,7 +339,7 @@ $udp.Close()
 "Wake-on-LAN packet sent to {mac}"
 "#
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if result.success {
         Ok(result.stdout.trim().to_string())
@@ -379,7 +379,7 @@ async fn test_port_connectivity(
             shell_escape_single(&safe_host),
             port
         );
-        let opts = PsOptions { target: None, timeout_secs: Some(10) };
+        let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
         let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
         let open = result.stdout.trim().eq_ignore_ascii_case("True");
         let latency = if open {
@@ -746,7 +746,7 @@ fn load_smtp_password() -> Option<String> {
 #[tauri::command]
 async fn run_health_check() -> Result<String, String> {
     let script = include_str!("../scripts/health-check.ps1");
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = ps::run_ps(script, opts).await.map_err(|e| e.message)?;
     Ok(result.stdout)
 }

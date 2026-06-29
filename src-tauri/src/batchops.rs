@@ -124,7 +124,7 @@ pub async fn batchops_run_job(
             PsOptions {
                 target: Some(target.hostname.clone()),
                 timeout_secs: Some(30),
-            },
+             require_allowlist: false},
         )
         .await;
 

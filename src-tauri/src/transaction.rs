@@ -82,7 +82,7 @@ impl TransactionManager {
             "Checkpoint-Computer -Description '{}' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; Write-Output 'RESTORE_POINT_CREATED'",
             escaped_desc
         );
-        let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(120) };
+        let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(120) , require_allowlist: false};
         let rt = tokio::runtime::Handle::try_current();
         match rt {
             Ok(handle) => {
@@ -202,7 +202,7 @@ impl TransactionManager {
                 let ps_cmd = format!(
                     "Restart-Service -Name 'CcmExec' -ErrorAction Stop; Write-Output 'ROLLBACK_OK'"
                 );
-                let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(30) };
+                let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
                 let rt = tokio::runtime::Handle::try_current();
                 match rt {
                     Ok(handle) => handle.block_on(async { crate::ps::run_ps(&ps_cmd, opts).await }),
@@ -322,7 +322,7 @@ impl AtomicCommandExecutor {
             let opts = crate::ps::PsOptions {
                 target,
                 timeout_secs: Some(60),
-            };
+             require_allowlist: false};
             match crate::ps::run_ps(&ps_cmd, opts).await {
                 Ok(r) if r.success => {
                     output = Some(r.stdout);

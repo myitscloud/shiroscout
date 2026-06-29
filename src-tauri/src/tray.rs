@@ -95,7 +95,7 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                     let opts = crate::PsOptions {
                         target: None,
                         timeout_secs: Some(10),
-                    };
+                     require_allowlist: false};
                     match crate::ps::run_ps("Clear-DnsClientCache -EA Stop", opts).await {
                         Ok(_) => {
                             let _ = app.emit("notification", "DNS cache flushed successfully");
@@ -114,7 +114,7 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                     let opts = crate::PsOptions {
                         target: None,
                         timeout_secs: Some(30),
-                    };
+                     require_allowlist: false};
                     let cmd = r#"
                         $ErrorActionPreference = 'Stop'
                         $paths = @(
@@ -145,7 +145,7 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                     let opts = crate::PsOptions {
                         target: None,
                         timeout_secs: Some(20),
-                    };
+                     require_allowlist: false};
                     let cmd = r#"
                         $ErrorActionPreference = 'Stop'
                         Restart-Service -Name Spooler -Force
@@ -181,7 +181,7 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                     let opts = crate::PsOptions {
                         target: None,
                         timeout_secs: Some(10),
-                    };
+                     require_allowlist: false};
                     let cmd = r#"
                         $ErrorActionPreference = 'Stop'
                         $os = Get-CimInstance Win32_OperatingSystem

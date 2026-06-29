@@ -306,7 +306,7 @@ impl WmiQueryExecutor {
         let opts = crate::ps::PsOptions {
             target: None,
             timeout_secs: Some(30),
-        };
+         require_allowlist: false};
 
         let rt = tokio::runtime::Handle::try_current();
         match rt {
@@ -345,7 +345,7 @@ impl WmiQueryExecutor {
         let opts = crate::ps::PsOptions {
             target: None,
             timeout_secs: Some(60),
-        };
+         require_allowlist: false};
 
         let rt = tokio::runtime::Handle::try_current();
         match rt {

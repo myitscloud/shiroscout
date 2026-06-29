@@ -157,6 +157,8 @@ async fn run_ps(
     let opts = PsOptions {
         target: target.clone(),
         timeout_secs: Some(timeout_secs.unwrap_or(60)),
+        // C-1: Frontend-originated run_ps commands must pass allowlist
+        require_allowlist: true,
     };
     let result = ps::run_ps(&cmd, opts)
         .await
@@ -235,7 +237,7 @@ async fn execute_catalog_command(
     let opts = PsOptions {
         target,
         timeout_secs: Some(timeout_secs.unwrap_or(catalog_cmd.timeout_secs)),
-    };
+     require_allowlist: false};
 
     let result = ps::run_ps(catalog_cmd.script, opts)
         .await
@@ -285,7 +287,7 @@ async fn run_ai_ps(
     let opts = PsOptions {
         target: None,
         timeout_secs: Some(timeout_secs.unwrap_or(120)),
-    };
+     require_allowlist: false};
 
     let start = std::time::Instant::now();
     let result = ps::run_ps(&cmd, opts)
@@ -370,7 +372,7 @@ Get-LocalUser | ForEach-Object {
 } | ConvertTo-Json -Compress
 "#;
 
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = ps::run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
 
     if result.stdout.is_empty() {
@@ -398,7 +400,7 @@ async fn disable_local_user(state: tauri::State<'_, AppState>, username: String)
         "Disable-LocalUser -Name {} -ErrorAction Stop",
         ps::shell_escape_single(&username)
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!(
@@ -418,7 +420,7 @@ async fn enable_local_user(state: tauri::State<'_, AppState>, username: String) 
         "Enable-LocalUser -Name {} -ErrorAction Stop",
         ps::shell_escape_single(&username)
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!(
@@ -465,7 +467,7 @@ async fn reset_local_user_password(
          {must_change_cmd}"
     );
 
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!(
@@ -484,7 +486,7 @@ async fn reset_local_user_password(
 async fn check_ps7() -> Result<bool, String> {
     let result = ps::run_ps(
         "$PSVersionTable.PSVersion.Major -ge 7",
-        PsOptions { target: None, timeout_secs: Some(10) },
+        PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false},
     )
     .await
     .map_err(|e| e.message)?;
@@ -513,7 +515,7 @@ async fn start_service(state: tauri::State<'_, AppState>, name: String, target: 
         "Start-Service -Name {} -ErrorAction Stop",
         escaped
     );
-    let opts = PsOptions { target, timeout_secs: Some(30) };
+    let opts = PsOptions { target, timeout_secs: Some(30) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to start service '{}': {}", name, result.stderr));
@@ -530,7 +532,7 @@ async fn stop_service(state: tauri::State<'_, AppState>, name: String, target: O
         "Stop-Service -Name {} -Force -ErrorAction Stop",
         escaped
     );
-    let opts = PsOptions { target, timeout_secs: Some(30) };
+    let opts = PsOptions { target, timeout_secs: Some(30) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to stop service '{}': {}", name, result.stderr));
@@ -547,7 +549,7 @@ async fn restart_service(state: tauri::State<'_, AppState>, name: String, target
         "Restart-Service -Name {} -Force -ErrorAction Stop",
         escaped
     );
-    let opts = PsOptions { target, timeout_secs: Some(60) };
+    let opts = PsOptions { target, timeout_secs: Some(60) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to restart service '{}': {}", name, result.stderr));
@@ -592,7 +594,7 @@ Get-ScheduledTask | ForEach-Object {
     let opts = PsOptions {
         target,
         timeout_secs: Some(30),
-    };
+     require_allowlist: false};
     let result = ps::run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
 
     if result.stdout.trim().is_empty() {
@@ -620,7 +622,7 @@ async fn start_scheduled_task(state: tauri::State<'_, AppState>, name: String, p
         "Start-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
         escaped_name, escaped_path
     );
-    let opts = PsOptions { target, timeout_secs: Some(30) };
+    let opts = PsOptions { target, timeout_secs: Some(30) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to start scheduled task '{}': {}", name, result.stderr));
@@ -638,7 +640,7 @@ async fn stop_scheduled_task(state: tauri::State<'_, AppState>, name: String, pa
         "Stop-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
         escaped_name, escaped_path
     );
-    let opts = PsOptions { target, timeout_secs: Some(30) };
+    let opts = PsOptions { target, timeout_secs: Some(30) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to stop scheduled task '{}': {}", name, result.stderr));
@@ -656,7 +658,7 @@ async fn enable_scheduled_task(state: tauri::State<'_, AppState>, name: String, 
         "Enable-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
         escaped_name, escaped_path
     );
-    let opts = PsOptions { target, timeout_secs: Some(15) };
+    let opts = PsOptions { target, timeout_secs: Some(15) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to enable scheduled task '{}': {}", name, result.stderr));
@@ -674,7 +676,7 @@ async fn disable_scheduled_task(state: tauri::State<'_, AppState>, name: String,
         "Disable-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
         escaped_name, escaped_path
     );
-    let opts = PsOptions { target, timeout_secs: Some(15) };
+    let opts = PsOptions { target, timeout_secs: Some(15) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to disable scheduled task '{}': {}", name, result.stderr));
@@ -813,7 +815,7 @@ $udp.Close()
 "#,
         mac = clean
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if result.success {
         Ok(result.stdout.trim().to_string())
@@ -853,7 +855,7 @@ async fn test_port_connectivity(
             ps::shell_escape_single(&safe_host),
             port
         );
-        let opts = PsOptions { target: None, timeout_secs: Some(10) };
+        let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
         let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
         let open = result.stdout.trim().eq_ignore_ascii_case("True");
         let latency = if open {
@@ -1506,7 +1508,7 @@ foreach ($log in $logs) {
 if ($isVm -and $filtered -gt 0) { $lines.Add("VM_FILTERED: $filtered VM-irrelevant events removed (TPM/SecureBoot/Battery/Firmware/Thermal/Display)") }
 $lines | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = ps::run_ps(script, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to collect diagnostic events: {}", result.stderr));
@@ -2215,7 +2217,7 @@ fn load_smtp_password(state: &AppState) -> Option<String> {
 #[tauri::command]
 async fn run_health_check() -> Result<String, String> {
     let script = include_str!("../scripts/health-check.ps1");
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = ps::run_ps(script, opts).await.map_err(|e| e.message)?;
     Ok(result.stdout)
 }
@@ -3141,7 +3143,7 @@ foreach ($logName in $logs) {{
 $lines | Out-String
 "#, hours = hours);
     
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = ps::run_ps(&script, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to collect telemetry: {}", result.stderr));
@@ -3412,7 +3414,7 @@ fn main() {
                 let warmup_cmd = r#"$ErrorActionPreference = 'Stop'
 $r = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop
 Write-Output "PS_WARMUP_OK""#;
-                let opts = PsOptions { target: None, timeout_secs: Some(30) };
+                let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
                 match ps::run_ps(warmup_cmd, opts).await {
                     Ok(r) if r.success => {
                         eprintln!("PS warm-up completed successfully ({})", r.stdout.trim());

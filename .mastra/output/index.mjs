@@ -11,10 +11,8 @@ import { Http2ServerRequest, constants } from 'http2';
 import { Readable, Writable } from 'stream';
 import * as crypto2 from 'crypto';
 import crypto2__default, { randomUUID } from 'crypto';
-import { getMimeType } from 'hono\\dist\\utils\\mime.js';
 import { readFileSync, existsSync, createReadStream, statSync } from 'fs';
 import { versions } from 'process';
-import { html } from 'hono\\dist\\helper\\html\\index.js';
 import { isVercelTool, isProviderDefinedTool, Tool } from '@mastra/core/tools';
 import { z, toJSONSchema, ZodOptional, ZodNullable, ZodArray, ZodRecord, ZodObject } from 'zod/v4';
 import { MastraMemory } from '@mastra/core/memory';
@@ -46,13 +44,6 @@ import { createCachingTransformStream, createReplayStream } from '@mastra/core/s
 import { pipeline } from 'stream/promises';
 import { MastraServerBase } from '@mastra/core/server';
 import { Buffer as Buffer$1 } from 'buffer';
-import { bodyLimit } from 'hono\\dist\\middleware\\body-limit\\index.js';
-import { stream } from 'hono\\dist\\helper\\streaming\\index.js';
-import { compress } from 'hono\\dist\\middleware\\compress\\index.js';
-import { cors } from 'hono\\dist\\middleware\\cors\\index.js';
-import { logger } from 'hono\\dist\\middleware\\logger\\index.js';
-import { timeout } from 'hono\\dist\\middleware\\timeout\\index.js';
-import { HTTPException as HTTPException$2 } from 'hono\\dist\\http-exception.js';
 import { tools } from './tools.mjs';
 
 const architectAgent = new Agent({
@@ -168,6 +159,222 @@ function injectStudioHtmlConfig(html, config) {
   html = html.replaceAll("%%MASTRA_STUDIO_BASE_PATH%%", config.basePath);
   return html;
 }
+
+// src/utils/mime.ts
+var getMimeType = (filename, mimes = baseMimes) => {
+  const regexp = /\.([a-zA-Z0-9]+?)$/;
+  const match = filename.match(regexp);
+  if (!match) {
+    return;
+  }
+  return mimes[match[1].toLowerCase()];
+};
+var _baseMimes = {
+  aac: "audio/aac",
+  avi: "video/x-msvideo",
+  avif: "image/avif",
+  av1: "video/av1",
+  bin: "application/octet-stream",
+  bmp: "image/bmp",
+  css: "text/css; charset=utf-8",
+  csv: "text/csv; charset=utf-8",
+  eot: "application/vnd.ms-fontobject",
+  epub: "application/epub+zip",
+  gif: "image/gif",
+  gz: "application/gzip",
+  htm: "text/html; charset=utf-8",
+  html: "text/html; charset=utf-8",
+  ico: "image/x-icon",
+  ics: "text/calendar; charset=utf-8",
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  js: "text/javascript; charset=utf-8",
+  json: "application/json",
+  jsonld: "application/ld+json",
+  map: "application/json",
+  mid: "audio/x-midi",
+  midi: "audio/x-midi",
+  mjs: "text/javascript; charset=utf-8",
+  mp3: "audio/mpeg",
+  mp4: "video/mp4",
+  mpeg: "video/mpeg",
+  oga: "audio/ogg",
+  ogv: "video/ogg",
+  ogx: "application/ogg",
+  opus: "audio/opus",
+  otf: "font/otf",
+  pdf: "application/pdf",
+  png: "image/png",
+  rtf: "application/rtf",
+  svg: "image/svg+xml; charset=utf-8",
+  tif: "image/tiff",
+  tiff: "image/tiff",
+  ts: "video/mp2t",
+  ttf: "font/ttf",
+  txt: "text/plain; charset=utf-8",
+  wasm: "application/wasm",
+  webm: "video/webm",
+  weba: "audio/webm",
+  webmanifest: "application/manifest+json",
+  webp: "image/webp",
+  woff: "font/woff",
+  woff2: "font/woff2",
+  xhtml: "application/xhtml+xml; charset=utf-8",
+  xml: "application/xml; charset=utf-8",
+  zip: "application/zip",
+  "3gp": "video/3gpp",
+  "3g2": "video/3gpp2",
+  gltf: "model/gltf+json",
+  glb: "model/gltf-binary"
+};
+var baseMimes = _baseMimes;
+
+// src/utils/html.ts
+var HtmlEscapedCallbackPhase = {
+  Stringify: 1};
+var raw = (value, callbacks) => {
+  const escapedString = new String(value);
+  escapedString.isEscaped = true;
+  escapedString.callbacks = callbacks;
+  return escapedString;
+};
+var escapeRe = /[&<>'"]/;
+var stringBufferToString = async (buffer, callbacks) => {
+  let str = "";
+  callbacks ||= [];
+  const resolvedBuffer = await Promise.all(buffer);
+  for (let i = resolvedBuffer.length - 1; ; i--) {
+    str += resolvedBuffer[i];
+    i--;
+    if (i < 0) {
+      break;
+    }
+    let r = resolvedBuffer[i];
+    if (typeof r === "object") {
+      callbacks.push(...r.callbacks || []);
+    }
+    const isEscaped = r.isEscaped;
+    r = await (typeof r === "object" ? r.toString() : r);
+    if (typeof r === "object") {
+      callbacks.push(...r.callbacks || []);
+    }
+    if (r.isEscaped ?? isEscaped) {
+      str += r;
+    } else {
+      const buf = [str];
+      escapeToBuffer(r, buf);
+      str = buf[0];
+    }
+  }
+  return raw(str, callbacks);
+};
+var escapeToBuffer = (str, buffer) => {
+  const match = str.search(escapeRe);
+  if (match === -1) {
+    buffer[0] += str;
+    return;
+  }
+  let escape;
+  let index;
+  let lastIndex = 0;
+  for (index = match; index < str.length; index++) {
+    switch (str.charCodeAt(index)) {
+      case 34:
+        escape = "&quot;";
+        break;
+      case 39:
+        escape = "&#39;";
+        break;
+      case 38:
+        escape = "&amp;";
+        break;
+      case 60:
+        escape = "&lt;";
+        break;
+      case 62:
+        escape = "&gt;";
+        break;
+      default:
+        continue;
+    }
+    buffer[0] += str.substring(lastIndex, index) + escape;
+    lastIndex = index + 1;
+  }
+  buffer[0] += str.substring(lastIndex, index);
+};
+var resolveCallbackSync = (str) => {
+  const callbacks = str.callbacks;
+  if (!callbacks?.length) {
+    return str;
+  }
+  const buffer = [str];
+  const context = {};
+  callbacks.forEach((c) => c({ phase: HtmlEscapedCallbackPhase.Stringify, buffer, context }));
+  return buffer[0];
+};
+var resolveCallback = async (str, phase, preserveCallbacks, context, buffer) => {
+  if (typeof str === "object" && !(str instanceof String)) {
+    if (!(str instanceof Promise)) {
+      str = str.toString();
+    }
+    if (str instanceof Promise) {
+      str = await str;
+    }
+  }
+  const callbacks = str.callbacks;
+  if (!callbacks?.length) {
+    return Promise.resolve(str);
+  }
+  if (buffer) {
+    buffer[0] += str;
+  } else {
+    buffer = [str];
+  }
+  const resStr = Promise.all(callbacks.map((c) => c({ phase, buffer, context }))).then(
+    (res) => Promise.all(
+      res.filter(Boolean).map((str2) => resolveCallback(str2, phase, false, context, buffer))
+    ).then(() => buffer[0])
+  );
+  {
+    return resStr;
+  }
+};
+
+// src/helper/html/index.ts
+var html = (strings, ...values) => {
+  const buffer = [""];
+  for (let i = 0, len = strings.length - 1; i < len; i++) {
+    buffer[0] += strings[i];
+    const children = Array.isArray(values[i]) ? values[i].flat(Infinity) : [values[i]];
+    for (let i2 = 0, len2 = children.length; i2 < len2; i2++) {
+      const child = children[i2];
+      if (typeof child === "string") {
+        escapeToBuffer(child, buffer);
+      } else if (typeof child === "number") {
+        buffer[0] += child;
+      } else if (typeof child === "boolean" || child === null || child === void 0) {
+        continue;
+      } else if (typeof child === "object" && child.isEscaped) {
+        if (child.callbacks) {
+          buffer.unshift("", child);
+        } else {
+          const tmp = child.toString();
+          if (tmp instanceof Promise) {
+            buffer.unshift("", tmp);
+          } else {
+            buffer[0] += tmp;
+          }
+        }
+      } else if (child instanceof Promise) {
+        buffer.unshift("", child);
+      } else {
+        escapeToBuffer(child.toString(), buffer);
+      }
+    }
+  }
+  buffer[0] += strings.at(-1);
+  return buffer.length === 1 ? "callbacks" in buffer ? raw(resolveCallbackSync(raw(buffer[0], buffer.callbacks))) : raw(buffer[0]) : stringBufferToString(buffer, buffer.callbacks);
+};
 
 // src/server/schemas/common.ts
 var runIdSchema = z.object({
@@ -2049,7 +2256,7 @@ async function resolveToolConfig(toolsConfig, toolName, context) {
 }
 
 // src/server/http-exception.ts
-var HTTPException$1 = class HTTPException extends Error {
+var HTTPException$2 = class HTTPException extends Error {
   res;
   status;
   /**
@@ -2105,7 +2312,7 @@ function validateBody$1(body) {
     return acc;
   }, {});
   if (Object.keys(errorResponse).length > 0) {
-    throw new HTTPException$1(400, { message: Object.values(errorResponse)[0] });
+    throw new HTTPException$2(400, { message: Object.values(errorResponse)[0] });
   }
 }
 function sanitizeBody(body, disallowedKeys) {
@@ -2135,7 +2342,7 @@ function getEffectiveThreadId(requestContext, clientThreadId) {
 }
 async function validateThreadOwnership(thread, effectiveResourceId) {
   if (thread && effectiveResourceId && thread.resourceId && thread.resourceId !== effectiveResourceId) {
-    throw new HTTPException$1(403, { message: "Access denied: thread belongs to a different resource" });
+    throw new HTTPException$2(403, { message: "Access denied: thread belongs to a different resource" });
   }
 }
 async function enforceThreadAccess({
@@ -2153,7 +2360,7 @@ async function enforceThreadAccess({
   }
   const user = requestContext?.get("user");
   if (!user || typeof user !== "object") {
-    throw new HTTPException$1(403, { message: "FGA authorization denied: authenticated user is required" });
+    throw new HTTPException$2(403, { message: "FGA authorization denied: authenticated user is required" });
   }
   await MastraMemory.checkThreadFGA({
     mastra,
@@ -2166,7 +2373,7 @@ async function enforceThreadAccess({
 }
 async function validateRunOwnership(run, effectiveResourceId) {
   if (run && effectiveResourceId && run.resourceId && run.resourceId !== effectiveResourceId) {
-    throw new HTTPException$1(403, { message: "Access denied: workflow run belongs to a different resource" });
+    throw new HTTPException$2(403, { message: "Access denied: workflow run belongs to a different resource" });
   }
 }
 
@@ -11781,7 +11988,7 @@ async function getStoredResourceScope(mastra, requestContext) {
     if (options.requireScope === false) {
       return void 0;
     }
-    throw new HTTPException$1(403, { message: "Stored resource scope is required" });
+    throw new HTTPException$2(403, { message: "Stored resource scope is required" });
   }
   return { metadataKey, value: resolved };
 }
@@ -11799,7 +12006,7 @@ function assertStoredResourceScope(resource, scope) {
     return;
   }
   if (resource.metadata?.[scope.metadataKey] !== scope.value) {
-    throw new HTTPException$1(404, { message: "Stored resource not found" });
+    throw new HTTPException$2(404, { message: "Stored resource not found" });
   }
 }
 function looksLikeProcessorStepSchema(schema) {
@@ -12011,7 +12218,7 @@ function handleError$2(error, defaultMessage) {
       status: 422,
       headers: { "content-type": "application/json" }
     });
-    throw new HTTPException$1(422, {
+    throw new HTTPException$2(422, {
       res,
       message: error.message,
       cause: error
@@ -12019,7 +12226,7 @@ function handleError$2(error, defaultMessage) {
   }
   const apiError = error;
   const apiErrorStatus = apiError.status || apiError.details?.status || 500;
-  throw new HTTPException$1(apiErrorStatus, {
+  throw new HTTPException$2(apiErrorStatus, {
     message: apiError.message || defaultMessage,
     stack: apiError.stack,
     cause: apiError.cause
@@ -16399,7 +16606,7 @@ async function getAgentFromSystem$1({
 }) {
   const logger = mastra.getLogger();
   if (!agentId) {
-    throw new HTTPException$1(400, { message: "Agent ID is required" });
+    throw new HTTPException$2(400, { message: "Agent ID is required" });
   }
   let agent;
   try {
@@ -16448,7 +16655,7 @@ async function getAgentFromSystem$1({
     }
   }
   if (!agent) {
-    throw new HTTPException$1(404, { message: `Agent with id ${agentId} not found` });
+    throw new HTTPException$2(404, { message: `Agent with id ${agentId} not found` });
   }
   return agent;
 }
@@ -16855,7 +17062,7 @@ var GENERATE_LEGACY_ROUTE = createRoute$1({
       const effectiveThreadId = getEffectiveThreadId(requestContext, threadId);
       validateBody$1({ messages });
       if (effectiveThreadId && !effectiveResourceId || !effectiveThreadId && effectiveResourceId) {
-        throw new HTTPException$1(400, { message: "Both threadId or resourceId must be provided" });
+        throw new HTTPException$2(400, { message: "Both threadId or resourceId must be provided" });
       }
       if (effectiveThreadId) {
         const memory = await agent.getMemory({ requestContext });
@@ -16911,7 +17118,7 @@ var STREAM_GENERATE_LEGACY_ROUTE = createRoute$1({
       const effectiveThreadId = getEffectiveThreadId(requestContext, threadId);
       validateBody$1({ messages });
       if (effectiveThreadId && !effectiveResourceId || !effectiveThreadId && effectiveResourceId) {
-        throw new HTTPException$1(400, { message: "Both threadId or resourceId must be provided" });
+        throw new HTTPException$2(400, { message: "Both threadId or resourceId must be provided" });
       }
       if (effectiveThreadId) {
         const memory = await agent.getMemory({ requestContext });
@@ -17108,7 +17315,7 @@ var sendAgentSignalResponseSchema = z.object({
 });
 function handleSignalRoutingError(error, defaultMessage) {
   if (error instanceof MastraError$1 && error.category === ErrorCategory.USER && !error.status && !error.details?.status) {
-    throw new HTTPException$1(400, { message: error.message, cause: error });
+    throw new HTTPException$2(400, { message: error.message, cause: error });
   }
   return handleError$2(error, defaultMessage);
 }
@@ -17165,7 +17372,7 @@ var SEND_AGENT_SIGNAL_ROUTE = createRoute$1({
         }
       }
       if (typeof agent.sendSignal !== "function") {
-        throw new HTTPException$1(501, { message: "agent signals are not supported by this Mastra core version" });
+        throw new HTTPException$2(501, { message: "agent signals are not supported by this Mastra core version" });
       }
       const agentSignal = signal;
       if (runId) {
@@ -17180,7 +17387,7 @@ var SEND_AGENT_SIGNAL_ROUTE = createRoute$1({
         return result2.signal === void 0 ? { accepted: true, runId: settledRunId2 } : { accepted: true, runId: settledRunId2, signal: result2.signal };
       }
       if (!effectiveResourceId || !effectiveThreadId) {
-        throw new HTTPException$1(400, { message: "resourceId and threadId are required when runId is not provided" });
+        throw new HTTPException$2(400, { message: "resourceId and threadId are required when runId is not provided" });
       }
       const result = await agent.sendSignal(agentSignal, {
         resourceId: effectiveResourceId,
@@ -17236,7 +17443,7 @@ async function handleAgentMessageRoute({
     }
   }
   if (typeof agent[methodName] !== "function") {
-    throw new HTTPException$1(501, { message: `agent ${methodName} is not supported by this Mastra core version` });
+    throw new HTTPException$2(501, { message: `agent ${methodName} is not supported by this Mastra core version` });
   }
   if (runId) {
     const result2 = await agent[methodName](message, {
@@ -17250,7 +17457,7 @@ async function handleAgentMessageRoute({
     return result2.signal === void 0 ? { accepted: true, runId: settledRunId2 } : { accepted: true, runId: settledRunId2, signal: result2.signal };
   }
   if (!effectiveResourceId || !effectiveThreadId) {
-    throw new HTTPException$1(400, { message: "resourceId and threadId are required when runId is not provided" });
+    throw new HTTPException$2(400, { message: "resourceId and threadId are required when runId is not provided" });
   }
   const result = await agent[methodName](message, {
     resourceId: effectiveResourceId,
@@ -17318,14 +17525,14 @@ var ABORT_AGENT_THREAD_ROUTE = createRoute$1({
     try {
       const agent = await getAgentFromSystem$1({ mastra, agentId, requestContext: serverRequestContext });
       if (typeof agent.abortThreadStream !== "function") {
-        throw new HTTPException$1(501, {
+        throw new HTTPException$2(501, {
           message: "agent thread aborts are not supported by this Mastra core version"
         });
       }
       const effectiveResourceId = getEffectiveResourceId(serverRequestContext, resourceId);
       const effectiveThreadId = getEffectiveThreadId(serverRequestContext, threadId);
       if (!effectiveThreadId) {
-        throw new HTTPException$1(400, { message: "threadId is required" });
+        throw new HTTPException$2(400, { message: "threadId is required" });
       }
       if (effectiveResourceId) {
         const memory = await agent.getMemory({ requestContext: serverRequestContext });
@@ -17359,14 +17566,14 @@ var SUBSCRIBE_AGENT_THREAD_ROUTE = createRoute$1({
     try {
       const agent = await getAgentFromSystem$1({ mastra, agentId, requestContext: serverRequestContext });
       if (typeof agent.subscribeToThread !== "function") {
-        throw new HTTPException$1(501, {
+        throw new HTTPException$2(501, {
           message: "agent thread subscriptions are not supported by this Mastra core version"
         });
       }
       const effectiveResourceId = getEffectiveResourceId(serverRequestContext, resourceId);
       const effectiveThreadId = getEffectiveThreadId(serverRequestContext, threadId);
       if (!effectiveThreadId) {
-        throw new HTTPException$1(400, { message: "threadId is required" });
+        throw new HTTPException$2(400, { message: "threadId is required" });
       }
       if (effectiveResourceId) {
         const memory = await agent.getMemory({ requestContext: serverRequestContext });
@@ -17623,10 +17830,10 @@ var APPROVE_TOOL_CALL_ROUTE = createRoute$1({
         versionOptions: extractVersionOptions(requestContext)
       });
       if (!params.runId) {
-        throw new HTTPException$1(400, { message: "Run id is required" });
+        throw new HTTPException$2(400, { message: "Run id is required" });
       }
       if (!params.toolCallId) {
-        throw new HTTPException$1(400, { message: "Tool call id is required" });
+        throw new HTTPException$2(400, { message: "Tool call id is required" });
       }
       sanitizeBody(params, ["tools"]);
       const streamResult = await agent.approveToolCall({
@@ -17649,7 +17856,7 @@ async function validateSubscriptionToolCallThreadAccess({
   const effectiveResourceId = getEffectiveResourceId(requestContext, resourceId);
   const effectiveThreadId = getEffectiveThreadId(requestContext, threadId);
   if (!effectiveThreadId) {
-    throw new HTTPException$1(400, { message: "threadId is required" });
+    throw new HTTPException$2(400, { message: "threadId is required" });
   }
   if (effectiveResourceId) {
     const memory = await agent.getMemory({ requestContext });
@@ -17683,7 +17890,7 @@ var SEND_TOOL_APPROVAL_ROUTE = createRoute$1({
         requestContext: serverRequestContext
       });
       if (!params.toolCallId) {
-        throw new HTTPException$1(400, { message: "Tool call id is required" });
+        throw new HTTPException$2(400, { message: "Tool call id is required" });
       }
       mergeBodyRequestContext(serverRequestContext, bodyRequestContext);
       sanitizeBody(params, ["tools"]);
@@ -17725,10 +17932,10 @@ var DECLINE_TOOL_CALL_ROUTE = createRoute$1({
         versionOptions: extractVersionOptions(requestContext)
       });
       if (!params.runId) {
-        throw new HTTPException$1(400, { message: "Run id is required" });
+        throw new HTTPException$2(400, { message: "Run id is required" });
       }
       if (!params.toolCallId) {
-        throw new HTTPException$1(400, { message: "Tool call id is required" });
+        throw new HTTPException$2(400, { message: "Tool call id is required" });
       }
       sanitizeBody(params, ["tools"]);
       const streamResult = await agent.declineToolCall({
@@ -17758,7 +17965,7 @@ var RESUME_STREAM_ROUTE = createRoute$1({
   handler: async ({ mastra, agentId, abortSignal, requestContext: serverRequestContext, ...params }) => {
     try {
       if (!params.runId) {
-        throw new HTTPException$1(400, { message: "Run id is required" });
+        throw new HTTPException$2(400, { message: "Run id is required" });
       }
       sanitizeBody(params, ["tools"]);
       const {
@@ -17847,7 +18054,7 @@ var RESUME_STREAM_UNTIL_IDLE_ROUTE = createRoute$1({
   handler: async ({ mastra, agentId, abortSignal, requestContext: serverRequestContext, ...params }) => {
     try {
       if (!params.runId) {
-        throw new HTTPException$1(400, { message: "Run id is required" });
+        throw new HTTPException$2(400, { message: "Run id is required" });
       }
       sanitizeBody(params, ["tools"]);
       const {
@@ -17942,10 +18149,10 @@ var APPROVE_TOOL_CALL_GENERATE_ROUTE = createRoute$1({
         versionOptions: extractVersionOptions(requestContext)
       });
       if (!params.runId) {
-        throw new HTTPException$1(400, { message: "Run id is required" });
+        throw new HTTPException$2(400, { message: "Run id is required" });
       }
       if (!params.toolCallId) {
-        throw new HTTPException$1(400, { message: "Tool call id is required" });
+        throw new HTTPException$2(400, { message: "Tool call id is required" });
       }
       sanitizeBody(params, ["tools"]);
       const result = await agent.approveToolCallGenerate({
@@ -17978,10 +18185,10 @@ var DECLINE_TOOL_CALL_GENERATE_ROUTE = createRoute$1({
         versionOptions: extractVersionOptions(requestContext)
       });
       if (!params.runId) {
-        throw new HTTPException$1(400, { message: "Run id is required" });
+        throw new HTTPException$2(400, { message: "Run id is required" });
       }
       if (!params.toolCallId) {
-        throw new HTTPException$1(400, { message: "Tool call id is required" });
+        throw new HTTPException$2(400, { message: "Tool call id is required" });
       }
       sanitizeBody(params, ["tools"]);
       const result = await agent.declineToolCallGenerate({
@@ -18045,7 +18252,7 @@ var APPROVE_NETWORK_TOOL_CALL_ROUTE = createRoute$1({
         versionOptions: extractVersionOptions(requestContext)
       });
       if (!params.runId) {
-        throw new HTTPException$1(400, { message: "Run id is required" });
+        throw new HTTPException$2(400, { message: "Run id is required" });
       }
       sanitizeBody(params, ["tools"]);
       const streamResult = await agent.approveNetworkToolCall({
@@ -18077,7 +18284,7 @@ var DECLINE_NETWORK_TOOL_CALL_ROUTE = createRoute$1({
         versionOptions: extractVersionOptions(requestContext)
       });
       if (!params.runId) {
-        throw new HTTPException$1(400, { message: "Run id is required" });
+        throw new HTTPException$2(400, { message: "Run id is required" });
       }
       sanitizeBody(params, ["tools"]);
       const streamResult = await agent.declineNetworkToolCall({
@@ -18147,7 +18354,7 @@ var REORDER_AGENT_MODEL_LIST_ROUTE = createRoute$1({
       const agent = await getAgentFromSystem$1({ mastra, agentId });
       const modelList = await agent.getModelList();
       if (!modelList || modelList.length === 0) {
-        throw new HTTPException$1(400, { message: "Agent model list is not found or empty" });
+        throw new HTTPException$2(400, { message: "Agent model list is not found or empty" });
       }
       agent.reorderModels(reorderedModelIds);
       return { message: "Model list reordered" };
@@ -18172,11 +18379,11 @@ var UPDATE_AGENT_MODEL_IN_MODEL_LIST_ROUTE = createRoute$1({
       const agent = await getAgentFromSystem$1({ mastra, agentId });
       const modelList = await agent.getModelList();
       if (!modelList || modelList.length === 0) {
-        throw new HTTPException$1(400, { message: "Agent model list is not found or empty" });
+        throw new HTTPException$2(400, { message: "Agent model list is not found or empty" });
       }
       const modelConfig = modelList.find((config) => config.id === modelConfigId);
       if (!modelConfig) {
-        throw new HTTPException$1(404, { message: `Model config with id ${modelConfigId} not found` });
+        throw new HTTPException$2(404, { message: `Model config with id ${modelConfigId} not found` });
       }
       const newModel = bodyModel?.modelId && bodyModel?.provider ? `${bodyModel.provider}/${bodyModel.modelId}` : modelConfig.model;
       const updated = {
@@ -18275,7 +18482,7 @@ var ENHANCE_INSTRUCTIONS_ROUTE = createRoute$1({
       const agent = await getAgentFromSystem$1({ mastra, agentId });
       const model = await findConnectedModel(agent);
       if (!model) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "No model with a configured API key found. Please set the required environment variable for your model provider."
         });
       }
@@ -18314,7 +18521,7 @@ var STREAM_VNEXT_DEPRECATED_ROUTE = createRoute$1({
   requiresAuth: true,
   deprecated: true,
   handler: async () => {
-    throw new HTTPException$1(410, { message: "This endpoint is deprecated. Please use /stream instead." });
+    throw new HTTPException$2(410, { message: "This endpoint is deprecated. Please use /stream instead." });
   }
 });
 var STREAM_UI_MESSAGE_VNEXT_DEPRECATED_ROUTE = createRoute$1({
@@ -18370,16 +18577,16 @@ var GET_AGENT_SKILL_ROUTE = createRoute$1({
     try {
       const agent = agentId ? mastra.getAgentById(agentId) : null;
       if (!agent) {
-        throw new HTTPException$1(404, { message: "Agent not found" });
+        throw new HTTPException$2(404, { message: "Agent not found" });
       }
       const workspace = await agent.getWorkspace({ requestContext });
       if (!workspace?.skills) {
-        throw new HTTPException$1(404, { message: "Agent does not have skills configured" });
+        throw new HTTPException$2(404, { message: "Agent does not have skills configured" });
       }
       const identifier = path ? decodeURIComponent(path) : skillName;
       const skill = await workspace.skills.get(identifier);
       if (!skill) {
-        throw new HTTPException$1(404, { message: `Skill "${identifier}" not found` });
+        throw new HTTPException$2(404, { message: `Skill "${identifier}" not found` });
       }
       return {
         name: skill.name,
@@ -18434,7 +18641,7 @@ async function isBuilderFeatureEnabled(mastra, feature) {
 }
 async function requireBuilderFeature(mastra, feature) {
   if (!await isBuilderFeatureEnabled(mastra, feature)) {
-    throw new HTTPException$1(404, { message: "Not Found" });
+    throw new HTTPException$2(404, { message: "Not Found" });
   }
 }
 var GET_EDITOR_BUILDER_SETTINGS_ROUTE = createRoute$1({
@@ -18758,7 +18965,7 @@ function assertReadAccess(args) {
   if (hasScopedPermission({ requestContext, resource, action: "read", resourceId })) {
     return;
   }
-  throw new HTTPException$1(404, { message: "Not found" });
+  throw new HTTPException$2(404, { message: "Not found" });
 }
 function assertWriteAccess(args) {
   const { requestContext, resource, resourceId, action, record } = args;
@@ -18771,7 +18978,7 @@ function assertWriteAccess(args) {
   if (hasScopedPermission({ requestContext, resource, action, resourceId })) {
     return;
   }
-  throw new HTTPException$1(404, { message: "Not found" });
+  throw new HTTPException$2(404, { message: "Not found" });
 }
 
 // src/server/handlers/favorites-enrichment.ts
@@ -18859,11 +19066,11 @@ var LIST_STORED_SKILLS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const skillStore = await storage.getStore("skills");
       if (!skillStore) {
-        throw new HTTPException$1(500, { message: "Skills storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Skills storage domain is not available" });
       }
       const filter = resolveAuthorFilter({
         requestContext,
@@ -18884,7 +19091,7 @@ var LIST_STORED_SKILLS_ROUTE = createRoute$1({
         }
         const favoritesStore = await storage.getStore("favorites");
         if (!favoritesStore) {
-          throw new HTTPException$1(500, { message: "Favorites storage domain is not available" });
+          throw new HTTPException$2(500, { message: "Favorites storage domain is not available" });
         }
         const starredIds = await favoritesStore.listFavoritedIds({ userId: favoriteSubjectId, entityType: "skill" });
         if (starredIds.length === 0) {
@@ -18952,15 +19159,15 @@ var GET_STORED_SKILL_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const skillStore = await storage.getStore("skills");
       if (!skillStore) {
-        throw new HTTPException$1(500, { message: "Skills storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Skills storage domain is not available" });
       }
       const skill = await skillStore.getByIdResolved(storedSkillId);
       if (!skill) {
-        throw new HTTPException$1(404, { message: `Stored skill with id ${storedSkillId} not found` });
+        throw new HTTPException$2(404, { message: `Stored skill with id ${storedSkillId} not found` });
       }
       assertStoredResourceScope(skill, await getStoredResourceScope(mastra, requestContext));
       assertReadAccess({ requestContext, resource: "stored-skills", resourceId: storedSkillId, record: skill });
@@ -19000,21 +19207,21 @@ var CREATE_STORED_SKILL_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const skillStore = await storage.getStore("skills");
       if (!skillStore) {
-        throw new HTTPException$1(500, { message: "Skills storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Skills storage domain is not available" });
       }
       const id = providedId || toSlug(name);
       if (!id) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "Could not derive skill ID from name. Please provide an explicit id."
         });
       }
       const existing = await skillStore.getById(id);
       if (existing) {
-        throw new HTTPException$1(409, { message: `Skill with id ${id} already exists` });
+        throw new HTTPException$2(409, { message: `Skill with id ${id} already exists` });
       }
       const authorId = getCallerAuthorId(requestContext) ?? void 0;
       const visibility = authorId ? bodyVisibility ?? "private" : "public";
@@ -19039,7 +19246,7 @@ var CREATE_STORED_SKILL_ROUTE = createRoute$1({
       });
       const resolved = await skillStore.getByIdResolved(id);
       if (!resolved) {
-        throw new HTTPException$1(500, { message: "Failed to resolve created skill" });
+        throw new HTTPException$2(500, { message: "Failed to resolve created skill" });
       }
       return enrichOrStripFavorites(mastra, requestContext, "skill", resolved);
     } catch (error) {
@@ -19081,15 +19288,15 @@ var UPDATE_STORED_SKILL_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const skillStore = await storage.getStore("skills");
       if (!skillStore) {
-        throw new HTTPException$1(500, { message: "Skills storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Skills storage domain is not available" });
       }
       const existing = await skillStore.getByIdResolved(storedSkillId);
       if (!existing) {
-        throw new HTTPException$1(404, { message: `Stored skill with id ${storedSkillId} not found` });
+        throw new HTTPException$2(404, { message: `Stored skill with id ${storedSkillId} not found` });
       }
       const scope = await getStoredResourceScope(mastra, requestContext);
       assertStoredResourceScope(existing, scope);
@@ -19125,7 +19332,7 @@ var UPDATE_STORED_SKILL_ROUTE = createRoute$1({
       await skillStore.update(update);
       const resolved = await skillStore.getByIdResolved(storedSkillId);
       if (!resolved) {
-        throw new HTTPException$1(500, { message: "Failed to resolve updated skill" });
+        throw new HTTPException$2(500, { message: "Failed to resolve updated skill" });
       }
       return enrichOrStripFavorites(mastra, requestContext, "skill", resolved);
     } catch (error) {
@@ -19147,15 +19354,15 @@ var DELETE_STORED_SKILL_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const skillStore = await storage.getStore("skills");
       if (!skillStore) {
-        throw new HTTPException$1(500, { message: "Skills storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Skills storage domain is not available" });
       }
       const existing = await skillStore.getByIdResolved(storedSkillId);
       if (!existing) {
-        throw new HTTPException$1(404, { message: `Stored skill with id ${storedSkillId} not found` });
+        throw new HTTPException$2(404, { message: `Stored skill with id ${storedSkillId} not found` });
       }
       assertStoredResourceScope(existing, await getStoredResourceScope(mastra, requestContext));
       assertWriteAccess({
@@ -19196,19 +19403,19 @@ var PUBLISH_STORED_SKILL_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const skillStore = await storage.getStore("skills");
       if (!skillStore) {
-        throw new HTTPException$1(500, { message: "Skills storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Skills storage domain is not available" });
       }
       const blobStore = await storage.getStore("blobs");
       if (!blobStore) {
-        throw new HTTPException$1(500, { message: "Blob storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Blob storage domain is not available" });
       }
       const existing = await skillStore.getByIdResolved(storedSkillId);
       if (!existing) {
-        throw new HTTPException$1(404, { message: `Stored skill with id ${storedSkillId} not found` });
+        throw new HTTPException$2(404, { message: `Stored skill with id ${storedSkillId} not found` });
       }
       assertStoredResourceScope(existing, await getStoredResourceScope(mastra, requestContext));
       assertWriteAccess({
@@ -19223,19 +19430,19 @@ var PUBLISH_STORED_SKILL_ROUTE = createRoute$1({
       const resolvedPath = path.default.resolve(skillPath);
       const allowedBase = path.default.resolve(process.env.SKILLS_BASE_DIR || process.cwd());
       if (!resolvedPath.startsWith(allowedBase + path.default.sep) && resolvedPath !== allowedBase) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: `skillPath must be within the allowed directory: ${allowedBase}`
         });
       }
       try {
         const stat = await fs.stat(resolvedPath);
         if (!stat.isDirectory()) {
-          throw new HTTPException$1(400, { message: `skillPath is not a directory: ${resolvedPath}` });
+          throw new HTTPException$2(400, { message: `skillPath is not a directory: ${resolvedPath}` });
         }
       } catch (err) {
-        if (err instanceof HTTPException$1) throw err;
+        if (err instanceof HTTPException$2) throw err;
         if (err?.code === "ENOENT") {
-          throw new HTTPException$1(400, {
+          throw new HTTPException$2(400, {
             message: `skillPath does not exist on the server filesystem: ${resolvedPath}. Create the skill directory (with a SKILL.md) before publishing, or use a skill that was materialized to disk.`
           });
         }
@@ -19245,7 +19452,7 @@ var PUBLISH_STORED_SKILL_ROUTE = createRoute$1({
         await fs.stat(path.default.join(resolvedPath, "SKILL.md"));
       } catch (err) {
         if (err?.code === "ENOENT") {
-          throw new HTTPException$1(400, {
+          throw new HTTPException$2(400, {
             message: `skillPath is missing SKILL.md: ${resolvedPath}`
           });
         }
@@ -19274,7 +19481,7 @@ var PUBLISH_STORED_SKILL_ROUTE = createRoute$1({
       }
       const resolved = await skillStore.getByIdResolved(storedSkillId);
       if (!resolved) {
-        throw new HTTPException$1(500, { message: "Failed to resolve skill after publish" });
+        throw new HTTPException$2(500, { message: "Failed to resolve skill after publish" });
       }
       return enrichOrStripFavorites(mastra, requestContext, "skill", resolved);
     } catch (error) {
@@ -19298,11 +19505,11 @@ var LIST_STORED_WORKSPACES_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const workspaceStore = await storage.getStore("workspaces");
       if (!workspaceStore) {
-        throw new HTTPException$1(500, { message: "Workspaces storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Workspaces storage domain is not available" });
       }
       const filter = resolveAuthorFilter({
         requestContext,
@@ -19343,15 +19550,15 @@ var GET_STORED_WORKSPACE_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const workspaceStore = await storage.getStore("workspaces");
       if (!workspaceStore) {
-        throw new HTTPException$1(500, { message: "Workspaces storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Workspaces storage domain is not available" });
       }
       const workspace = await workspaceStore.getByIdResolved(storedWorkspaceId);
       if (!workspace) {
-        throw new HTTPException$1(404, { message: `Stored workspace with id ${storedWorkspaceId} not found` });
+        throw new HTTPException$2(404, { message: `Stored workspace with id ${storedWorkspaceId} not found` });
       }
       assertStoredResourceScope(workspace, await getStoredResourceScope(mastra, requestContext));
       assertReadAccess({
@@ -19395,21 +19602,21 @@ var CREATE_STORED_WORKSPACE_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const workspaceStore = await storage.getStore("workspaces");
       if (!workspaceStore) {
-        throw new HTTPException$1(500, { message: "Workspaces storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Workspaces storage domain is not available" });
       }
       const id = providedId || toSlug(name);
       if (!id) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "Could not derive workspace ID from name. Please provide an explicit id."
         });
       }
       const existing = await workspaceStore.getById(id);
       if (existing) {
-        throw new HTTPException$1(409, { message: `Workspace with id ${id} already exists` });
+        throw new HTTPException$2(409, { message: `Workspace with id ${id} already exists` });
       }
       const authorId = getCallerAuthorId(requestContext) ?? void 0;
       await workspaceStore.create({
@@ -19431,7 +19638,7 @@ var CREATE_STORED_WORKSPACE_ROUTE = createRoute$1({
       });
       const resolved = await workspaceStore.getByIdResolved(id);
       if (!resolved) {
-        throw new HTTPException$1(500, { message: "Failed to resolve created workspace" });
+        throw new HTTPException$2(500, { message: "Failed to resolve created workspace" });
       }
       return resolved;
     } catch (error) {
@@ -19471,15 +19678,15 @@ var UPDATE_STORED_WORKSPACE_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const workspaceStore = await storage.getStore("workspaces");
       if (!workspaceStore) {
-        throw new HTTPException$1(500, { message: "Workspaces storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Workspaces storage domain is not available" });
       }
       const existing = await workspaceStore.getById(storedWorkspaceId);
       if (!existing) {
-        throw new HTTPException$1(404, { message: `Stored workspace with id ${storedWorkspaceId} not found` });
+        throw new HTTPException$2(404, { message: `Stored workspace with id ${storedWorkspaceId} not found` });
       }
       const scope = await getStoredResourceScope(mastra, requestContext);
       assertStoredResourceScope(existing, scope);
@@ -19511,7 +19718,7 @@ var UPDATE_STORED_WORKSPACE_ROUTE = createRoute$1({
       await workspaceStore.update(updateInput);
       const resolved = await workspaceStore.getByIdResolved(storedWorkspaceId);
       if (!resolved) {
-        throw new HTTPException$1(500, { message: "Failed to resolve updated workspace" });
+        throw new HTTPException$2(500, { message: "Failed to resolve updated workspace" });
       }
       return resolved;
     } catch (error) {
@@ -19533,15 +19740,15 @@ var DELETE_STORED_WORKSPACE_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const workspaceStore = await storage.getStore("workspaces");
       if (!workspaceStore) {
-        throw new HTTPException$1(500, { message: "Workspaces storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Workspaces storage domain is not available" });
       }
       const existing = await workspaceStore.getById(storedWorkspaceId);
       if (!existing) {
-        throw new HTTPException$1(404, { message: `Stored workspace with id ${storedWorkspaceId} not found` });
+        throw new HTTPException$2(404, { message: `Stored workspace with id ${storedWorkspaceId} not found` });
       }
       assertStoredResourceScope(existing, await getStoredResourceScope(mastra, requestContext));
       assertWriteAccess({
@@ -19779,7 +19986,7 @@ async function loadToolProviderModule() {
 }
 function requireEditor(editor) {
   if (!editor) {
-    throw new HTTPException$1(500, { message: "Editor is not configured" });
+    throw new HTTPException$2(500, { message: "Editor is not configured" });
   }
   return editor;
 }
@@ -19789,7 +19996,7 @@ async function resolveProvider(editor, providerId) {
   } catch (error) {
     const { UnknownToolProviderError } = await loadToolProviderModule();
     if (error instanceof UnknownToolProviderError) {
-      throw new HTTPException$1(404, { message: error.message });
+      throw new HTTPException$2(404, { message: error.message });
     }
     throw error;
   }
@@ -19912,11 +20119,11 @@ var GET_TOOL_PROVIDER_TOOL_SCHEMA_ROUTE = createRoute$1({
       const editor = requireEditor(mastra.getEditor());
       const provider = await resolveProvider(editor, providerId);
       if (!provider.getToolSchema) {
-        throw new HTTPException$1(404, { message: `Tool provider ${providerId} does not support getToolSchema` });
+        throw new HTTPException$2(404, { message: `Tool provider ${providerId} does not support getToolSchema` });
       }
       const schema = await provider.getToolSchema(toolSlug);
       if (!schema) {
-        throw new HTTPException$1(404, { message: `Schema for tool ${toolSlug} not found in provider ${providerId}` });
+        throw new HTTPException$2(404, { message: `Schema for tool ${toolSlug} not found in provider ${providerId}` });
       }
       return schema;
     } catch (error) {
@@ -19940,13 +20147,13 @@ var AUTHORIZE_TOOL_PROVIDER_ROUTE = createRoute$1({
       const editor = requireEditor(mastra.getEditor());
       const provider = await resolveProvider(editor, providerId);
       if (!provider.authorize) {
-        throw new HTTPException$1(400, { message: `Tool provider ${providerId} does not support authorize` });
+        throw new HTTPException$2(400, { message: `Tool provider ${providerId} does not support authorize` });
       }
       const effectiveScope = scope === "shared" || scope === "caller-supplied" ? scope : "per-author";
       const callerResourceId = requestContext?.get(MASTRA_RESOURCE_ID_KEY$1);
       if (effectiveScope === "caller-supplied") {
         if (typeof callerResourceId !== "string" || callerResourceId.length === 0) {
-          throw new HTTPException$1(400, {
+          throw new HTTPException$2(400, {
             message: `Cannot authorize caller-supplied connection: request context has no '${MASTRA_RESOURCE_ID_KEY$1}'. Set requestContext.set('${MASTRA_RESOURCE_ID_KEY$1}', <userId>) before calling /authorize.`
           });
         }
@@ -19998,7 +20205,7 @@ var GET_TOOL_PROVIDER_AUTH_STATUS_ROUTE = createRoute$1({
       const editor = requireEditor(mastra.getEditor());
       const provider = await resolveProvider(editor, providerId);
       if (!provider.getAuthStatus) {
-        throw new HTTPException$1(400, { message: `Tool provider ${providerId} does not support getAuthStatus` });
+        throw new HTTPException$2(400, { message: `Tool provider ${providerId} does not support getAuthStatus` });
       }
       const status = await provider.getAuthStatus(authId);
       return { status };
@@ -20023,7 +20230,7 @@ var TOOL_PROVIDER_CONNECTION_STATUS_ROUTE = createRoute$1({
       const editor = requireEditor(mastra.getEditor());
       const provider = await resolveProvider(editor, providerId);
       if (!provider.getConnectionStatus) {
-        throw new HTTPException$1(400, { message: `Tool provider ${providerId} does not support getConnectionStatus` });
+        throw new HTTPException$2(400, { message: `Tool provider ${providerId} does not support getConnectionStatus` });
       }
       const result = await provider.getConnectionStatus({ items });
       return { items: result };
@@ -20057,7 +20264,7 @@ var LIST_TOOL_PROVIDER_CONNECTIONS_ROUTE = createRoute$1({
       const editor = requireEditor(mastra.getEditor());
       const provider = await resolveProvider(editor, providerId);
       if (!provider.listConnections) {
-        throw new HTTPException$1(400, { message: `Tool provider ${providerId} does not support listConnections` });
+        throw new HTTPException$2(400, { message: `Tool provider ${providerId} does not support listConnections` });
       }
       const callerAuthorId = resolveOwnerId(requestContext, mastra.getLogger());
       const isAdmin = requestContext ? hasAdminBypass(requestContext, TOOL_PROVIDERS_RESOURCE) : false;
@@ -20197,21 +20404,21 @@ var DISCONNECT_TOOL_PROVIDER_CONNECTION_ROUTE = createRoute$1({
         }
       }
       if (store && !matched && !isAdmin) {
-        throw new HTTPException$1(403, {
+        throw new HTTPException$2(403, {
           message: "You do not have permission to disconnect this connection"
         });
       }
       const effectiveOwner = ownerAuthorId ?? callerAuthorId;
       const isShared = ownerScope === "shared";
       if (!isShared && effectiveOwner !== callerAuthorId && !isAdmin) {
-        throw new HTTPException$1(403, {
+        throw new HTTPException$2(403, {
           message: "You do not have permission to disconnect this connection"
         });
       }
       if (!isForce) {
         const usage = await countConnectionUsage(mastra, connectionId);
         if (usage > 0) {
-          throw new HTTPException$1(409, {
+          throw new HTTPException$2(409, {
             message: `Connection ${connectionId} is still pinned by ${usage} agent(s). Pass ?force=true to disconnect anyway.`
           });
         }
@@ -20254,20 +20461,20 @@ var UPDATE_TOOL_PROVIDER_CONNECTION_ROUTE = createRoute$1({
       const storage = mastra.getStorage();
       const store = await storage?.getStore("toolProviderConnections");
       if (!store) {
-        throw new HTTPException$1(500, {
+        throw new HTTPException$2(500, {
           message: "Tool provider connections storage is not configured"
         });
       }
       const rows = await store.listConnectionsByAuthor({ providerId: provider.info.id });
       const match = rows.find((r) => r.connectionId === connectionId);
       if (!match) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Connection ${connectionId} not found for provider ${providerId}`
         });
       }
       const isShared = match.scope === "shared";
       if (!isShared && match.authorId !== callerAuthorId && !isAdmin) {
-        throw new HTTPException$1(403, {
+        throw new HTTPException$2(403, {
           message: "You do not have permission to update this connection"
         });
       }
@@ -20318,14 +20525,14 @@ var GET_TOOL_PROVIDER_CONNECTION_USAGE_ROUTE = createRoute$1({
         }
       }
       if (store && !matched && !isAdmin) {
-        throw new HTTPException$1(403, {
+        throw new HTTPException$2(403, {
           message: "You do not have permission to view usage for this connection"
         });
       }
       const effectiveOwner = ownerAuthorId ?? callerAuthorId;
       const isShared = ownerScope === "shared";
       if (!isShared && effectiveOwner !== callerAuthorId && !isAdmin) {
-        throw new HTTPException$1(403, {
+        throw new HTTPException$2(403, {
           message: "You do not have permission to view usage for this connection"
         });
       }
@@ -20411,15 +20618,15 @@ var favoriteToggleResponseSchema = z.object({
 async function getFavoritesContext$1(mastra) {
   const storage = mastra.getStorage();
   if (!storage) {
-    throw new HTTPException$1(500, { message: "Storage is not configured" });
+    throw new HTTPException$2(500, { message: "Storage is not configured" });
   }
   const agentStore = await storage.getStore("agents");
   if (!agentStore) {
-    throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+    throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
   }
   const favoritesStore = await storage.getStore("favorites");
   if (!favoritesStore) {
-    throw new HTTPException$1(500, { message: "Favorites storage domain is not available" });
+    throw new HTTPException$2(500, { message: "Favorites storage domain is not available" });
   }
   return { agentStore, favoritesStore };
 }
@@ -20439,12 +20646,12 @@ var FAVORITE_STORED_AGENT_ROUTE = createRoute$1({
       await requireBuilderFeature(mastra, "favorites");
       const callerId = getCallerAuthorId(requestContext);
       if (!callerId) {
-        throw new HTTPException$1(401, { message: "Authentication required" });
+        throw new HTTPException$2(401, { message: "Authentication required" });
       }
       const { agentStore, favoritesStore } = await getFavoritesContext$1(mastra);
       const agent = await agentStore.getById(storedAgentId);
       if (!agent) {
-        throw new HTTPException$1(404, { message: `Stored agent with id ${storedAgentId} not found` });
+        throw new HTTPException$2(404, { message: `Stored agent with id ${storedAgentId} not found` });
       }
       assertStoredResourceScope(agent, await getStoredResourceScope(mastra, requestContext));
       assertReadAccess({ requestContext, resource: "stored-agents", resourceId: storedAgentId, record: agent });
@@ -20475,12 +20682,12 @@ var UNFAVORITE_STORED_AGENT_ROUTE = createRoute$1({
       await requireBuilderFeature(mastra, "favorites");
       const callerId = getCallerAuthorId(requestContext);
       if (!callerId) {
-        throw new HTTPException$1(401, { message: "Authentication required" });
+        throw new HTTPException$2(401, { message: "Authentication required" });
       }
       const { agentStore, favoritesStore } = await getFavoritesContext$1(mastra);
       const agent = await agentStore.getById(storedAgentId);
       if (!agent) {
-        throw new HTTPException$1(404, { message: `Stored agent with id ${storedAgentId} not found` });
+        throw new HTTPException$2(404, { message: `Stored agent with id ${storedAgentId} not found` });
       }
       assertStoredResourceScope(agent, await getStoredResourceScope(mastra, requestContext));
       assertReadAccess({ requestContext, resource: "stored-agents", resourceId: storedAgentId, record: agent });
@@ -20502,26 +20709,26 @@ function validateMetadataAvatarUrl(metadata) {
   if (!metadata || !("avatarUrl" in metadata) || metadata.avatarUrl === null || metadata.avatarUrl === void 0)
     return;
   if (typeof metadata.avatarUrl !== "string") {
-    throw new HTTPException$1(400, { message: "metadata.avatarUrl must be a string" });
+    throw new HTTPException$2(400, { message: "metadata.avatarUrl must be a string" });
   }
   const dataUrl = metadata.avatarUrl;
   const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
   if (!match) {
-    throw new HTTPException$1(400, {
+    throw new HTTPException$2(400, {
       message: "metadata.avatarUrl must be a valid data URL (data:<mime>;base64,<data>)"
     });
   }
   const base64Payload = match[2];
   const isStrictBase64 = base64Payload.length > 0 && base64Payload.length % 4 === 0 && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64Payload);
   if (!isStrictBase64) {
-    throw new HTTPException$1(400, { message: "metadata.avatarUrl contains invalid base64" });
+    throw new HTTPException$2(400, { message: "metadata.avatarUrl contains invalid base64" });
   }
   const byteLength = Buffer.from(base64Payload, "base64").byteLength;
   if (byteLength === 0) {
-    throw new HTTPException$1(400, { message: "metadata.avatarUrl is empty" });
+    throw new HTTPException$2(400, { message: "metadata.avatarUrl is empty" });
   }
   if (byteLength > AVATAR_MAX_BYTES) {
-    throw new HTTPException$1(413, {
+    throw new HTTPException$2(413, {
       message: `metadata.avatarUrl exceeds ${AVATAR_MAX_BYTES}-byte limit (got ${byteLength})`
     });
   }
@@ -20824,7 +21031,7 @@ function hasNonEmptyInstructions(value) {
 }
 function assertOwnedInstructionsNotEmpty(instructions) {
   if (!hasNonEmptyInstructions(instructions)) {
-    throw new HTTPException$1(400, { message: "Instructions are required" });
+    throw new HTTPException$2(400, { message: "Instructions are required" });
   }
 }
 function sortForStableJson(value) {
@@ -20895,11 +21102,11 @@ var LIST_STORED_AGENTS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const agentsStore = await storage.getStore("agents");
       if (!agentsStore) {
-        throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
       }
       const filter = resolveAuthorFilter({
         requestContext,
@@ -20920,7 +21127,7 @@ var LIST_STORED_AGENTS_ROUTE = createRoute$1({
         }
         const favoritesStore = await storage.getStore("favorites");
         if (!favoritesStore) {
-          throw new HTTPException$1(500, { message: "Favorites storage domain is not available" });
+          throw new HTTPException$2(500, { message: "Favorites storage domain is not available" });
         }
         const starredIds = await favoritesStore.listFavoritedIds({ userId: favoriteSubjectId, entityType: "agent" });
         if (starredIds.length === 0) {
@@ -21002,7 +21209,7 @@ async function buildStoredAgentExport({
     codeAgent = void 0;
   }
   if (!storedAgent && !codeAgent) {
-    throw new HTTPException$1(404, { message: `Agent with id ${storedAgentId} not found` });
+    throw new HTTPException$2(404, { message: `Agent with id ${storedAgentId} not found` });
   }
   const config = buildExportConfig(body, codeAgent);
   const content = `${JSON.stringify(config, null, 2)}
@@ -21048,7 +21255,7 @@ var OPEN_STORED_AGENT_CHANGE_REQUEST_ROUTE = createRoute$1({
     try {
       const provider = mastra.getEditor?.()?.getSourceControlProvider?.();
       if (!provider?.openChangeRequest) {
-        throw new HTTPException$1(400, { message: "Source control provider cannot open change requests" });
+        throw new HTTPException$2(400, { message: "Source control provider cannot open change requests" });
       }
       const openChangeRequest = provider.openChangeRequest.bind(provider);
       const { changeMessage, userName, inspectOnly, ...exportBody } = body;
@@ -21099,15 +21306,15 @@ var GET_STORED_AGENT_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const agentsStore = await storage.getStore("agents");
       if (!agentsStore) {
-        throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
       }
       const agent = await agentsStore.getByIdResolved(storedAgentId, { status });
       if (!agent) {
-        throw new HTTPException$1(404, { message: `Stored agent with id ${storedAgentId} not found` });
+        throw new HTTPException$2(404, { message: `Stored agent with id ${storedAgentId} not found` });
       }
       assertStoredResourceScope(agent, await getStoredResourceScope(mastra, requestContext));
       assertReadAccess({ requestContext, resource: "stored-agents", resourceId: storedAgentId, record: agent });
@@ -21158,21 +21365,21 @@ var CREATE_STORED_AGENT_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const agentsStore = await storage.getStore("agents");
       if (!agentsStore) {
-        throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
       }
       const id = providedId || toSlug(name);
       if (!id) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "Could not derive agent ID from name. Please provide an explicit id."
         });
       }
       const existing = await agentsStore.getById(id);
       if (existing) {
-        throw new HTTPException$1(409, { message: `Agent with id ${id} already exists` });
+        throw new HTTPException$2(409, { message: `Agent with id ${id} already exists` });
       }
       const authorId = getCallerAuthorId(requestContext) ?? void 0;
       const visibility = authorId ? bodyVisibility ?? "private" : "public";
@@ -21244,7 +21451,7 @@ var CREATE_STORED_AGENT_ROUTE = createRoute$1({
       }
       const resolved = await agentsStore.getByIdResolved(id, { status: "published" });
       if (!resolved) {
-        throw new HTTPException$1(500, { message: "Failed to resolve created agent" });
+        throw new HTTPException$2(500, { message: "Failed to resolve created agent" });
       }
       return enrichOrStripFavorites(mastra, requestContext, "agent", resolved);
     } catch (error) {
@@ -21297,15 +21504,15 @@ var UPDATE_STORED_AGENT_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const agentsStore = await storage.getStore("agents");
       if (!agentsStore) {
-        throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
       }
       const existing = await agentsStore.getById(storedAgentId);
       if (!existing) {
-        throw new HTTPException$1(404, { message: `Stored agent with id ${storedAgentId} not found` });
+        throw new HTTPException$2(404, { message: `Stored agent with id ${storedAgentId} not found` });
       }
       const scope = await getStoredResourceScope(mastra, requestContext);
       assertStoredResourceScope(existing, scope);
@@ -21427,7 +21634,7 @@ var UPDATE_STORED_AGENT_ROUTE = createRoute$1({
       }
       const resolved = await agentsStore.getByIdResolved(storedAgentId, { status: "draft" });
       if (!resolved) {
-        throw new HTTPException$1(500, { message: "Failed to resolve updated agent" });
+        throw new HTTPException$2(500, { message: "Failed to resolve updated agent" });
       }
       return enrichOrStripFavorites(mastra, requestContext, "agent", resolved);
     } catch (error) {
@@ -21449,15 +21656,15 @@ var DELETE_STORED_AGENT_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const agentsStore = await storage.getStore("agents");
       if (!agentsStore) {
-        throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
       }
       const existing = await agentsStore.getById(storedAgentId);
       if (!existing) {
-        throw new HTTPException$1(404, { message: `Stored agent with id ${storedAgentId} not found` });
+        throw new HTTPException$2(404, { message: `Stored agent with id ${storedAgentId} not found` });
       }
       assertStoredResourceScope(existing, await getStoredResourceScope(mastra, requestContext));
       assertWriteAccess({
@@ -21495,15 +21702,15 @@ var GET_STORED_AGENT_DEPENDENTS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const agentsStore = await storage.getStore("agents");
       if (!agentsStore) {
-        throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
       }
       const target = await agentsStore.getById(storedAgentId);
       if (!target) {
-        throw new HTTPException$1(404, { message: `Stored agent with id ${storedAgentId} not found` });
+        throw new HTTPException$2(404, { message: `Stored agent with id ${storedAgentId} not found` });
       }
       assertStoredResourceScope(target, await getStoredResourceScope(mastra, requestContext));
       assertReadAccess({ requestContext, resource: "stored-agents", resourceId: storedAgentId, record: target });
@@ -21560,7 +21767,7 @@ var PREVIEW_INSTRUCTIONS_ROUTE = createRoute$1({
     try {
       const editor = mastra.getEditor();
       if (!editor) {
-        throw new HTTPException$1(500, { message: "Editor is not configured" });
+        throw new HTTPException$2(500, { message: "Editor is not configured" });
       }
       const result = await editor.prompt.preview(blocks, context ?? {});
       return { result };
@@ -21654,11 +21861,11 @@ var LIST_STORED_MCP_CLIENTS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const mcpClientStore = await storage.getStore("mcpClients");
       if (!mcpClientStore) {
-        throw new HTTPException$1(500, { message: "MCP clients storage domain is not available" });
+        throw new HTTPException$2(500, { message: "MCP clients storage domain is not available" });
       }
       const scope = await getStoredResourceScope(mastra, requestContext);
       const result = await mcpClientStore.listResolved({
@@ -21690,15 +21897,15 @@ var GET_STORED_MCP_CLIENT_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const mcpClientStore = await storage.getStore("mcpClients");
       if (!mcpClientStore) {
-        throw new HTTPException$1(500, { message: "MCP clients storage domain is not available" });
+        throw new HTTPException$2(500, { message: "MCP clients storage domain is not available" });
       }
       const mcpClient = await mcpClientStore.getByIdResolved(storedMCPClientId, { status });
       if (!mcpClient) {
-        throw new HTTPException$1(404, { message: `Stored MCP client with id ${storedMCPClientId} not found` });
+        throw new HTTPException$2(404, { message: `Stored MCP client with id ${storedMCPClientId} not found` });
       }
       assertStoredResourceScope(mcpClient, await getStoredResourceScope(mastra, requestContext));
       return mcpClient;
@@ -21721,21 +21928,21 @@ var CREATE_STORED_MCP_CLIENT_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const mcpClientStore = await storage.getStore("mcpClients");
       if (!mcpClientStore) {
-        throw new HTTPException$1(500, { message: "MCP clients storage domain is not available" });
+        throw new HTTPException$2(500, { message: "MCP clients storage domain is not available" });
       }
       const id = providedId || toSlug(name);
       if (!id) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "Could not derive MCP client ID from name. Please provide an explicit id."
         });
       }
       const existing = await mcpClientStore.getById(id);
       if (existing) {
-        throw new HTTPException$1(409, { message: `MCP client with id ${id} already exists` });
+        throw new HTTPException$2(409, { message: `MCP client with id ${id} already exists` });
       }
       await mcpClientStore.create({
         mcpClient: {
@@ -21749,7 +21956,7 @@ var CREATE_STORED_MCP_CLIENT_ROUTE = createRoute$1({
       });
       const resolved = await mcpClientStore.getByIdResolved(id, { status: "draft" });
       if (!resolved) {
-        throw new HTTPException$1(500, { message: "Failed to resolve created MCP client" });
+        throw new HTTPException$2(500, { message: "Failed to resolve created MCP client" });
       }
       return resolved;
     } catch (error) {
@@ -21783,15 +21990,15 @@ var UPDATE_STORED_MCP_CLIENT_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const mcpClientStore = await storage.getStore("mcpClients");
       if (!mcpClientStore) {
-        throw new HTTPException$1(500, { message: "MCP clients storage domain is not available" });
+        throw new HTTPException$2(500, { message: "MCP clients storage domain is not available" });
       }
       const existing = await mcpClientStore.getById(storedMCPClientId);
       if (!existing) {
-        throw new HTTPException$1(404, { message: `Stored MCP client with id ${storedMCPClientId} not found` });
+        throw new HTTPException$2(404, { message: `Stored MCP client with id ${storedMCPClientId} not found` });
       }
       const scope = await getStoredResourceScope(mastra, requestContext);
       assertStoredResourceScope(existing, scope);
@@ -21817,7 +22024,7 @@ var UPDATE_STORED_MCP_CLIENT_ROUTE = createRoute$1({
       );
       const resolved = await mcpClientStore.getByIdResolved(storedMCPClientId, { status: "draft" });
       if (!resolved) {
-        throw new HTTPException$1(500, { message: "Failed to resolve updated MCP client" });
+        throw new HTTPException$2(500, { message: "Failed to resolve updated MCP client" });
       }
       return resolved;
     } catch (error) {
@@ -21839,15 +22046,15 @@ var DELETE_STORED_MCP_CLIENT_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const mcpClientStore = await storage.getStore("mcpClients");
       if (!mcpClientStore) {
-        throw new HTTPException$1(500, { message: "MCP clients storage domain is not available" });
+        throw new HTTPException$2(500, { message: "MCP clients storage domain is not available" });
       }
       const existing = await mcpClientStore.getById(storedMCPClientId);
       if (!existing) {
-        throw new HTTPException$1(404, { message: `Stored MCP client with id ${storedMCPClientId} not found` });
+        throw new HTTPException$2(404, { message: `Stored MCP client with id ${storedMCPClientId} not found` });
       }
       assertStoredResourceScope(existing, await getStoredResourceScope(mastra, requestContext));
       await mcpClientStore.delete(storedMCPClientId);
@@ -21952,11 +22159,11 @@ var LIST_STORED_PROMPT_BLOCKS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const promptBlockStore = await storage.getStore("promptBlocks");
       if (!promptBlockStore) {
-        throw new HTTPException$1(500, { message: "Prompt blocks storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Prompt blocks storage domain is not available" });
       }
       const scope = await getStoredResourceScope(mastra, requestContext);
       const result = await promptBlockStore.listResolved({
@@ -21994,15 +22201,15 @@ var GET_STORED_PROMPT_BLOCK_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const promptBlockStore = await storage.getStore("promptBlocks");
       if (!promptBlockStore) {
-        throw new HTTPException$1(500, { message: "Prompt blocks storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Prompt blocks storage domain is not available" });
       }
       const promptBlock = await promptBlockStore.getByIdResolved(storedPromptBlockId, { status });
       if (!promptBlock) {
-        throw new HTTPException$1(404, { message: `Stored prompt block with id ${storedPromptBlockId} not found` });
+        throw new HTTPException$2(404, { message: `Stored prompt block with id ${storedPromptBlockId} not found` });
       }
       assertStoredResourceScope(promptBlock, await getStoredResourceScope(mastra, requestContext));
       const latestVersion = await promptBlockStore.getLatestVersion(storedPromptBlockId);
@@ -22037,21 +22244,21 @@ var CREATE_STORED_PROMPT_BLOCK_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const promptBlockStore = await storage.getStore("promptBlocks");
       if (!promptBlockStore) {
-        throw new HTTPException$1(500, { message: "Prompt blocks storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Prompt blocks storage domain is not available" });
       }
       const id = providedId || toSlug(name);
       if (!id) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "Could not derive prompt block ID from name. Please provide an explicit id."
         });
       }
       const existing = await promptBlockStore.getById(id);
       if (existing) {
-        throw new HTTPException$1(409, { message: `Prompt block with id ${id} already exists` });
+        throw new HTTPException$2(409, { message: `Prompt block with id ${id} already exists` });
       }
       await promptBlockStore.create({
         promptBlock: {
@@ -22067,7 +22274,7 @@ var CREATE_STORED_PROMPT_BLOCK_ROUTE = createRoute$1({
       });
       const resolved = await promptBlockStore.getByIdResolved(id, { status: "draft" });
       if (!resolved) {
-        throw new HTTPException$1(500, { message: "Failed to resolve created prompt block" });
+        throw new HTTPException$2(500, { message: "Failed to resolve created prompt block" });
       }
       const latestVersion = await promptBlockStore.getLatestVersion(id);
       const hasDraft = !!(latestVersion && (!resolved.activeVersionId || latestVersion.id !== resolved.activeVersionId));
@@ -22105,15 +22312,15 @@ var UPDATE_STORED_PROMPT_BLOCK_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const promptBlockStore = await storage.getStore("promptBlocks");
       if (!promptBlockStore) {
-        throw new HTTPException$1(500, { message: "Prompt blocks storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Prompt blocks storage domain is not available" });
       }
       const existing = await promptBlockStore.getById(storedPromptBlockId);
       if (!existing) {
-        throw new HTTPException$1(404, { message: `Stored prompt block with id ${storedPromptBlockId} not found` });
+        throw new HTTPException$2(404, { message: `Stored prompt block with id ${storedPromptBlockId} not found` });
       }
       const scope = await getStoredResourceScope(mastra, requestContext);
       assertStoredResourceScope(existing, scope);
@@ -22141,7 +22348,7 @@ var UPDATE_STORED_PROMPT_BLOCK_ROUTE = createRoute$1({
       );
       const resolved = await promptBlockStore.getByIdResolved(storedPromptBlockId, { status: "draft" });
       if (!resolved) {
-        throw new HTTPException$1(500, { message: "Failed to resolve updated prompt block" });
+        throw new HTTPException$2(500, { message: "Failed to resolve updated prompt block" });
       }
       const latestVersion = await promptBlockStore.getLatestVersion(storedPromptBlockId);
       const hasDraft = !!(latestVersion && (!resolved.activeVersionId || latestVersion.id !== resolved.activeVersionId));
@@ -22165,15 +22372,15 @@ var DELETE_STORED_PROMPT_BLOCK_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const promptBlockStore = await storage.getStore("promptBlocks");
       if (!promptBlockStore) {
-        throw new HTTPException$1(500, { message: "Prompt blocks storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Prompt blocks storage domain is not available" });
       }
       const existing = await promptBlockStore.getById(storedPromptBlockId);
       if (!existing) {
-        throw new HTTPException$1(404, { message: `Stored prompt block with id ${storedPromptBlockId} not found` });
+        throw new HTTPException$2(404, { message: `Stored prompt block with id ${storedPromptBlockId} not found` });
       }
       assertStoredResourceScope(existing, await getStoredResourceScope(mastra, requestContext));
       await promptBlockStore.delete(storedPromptBlockId);
@@ -22307,11 +22514,11 @@ var LIST_STORED_SCORERS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const scorerStore = await storage.getStore("scorerDefinitions");
       if (!scorerStore) {
-        throw new HTTPException$1(500, { message: "Scorer definitions storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Scorer definitions storage domain is not available" });
       }
       const scope = await getStoredResourceScope(mastra, requestContext);
       const result = await scorerStore.listResolved({
@@ -22343,15 +22550,15 @@ var GET_STORED_SCORER_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const scorerStore = await storage.getStore("scorerDefinitions");
       if (!scorerStore) {
-        throw new HTTPException$1(500, { message: "Scorer definitions storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Scorer definitions storage domain is not available" });
       }
       const scorer = await scorerStore.getByIdResolved(storedScorerId, { status });
       if (!scorer) {
-        throw new HTTPException$1(404, { message: `Stored scorer definition with id ${storedScorerId} not found` });
+        throw new HTTPException$2(404, { message: `Stored scorer definition with id ${storedScorerId} not found` });
       }
       assertStoredResourceScope(scorer, await getStoredResourceScope(mastra, requestContext));
       return scorer;
@@ -22388,21 +22595,21 @@ var CREATE_STORED_SCORER_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const scorerStore = await storage.getStore("scorerDefinitions");
       if (!scorerStore) {
-        throw new HTTPException$1(500, { message: "Scorer definitions storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Scorer definitions storage domain is not available" });
       }
       const id = providedId || toSlug(name);
       if (!id) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "Could not derive scorer definition ID from name. Please provide an explicit id."
         });
       }
       const existing = await scorerStore.getById(id);
       if (existing) {
-        throw new HTTPException$1(409, { message: `Scorer definition with id ${id} already exists` });
+        throw new HTTPException$2(409, { message: `Scorer definition with id ${id} already exists` });
       }
       await scorerStore.create({
         scorerDefinition: {
@@ -22421,7 +22628,7 @@ var CREATE_STORED_SCORER_ROUTE = createRoute$1({
       });
       const resolved = await scorerStore.getByIdResolved(id, { status: "draft" });
       if (!resolved) {
-        throw new HTTPException$1(500, { message: "Failed to resolve created scorer definition" });
+        throw new HTTPException$2(500, { message: "Failed to resolve created scorer definition" });
       }
       return resolved;
     } catch (error) {
@@ -22460,15 +22667,15 @@ var UPDATE_STORED_SCORER_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const scorerStore = await storage.getStore("scorerDefinitions");
       if (!scorerStore) {
-        throw new HTTPException$1(500, { message: "Scorer definitions storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Scorer definitions storage domain is not available" });
       }
       const existing = await scorerStore.getById(storedScorerId);
       if (!existing) {
-        throw new HTTPException$1(404, { message: `Stored scorer definition with id ${storedScorerId} not found` });
+        throw new HTTPException$2(404, { message: `Stored scorer definition with id ${storedScorerId} not found` });
       }
       const scope = await getStoredResourceScope(mastra, requestContext);
       assertStoredResourceScope(existing, scope);
@@ -22512,7 +22719,7 @@ var UPDATE_STORED_SCORER_ROUTE = createRoute$1({
       }
       const resolved = await scorerStore.getByIdResolved(storedScorerId, { status: "draft" });
       if (!resolved) {
-        throw new HTTPException$1(500, { message: "Failed to resolve updated scorer definition" });
+        throw new HTTPException$2(500, { message: "Failed to resolve updated scorer definition" });
       }
       return resolved;
     } catch (error) {
@@ -22534,15 +22741,15 @@ var DELETE_STORED_SCORER_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const scorerStore = await storage.getStore("scorerDefinitions");
       if (!scorerStore) {
-        throw new HTTPException$1(500, { message: "Scorer definitions storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Scorer definitions storage domain is not available" });
       }
       const existing = await scorerStore.getById(storedScorerId);
       if (!existing) {
-        throw new HTTPException$1(404, { message: `Stored scorer definition with id ${storedScorerId} not found` });
+        throw new HTTPException$2(404, { message: `Stored scorer definition with id ${storedScorerId} not found` });
       }
       assertStoredResourceScope(existing, await getStoredResourceScope(mastra, requestContext));
       await scorerStore.delete(storedScorerId);
@@ -22558,15 +22765,15 @@ var DELETE_STORED_SCORER_ROUTE = createRoute$1({
 async function getFavoritesContext(mastra) {
   const storage = mastra.getStorage();
   if (!storage) {
-    throw new HTTPException$1(500, { message: "Storage is not configured" });
+    throw new HTTPException$2(500, { message: "Storage is not configured" });
   }
   const skillStore = await storage.getStore("skills");
   if (!skillStore) {
-    throw new HTTPException$1(500, { message: "Skills storage domain is not available" });
+    throw new HTTPException$2(500, { message: "Skills storage domain is not available" });
   }
   const favoritesStore = await storage.getStore("favorites");
   if (!favoritesStore) {
-    throw new HTTPException$1(500, { message: "Favorites storage domain is not available" });
+    throw new HTTPException$2(500, { message: "Favorites storage domain is not available" });
   }
   return { skillStore, favoritesStore };
 }
@@ -22586,12 +22793,12 @@ var FAVORITE_STORED_SKILL_ROUTE = createRoute$1({
       await requireBuilderFeature(mastra, "favorites");
       const callerId = getCallerAuthorId(requestContext);
       if (!callerId) {
-        throw new HTTPException$1(401, { message: "Authentication required" });
+        throw new HTTPException$2(401, { message: "Authentication required" });
       }
       const { skillStore, favoritesStore } = await getFavoritesContext(mastra);
       const skill = await skillStore.getByIdResolved(storedSkillId);
       if (!skill) {
-        throw new HTTPException$1(404, { message: `Stored skill with id ${storedSkillId} not found` });
+        throw new HTTPException$2(404, { message: `Stored skill with id ${storedSkillId} not found` });
       }
       assertStoredResourceScope(skill, await getStoredResourceScope(mastra, requestContext));
       assertReadAccess({ requestContext, resource: "stored-skills", resourceId: storedSkillId, record: skill });
@@ -22622,12 +22829,12 @@ var UNFAVORITE_STORED_SKILL_ROUTE = createRoute$1({
       await requireBuilderFeature(mastra, "favorites");
       const callerId = getCallerAuthorId(requestContext);
       if (!callerId) {
-        throw new HTTPException$1(401, { message: "Authentication required" });
+        throw new HTTPException$2(401, { message: "Authentication required" });
       }
       const { skillStore, favoritesStore } = await getFavoritesContext(mastra);
       const skill = await skillStore.getByIdResolved(storedSkillId);
       if (!skill) {
-        throw new HTTPException$1(404, { message: `Stored skill with id ${storedSkillId} not found` });
+        throw new HTTPException$2(404, { message: `Stored skill with id ${storedSkillId} not found` });
       }
       assertStoredResourceScope(skill, await getStoredResourceScope(mastra, requestContext));
       assertReadAccess({ requestContext, resource: "stored-skills", resourceId: storedSkillId, record: skill });
@@ -22798,7 +23005,7 @@ var GET_PROCESSOR_BY_ID_ROUTE = createRoute$1({
         processorEntry = processors[processorId];
       }
       if (!processorEntry) {
-        throw new HTTPException$1(404, { message: "Processor not found" });
+        throw new HTTPException$2(404, { message: "Processor not found" });
       }
       const isWorkflow = isProcessorWorkflow(processorEntry);
       const phases = detectProcessorPhases(processorEntry);
@@ -22837,13 +23044,13 @@ var EXECUTE_PROCESSOR_ROUTE = createRoute$1({
     try {
       const { phase, messages } = bodyParams;
       if (!processorId) {
-        throw new HTTPException$1(400, { message: "Processor ID is required" });
+        throw new HTTPException$2(400, { message: "Processor ID is required" });
       }
       if (!phase) {
-        throw new HTTPException$1(400, { message: "Phase is required" });
+        throw new HTTPException$2(400, { message: "Phase is required" });
       }
       if (!messages || !Array.isArray(messages)) {
-        throw new HTTPException$1(400, { message: "Messages array is required" });
+        throw new HTTPException$2(400, { message: "Messages array is required" });
       }
       let processor;
       try {
@@ -22853,7 +23060,7 @@ var EXECUTE_PROCESSOR_ROUTE = createRoute$1({
         processor = processors[processorId];
       }
       if (!processor) {
-        throw new HTTPException$1(404, { message: "Processor not found" });
+        throw new HTTPException$2(404, { message: "Processor not found" });
       }
       const messageList = new MessageList();
       messageList.add(messages, "input");
@@ -22940,7 +23147,7 @@ var EXECUTE_PROCESSOR_ROUTE = createRoute$1({
             };
           }
           if (result.status !== "success") {
-            throw new HTTPException$1(500, {
+            throw new HTTPException$2(500, {
               message: `Processor workflow ${processor.id} failed with status: ${result.status}`
             });
           }
@@ -22962,10 +23169,10 @@ var EXECUTE_PROCESSOR_ROUTE = createRoute$1({
             }
           };
         } catch (error) {
-          if (error instanceof HTTPException$1) {
+          if (error instanceof HTTPException$2) {
             throw error;
           }
-          throw new HTTPException$1(500, {
+          throw new HTTPException$2(500, {
             message: `Error executing processor workflow: ${error.message}`
           });
         }
@@ -22991,7 +23198,7 @@ var EXECUTE_PROCESSOR_ROUTE = createRoute$1({
         switch (phase) {
           case "input":
             if (!processor.processInput) {
-              throw new HTTPException$1(400, { message: "Processor does not support input phase" });
+              throw new HTTPException$2(400, { message: "Processor does not support input phase" });
             }
             result = await processor.processInput({
               ...baseContext,
@@ -23000,7 +23207,7 @@ var EXECUTE_PROCESSOR_ROUTE = createRoute$1({
             break;
           case "inputStep":
             if (!processor.processInputStep) {
-              throw new HTTPException$1(400, { message: "Processor does not support inputStep phase" });
+              throw new HTTPException$2(400, { message: "Processor does not support inputStep phase" });
             }
             result = await processor.processInputStep({
               ...baseContext,
@@ -23019,7 +23226,7 @@ var EXECUTE_PROCESSOR_ROUTE = createRoute$1({
             break;
           case "outputResult":
             if (!processor.processOutputResult) {
-              throw new HTTPException$1(400, { message: "Processor does not support outputResult phase" });
+              throw new HTTPException$2(400, { message: "Processor does not support outputResult phase" });
             }
             result = await processor.processOutputResult({
               ...baseContext,
@@ -23034,7 +23241,7 @@ var EXECUTE_PROCESSOR_ROUTE = createRoute$1({
             break;
           case "outputStep":
             if (!processor.processOutputStep) {
-              throw new HTTPException$1(400, { message: "Processor does not support outputStep phase" });
+              throw new HTTPException$2(400, { message: "Processor does not support outputStep phase" });
             }
             result = await processor.processOutputStep({
               ...baseContext,
@@ -23048,11 +23255,11 @@ var EXECUTE_PROCESSOR_ROUTE = createRoute$1({
             });
             break;
           case "outputStream":
-            throw new HTTPException$1(400, {
+            throw new HTTPException$2(400, {
               message: "outputStream phase cannot be executed directly. Use streaming instead."
             });
           default:
-            throw new HTTPException$1(400, { message: `Unknown phase: ${phase}` });
+            throw new HTTPException$2(400, { message: `Unknown phase: ${phase}` });
         }
         let outputMessages = messages;
         if (result) {
@@ -23194,15 +23401,15 @@ var LIST_PROMPT_BLOCK_VERSIONS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const promptBlockStore = await storage.getStore("promptBlocks");
       if (!promptBlockStore) {
-        throw new HTTPException$1(500, { message: "Prompt blocks storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Prompt blocks storage domain is not available" });
       }
       const promptBlock = await promptBlockStore.getById(promptBlockId);
       if (!promptBlock) {
-        throw new HTTPException$1(404, { message: `Prompt block with id ${promptBlockId} not found` });
+        throw new HTTPException$2(404, { message: `Prompt block with id ${promptBlockId} not found` });
       }
       assertStoredResourceScope(promptBlock, await getStoredResourceScope(mastra, requestContext));
       const result = await promptBlockStore.listVersions({
@@ -23232,15 +23439,15 @@ var CREATE_PROMPT_BLOCK_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const promptBlockStore = await storage.getStore("promptBlocks");
       if (!promptBlockStore) {
-        throw new HTTPException$1(500, { message: "Prompt blocks storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Prompt blocks storage domain is not available" });
       }
       const promptBlock = await promptBlockStore.getById(promptBlockId);
       if (!promptBlock) {
-        throw new HTTPException$1(404, { message: `Prompt block with id ${promptBlockId} not found` });
+        throw new HTTPException$2(404, { message: `Prompt block with id ${promptBlockId} not found` });
       }
       assertStoredResourceScope(promptBlock, await getStoredResourceScope(mastra, requestContext));
       let currentConfig = {};
@@ -23272,7 +23479,7 @@ var CREATE_PROMPT_BLOCK_VERSION_ROUTE = createRoute$1({
       );
       const version = await promptBlockStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(500, { message: "Failed to retrieve created version" });
+        throw new HTTPException$2(500, { message: "Failed to retrieve created version" });
       }
       await enforceRetentionLimit(
         promptBlockStore,
@@ -23300,18 +23507,18 @@ var GET_PROMPT_BLOCK_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const promptBlockStore = await storage.getStore("promptBlocks");
       if (!promptBlockStore) {
-        throw new HTTPException$1(500, { message: "Prompt blocks storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Prompt blocks storage domain is not available" });
       }
       const version = await promptBlockStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (version.blockId !== promptBlockId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${versionId} not found for prompt block ${promptBlockId}`
         });
       }
@@ -23337,23 +23544,23 @@ var ACTIVATE_PROMPT_BLOCK_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const promptBlockStore = await storage.getStore("promptBlocks");
       if (!promptBlockStore) {
-        throw new HTTPException$1(500, { message: "Prompt blocks storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Prompt blocks storage domain is not available" });
       }
       const promptBlock = await promptBlockStore.getById(promptBlockId);
       if (!promptBlock) {
-        throw new HTTPException$1(404, { message: `Prompt block with id ${promptBlockId} not found` });
+        throw new HTTPException$2(404, { message: `Prompt block with id ${promptBlockId} not found` });
       }
       assertStoredResourceScope(promptBlock, await getStoredResourceScope(mastra, requestContext));
       const version = await promptBlockStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (version.blockId !== promptBlockId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${versionId} not found for prompt block ${promptBlockId}`
         });
       }
@@ -23387,23 +23594,23 @@ var RESTORE_PROMPT_BLOCK_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const promptBlockStore = await storage.getStore("promptBlocks");
       if (!promptBlockStore) {
-        throw new HTTPException$1(500, { message: "Prompt blocks storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Prompt blocks storage domain is not available" });
       }
       const promptBlock = await promptBlockStore.getById(promptBlockId);
       if (!promptBlock) {
-        throw new HTTPException$1(404, { message: `Prompt block with id ${promptBlockId} not found` });
+        throw new HTTPException$2(404, { message: `Prompt block with id ${promptBlockId} not found` });
       }
       assertStoredResourceScope(promptBlock, await getStoredResourceScope(mastra, requestContext));
       const versionToRestore = await promptBlockStore.getVersion(versionId);
       if (!versionToRestore) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (versionToRestore.blockId !== promptBlockId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${versionId} not found for prompt block ${promptBlockId}`
         });
       }
@@ -23430,7 +23637,7 @@ var RESTORE_PROMPT_BLOCK_VERSION_ROUTE = createRoute$1({
       );
       const newVersion = await promptBlockStore.getVersion(newVersionId);
       if (!newVersion) {
-        throw new HTTPException$1(500, { message: "Failed to retrieve created version" });
+        throw new HTTPException$2(500, { message: "Failed to retrieve created version" });
       }
       await enforceRetentionLimit(
         promptBlockStore,
@@ -23459,28 +23666,28 @@ var DELETE_PROMPT_BLOCK_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const promptBlockStore = await storage.getStore("promptBlocks");
       if (!promptBlockStore) {
-        throw new HTTPException$1(500, { message: "Prompt blocks storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Prompt blocks storage domain is not available" });
       }
       const promptBlock = await promptBlockStore.getById(promptBlockId);
       if (!promptBlock) {
-        throw new HTTPException$1(404, { message: `Prompt block with id ${promptBlockId} not found` });
+        throw new HTTPException$2(404, { message: `Prompt block with id ${promptBlockId} not found` });
       }
       assertStoredResourceScope(promptBlock, await getStoredResourceScope(mastra, requestContext));
       const version = await promptBlockStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (version.blockId !== promptBlockId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${versionId} not found for prompt block ${promptBlockId}`
         });
       }
       if (promptBlock.activeVersionId === versionId) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "Cannot delete the active version. Activate a different version first."
         });
       }
@@ -23510,29 +23717,29 @@ var COMPARE_PROMPT_BLOCK_VERSIONS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const promptBlockStore = await storage.getStore("promptBlocks");
       if (!promptBlockStore) {
-        throw new HTTPException$1(500, { message: "Prompt blocks storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Prompt blocks storage domain is not available" });
       }
       const promptBlock = await promptBlockStore.getById(promptBlockId);
       assertStoredResourceScope(promptBlock, await getStoredResourceScope(mastra, requestContext));
       const fromVersion = await promptBlockStore.getVersion(from);
       if (!fromVersion) {
-        throw new HTTPException$1(404, { message: `Version with id ${from} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${from} not found` });
       }
       if (fromVersion.blockId !== promptBlockId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${from} not found for prompt block ${promptBlockId}`
         });
       }
       const toVersion = await promptBlockStore.getVersion(to);
       if (!toVersion) {
-        throw new HTTPException$1(404, { message: `Version with id ${to} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${to} not found` });
       }
       if (toVersion.blockId !== promptBlockId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${to} not found for prompt block ${promptBlockId}`
         });
       }
@@ -23733,11 +23940,11 @@ var GET_SCHEDULE_ROUTE = createRoute$1({
   handler: async ({ mastra, scheduleId }) => {
     const schedulesStore = await mastra.getStorage()?.getStore("schedules");
     if (!schedulesStore) {
-      throw new HTTPException$1(404, { message: "Schedule not found" });
+      throw new HTTPException$2(404, { message: "Schedule not found" });
     }
     const schedule = await schedulesStore.getSchedule(scheduleId);
     if (!schedule) {
-      throw new HTTPException$1(404, { message: "Schedule not found" });
+      throw new HTTPException$2(404, { message: "Schedule not found" });
     }
     return hydrateScheduleResponse(mastra, schedule);
   }
@@ -23787,11 +23994,11 @@ var PAUSE_SCHEDULE_ROUTE = createRoute$1({
   handler: async ({ mastra, scheduleId }) => {
     const schedulesStore = await mastra.getStorage()?.getStore("schedules");
     if (!schedulesStore) {
-      throw new HTTPException$1(404, { message: "Schedule not found" });
+      throw new HTTPException$2(404, { message: "Schedule not found" });
     }
     const existing = await schedulesStore.getSchedule(scheduleId);
     if (!existing) {
-      throw new HTTPException$1(404, { message: "Schedule not found" });
+      throw new HTTPException$2(404, { message: "Schedule not found" });
     }
     if (existing.status === "paused") {
       return hydrateScheduleResponse(mastra, existing);
@@ -23813,11 +24020,11 @@ var RESUME_SCHEDULE_ROUTE = createRoute$1({
   handler: async ({ mastra, scheduleId }) => {
     const schedulesStore = await mastra.getStorage()?.getStore("schedules");
     if (!schedulesStore) {
-      throw new HTTPException$1(404, { message: "Schedule not found" });
+      throw new HTTPException$2(404, { message: "Schedule not found" });
     }
     const existing = await schedulesStore.getSchedule(scheduleId);
     if (!existing) {
-      throw new HTTPException$1(404, { message: "Schedule not found" });
+      throw new HTTPException$2(404, { message: "Schedule not found" });
     }
     if (existing.status === "active") {
       return hydrateScheduleResponse(mastra, existing);
@@ -23921,15 +24128,15 @@ var LIST_SCORER_VERSIONS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const scorerStore = await storage.getStore("scorerDefinitions");
       if (!scorerStore) {
-        throw new HTTPException$1(500, { message: "Scorer definitions storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Scorer definitions storage domain is not available" });
       }
       const scorer = await scorerStore.getById(scorerId);
       if (!scorer) {
-        throw new HTTPException$1(404, { message: `Scorer with id ${scorerId} not found` });
+        throw new HTTPException$2(404, { message: `Scorer with id ${scorerId} not found` });
       }
       assertStoredResourceScope(scorer, await getStoredResourceScope(mastra, requestContext));
       const result = await scorerStore.listVersions({
@@ -23959,15 +24166,15 @@ var CREATE_SCORER_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const scorerStore = await storage.getStore("scorerDefinitions");
       if (!scorerStore) {
-        throw new HTTPException$1(500, { message: "Scorer definitions storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Scorer definitions storage domain is not available" });
       }
       const scorer = await scorerStore.getById(scorerId);
       if (!scorer) {
-        throw new HTTPException$1(404, { message: `Scorer with id ${scorerId} not found` });
+        throw new HTTPException$2(404, { message: `Scorer with id ${scorerId} not found` });
       }
       assertStoredResourceScope(scorer, await getStoredResourceScope(mastra, requestContext));
       let currentConfig = {};
@@ -23999,7 +24206,7 @@ var CREATE_SCORER_VERSION_ROUTE = createRoute$1({
       );
       const version = await scorerStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(500, { message: "Failed to retrieve created version" });
+        throw new HTTPException$2(500, { message: "Failed to retrieve created version" });
       }
       await enforceRetentionLimit(
         scorerStore,
@@ -24027,18 +24234,18 @@ var GET_SCORER_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const scorerStore = await storage.getStore("scorerDefinitions");
       if (!scorerStore) {
-        throw new HTTPException$1(500, { message: "Scorer definitions storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Scorer definitions storage domain is not available" });
       }
       const version = await scorerStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (version.scorerDefinitionId !== scorerId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${versionId} not found for scorer ${scorerId}`
         });
       }
@@ -24064,23 +24271,23 @@ var ACTIVATE_SCORER_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const scorerStore = await storage.getStore("scorerDefinitions");
       if (!scorerStore) {
-        throw new HTTPException$1(500, { message: "Scorer definitions storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Scorer definitions storage domain is not available" });
       }
       const scorer = await scorerStore.getById(scorerId);
       if (!scorer) {
-        throw new HTTPException$1(404, { message: `Scorer with id ${scorerId} not found` });
+        throw new HTTPException$2(404, { message: `Scorer with id ${scorerId} not found` });
       }
       assertStoredResourceScope(scorer, await getStoredResourceScope(mastra, requestContext));
       const version = await scorerStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (version.scorerDefinitionId !== scorerId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${versionId} not found for scorer ${scorerId}`
         });
       }
@@ -24114,23 +24321,23 @@ var RESTORE_SCORER_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const scorerStore = await storage.getStore("scorerDefinitions");
       if (!scorerStore) {
-        throw new HTTPException$1(500, { message: "Scorer definitions storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Scorer definitions storage domain is not available" });
       }
       const scorer = await scorerStore.getById(scorerId);
       if (!scorer) {
-        throw new HTTPException$1(404, { message: `Scorer with id ${scorerId} not found` });
+        throw new HTTPException$2(404, { message: `Scorer with id ${scorerId} not found` });
       }
       assertStoredResourceScope(scorer, await getStoredResourceScope(mastra, requestContext));
       const versionToRestore = await scorerStore.getVersion(versionId);
       if (!versionToRestore) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (versionToRestore.scorerDefinitionId !== scorerId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${versionId} not found for scorer ${scorerId}`
         });
       }
@@ -24157,7 +24364,7 @@ var RESTORE_SCORER_VERSION_ROUTE = createRoute$1({
       );
       const newVersion = await scorerStore.getVersion(newVersionId);
       if (!newVersion) {
-        throw new HTTPException$1(500, { message: "Failed to retrieve created version" });
+        throw new HTTPException$2(500, { message: "Failed to retrieve created version" });
       }
       await enforceRetentionLimit(
         scorerStore,
@@ -24186,28 +24393,28 @@ var DELETE_SCORER_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const scorerStore = await storage.getStore("scorerDefinitions");
       if (!scorerStore) {
-        throw new HTTPException$1(500, { message: "Scorer definitions storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Scorer definitions storage domain is not available" });
       }
       const scorer = await scorerStore.getById(scorerId);
       if (!scorer) {
-        throw new HTTPException$1(404, { message: `Scorer with id ${scorerId} not found` });
+        throw new HTTPException$2(404, { message: `Scorer with id ${scorerId} not found` });
       }
       assertStoredResourceScope(scorer, await getStoredResourceScope(mastra, requestContext));
       const version = await scorerStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (version.scorerDefinitionId !== scorerId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${versionId} not found for scorer ${scorerId}`
         });
       }
       if (scorer.activeVersionId === versionId) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "Cannot delete the active version. Activate a different version first."
         });
       }
@@ -24237,29 +24444,29 @@ var COMPARE_SCORER_VERSIONS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const scorerStore = await storage.getStore("scorerDefinitions");
       if (!scorerStore) {
-        throw new HTTPException$1(500, { message: "Scorer definitions storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Scorer definitions storage domain is not available" });
       }
       const scorer = await scorerStore.getById(scorerId);
       assertStoredResourceScope(scorer, await getStoredResourceScope(mastra, requestContext));
       const fromVersion = await scorerStore.getVersion(from);
       if (!fromVersion) {
-        throw new HTTPException$1(404, { message: `Version with id ${from} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${from} not found` });
       }
       if (fromVersion.scorerDefinitionId !== scorerId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${from} not found for scorer ${scorerId}`
         });
       }
       const toVersion = await scorerStore.getVersion(to);
       if (!toVersion) {
-        throw new HTTPException$1(404, { message: `Version with id ${to} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${to} not found` });
       }
       if (toVersion.scorerDefinitionId !== scorerId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${to} not found for scorer ${scorerId}`
         });
       }
@@ -24325,7 +24532,7 @@ var LIST_PROCESSOR_PROVIDERS_ROUTE = createRoute$1({
     try {
       const editor = mastra.getEditor();
       if (!editor) {
-        throw new HTTPException$1(500, { message: "Editor is not configured" });
+        throw new HTTPException$2(500, { message: "Editor is not configured" });
       }
       const providers = editor.getProcessorProviders();
       return {
@@ -24353,11 +24560,11 @@ var GET_PROCESSOR_PROVIDER_ROUTE = createRoute$1({
     try {
       const editor = mastra.getEditor();
       if (!editor) {
-        throw new HTTPException$1(500, { message: "Editor is not configured" });
+        throw new HTTPException$2(500, { message: "Editor is not configured" });
       }
       const provider = editor.getProcessorProvider(providerId);
       if (!provider) {
-        throw new HTTPException$1(404, { message: `Processor provider with id ${providerId} not found` });
+        throw new HTTPException$2(404, { message: `Processor provider with id ${providerId} not found` });
       }
       return {
         ...provider.info,
@@ -24872,7 +25079,7 @@ var clusterFailuresResponseSchema = z.object({
 
 function assertDatasetsAvailable() {
   if (!coreFeatures.has("datasets")) {
-    throw new HTTPException$1(501, { message: "Datasets require @mastra/core >= 1.4.0" });
+    throw new HTTPException$2(501, { message: "Datasets require @mastra/core >= 1.4.0" });
   }
 }
 function isSchemaValidationError(error) {
@@ -24913,7 +25120,7 @@ var LIST_DATASETS_ROUTE = createRoute$1({
       };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error listing datasets");
     }
@@ -24958,7 +25165,7 @@ var CREATE_DATASET_ROUTE = createRoute$1({
       return details;
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error creating dataset");
     }
@@ -24981,7 +25188,7 @@ var GET_DATASET_ROUTE = createRoute$1({
       return await ds.getDetails();
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error getting dataset");
     }
@@ -25029,19 +25236,19 @@ var UPDATE_DATASET_ROUTE = createRoute$1({
       return result;
     } catch (error) {
       if (isSchemaUpdateValidationError(error)) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: error.message,
           cause: { failingItems: error.failingItems }
         });
       }
       if (isSchemaValidationError(error)) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: error.message,
           cause: { field: error.field, errors: error.errors }
         });
       }
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error updating dataset");
     }
@@ -25065,7 +25272,7 @@ var DELETE_DATASET_ROUTE = createRoute$1({
       return { success: true };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error deleting dataset");
     }
@@ -25099,7 +25306,7 @@ var LIST_ITEMS_ROUTE = createRoute$1({
       return { items: result.items, pagination: result.pagination };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error listing dataset items");
     }
@@ -25124,13 +25331,13 @@ var ADD_ITEM_ROUTE = createRoute$1({
       return await ds.addItem({ input, groundTruth, requestContext, metadata, source, expectedTrajectory, toolMocks });
     } catch (error) {
       if (isSchemaValidationError(error)) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: error.message,
           cause: { field: error.field, errors: error.errors }
         });
       }
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error adding item to dataset");
     }
@@ -25152,12 +25359,12 @@ var GET_ITEM_ROUTE = createRoute$1({
       const ds = await mastra.datasets.get({ id: datasetId });
       const item = await ds.getItem({ itemId });
       if (!item || item.datasetId !== datasetId) {
-        throw new HTTPException$1(404, { message: `Item not found: ${itemId}` });
+        throw new HTTPException$2(404, { message: `Item not found: ${itemId}` });
       }
       return item;
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error getting dataset item");
     }
@@ -25181,7 +25388,7 @@ var UPDATE_ITEM_ROUTE = createRoute$1({
       const ds = await mastra.datasets.get({ id: datasetId });
       const existing = await ds.getItem({ itemId });
       if (!existing || existing.datasetId !== datasetId) {
-        throw new HTTPException$1(404, { message: `Item not found: ${itemId}` });
+        throw new HTTPException$2(404, { message: `Item not found: ${itemId}` });
       }
       return await ds.updateItem({
         itemId,
@@ -25194,13 +25401,13 @@ var UPDATE_ITEM_ROUTE = createRoute$1({
       });
     } catch (error) {
       if (isSchemaValidationError(error)) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: error.message,
           cause: { field: error.field, errors: error.errors }
         });
       }
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error updating dataset item");
     }
@@ -25222,13 +25429,13 @@ var DELETE_ITEM_ROUTE = createRoute$1({
       const ds = await mastra.datasets.get({ id: datasetId });
       const existing = await ds.getItem({ itemId });
       if (!existing || existing.datasetId !== datasetId) {
-        throw new HTTPException$1(404, { message: `Item not found: ${itemId}` });
+        throw new HTTPException$2(404, { message: `Item not found: ${itemId}` });
       }
       await ds.deleteItem({ itemId });
       return { success: true };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error deleting dataset item");
     }
@@ -25250,11 +25457,11 @@ var LIST_ALL_EXPERIMENTS_ROUTE = createRoute$1({
       const { page, perPage } = params;
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage not configured" });
+        throw new HTTPException$2(500, { message: "Storage not configured" });
       }
       const experimentsStore = await storage.getStore("experiments");
       if (!experimentsStore) {
-        throw new HTTPException$1(500, { message: "Experiments storage not available" });
+        throw new HTTPException$2(500, { message: "Experiments storage not available" });
       }
       const result = await experimentsStore.listExperiments({
         pagination: { page: page ?? 0, perPage: perPage ?? 20 }
@@ -25262,7 +25469,7 @@ var LIST_ALL_EXPERIMENTS_ROUTE = createRoute$1({
       return { experiments: result.experiments, pagination: result.pagination };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error listing experiments");
     }
@@ -25282,17 +25489,17 @@ var EXPERIMENT_REVIEW_SUMMARY_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage not configured" });
+        throw new HTTPException$2(500, { message: "Storage not configured" });
       }
       const experimentsStore = await storage.getStore("experiments");
       if (!experimentsStore) {
-        throw new HTTPException$1(500, { message: "Experiments storage not available" });
+        throw new HTTPException$2(500, { message: "Experiments storage not available" });
       }
       const counts = await experimentsStore.getReviewSummary();
       return { counts };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error getting review summary");
     }
@@ -25318,7 +25525,7 @@ var LIST_EXPERIMENTS_ROUTE = createRoute$1({
       return { experiments: result.experiments, pagination: result.pagination };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error listing experiments");
     }
@@ -25372,7 +25579,7 @@ var TRIGGER_EXPERIMENT_ROUTE = createRoute$1({
       };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error triggering experiment");
     }
@@ -25394,12 +25601,12 @@ var GET_EXPERIMENT_ROUTE = createRoute$1({
       const ds = await mastra.datasets.get({ id: datasetId });
       const run = await ds.getExperiment({ experimentId });
       if (!run || run.datasetId !== datasetId) {
-        throw new HTTPException$1(404, { message: `Experiment not found: ${experimentId}` });
+        throw new HTTPException$2(404, { message: `Experiment not found: ${experimentId}` });
       }
       return run;
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error getting experiment");
     }
@@ -25423,7 +25630,7 @@ var LIST_EXPERIMENT_RESULTS_ROUTE = createRoute$1({
       const ds = await mastra.datasets.get({ id: datasetId });
       const run = await ds.getExperiment({ experimentId });
       if (!run || run.datasetId !== datasetId) {
-        throw new HTTPException$1(404, { message: `Experiment not found: ${experimentId}` });
+        throw new HTTPException$2(404, { message: `Experiment not found: ${experimentId}` });
       }
       const result = await ds.listExperimentResults({ experimentId, page: page ?? 0, perPage: perPage ?? 10 });
       return {
@@ -25432,7 +25639,7 @@ var LIST_EXPERIMENT_RESULTS_ROUTE = createRoute$1({
       };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error listing experiment results");
     }
@@ -25454,11 +25661,11 @@ var UPDATE_EXPERIMENT_RESULT_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage not configured" });
+        throw new HTTPException$2(500, { message: "Storage not configured" });
       }
       const experimentsStore = await storage.getStore("experiments");
       if (!experimentsStore) {
-        throw new HTTPException$1(500, { message: "Experiments storage not available" });
+        throw new HTTPException$2(500, { message: "Experiments storage not available" });
       }
       const result = await experimentsStore.updateExperimentResult({
         id: resultId,
@@ -25469,7 +25676,7 @@ var UPDATE_EXPERIMENT_RESULT_ROUTE = createRoute$1({
       return result;
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error updating experiment result");
     }
@@ -25498,7 +25705,7 @@ var COMPARE_EXPERIMENTS_ROUTE = createRoute$1({
       return result;
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error comparing experiments");
     }
@@ -25524,7 +25731,7 @@ var LIST_DATASET_VERSIONS_ROUTE = createRoute$1({
       return { versions: result.versions, pagination: result.pagination };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error listing dataset versions");
     }
@@ -25546,12 +25753,12 @@ var LIST_ITEM_VERSIONS_ROUTE = createRoute$1({
       const ds = await mastra.datasets.get({ id: datasetId });
       const rows = await ds.getItemHistory({ itemId });
       if (rows.length > 0 && rows[0]?.datasetId !== datasetId) {
-        throw new HTTPException$1(404, { message: `Item not found in dataset: ${itemId}` });
+        throw new HTTPException$2(404, { message: `Item not found in dataset: ${itemId}` });
       }
       return { history: rows };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error listing item history");
     }
@@ -25573,15 +25780,15 @@ var GET_ITEM_VERSION_ROUTE = createRoute$1({
       const ds = await mastra.datasets.get({ id: datasetId });
       const item = await ds.getItem({ itemId, version: datasetVersion });
       if (!item) {
-        throw new HTTPException$1(404, { message: `Item ${itemId} not found at version ${datasetVersion}` });
+        throw new HTTPException$2(404, { message: `Item ${itemId} not found at version ${datasetVersion}` });
       }
       if (item.datasetId !== datasetId) {
-        throw new HTTPException$1(404, { message: `Item not found in dataset: ${itemId}` });
+        throw new HTTPException$2(404, { message: `Item not found in dataset: ${itemId}` });
       }
       return item;
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error getting item version");
     }
@@ -25607,13 +25814,13 @@ var BATCH_INSERT_ITEMS_ROUTE = createRoute$1({
       return { items: addedItems, count: addedItems.length };
     } catch (error) {
       if (isSchemaValidationError(error)) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: error.message,
           cause: { field: error.field, errors: error.errors }
         });
       }
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error batch inserting items");
     }
@@ -25639,7 +25846,7 @@ var BATCH_DELETE_ITEMS_ROUTE = createRoute$1({
       return { success: true, deletedCount: itemIds.length };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error bulk deleting items");
     }
@@ -25737,7 +25944,7 @@ ${agentContextSection}` : null,
       return { items };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error generating dataset items");
     }
@@ -25836,7 +26043,7 @@ Return both "clusters" (grouping items by pattern) and "proposedTags" (a list ma
       return { clusters: generated.clusters, proposedTags: generated.proposedTags ?? [] };
     } catch (error) {
       if (error instanceof MastraError$1) {
-        throw new HTTPException$1(getHttpStatusForMastraError(error.id), { message: error.message });
+        throw new HTTPException$2(getHttpStatusForMastraError(error.id), { message: error.message });
       }
       return handleError$2(error, "Error clustering failures");
     }
@@ -25905,15 +26112,15 @@ var LIST_MCP_CLIENT_VERSIONS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const mcpClientStore = await storage.getStore("mcpClients");
       if (!mcpClientStore) {
-        throw new HTTPException$1(500, { message: "MCP clients storage domain is not available" });
+        throw new HTTPException$2(500, { message: "MCP clients storage domain is not available" });
       }
       const mcpClient = await mcpClientStore.getById(mcpClientId);
       if (!mcpClient) {
-        throw new HTTPException$1(404, { message: `MCP client with id ${mcpClientId} not found` });
+        throw new HTTPException$2(404, { message: `MCP client with id ${mcpClientId} not found` });
       }
       assertStoredResourceScope(mcpClient, await getStoredResourceScope(mastra, requestContext));
       const result = await mcpClientStore.listVersions({
@@ -25943,15 +26150,15 @@ var CREATE_MCP_CLIENT_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const mcpClientStore = await storage.getStore("mcpClients");
       if (!mcpClientStore) {
-        throw new HTTPException$1(500, { message: "MCP clients storage domain is not available" });
+        throw new HTTPException$2(500, { message: "MCP clients storage domain is not available" });
       }
       const mcpClient = await mcpClientStore.getById(mcpClientId);
       if (!mcpClient) {
-        throw new HTTPException$1(404, { message: `MCP client with id ${mcpClientId} not found` });
+        throw new HTTPException$2(404, { message: `MCP client with id ${mcpClientId} not found` });
       }
       assertStoredResourceScope(mcpClient, await getStoredResourceScope(mastra, requestContext));
       let currentConfig = {};
@@ -25986,7 +26193,7 @@ var CREATE_MCP_CLIENT_VERSION_ROUTE = createRoute$1({
       );
       const version = await mcpClientStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(500, { message: "Failed to retrieve created version" });
+        throw new HTTPException$2(500, { message: "Failed to retrieve created version" });
       }
       await enforceRetentionLimit(
         mcpClientStore,
@@ -26014,18 +26221,18 @@ var GET_MCP_CLIENT_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const mcpClientStore = await storage.getStore("mcpClients");
       if (!mcpClientStore) {
-        throw new HTTPException$1(500, { message: "MCP clients storage domain is not available" });
+        throw new HTTPException$2(500, { message: "MCP clients storage domain is not available" });
       }
       const version = await mcpClientStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (version.mcpClientId !== mcpClientId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${versionId} not found for MCP client ${mcpClientId}`
         });
       }
@@ -26051,23 +26258,23 @@ var ACTIVATE_MCP_CLIENT_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const mcpClientStore = await storage.getStore("mcpClients");
       if (!mcpClientStore) {
-        throw new HTTPException$1(500, { message: "MCP clients storage domain is not available" });
+        throw new HTTPException$2(500, { message: "MCP clients storage domain is not available" });
       }
       const mcpClient = await mcpClientStore.getById(mcpClientId);
       if (!mcpClient) {
-        throw new HTTPException$1(404, { message: `MCP client with id ${mcpClientId} not found` });
+        throw new HTTPException$2(404, { message: `MCP client with id ${mcpClientId} not found` });
       }
       assertStoredResourceScope(mcpClient, await getStoredResourceScope(mastra, requestContext));
       const version = await mcpClientStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (version.mcpClientId !== mcpClientId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${versionId} not found for MCP client ${mcpClientId}`
         });
       }
@@ -26101,23 +26308,23 @@ var RESTORE_MCP_CLIENT_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const mcpClientStore = await storage.getStore("mcpClients");
       if (!mcpClientStore) {
-        throw new HTTPException$1(500, { message: "MCP clients storage domain is not available" });
+        throw new HTTPException$2(500, { message: "MCP clients storage domain is not available" });
       }
       const mcpClient = await mcpClientStore.getById(mcpClientId);
       if (!mcpClient) {
-        throw new HTTPException$1(404, { message: `MCP client with id ${mcpClientId} not found` });
+        throw new HTTPException$2(404, { message: `MCP client with id ${mcpClientId} not found` });
       }
       assertStoredResourceScope(mcpClient, await getStoredResourceScope(mastra, requestContext));
       const versionToRestore = await mcpClientStore.getVersion(versionId);
       if (!versionToRestore) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (versionToRestore.mcpClientId !== mcpClientId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${versionId} not found for MCP client ${mcpClientId}`
         });
       }
@@ -26147,7 +26354,7 @@ var RESTORE_MCP_CLIENT_VERSION_ROUTE = createRoute$1({
       );
       const newVersion = await mcpClientStore.getVersion(newVersionId);
       if (!newVersion) {
-        throw new HTTPException$1(500, { message: "Failed to retrieve created version" });
+        throw new HTTPException$2(500, { message: "Failed to retrieve created version" });
       }
       await enforceRetentionLimit(
         mcpClientStore,
@@ -26176,28 +26383,28 @@ var DELETE_MCP_CLIENT_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const mcpClientStore = await storage.getStore("mcpClients");
       if (!mcpClientStore) {
-        throw new HTTPException$1(500, { message: "MCP clients storage domain is not available" });
+        throw new HTTPException$2(500, { message: "MCP clients storage domain is not available" });
       }
       const mcpClient = await mcpClientStore.getById(mcpClientId);
       if (!mcpClient) {
-        throw new HTTPException$1(404, { message: `MCP client with id ${mcpClientId} not found` });
+        throw new HTTPException$2(404, { message: `MCP client with id ${mcpClientId} not found` });
       }
       assertStoredResourceScope(mcpClient, await getStoredResourceScope(mastra, requestContext));
       const version = await mcpClientStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (version.mcpClientId !== mcpClientId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${versionId} not found for MCP client ${mcpClientId}`
         });
       }
       if (mcpClient.activeVersionId === versionId) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "Cannot delete the active version. Activate a different version first."
         });
       }
@@ -26227,29 +26434,29 @@ var COMPARE_MCP_CLIENT_VERSIONS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const mcpClientStore = await storage.getStore("mcpClients");
       if (!mcpClientStore) {
-        throw new HTTPException$1(500, { message: "MCP clients storage domain is not available" });
+        throw new HTTPException$2(500, { message: "MCP clients storage domain is not available" });
       }
       const mcpClient = await mcpClientStore.getById(mcpClientId);
       assertStoredResourceScope(mcpClient, await getStoredResourceScope(mastra, requestContext));
       const fromVersion = await mcpClientStore.getVersion(from);
       if (!fromVersion) {
-        throw new HTTPException$1(404, { message: `Version with id ${from} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${from} not found` });
       }
       if (fromVersion.mcpClientId !== mcpClientId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${from} not found for MCP client ${mcpClientId}`
         });
       }
       const toVersion = await mcpClientStore.getVersion(to);
       if (!toVersion) {
-        throw new HTTPException$1(404, { message: `Version with id ${to} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${to} not found` });
       }
       if (toVersion.mcpClientId !== mcpClientId) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Version with id ${to} not found for MCP client ${mcpClientId}`
         });
       }
@@ -26359,11 +26566,11 @@ var LIST_AGENT_VERSIONS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const agentsStore = await storage.getStore("agents");
       if (!agentsStore) {
-        throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
       }
       const storedAgent = await agentsStore.getById(agentId);
       let codeAgentExists = false;
@@ -26373,7 +26580,7 @@ var LIST_AGENT_VERSIONS_ROUTE = createRoute$1({
       } catch {
       }
       if (!storedAgent && !codeAgentExists) {
-        throw new HTTPException$1(404, { message: `Agent with id ${agentId} not found` });
+        throw new HTTPException$2(404, { message: `Agent with id ${agentId} not found` });
       }
       assertStoredResourceScope(storedAgent, await getStoredResourceScope(mastra, requestContext));
       const result = await agentsStore.listVersions({
@@ -26403,15 +26610,15 @@ var CREATE_AGENT_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const agentsStore = await storage.getStore("agents");
       if (!agentsStore) {
-        throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
       }
       const agent = await agentsStore.getById(agentId);
       if (!agent) {
-        throw new HTTPException$1(404, { message: `Agent with id ${agentId} not found` });
+        throw new HTTPException$2(404, { message: `Agent with id ${agentId} not found` });
       }
       assertStoredResourceScope(agent, await getStoredResourceScope(mastra, requestContext));
       let currentConfig = {};
@@ -26443,7 +26650,7 @@ var CREATE_AGENT_VERSION_ROUTE = createRoute$1({
       );
       const version = await agentsStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(500, { message: "Failed to retrieve created version" });
+        throw new HTTPException$2(500, { message: "Failed to retrieve created version" });
       }
       await enforceRetentionLimit(
         agentsStore,
@@ -26471,18 +26678,18 @@ var GET_AGENT_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const agentsStore = await storage.getStore("agents");
       if (!agentsStore) {
-        throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
       }
       const version = await agentsStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (version.agentId !== agentId) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found for agent ${agentId}` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found for agent ${agentId}` });
       }
       const agent = await agentsStore.getById(agentId);
       assertStoredResourceScope(agent, await getStoredResourceScope(mastra, requestContext));
@@ -26506,23 +26713,23 @@ var ACTIVATE_AGENT_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const agentsStore = await storage.getStore("agents");
       if (!agentsStore) {
-        throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
       }
       const agent = await agentsStore.getById(agentId);
       if (!agent) {
-        throw new HTTPException$1(404, { message: `Agent with id ${agentId} not found` });
+        throw new HTTPException$2(404, { message: `Agent with id ${agentId} not found` });
       }
       assertStoredResourceScope(agent, await getStoredResourceScope(mastra, requestContext));
       const version = await agentsStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (version.agentId !== agentId) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found for agent ${agentId}` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found for agent ${agentId}` });
       }
       await agentsStore.update({
         id: agentId,
@@ -26554,23 +26761,23 @@ var RESTORE_AGENT_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const agentsStore = await storage.getStore("agents");
       if (!agentsStore) {
-        throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
       }
       const agent = await agentsStore.getById(agentId);
       if (!agent) {
-        throw new HTTPException$1(404, { message: `Agent with id ${agentId} not found` });
+        throw new HTTPException$2(404, { message: `Agent with id ${agentId} not found` });
       }
       assertStoredResourceScope(agent, await getStoredResourceScope(mastra, requestContext));
       const versionToRestore = await agentsStore.getVersion(versionId);
       if (!versionToRestore) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (versionToRestore.agentId !== agentId) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found for agent ${agentId}` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found for agent ${agentId}` });
       }
       const restoredConfig = extractConfigFromVersion(
         versionToRestore,
@@ -26595,7 +26802,7 @@ var RESTORE_AGENT_VERSION_ROUTE = createRoute$1({
       );
       const newVersion = await agentsStore.getVersion(newVersionId);
       if (!newVersion) {
-        throw new HTTPException$1(500, { message: "Failed to retrieve created version" });
+        throw new HTTPException$2(500, { message: "Failed to retrieve created version" });
       }
       await enforceRetentionLimit(
         agentsStore,
@@ -26624,26 +26831,26 @@ var DELETE_AGENT_VERSION_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const agentsStore = await storage.getStore("agents");
       if (!agentsStore) {
-        throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
       }
       const agent = await agentsStore.getById(agentId);
       if (!agent) {
-        throw new HTTPException$1(404, { message: `Agent with id ${agentId} not found` });
+        throw new HTTPException$2(404, { message: `Agent with id ${agentId} not found` });
       }
       assertStoredResourceScope(agent, await getStoredResourceScope(mastra, requestContext));
       const version = await agentsStore.getVersion(versionId);
       if (!version) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found` });
       }
       if (version.agentId !== agentId) {
-        throw new HTTPException$1(404, { message: `Version with id ${versionId} not found for agent ${agentId}` });
+        throw new HTTPException$2(404, { message: `Version with id ${versionId} not found for agent ${agentId}` });
       }
       if (agent.activeVersionId === versionId) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "Cannot delete the active version. Activate a different version first."
         });
       }
@@ -26673,27 +26880,27 @@ var COMPARE_AGENT_VERSIONS_ROUTE = createRoute$1({
     try {
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const agentsStore = await storage.getStore("agents");
       if (!agentsStore) {
-        throw new HTTPException$1(500, { message: "Agents storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Agents storage domain is not available" });
       }
       const agent = await agentsStore.getById(agentId);
       assertStoredResourceScope(agent, await getStoredResourceScope(mastra, requestContext));
       const fromVersion = await agentsStore.getVersion(from);
       if (!fromVersion) {
-        throw new HTTPException$1(404, { message: `Version with id ${from} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${from} not found` });
       }
       if (fromVersion.agentId !== agentId) {
-        throw new HTTPException$1(404, { message: `Version with id ${from} not found for agent ${agentId}` });
+        throw new HTTPException$2(404, { message: `Version with id ${from} not found for agent ${agentId}` });
       }
       const toVersion = await agentsStore.getVersion(to);
       if (!toVersion) {
-        throw new HTTPException$1(404, { message: `Version with id ${to} not found` });
+        throw new HTTPException$2(404, { message: `Version with id ${to} not found` });
       }
       if (toVersion.agentId !== agentId) {
-        throw new HTTPException$1(404, { message: `Version with id ${to} not found for agent ${agentId}` });
+        throw new HTTPException$2(404, { message: `Version with id ${to} not found for agent ${agentId}` });
       }
       const fromConfig = extractConfigFromVersion(
         fromVersion,
@@ -26837,11 +27044,11 @@ var GET_BACKGROUND_TASK_ROUTE = createRoute$1({
   handler: async ({ mastra, backgroundTaskId }) => {
     const bgManager = mastra.backgroundTaskManager;
     if (!bgManager) {
-      throw new HTTPException$1(404, { message: "Background task not found" });
+      throw new HTTPException$2(404, { message: "Background task not found" });
     }
     const task = await bgManager.getTask(backgroundTaskId);
     if (!task) {
-      throw new HTTPException$1(404, { message: "Background task not found" });
+      throw new HTTPException$2(404, { message: "Background task not found" });
     }
     return task;
   }
@@ -26855,7 +27062,7 @@ var FILE_FETCH_TIMEOUT_MS = 3e4;
 var SKILL_NAME_REGEX$1 = /^[a-z0-9][a-z0-9-_]*$/i;
 function assertSafeSkillName$1(name) {
   if (!SKILL_NAME_REGEX$1.test(name)) {
-    throw new HTTPException$1(400, {
+    throw new HTTPException$2(400, {
       message: `Invalid skill name "${name}". Names must start with alphanumeric and contain only letters, numbers, hyphens, and underscores.`
     });
   }
@@ -26863,14 +27070,14 @@ function assertSafeSkillName$1(name) {
 }
 function assertSafeFilePath$1(filePath) {
   if (filePath.startsWith("/") || filePath.startsWith("\\") || /^[a-zA-Z]:[\\/]/.test(filePath)) {
-    throw new HTTPException$1(400, {
+    throw new HTTPException$2(400, {
       message: `Invalid file path "${filePath}". Absolute paths are not allowed.`
     });
   }
   const segments = filePath.split(/[\\/]/);
   for (const segment of segments) {
     if (segment === ".." || segment === ".") {
-      throw new HTTPException$1(400, {
+      throw new HTTPException$2(400, {
         message: `Invalid file path "${filePath}". Path traversal is not allowed.`
       });
     }
@@ -26884,7 +27091,7 @@ async function searchSkillsSh({ q, limit }) {
     const url = `${SKILLS_SH_API_URL$1}/api/skills?query=${encodeURIComponent(q)}&pageSize=${limit}`;
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) {
-      throw new HTTPException$1(502, {
+      throw new HTTPException$2(502, {
         message: `Skills API error: ${response.status} ${response.statusText}`
       });
     }
@@ -26910,7 +27117,7 @@ async function getPopularSkillsSh({
     const url = `${SKILLS_SH_API_URL$1}/api/skills/top?pageSize=${limit}&page=${page}`;
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) {
-      throw new HTTPException$1(502, {
+      throw new HTTPException$2(502, {
         message: `Skills API error: ${response.status} ${response.statusText}`
       });
     }
@@ -26937,18 +27144,18 @@ async function previewSkillsSh({
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) {
       if (response.status === 404) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Could not find skill "${skillName}" for ${owner}/${repo}`
         });
       }
-      throw new HTTPException$1(502, {
+      throw new HTTPException$2(502, {
         message: `Skills API error: ${response.status} ${response.statusText}`
       });
     }
     const data = await response.json();
     const content = data.instructions || data.raw || "";
     if (!content) {
-      throw new HTTPException$1(404, {
+      throw new HTTPException$2(404, {
         message: `No content available for skill "${skillName}"`
       });
     }
@@ -27037,7 +27244,7 @@ async function requireEnabledRegistry(mastra, registryId) {
   const list = await resolveRegistries(mastra);
   const match = list.find((r) => r.id === registryId);
   if (!match || !match.enabled) {
-    throw new HTTPException$1(404, { message: "Registry not found" });
+    throw new HTTPException$2(404, { message: "Registry not found" });
   }
 }
 function buildFileTree(files) {
@@ -27124,7 +27331,7 @@ var BUILDER_REGISTRY_SEARCH_ROUTE = createRoute$1({
       await requireEnabledRegistry(mastra, registryId);
       return await searchSkillsSh({ q, limit });
     } catch (error) {
-      if (error instanceof HTTPException$1) throw error;
+      if (error instanceof HTTPException$2) throw error;
       return handleError$2(error, "Error searching registry");
     }
   }
@@ -27146,7 +27353,7 @@ var BUILDER_REGISTRY_POPULAR_ROUTE = createRoute$1({
       await requireEnabledRegistry(mastra, registryId);
       return await getPopularSkillsSh({ limit, offset });
     } catch (error) {
-      if (error instanceof HTTPException$1) throw error;
+      if (error instanceof HTTPException$2) throw error;
       return handleError$2(error, "Error fetching popular skills");
     }
   }
@@ -27168,7 +27375,7 @@ var BUILDER_REGISTRY_PREVIEW_ROUTE = createRoute$1({
       await requireEnabledRegistry(mastra, registryId);
       return await previewSkillsSh({ owner, repo, skillName });
     } catch (error) {
-      if (error instanceof HTTPException$1) throw error;
+      if (error instanceof HTTPException$2) throw error;
       return handleError$2(error, "Error fetching skill preview");
     }
   }
@@ -27190,15 +27397,15 @@ var BUILDER_REGISTRY_INSTALL_ROUTE = createRoute$1({
       await requireEnabledRegistry(mastra, registryId);
       const storage = mastra.getStorage();
       if (!storage) {
-        throw new HTTPException$1(500, { message: "Storage is not configured" });
+        throw new HTTPException$2(500, { message: "Storage is not configured" });
       }
       const skillStore = await storage.getStore("skills");
       if (!skillStore) {
-        throw new HTTPException$1(500, { message: "Skills storage domain is not available" });
+        throw new HTTPException$2(500, { message: "Skills storage domain is not available" });
       }
       const result = await fetchSkillFiles$1(owner, repo, skillName);
       if (!result || result.files.length === 0) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Could not find skill "${skillName}" in ${owner}/${repo}.`
         });
       }
@@ -27209,13 +27416,13 @@ var BUILDER_REGISTRY_INSTALL_ROUTE = createRoute$1({
       const description = snapshot?.description ?? `Imported from ${owner}/${repo}`;
       const id = toSlug(resolvedName) || safeSkillId;
       if (!id) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "Could not derive skill ID from registry skill metadata."
         });
       }
       const existing = await skillStore.getById(id);
       if (existing) {
-        throw new HTTPException$1(409, {
+        throw new HTTPException$2(409, {
           message: `Skill with id "${id}" already exists.`,
           // Surface the existing id so the client can deep-link.
           cause: { storedSkillId: id }
@@ -27249,7 +27456,7 @@ var BUILDER_REGISTRY_INSTALL_ROUTE = createRoute$1({
         filesWritten: result.files.length
       };
     } catch (error) {
-      if (error instanceof HTTPException$1) throw error;
+      if (error instanceof HTTPException$2) throw error;
       return handleError$2(error, "Error installing registry skill");
     }
   }
@@ -27309,7 +27516,7 @@ var disconnectChannelResponseSchema = z.object({
 // src/server/handlers/channels.ts
 function assertChannelsAvailable() {
   if (!coreFeatures.has("channels")) {
-    throw new HTTPException$1(501, { message: "Channels require a newer version of @mastra/core" });
+    throw new HTTPException$2(501, { message: "Channels require a newer version of @mastra/core" });
   }
 }
 function getChannelOrThrow(mastra, platform) {
@@ -27317,7 +27524,7 @@ function getChannelOrThrow(mastra, platform) {
   const channel = channels.find((c) => c.id === platform);
   if (!channel) {
     const available = channels.map((c) => c.id).join(", ");
-    throw new HTTPException$1(404, {
+    throw new HTTPException$2(404, {
       message: `Channel "${platform}" is not registered. Available: ${available || "none"}`
     });
   }
@@ -27342,13 +27549,13 @@ async function assertChannelAgentWriteAccess(mastra, requestContext, agentId, ac
     return;
   }
   if (action === "connect") {
-    throw new HTTPException$1(404, { message: `Agent "${agentId}" not found` });
+    throw new HTTPException$2(404, { message: `Agent "${agentId}" not found` });
   }
   const callerAuthorId = getCallerAuthorId(requestContext);
   if (!callerAuthorId && !requestContext.get(MASTRA_USER_KEY)) return;
   if (hasAdminBypass(requestContext, "channels")) return;
   if (hasScopedPermission({ requestContext, resource: "channels", action: "write" })) return;
-  throw new HTTPException$1(404, { message: "Not found" });
+  throw new HTTPException$2(404, { message: "Not found" });
 }
 var LIST_CHANNEL_PLATFORMS_ROUTE = createRoute$1({
   method: "GET",
@@ -27417,7 +27624,7 @@ var CONNECT_CHANNEL_ROUTE = createRoute$1({
     try {
       const channel = getChannelOrThrow(mastra, platform);
       if (!channel.connect) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: `Channel "${platform}" does not support programmatic connection`
         });
       }
@@ -27443,7 +27650,7 @@ var DISCONNECT_CHANNEL_ROUTE = createRoute$1({
     try {
       const channel = getChannelOrThrow(mastra, platform);
       if (!channel.disconnect) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: `Channel "${platform}" does not support programmatic disconnection`
         });
       }
@@ -27536,11 +27743,11 @@ __export(vector_exports, {
 });
 function getVector(mastra, vectorName) {
   if (!vectorName) {
-    throw new HTTPException$1(400, { message: "Vector name is required" });
+    throw new HTTPException$2(400, { message: "Vector name is required" });
   }
   const vector = mastra.getVector(vectorName);
   if (!vector) {
-    throw new HTTPException$1(404, { message: `Vector store ${vectorName} not found` });
+    throw new HTTPException$2(404, { message: `Vector store ${vectorName} not found` });
   }
   return vector;
 }
@@ -27554,7 +27761,7 @@ async function upsertVectors({
 }) {
   try {
     if (!indexName || !vectors || !Array.isArray(vectors)) {
-      throw new HTTPException$1(400, { message: "Invalid request index. indexName and vectors array are required." });
+      throw new HTTPException$2(400, { message: "Invalid request index. indexName and vectors array are required." });
     }
     const vector = getVector(mastra, vectorName);
     const result = await vector.upsert({ indexName, vectors, metadata, ids });
@@ -27572,12 +27779,12 @@ async function createIndex({
 }) {
   try {
     if (!indexName || typeof dimension !== "number" || dimension <= 0) {
-      throw new HTTPException$1(400, {
+      throw new HTTPException$2(400, {
         message: "Invalid request index, indexName and positive dimension number are required."
       });
     }
     if (metric && !["cosine", "euclidean", "dotproduct"].includes(metric)) {
-      throw new HTTPException$1(400, { message: "Invalid metric. Must be one of: cosine, euclidean, dotproduct" });
+      throw new HTTPException$2(400, { message: "Invalid metric. Must be one of: cosine, euclidean, dotproduct" });
     }
     const vector = getVector(mastra, vectorName);
     await vector.createIndex({ indexName, dimension, metric });
@@ -27597,7 +27804,7 @@ async function queryVectors({
 }) {
   try {
     if (!indexName || !queryVector || !Array.isArray(queryVector)) {
-      throw new HTTPException$1(400, { message: "Invalid request query. indexName and queryVector array are required." });
+      throw new HTTPException$2(400, { message: "Invalid request query. indexName and queryVector array are required." });
     }
     const vector = getVector(mastra, vectorName);
     const results = await vector.query({ indexName, queryVector, topK, filter, includeVector });
@@ -27622,7 +27829,7 @@ async function describeIndex({
 }) {
   try {
     if (!indexName) {
-      throw new HTTPException$1(400, { message: "Index name is required" });
+      throw new HTTPException$2(400, { message: "Index name is required" });
     }
     const vector = getVector(mastra, vectorName);
     const stats = await vector.describeIndex({ indexName });
@@ -27642,7 +27849,7 @@ async function deleteIndex({
 }) {
   try {
     if (!indexName) {
-      throw new HTTPException$1(400, { message: "Index name is required" });
+      throw new HTTPException$2(400, { message: "Index name is required" });
     }
     const vector = getVector(mastra, vectorName);
     await vector.deleteIndex({ indexName });
@@ -27684,7 +27891,7 @@ var UPSERT_VECTORS_ROUTE = createRoute$1({
     try {
       const { indexName, vectors, metadata, ids } = params;
       if (!indexName || !vectors || !Array.isArray(vectors)) {
-        throw new HTTPException$1(400, { message: "Invalid request index. indexName and vectors array are required." });
+        throw new HTTPException$2(400, { message: "Invalid request index. indexName and vectors array are required." });
       }
       const vector = getVector(mastra, vectorName);
       const result = await vector.upsert({ indexName, vectors, metadata, ids });
@@ -27709,12 +27916,12 @@ var CREATE_INDEX_ROUTE = createRoute$1({
     try {
       const { indexName, dimension, metric } = params;
       if (!indexName || typeof dimension !== "number" || dimension <= 0) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "Invalid request index, indexName and positive dimension number are required."
         });
       }
       if (metric && !["cosine", "euclidean", "dotproduct"].includes(metric)) {
-        throw new HTTPException$1(400, { message: "Invalid metric. Must be one of: cosine, euclidean, dotproduct" });
+        throw new HTTPException$2(400, { message: "Invalid metric. Must be one of: cosine, euclidean, dotproduct" });
       }
       const vector = getVector(mastra, vectorName);
       await vector.createIndex({ indexName, dimension, metric });
@@ -27739,7 +27946,7 @@ var QUERY_VECTORS_ROUTE = createRoute$1({
     try {
       const { indexName, queryVector, topK, filter, includeVector } = params;
       if (!indexName || !queryVector || !Array.isArray(queryVector)) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: "Invalid request query. indexName and queryVector array are required."
         });
       }
@@ -27784,7 +27991,7 @@ var DESCRIBE_INDEX_ROUTE = createRoute$1({
   handler: async ({ mastra, vectorName, indexName }) => {
     try {
       if (!indexName) {
-        throw new HTTPException$1(400, { message: "Index name is required" });
+        throw new HTTPException$2(400, { message: "Index name is required" });
       }
       const vector = getVector(mastra, vectorName);
       const stats = await vector.describeIndex({ indexName });
@@ -27811,7 +28018,7 @@ var DELETE_INDEX_ROUTE = createRoute$1({
   handler: async ({ mastra, vectorName, indexName }) => {
     try {
       if (!indexName) {
-        throw new HTTPException$1(400, { message: "Index name is required" });
+        throw new HTTPException$2(400, { message: "Index name is required" });
       }
       const vector = getVector(mastra, vectorName);
       await vector.deleteIndex({ indexName });
@@ -28133,7 +28340,7 @@ var speakResponseSchema = z.any();
 var agentIdPathParams = z.object({
   agentId: z.string().describe("Agent ID")
 });
-var HTTPException = class extends Error {
+var HTTPException$1 = class HTTPException extends Error {
   status;
   constructor(status, options = {}) {
     super(options.message, { cause: options.cause });
@@ -28147,7 +28354,7 @@ function isMastraVoiceError(error) {
 function handleError$1(error, defaultMessage) {
   const apiError = error;
   const status = apiError.status || apiError.details?.status || 500;
-  throw new HTTPException(status, {
+  throw new HTTPException$1(status, {
     message: apiError.message || defaultMessage,
     stack: apiError.stack,
     cause: apiError.cause
@@ -28156,7 +28363,7 @@ function handleError$1(error, defaultMessage) {
 function validateBody(data) {
   for (const [key, value] of Object.entries(data)) {
     if (value === void 0 || value === null || value === "") {
-      throw new HTTPException(400, { message: `${key} is required` });
+      throw new HTTPException$1(400, { message: `${key} is required` });
     }
   }
 }
@@ -28167,7 +28374,7 @@ async function getAgentFromSystem({
 }) {
   const logger = mastra.getLogger?.();
   if (!agentId) {
-    throw new HTTPException(400, { message: "Agent ID is required" });
+    throw new HTTPException$1(400, { message: "Agent ID is required" });
   }
   let agent;
   try {
@@ -28212,7 +28419,7 @@ async function getAgentFromSystem({
     }
   }
   if (!agent) {
-    throw new HTTPException(404, { message: `Agent with id ${agentId} not found` });
+    throw new HTTPException$1(404, { message: `Agent with id ${agentId} not found` });
   }
   return agent;
 }
@@ -28229,7 +28436,7 @@ var GET_SPEAKERS_ROUTE = createRoute({
   handler: async ({ mastra, agentId, requestContext }) => {
     try {
       if (!agentId) {
-        throw new HTTPException(400, { message: "Agent ID is required" });
+        throw new HTTPException$1(400, { message: "Agent ID is required" });
       }
       const agent = await getAgentFromSystem({ mastra, agentId, requestContext });
       const voice = await agent.getVoice({ requestContext });
@@ -28272,22 +28479,22 @@ var GENERATE_SPEECH_ROUTE = createRoute({
   handler: async ({ mastra, agentId, text, speakerId, requestContext }) => {
     try {
       if (!agentId) {
-        throw new HTTPException(400, { message: "Agent ID is required" });
+        throw new HTTPException$1(400, { message: "Agent ID is required" });
       }
       validateBody({ text });
       const agent = await getAgentFromSystem({ mastra, agentId, requestContext });
       const voice = await agent.getVoice({ requestContext });
       if (!voice) {
-        throw new HTTPException(400, { message: "Agent does not have voice capabilities" });
+        throw new HTTPException$1(400, { message: "Agent does not have voice capabilities" });
       }
       const audioStream = await Promise.resolve().then(() => voice.speak(text, { speaker: speakerId })).catch((err) => {
         if (isMastraVoiceError(err)) {
-          throw new HTTPException(400, { message: err.message });
+          throw new HTTPException$1(400, { message: err.message });
         }
         throw err;
       });
       if (!audioStream) {
-        throw new HTTPException(500, { message: "Failed to generate speech" });
+        throw new HTTPException$1(500, { message: "Failed to generate speech" });
       }
       const webStream = audioStream instanceof ReadableStream ? audioStream : audioStream instanceof Readable ? Readable.toWeb(audioStream) : audioStream;
       return new Response(webStream, {
@@ -28326,15 +28533,15 @@ var TRANSCRIBE_SPEECH_ROUTE = createRoute({
   handler: async ({ mastra, agentId, audio, options, requestContext }) => {
     try {
       if (!agentId) {
-        throw new HTTPException(400, { message: "Agent ID is required" });
+        throw new HTTPException$1(400, { message: "Agent ID is required" });
       }
       if (!audio) {
-        throw new HTTPException(400, { message: "Audio data is required" });
+        throw new HTTPException$1(400, { message: "Audio data is required" });
       }
       const agent = await getAgentFromSystem({ mastra, agentId, requestContext });
       const voice = await agent.getVoice({ requestContext });
       if (!voice) {
-        throw new HTTPException(400, { message: "Agent does not have voice capabilities" });
+        throw new HTTPException$1(400, { message: "Agent does not have voice capabilities" });
       }
       const audioStream = new Readable();
       audioStream.push(audio);
@@ -28373,11 +28580,11 @@ var GET_LISTENER_ROUTE = createRoute({
   handler: async ({ mastra, agentId, requestContext }) => {
     try {
       if (!agentId) {
-        throw new HTTPException(400, { message: "Agent ID is required" });
+        throw new HTTPException$1(400, { message: "Agent ID is required" });
       }
       const agent = mastra.getAgentById(agentId);
       if (!agent) {
-        throw new HTTPException(404, { message: "Agent not found" });
+        throw new HTTPException$1(404, { message: "Agent not found" });
       }
       const voice = await agent.getVoice({ requestContext });
       const listeners = await Promise.resolve().then(() => voice.getListener()).catch((err) => {
@@ -28463,17 +28670,17 @@ function isFilesystemPermissionError(error) {
 function handleWorkspaceError(error, defaultMessage) {
   if (isFilesystemNotFoundError(error)) {
     const message = error instanceof Error ? error.message : "Not found";
-    throw new HTTPException$1(404, { message });
+    throw new HTTPException$2(404, { message });
   }
   if (isFilesystemPermissionError(error)) {
     const message = error instanceof Error ? error.message : "Permission denied";
-    throw new HTTPException$1(403, { message });
+    throw new HTTPException$2(403, { message });
   }
   return handleError$2(error, defaultMessage);
 }
 function requireWorkspaceV1Support() {
   if (!coreFeatures.has("workspaces-v1")) {
-    throw new HTTPException$1(501, {
+    throw new HTTPException$2(501, {
       message: "Workspace v1 not supported by this version of @mastra/core. Please upgrade to a newer version."
     });
   }
@@ -28514,12 +28721,12 @@ function buildSkillInstallPath(filesystem, safeSkillId, requestedMount) {
     if (requestedMount) {
       const mountFs = filesystem.mounts.get(requestedMount);
       if (!mountFs) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: `Mount "${requestedMount}" not found. Available mounts: ${filesystem.mountPaths.join(", ")}`
         });
       }
       if (mountFs.readOnly) {
-        throw new HTTPException$1(403, { message: `Mount "${requestedMount}" is read-only` });
+        throw new HTTPException$2(403, { message: `Mount "${requestedMount}" is read-only` });
       }
       return `${stripTrailingSlash(requestedMount)}/${SKILLS_SH_DIR}/${safeSkillId}`;
     }
@@ -28528,7 +28735,7 @@ function buildSkillInstallPath(filesystem, safeSkillId, requestedMount) {
         return `${stripTrailingSlash(mountPath)}/${SKILLS_SH_DIR}/${safeSkillId}`;
       }
     }
-    throw new HTTPException$1(403, { message: "No writable mount available for skill installation" });
+    throw new HTTPException$2(403, { message: "No writable mount available for skill installation" });
   }
   return `${SKILLS_SH_DIR}/${safeSkillId}`;
 }
@@ -28721,15 +28928,15 @@ var WORKSPACE_FS_READ_ROUTE = createRoute$1({
     try {
       requireWorkspaceV1Support();
       if (!path) {
-        throw new HTTPException$1(400, { message: "Path is required" });
+        throw new HTTPException$2(400, { message: "Path is required" });
       }
       const workspace = await getWorkspaceById(mastra, workspaceId);
       if (!workspace?.filesystem) {
-        throw new HTTPException$1(404, { message: "No workspace filesystem configured" });
+        throw new HTTPException$2(404, { message: "No workspace filesystem configured" });
       }
       const decodedPath = decodeURIComponent(path);
       if (!await workspace.filesystem.exists(decodedPath)) {
-        throw new HTTPException$1(404, { message: `Path "${decodedPath}" not found` });
+        throw new HTTPException$2(404, { message: `Path "${decodedPath}" not found` });
       }
       const content = await workspace.filesystem.readFile(decodedPath, {
         encoding: encoding || "utf-8"
@@ -28758,14 +28965,14 @@ var WORKSPACE_FS_WRITE_ROUTE = createRoute$1({
     try {
       requireWorkspaceV1Support();
       if (!path || content === void 0) {
-        throw new HTTPException$1(400, { message: "Path and content are required" });
+        throw new HTTPException$2(400, { message: "Path and content are required" });
       }
       const workspace = await getWorkspaceById(mastra, workspaceId);
       if (!workspace?.filesystem) {
-        throw new HTTPException$1(404, { message: "No workspace filesystem configured" });
+        throw new HTTPException$2(404, { message: "No workspace filesystem configured" });
       }
       if (workspace.filesystem?.readOnly) {
-        throw new HTTPException$1(403, { message: "Workspace is in read-only mode" });
+        throw new HTTPException$2(403, { message: "Workspace is in read-only mode" });
       }
       const decodedPath = decodeURIComponent(path);
       let fileContent = content;
@@ -28796,7 +29003,7 @@ var WORKSPACE_FS_LIST_ROUTE = createRoute$1({
     try {
       requireWorkspaceV1Support();
       if (!path) {
-        throw new HTTPException$1(400, { message: "Path is required" });
+        throw new HTTPException$2(400, { message: "Path is required" });
       }
       const workspace = await getWorkspaceById(mastra, workspaceId);
       if (!workspace?.filesystem) {
@@ -28808,7 +29015,7 @@ var WORKSPACE_FS_LIST_ROUTE = createRoute$1({
       }
       const decodedPath = decodeURIComponent(path);
       if (!await workspace.filesystem.exists(decodedPath)) {
-        throw new HTTPException$1(404, { message: `Path "${decodedPath}" not found` });
+        throw new HTTPException$2(404, { message: `Path "${decodedPath}" not found` });
       }
       const entries = await workspace.filesystem.readdir(decodedPath, { recursive });
       return {
@@ -28834,19 +29041,19 @@ var WORKSPACE_FS_DELETE_ROUTE = createRoute$1({
     try {
       requireWorkspaceV1Support();
       if (!path) {
-        throw new HTTPException$1(400, { message: "Path is required" });
+        throw new HTTPException$2(400, { message: "Path is required" });
       }
       const workspace = await getWorkspaceById(mastra, workspaceId);
       if (!workspace?.filesystem) {
-        throw new HTTPException$1(404, { message: "No workspace filesystem configured" });
+        throw new HTTPException$2(404, { message: "No workspace filesystem configured" });
       }
       if (workspace.filesystem?.readOnly) {
-        throw new HTTPException$1(403, { message: "Workspace is in read-only mode" });
+        throw new HTTPException$2(403, { message: "Workspace is in read-only mode" });
       }
       const decodedPath = decodeURIComponent(path);
       const exists = await workspace.filesystem.exists(decodedPath);
       if (!exists && !force) {
-        throw new HTTPException$1(404, { message: `Path "${decodedPath}" not found` });
+        throw new HTTPException$2(404, { message: `Path "${decodedPath}" not found` });
       }
       if (exists) {
         try {
@@ -28878,14 +29085,14 @@ var WORKSPACE_FS_MKDIR_ROUTE = createRoute$1({
     try {
       requireWorkspaceV1Support();
       if (!path) {
-        throw new HTTPException$1(400, { message: "Path is required" });
+        throw new HTTPException$2(400, { message: "Path is required" });
       }
       const workspace = await getWorkspaceById(mastra, workspaceId);
       if (!workspace?.filesystem) {
-        throw new HTTPException$1(404, { message: "No workspace filesystem configured" });
+        throw new HTTPException$2(404, { message: "No workspace filesystem configured" });
       }
       if (workspace.filesystem?.readOnly) {
-        throw new HTTPException$1(403, { message: "Workspace is in read-only mode" });
+        throw new HTTPException$2(403, { message: "Workspace is in read-only mode" });
       }
       const decodedPath = decodeURIComponent(path);
       await workspace.filesystem.mkdir(decodedPath, { recursive: recursive ?? true });
@@ -28912,15 +29119,15 @@ var WORKSPACE_FS_STAT_ROUTE = createRoute$1({
     try {
       requireWorkspaceV1Support();
       if (!path) {
-        throw new HTTPException$1(400, { message: "Path is required" });
+        throw new HTTPException$2(400, { message: "Path is required" });
       }
       const workspace = await getWorkspaceById(mastra, workspaceId);
       if (!workspace?.filesystem) {
-        throw new HTTPException$1(404, { message: "No workspace filesystem configured" });
+        throw new HTTPException$2(404, { message: "No workspace filesystem configured" });
       }
       const decodedPath = decodeURIComponent(path);
       if (!await workspace.filesystem.exists(decodedPath)) {
-        throw new HTTPException$1(404, { message: `Path "${decodedPath}" not found` });
+        throw new HTTPException$2(404, { message: `Path "${decodedPath}" not found` });
       }
       const stat = await workspace.filesystem.stat(decodedPath);
       return {
@@ -28950,7 +29157,7 @@ var WORKSPACE_SEARCH_ROUTE = createRoute$1({
     try {
       requireWorkspaceV1Support();
       if (!query) {
-        throw new HTTPException$1(400, { message: "Search query is required" });
+        throw new HTTPException$2(400, { message: "Search query is required" });
       }
       const workspace = await getWorkspaceById(mastra, workspaceId);
       if (!workspace) {
@@ -29013,15 +29220,15 @@ var WORKSPACE_INDEX_ROUTE = createRoute$1({
     try {
       requireWorkspaceV1Support();
       if (!path || content === void 0) {
-        throw new HTTPException$1(400, { message: "Path and content are required" });
+        throw new HTTPException$2(400, { message: "Path and content are required" });
       }
       const workspace = await getWorkspaceById(mastra, workspaceId);
       if (!workspace) {
-        throw new HTTPException$1(404, { message: "No workspace configured" });
+        throw new HTTPException$2(404, { message: "No workspace configured" });
       }
       const canSearch = workspace.canBM25 || workspace.canVector;
       if (!canSearch) {
-        throw new HTTPException$1(400, { message: "Workspace does not have search configured" });
+        throw new HTTPException$2(400, { message: "Workspace does not have search configured" });
       }
       await workspace.index(path, content, { metadata });
       return {
@@ -29102,17 +29309,17 @@ var WORKSPACE_GET_SKILL_ROUTE = createRoute$1({
     try {
       requireWorkspaceV1Support();
       if (!skillName) {
-        throw new HTTPException$1(400, { message: "Skill name is required" });
+        throw new HTTPException$2(400, { message: "Skill name is required" });
       }
       const identifier = path ? decodeURIComponent(path) : skillName;
       const skills = await getSkillsById(mastra, workspaceId);
       if (!skills) {
-        throw new HTTPException$1(404, { message: "No workspace with skills configured" });
+        throw new HTTPException$2(404, { message: "No workspace with skills configured" });
       }
       await skills.maybeRefresh({ requestContext });
       const skill = await skills.get(identifier);
       if (!skill) {
-        throw new HTTPException$1(404, { message: `Skill "${identifier}" not found` });
+        throw new HTTPException$2(404, { message: `Skill "${identifier}" not found` });
       }
       return {
         name: skill.name,
@@ -29146,17 +29353,17 @@ var WORKSPACE_LIST_SKILL_REFERENCES_ROUTE = createRoute$1({
     try {
       requireWorkspaceV1Support();
       if (!skillName) {
-        throw new HTTPException$1(400, { message: "Skill name is required" });
+        throw new HTTPException$2(400, { message: "Skill name is required" });
       }
       const identifier = path ? decodeURIComponent(path) : skillName;
       const skills = await getSkillsById(mastra, workspaceId);
       if (!skills) {
-        throw new HTTPException$1(404, { message: "No workspace with skills configured" });
+        throw new HTTPException$2(404, { message: "No workspace with skills configured" });
       }
       await skills.maybeRefresh({ requestContext });
       const skill = await skills.get(identifier);
       if (!skill) {
-        throw new HTTPException$1(404, { message: `Skill "${identifier}" not found` });
+        throw new HTTPException$2(404, { message: `Skill "${identifier}" not found` });
       }
       const references = await skills.listReferences(identifier);
       return {
@@ -29182,28 +29389,28 @@ var WORKSPACE_GET_SKILL_REFERENCE_ROUTE = createRoute$1({
     try {
       requireWorkspaceV1Support();
       if (!skillName || !referencePath) {
-        throw new HTTPException$1(400, { message: "Skill name and reference path are required" });
+        throw new HTTPException$2(400, { message: "Skill name and reference path are required" });
       }
       const identifier = skillPath ? decodeURIComponent(skillPath) : skillName;
       const skills = await getSkillsById(mastra, workspaceId);
       if (!skills) {
-        throw new HTTPException$1(404, { message: "No workspace with skills configured" });
+        throw new HTTPException$2(404, { message: "No workspace with skills configured" });
       }
       await skills.maybeRefresh({ requestContext });
       const skill = await skills.get(identifier);
       if (!skill) {
-        throw new HTTPException$1(404, { message: `Skill "${identifier}" not found` });
+        throw new HTTPException$2(404, { message: `Skill "${identifier}" not found` });
       }
       let decodedPath;
       try {
         decodedPath = decodeURIComponent(referencePath);
       } catch {
-        throw new HTTPException$1(400, { message: "Malformed referencePath" });
+        throw new HTTPException$2(400, { message: "Malformed referencePath" });
       }
       assertSafeFilePath(decodedPath);
       const content = await skills.getReference(identifier, `references/${decodedPath}`);
       if (content === null) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Reference "${decodedPath}" not found in skill "${identifier}"`
         });
       }
@@ -29231,7 +29438,7 @@ var WORKSPACE_SEARCH_SKILLS_ROUTE = createRoute$1({
     try {
       requireWorkspaceV1Support();
       if (!query) {
-        throw new HTTPException$1(400, { message: "Search query is required" });
+        throw new HTTPException$2(400, { message: "Search query is required" });
       }
       const skills = await getSkillsById(mastra, workspaceId);
       if (!skills) {
@@ -29284,7 +29491,7 @@ var WORKSPACE_SKILLS_SH_SEARCH_ROUTE = createRoute$1({
       const response = await fetch(url, { signal: controller.signal });
       clearTimeout(timeoutId);
       if (!response.ok) {
-        throw new HTTPException$1(502, {
+        throw new HTTPException$2(502, {
           message: `Skills API error: ${response.status} ${response.statusText}`
         });
       }
@@ -29296,7 +29503,7 @@ var WORKSPACE_SKILLS_SH_SEARCH_ROUTE = createRoute$1({
         count: data.total
       };
     } catch (error) {
-      if (error instanceof HTTPException$1) {
+      if (error instanceof HTTPException$2) {
         throw error;
       }
       return handleError$2(error, "Error searching skills");
@@ -29322,7 +29529,7 @@ var WORKSPACE_SKILLS_SH_POPULAR_ROUTE = createRoute$1({
       const response = await fetch(url, { signal: controller.signal });
       clearTimeout(timeoutId);
       if (!response.ok) {
-        throw new HTTPException$1(502, {
+        throw new HTTPException$2(502, {
           message: `Skills API error: ${response.status} ${response.statusText}`
         });
       }
@@ -29334,7 +29541,7 @@ var WORKSPACE_SKILLS_SH_POPULAR_ROUTE = createRoute$1({
         offset
       };
     } catch (error) {
-      if (error instanceof HTTPException$1) {
+      if (error instanceof HTTPException$2) {
         throw error;
       }
       return handleError$2(error, "Error fetching popular skills");
@@ -29344,7 +29551,7 @@ var WORKSPACE_SKILLS_SH_POPULAR_ROUTE = createRoute$1({
 var SKILL_NAME_REGEX = /^[a-z0-9][a-z0-9-_]*$/i;
 function assertSafeSkillName(name) {
   if (!SKILL_NAME_REGEX.test(name)) {
-    throw new HTTPException$1(400, {
+    throw new HTTPException$2(400, {
       message: `Invalid skill name "${name}". Names must start with alphanumeric and contain only letters, numbers, hyphens, and underscores.`
     });
   }
@@ -29352,14 +29559,14 @@ function assertSafeSkillName(name) {
 }
 function assertSafeFilePath(filePath) {
   if (filePath.startsWith("/") || /^[a-zA-Z]:/.test(filePath)) {
-    throw new HTTPException$1(400, {
+    throw new HTTPException$2(400, {
       message: `Invalid file path "${filePath}". Absolute paths are not allowed.`
     });
   }
   const segments = filePath.split("/");
   for (const segment of segments) {
     if (segment === ".." || segment === ".") {
-      throw new HTTPException$1(400, {
+      throw new HTTPException$2(400, {
         message: `Invalid file path "${filePath}". Path traversal is not allowed.`
       });
     }
@@ -29398,20 +29605,20 @@ var WORKSPACE_SKILLS_SH_PREVIEW_ROUTE = createRoute$1({
       const response = await fetch(url, { signal: controller.signal });
       clearTimeout(timeoutId);
       if (!response.ok) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Could not find skill "${skillName}" for ${owner}/${repo}`
         });
       }
       const data = await response.json();
       const content = data.instructions || data.raw || "";
       if (!content) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `No content available for skill "${skillName}"`
         });
       }
       return { content };
     } catch (error) {
-      if (error instanceof HTTPException$1) {
+      if (error instanceof HTTPException$2) {
         throw error;
       }
       return handleError$2(error, "Error fetching skill preview");
@@ -29433,17 +29640,17 @@ var WORKSPACE_SKILLS_SH_INSTALL_ROUTE = createRoute$1({
       requireWorkspaceV1Support();
       const workspace = await getWorkspaceById(mastra, workspaceId);
       if (!workspace) {
-        throw new HTTPException$1(404, { message: "Workspace not found" });
+        throw new HTTPException$2(404, { message: "Workspace not found" });
       }
       if (!workspace.filesystem) {
-        throw new HTTPException$1(400, { message: "Workspace filesystem not available" });
+        throw new HTTPException$2(400, { message: "Workspace filesystem not available" });
       }
       if (workspace.filesystem.readOnly) {
-        throw new HTTPException$1(403, { message: "Workspace is read-only" });
+        throw new HTTPException$2(403, { message: "Workspace is read-only" });
       }
       const result = await fetchSkillFiles(owner, repo, skillName);
       if (!result || result.files.length === 0) {
-        throw new HTTPException$1(404, {
+        throw new HTTPException$2(404, {
           message: `Could not find skill "${skillName}" in ${owner}/${repo}.`
         });
       }
@@ -29493,7 +29700,7 @@ var WORKSPACE_SKILLS_SH_INSTALL_ROUTE = createRoute$1({
         filesWritten
       };
     } catch (error) {
-      if (error instanceof HTTPException$1) {
+      if (error instanceof HTTPException$2) {
         throw error;
       }
       return handleError$2(error, "Error installing skill");
@@ -29515,13 +29722,13 @@ var WORKSPACE_SKILLS_SH_REMOVE_ROUTE = createRoute$1({
       requireWorkspaceV1Support();
       const workspace = await getWorkspaceById(mastra, workspaceId);
       if (!workspace) {
-        throw new HTTPException$1(404, { message: "Workspace not found" });
+        throw new HTTPException$2(404, { message: "Workspace not found" });
       }
       if (!workspace.filesystem) {
-        throw new HTTPException$1(400, { message: "Workspace filesystem not available" });
+        throw new HTTPException$2(400, { message: "Workspace filesystem not available" });
       }
       if (workspace.filesystem.readOnly) {
-        throw new HTTPException$1(403, { message: "Workspace is read-only" });
+        throw new HTTPException$2(403, { message: "Workspace is read-only" });
       }
       const safeSkillName = assertSafeSkillName(skillName);
       const allSkills = await workspace.skills?.list();
@@ -29530,7 +29737,7 @@ var WORKSPACE_SKILLS_SH_REMOVE_ROUTE = createRoute$1({
       try {
         await workspace.filesystem.stat(skillPath);
       } catch {
-        throw new HTTPException$1(404, { message: `Skill "${skillName}" not found at ${skillPath}` });
+        throw new HTTPException$2(404, { message: `Skill "${skillName}" not found at ${skillPath}` });
       }
       await workspace.filesystem.rmdir(skillPath, { recursive: true });
       if (workspace.skills?.removeSkill) {
@@ -29548,7 +29755,7 @@ var WORKSPACE_SKILLS_SH_REMOVE_ROUTE = createRoute$1({
         removedPath: skillPath
       };
     } catch (error) {
-      if (error instanceof HTTPException$1) {
+      if (error instanceof HTTPException$2) {
         throw error;
       }
       return handleError$2(error, "Error removing skill");
@@ -29570,13 +29777,13 @@ var WORKSPACE_SKILLS_SH_UPDATE_ROUTE = createRoute$1({
       requireWorkspaceV1Support();
       const workspace = await getWorkspaceById(mastra, workspaceId);
       if (!workspace) {
-        throw new HTTPException$1(404, { message: "Workspace not found" });
+        throw new HTTPException$2(404, { message: "Workspace not found" });
       }
       if (!workspace.filesystem) {
-        throw new HTTPException$1(400, { message: "Workspace filesystem not available" });
+        throw new HTTPException$2(400, { message: "Workspace filesystem not available" });
       }
       if (workspace.filesystem.readOnly) {
-        throw new HTTPException$1(403, { message: "Workspace is read-only" });
+        throw new HTTPException$2(403, { message: "Workspace is read-only" });
       }
       const results = [];
       let skillsToUpdate;
@@ -29689,7 +29896,7 @@ var WORKSPACE_SKILLS_SH_UPDATE_ROUTE = createRoute$1({
       }
       return { updated: results };
     } catch (error) {
-      if (error instanceof HTTPException$1) {
+      if (error instanceof HTTPException$2) {
         throw error;
       }
       return handleError$2(error, "Error updating skills");
@@ -29857,7 +30064,7 @@ var GET_TOOL_BY_ID_ROUTE = createRoute$1({
         tool = await findToolInAgents(mastra, toolId, requestContext);
       }
       if (!tool) {
-        throw new HTTPException$1(404, { message: "Tool not found" });
+        throw new HTTPException$2(404, { message: "Tool not found" });
       }
       return serializeTool(tool);
     } catch (error) {
@@ -29880,7 +30087,7 @@ var EXECUTE_TOOL_ROUTE = createRoute$1({
   handler: async ({ mastra, runId, toolId, registeredTools, requestContext, ...bodyParams }) => {
     try {
       if (!toolId) {
-        throw new HTTPException$1(400, { message: "Tool ID is required" });
+        throw new HTTPException$2(400, { message: "Tool ID is required" });
       }
       let tool;
       if (registeredTools && Object.keys(registeredTools).length > 0) {
@@ -29896,10 +30103,10 @@ var EXECUTE_TOOL_ROUTE = createRoute$1({
         tool = await findToolInAgents(mastra, toolId, requestContext);
       }
       if (!tool) {
-        throw new HTTPException$1(404, { message: "Tool not found" });
+        throw new HTTPException$2(404, { message: "Tool not found" });
       }
       if (!tool?.execute) {
-        throw new HTTPException$1(400, { message: "Tool is not executable" });
+        throw new HTTPException$2(400, { message: "Tool is not executable" });
       }
       const { data } = bodyParams;
       validateBody$1({ data });
@@ -29940,13 +30147,13 @@ var GET_AGENT_TOOL_ROUTE = createRoute$1({
   handler: async ({ mastra, agentId, toolId, requestContext }) => {
     try {
       if (!agentId) {
-        throw new HTTPException$1(400, { message: "Agent ID is required" });
+        throw new HTTPException$2(400, { message: "Agent ID is required" });
       }
       const agent = await getAgentFromSystem$1({ mastra, agentId });
       const agentTools = await agent.listTools({ requestContext });
       const tool = Object.values(agentTools || {}).find((tool2) => tool2.id === toolId);
       if (!tool) {
-        throw new HTTPException$1(404, { message: "Tool not found" });
+        throw new HTTPException$2(404, { message: "Tool not found" });
       }
       return serializeTool(tool);
     } catch (error) {
@@ -29968,16 +30175,16 @@ var EXECUTE_AGENT_TOOL_ROUTE = createRoute$1({
   handler: async ({ mastra, agentId, toolId, data, requestContext }) => {
     try {
       if (!agentId) {
-        throw new HTTPException$1(400, { message: "Agent ID is required" });
+        throw new HTTPException$2(400, { message: "Agent ID is required" });
       }
       const agent = await getAgentFromSystem$1({ mastra, agentId });
       const agentTools = await agent.listTools({ requestContext });
       const tool = Object.values(agentTools || {}).find((tool2) => tool2.id === toolId);
       if (!tool) {
-        throw new HTTPException$1(404, { message: "Tool not found" });
+        throw new HTTPException$2(404, { message: "Tool not found" });
       }
       if (!tool?.execute) {
-        throw new HTTPException$1(400, { message: "Tool is not executable" });
+        throw new HTTPException$2(400, { message: "Tool is not executable" });
       }
       const result = await tool.execute(data, {
         mastra,
@@ -30328,7 +30535,7 @@ var SAVE_SCORE_ROUTE = createRoute$1({
       const scoresStore = await mastra.getStorage()?.getStore("scores");
       const result = await scoresStore?.saveScore?.(score);
       if (!result) {
-        throw new HTTPException$1(500, { message: "Storage not configured" });
+        throw new HTTPException$2(500, { message: "Storage not configured" });
       }
       return result;
     } catch (error) {
@@ -31938,7 +32145,7 @@ async function persistResponseTurnRecord({
   messages
 }) {
   if (!memoryStore) {
-    throw new HTTPException$1(500, { message: "Memory storage was not available while storing the response" });
+    throw new HTTPException$2(500, { message: "Memory storage was not available while storing the response" });
   }
   const normalizedMessages = messages.map((message) => ({
     ...message,
@@ -32050,7 +32257,7 @@ async function resolveThreadExecutionContext({
   requestContext
 }) {
   if (conversationId && previousResponseTurnRecord && previousResponseTurnRecord.thread.id !== conversationId) {
-    throw new HTTPException$1(400, {
+    throw new HTTPException$2(400, {
       message: "conversation_id and previous_response_id must reference the same conversation thread when both are provided"
     });
   }
@@ -32068,7 +32275,7 @@ async function resolveThreadExecutionContext({
   const memory = await agent.getMemory({ requestContext });
   if (!memory) {
     if (conversationId) {
-      throw new HTTPException$1(400, {
+      throw new HTTPException$2(400, {
         message: "conversation_id requires the target agent to have memory configured"
       });
     }
@@ -32077,7 +32284,7 @@ async function resolveThreadExecutionContext({
   if (conversationId) {
     const existingThread2 = await memory.getThreadById({ threadId: conversationId });
     if (!existingThread2) {
-      throw new HTTPException$1(404, { message: `Conversation ${conversationId} was not found` });
+      throw new HTTPException$2(404, { message: `Conversation ${conversationId} was not found` });
     }
     await enforceThreadAccess({
       mastra: agent.getMastraInstance(),
@@ -32149,12 +32356,12 @@ async function resolveResponseAgent({
   agentId
 }) {
   if (!agentId) {
-    throw new HTTPException$1(400, {
+    throw new HTTPException$2(400, {
       message: "Responses requests require an agent_id"
     });
   }
   if (!mastra) {
-    throw new HTTPException$1(500, { message: "Mastra instance is required for agent-backed responses" });
+    throw new HTTPException$2(500, { message: "Mastra instance is required for agent-backed responses" });
   }
   return getAgentFromSystem$1({ mastra, agentId });
 }
@@ -32165,7 +32372,7 @@ async function resolveAgentMemoryStore({
 }) {
   const agentMemoryStore = await getAgentMemoryStore({ agent, requestContext });
   if (!agentMemoryStore) {
-    throw new HTTPException$1(400, { message: errorMessage });
+    throw new HTTPException$2(400, { message: errorMessage });
   }
   return agentMemoryStore;
 }
@@ -32399,18 +32606,18 @@ async function prepareCreateResponseRequest({
           if (owningResponseTurnRecord.metadata.agentId === body.agent_id) {
             previousResponseTurnRecord = owningResponseTurnRecord;
           } else {
-            throw new HTTPException$1(400, {
+            throw new HTTPException$2(400, {
               message: `Stored response ${body.previous_response_id} belongs to agent ${owningResponseTurnRecord.metadata.agentId}, not ${body.agent_id}`
             });
           }
         }
         if (!previousResponseTurnRecord) {
-          throw new HTTPException$1(404, { message: `Stored response ${body.previous_response_id} was not found` });
+          throw new HTTPException$2(404, { message: `Stored response ${body.previous_response_id} was not found` });
         }
       }
     } else {
       if (!mastra) {
-        throw new HTTPException$1(500, { message: "Mastra instance is required for agent-backed responses" });
+        throw new HTTPException$2(500, { message: "Mastra instance is required for agent-backed responses" });
       }
       previousResponseTurnRecord = await findResponseTurnRecordAcrossAgents({
         mastra,
@@ -32418,7 +32625,7 @@ async function prepareCreateResponseRequest({
         requestContext
       });
       if (!previousResponseTurnRecord) {
-        throw new HTTPException$1(404, { message: `Stored response ${body.previous_response_id} was not found` });
+        throw new HTTPException$2(404, { message: `Stored response ${body.previous_response_id} was not found` });
       }
     }
   }
@@ -32438,7 +32645,7 @@ async function prepareCreateResponseRequest({
     if (resolvedModel.modelId) {
       return resolvedModel.modelId;
     }
-    throw new HTTPException$1(500, {
+    throw new HTTPException$2(500, {
       message: "Responses route could not determine the effective model for this request"
     });
   })();
@@ -32462,7 +32669,7 @@ async function prepareCreateResponseRequest({
     requestContext
   });
   if (shouldStore && !threadContext) {
-    throw new HTTPException$1(400, {
+    throw new HTTPException$2(400, {
       message: "Stored responses require the target agent to have memory configured"
     });
   }
@@ -32707,7 +32914,7 @@ var GET_RESPONSE_ROUTE = createRoute$1({
     try {
       const responseTurnRecord = await findResponseTurnRecordAcrossAgents({ mastra, responseId, requestContext });
       if (!responseTurnRecord) {
-        throw new HTTPException$1(404, { message: `Stored response ${responseId} was not found` });
+        throw new HTTPException$2(404, { message: `Stored response ${responseId} was not found` });
       }
       return mapResponseTurnRecordToResponse(responseTurnRecord);
     } catch (error) {
@@ -32730,7 +32937,7 @@ var DELETE_RESPONSE_ROUTE = createRoute$1({
     try {
       const responseTurnRecord = await findResponseTurnRecordAcrossAgents({ mastra, responseId, requestContext });
       if (!responseTurnRecord) {
-        throw new HTTPException$1(404, { message: `Stored response ${responseId} was not found` });
+        throw new HTTPException$2(404, { message: `Stored response ${responseId} was not found` });
       }
       await deleteResponseTurnRecord({ responseTurnRecord });
       const response = {
@@ -32866,7 +33073,7 @@ var LIST_MCP_SERVERS_ROUTE = createRoute$1({
     offset
   }) => {
     if (!mastra || typeof mastra.listMCPServers !== "function") {
-      throw new HTTPException$1(500, { message: "Mastra instance or listMCPServers method not available" });
+      throw new HTTPException$2(500, { message: "Mastra instance or listMCPServers method not available" });
     }
     const servers = mastra.listMCPServers();
     if (!servers) {
@@ -32917,15 +33124,15 @@ var GET_MCP_SERVER_DETAIL_ROUTE = createRoute$1({
   requiresAuth: true,
   handler: async ({ mastra, id, version }) => {
     if (!mastra || typeof mastra.getMCPServerById !== "function") {
-      throw new HTTPException$1(500, { message: "Mastra instance or getMCPServerById method not available" });
+      throw new HTTPException$2(500, { message: "Mastra instance or getMCPServerById method not available" });
     }
     const server = mastra.getMCPServerById(id);
     if (!server) {
-      throw new HTTPException$1(404, { message: `MCP server with ID '${id}' not found` });
+      throw new HTTPException$2(404, { message: `MCP server with ID '${id}' not found` });
     }
     const serverDetail = server.getServerDetail();
     if (version && serverDetail.version_detail.version !== version) {
-      throw new HTTPException$1(404, {
+      throw new HTTPException$2(404, {
         message: `MCP server with ID '${id}' found, but not version '${version}'. Available version: ${serverDetail.version_detail.version}`
       });
     }
@@ -32944,14 +33151,14 @@ var LIST_MCP_SERVER_TOOLS_ROUTE = createRoute$1({
   requiresAuth: true,
   handler: async ({ mastra, serverId, requestContext }) => {
     if (!mastra || typeof mastra.getMCPServerById !== "function") {
-      throw new HTTPException$1(500, { message: "Mastra instance or getMCPServerById method not available" });
+      throw new HTTPException$2(500, { message: "Mastra instance or getMCPServerById method not available" });
     }
     const server = mastra.getMCPServerById(serverId);
     if (!server) {
-      throw new HTTPException$1(404, { message: `MCP server with ID '${serverId}' not found` });
+      throw new HTTPException$2(404, { message: `MCP server with ID '${serverId}' not found` });
     }
     if (typeof server.getToolListInfo !== "function") {
-      throw new HTTPException$1(501, { message: `Server '${serverId}' cannot list tools in this way.` });
+      throw new HTTPException$2(501, { message: `Server '${serverId}' cannot list tools in this way.` });
     }
     return await server.getToolListInfo(requestContext);
   }
@@ -32968,18 +33175,18 @@ var GET_MCP_SERVER_TOOL_DETAIL_ROUTE = createRoute$1({
   requiresAuth: true,
   handler: async ({ mastra, serverId, toolId }) => {
     if (!mastra || typeof mastra.getMCPServerById !== "function") {
-      throw new HTTPException$1(500, { message: "Mastra instance or getMCPServerById method not available" });
+      throw new HTTPException$2(500, { message: "Mastra instance or getMCPServerById method not available" });
     }
     const server = mastra.getMCPServerById(serverId);
     if (!server) {
-      throw new HTTPException$1(404, { message: `MCP server with ID '${serverId}' not found` });
+      throw new HTTPException$2(404, { message: `MCP server with ID '${serverId}' not found` });
     }
     if (typeof server.getToolInfo !== "function") {
-      throw new HTTPException$1(501, { message: `Server '${serverId}' cannot provide tool details in this way.` });
+      throw new HTTPException$2(501, { message: `Server '${serverId}' cannot provide tool details in this way.` });
     }
     const toolInfo = await server.getToolInfo(toolId);
     if (!toolInfo) {
-      throw new HTTPException$1(404, { message: `Tool with ID '${toolId}' not found on MCP server '${serverId}'` });
+      throw new HTTPException$2(404, { message: `Tool with ID '${toolId}' not found on MCP server '${serverId}'` });
     }
     return toolInfo;
   }
@@ -33003,14 +33210,14 @@ var EXECUTE_MCP_SERVER_TOOL_ROUTE = createRoute$1({
     requestContext
   }) => {
     if (!mastra || typeof mastra.getMCPServerById !== "function") {
-      throw new HTTPException$1(500, { message: "Mastra instance or getMCPServerById method not available" });
+      throw new HTTPException$2(500, { message: "Mastra instance or getMCPServerById method not available" });
     }
     const server = mastra.getMCPServerById(serverId);
     if (!server) {
-      throw new HTTPException$1(404, { message: `MCP server with ID '${serverId}' not found` });
+      throw new HTTPException$2(404, { message: `MCP server with ID '${serverId}' not found` });
     }
     if (typeof server.executeTool !== "function") {
-      throw new HTTPException$1(501, { message: `Server '${serverId}' cannot execute tools in this way.` });
+      throw new HTTPException$2(501, { message: `Server '${serverId}' cannot execute tools in this way.` });
     }
     const result = await server.executeTool(toolId, data, { requestContext });
     return { result };
@@ -33028,11 +33235,11 @@ var LIST_MCP_SERVER_RESOURCES_ROUTE = createRoute$1({
   requiresAuth: true,
   handler: async ({ mastra, serverId }) => {
     if (!mastra || typeof mastra.getMCPServerById !== "function") {
-      throw new HTTPException$1(500, { message: "Mastra instance or getMCPServerById method not available" });
+      throw new HTTPException$2(500, { message: "Mastra instance or getMCPServerById method not available" });
     }
     const server = mastra.getMCPServerById(serverId);
     if (!server) {
-      throw new HTTPException$1(404, { message: `MCP server with ID '${serverId}' not found` });
+      throw new HTTPException$2(404, { message: `MCP server with ID '${serverId}' not found` });
     }
     if (typeof server.listResources !== "function") {
       return { resources: [] };
@@ -33053,21 +33260,21 @@ var READ_MCP_SERVER_RESOURCE_ROUTE = createRoute$1({
   requiresAuth: true,
   handler: async ({ mastra, serverId, uri }) => {
     if (!mastra || typeof mastra.getMCPServerById !== "function") {
-      throw new HTTPException$1(500, { message: "Mastra instance or getMCPServerById method not available" });
+      throw new HTTPException$2(500, { message: "Mastra instance or getMCPServerById method not available" });
     }
     const server = mastra.getMCPServerById(serverId);
     if (!server) {
-      throw new HTTPException$1(404, { message: `MCP server with ID '${serverId}' not found` });
+      throw new HTTPException$2(404, { message: `MCP server with ID '${serverId}' not found` });
     }
     if (typeof server.readResource !== "function") {
-      throw new HTTPException$1(501, { message: `Server '${serverId}' does not support reading resources` });
+      throw new HTTPException$2(501, { message: `Server '${serverId}' does not support reading resources` });
     }
     try {
       return await server.readResource(uri);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (message.includes("not found") || message.includes("not configured")) {
-        throw new HTTPException$1(404, { message: `Resource '${uri}' not found on server '${serverId}'` });
+        throw new HTTPException$2(404, { message: `Resource '${uri}' not found on server '${serverId}'` });
       }
       throw error;
     }
@@ -33084,11 +33291,11 @@ var MCP_HTTP_TRANSPORT_ROUTE = createRoute$1({
   requiresAuth: true,
   handler: async ({ mastra, serverId }) => {
     if (!mastra || typeof mastra.getMCPServerById !== "function") {
-      throw new HTTPException$1(500, { message: "Mastra instance or getMCPServerById method not available" });
+      throw new HTTPException$2(500, { message: "Mastra instance or getMCPServerById method not available" });
     }
     const server = mastra.getMCPServerById(serverId);
     if (!server) {
-      throw new HTTPException$1(404, { message: `MCP server '${serverId}' not found` });
+      throw new HTTPException$2(404, { message: `MCP server '${serverId}' not found` });
     }
     return {
       server,
@@ -33107,11 +33314,11 @@ var MCP_SSE_TRANSPORT_ROUTE = createRoute$1({
   requiresAuth: true,
   handler: async ({ mastra, serverId }) => {
     if (!mastra || typeof mastra.getMCPServerById !== "function") {
-      throw new HTTPException$1(500, { message: "Mastra instance or getMCPServerById method not available" });
+      throw new HTTPException$2(500, { message: "Mastra instance or getMCPServerById method not available" });
     }
     const server = mastra.getMCPServerById(serverId);
     if (!server) {
-      throw new HTTPException$1(404, { message: `MCP server '${serverId}' not found` });
+      throw new HTTPException$2(404, { message: `MCP server '${serverId}' not found` });
     }
     return {
       server,
@@ -33817,12 +34024,12 @@ async function enforceDeleteMessagesThreadAccess({
   const { messages } = await memoryStore.listMessagesById({ messageIds });
   const threadIds = [...new Set(messages.map((m) => m.threadId).filter(Boolean))];
   if (messages.some((message) => !message.threadId)) {
-    throw new HTTPException$1(403, { message: "Access denied: unable to verify message thread access" });
+    throw new HTTPException$2(403, { message: "Access denied: unable to verify message thread access" });
   }
   for (const threadId of threadIds) {
     const thread = await memoryStore.getThreadById({ threadId });
     if (!thread) {
-      throw new HTTPException$1(403, { message: "Access denied: unable to verify message thread access" });
+      throw new HTTPException$2(403, { message: "Access denied: unable to verify message thread access" });
     }
     await enforceThreadAccess({
       mastra,
@@ -33891,7 +34098,7 @@ async function getMemoryFromContext({
         logger.debug("Agent not found in any resolution tier, returning null for storage fallback", { agentId });
         return null;
       }
-      throw new HTTPException$1(404, { message: "Agent not found" });
+      throw new HTTPException$2(404, { message: "Agent not found" });
     }
   }
   if (agent) {
@@ -34165,7 +34372,7 @@ var GET_OBSERVATIONAL_MEMORY_ROUTE = createRoute$1({
     try {
       const agent = await getAgentFromContext({ mastra, agentId, requestContext });
       if (!agent) {
-        throw new HTTPException$1(404, { message: "Agent not found" });
+        throw new HTTPException$2(404, { message: "Agent not found" });
       }
       const historyLimit = limit ?? 5;
       const historyOptions = { from, to, offset };
@@ -34185,24 +34392,24 @@ var GET_OBSERVATIONAL_MEMORY_ROUTE = createRoute$1({
       }
       const omConfig = await getOMConfigFromAgent(agent, requestContext);
       if (!omConfig?.enabled) {
-        throw new HTTPException$1(400, { message: "Observational Memory is not enabled for this agent" });
+        throw new HTTPException$2(400, { message: "Observational Memory is not enabled for this agent" });
       }
       const memory = await getMemoryFromContext({ mastra, agentId, requestContext });
       if (!memory) {
-        throw new HTTPException$1(400, { message: "Memory is not configured for this agent" });
+        throw new HTTPException$2(400, { message: "Memory is not configured for this agent" });
       }
       let memoryStore;
       try {
         memoryStore = await memory.storage.getStore("memory");
       } catch {
-        throw new HTTPException$1(400, { message: "Memory storage is not initialized" });
+        throw new HTTPException$2(400, { message: "Memory storage is not initialized" });
       }
       if (!memoryStore) {
-        throw new HTTPException$1(400, { message: "Memory storage is not initialized" });
+        throw new HTTPException$2(400, { message: "Memory storage is not initialized" });
       }
       const effectiveResourceId = resourceId;
       if (!effectiveResourceId) {
-        throw new HTTPException$1(400, { message: "resourceId is required for observational memory lookup" });
+        throw new HTTPException$2(400, { message: "resourceId is required for observational memory lookup" });
       }
       const omThreadId = omConfig.scope === "resource" ? null : threadId ?? null;
       const record = await memoryStore.getObservationalMemory(omThreadId, effectiveResourceId);
@@ -34235,7 +34442,7 @@ var AWAIT_BUFFER_STATUS_ROUTE = createRoute$1({
     try {
       const agent = await getAgentFromContext({ mastra, agentId, requestContext });
       if (!agent) {
-        throw new HTTPException$1(404, { message: "Agent not found" });
+        throw new HTTPException$2(404, { message: "Agent not found" });
       }
       if (await isGatewayAgentAsync(agent)) {
         const gwClient = getGatewayClient();
@@ -34258,29 +34465,29 @@ var AWAIT_BUFFER_STATUS_ROUTE = createRoute$1({
       }
       const omConfig = await getOMConfigFromAgent(agent, requestContext);
       if (!omConfig?.enabled) {
-        throw new HTTPException$1(400, { message: "Observational Memory is not enabled for this agent" });
+        throw new HTTPException$2(400, { message: "Observational Memory is not enabled for this agent" });
       }
       const omProcessor = await agent.resolveProcessorById("observational-memory", requestContext);
       if (!omProcessor || typeof omProcessor.waitForBuffering !== "function") {
-        throw new HTTPException$1(400, { message: "Observational Memory processor not available" });
+        throw new HTTPException$2(400, { message: "Observational Memory processor not available" });
       }
       await omProcessor.waitForBuffering(threadId, resourceId);
       const memory = await getMemoryFromContext({ mastra, agentId, requestContext });
       if (!memory) {
-        throw new HTTPException$1(400, { message: "Memory is not configured for this agent" });
+        throw new HTTPException$2(400, { message: "Memory is not configured for this agent" });
       }
       let memoryStore;
       try {
         memoryStore = await memory.storage.getStore("memory");
       } catch {
-        throw new HTTPException$1(400, { message: "Memory storage is not initialized" });
+        throw new HTTPException$2(400, { message: "Memory storage is not initialized" });
       }
       if (!memoryStore) {
-        throw new HTTPException$1(400, { message: "Memory storage is not initialized" });
+        throw new HTTPException$2(400, { message: "Memory storage is not initialized" });
       }
       const effectiveResourceId = resourceId;
       if (!effectiveResourceId) {
-        throw new HTTPException$1(400, { message: "resourceId is required" });
+        throw new HTTPException$2(400, { message: "resourceId is required" });
       }
       const omThreadId = omConfig.scope === "resource" ? null : threadId ?? null;
       const record = await memoryStore.getObservationalMemory(omThreadId, effectiveResourceId);
@@ -34414,7 +34621,7 @@ var LIST_THREADS_ROUTE = createRoute$1({
           });
         }
       }
-      throw new HTTPException$1(400, { message: "Memory is not initialized" });
+      throw new HTTPException$2(400, { message: "Memory is not initialized" });
     } catch (error) {
       return handleError$2(error, "Error listing threads");
     }
@@ -34467,7 +34674,7 @@ var GET_THREAD_BY_ID_ROUTE = createRoute$1({
       if (memory) {
         const thread = await memory.getThreadById({ threadId: effectiveThreadId });
         if (!thread) {
-          throw new HTTPException$1(404, { message: "Thread not found" });
+          throw new HTTPException$2(404, { message: "Thread not found" });
         }
         await enforceThreadAccess({
           mastra,
@@ -34484,7 +34691,7 @@ var GET_THREAD_BY_ID_ROUTE = createRoute$1({
         if (memoryStore) {
           const thread = await memoryStore.getThreadById({ threadId: effectiveThreadId });
           if (!thread) {
-            throw new HTTPException$1(404, { message: "Thread not found" });
+            throw new HTTPException$2(404, { message: "Thread not found" });
           }
           await enforceThreadAccess({
             mastra,
@@ -34496,7 +34703,7 @@ var GET_THREAD_BY_ID_ROUTE = createRoute$1({
           return thread;
         }
       }
-      throw new HTTPException$1(400, { message: "Memory is not initialized" });
+      throw new HTTPException$2(400, { message: "Memory is not initialized" });
     } catch (error) {
       return handleError$2(error, "Error getting thread");
     }
@@ -34531,7 +34738,7 @@ var LIST_MESSAGES_ROUTE = createRoute$1({
       const effectiveResourceId = getEffectiveResourceId(requestContext, resourceId);
       validateBody$1({ threadId: effectiveThreadId });
       if (!effectiveThreadId) {
-        throw new HTTPException$1(400, { message: "No threadId found" });
+        throw new HTTPException$2(400, { message: "No threadId found" });
       }
       const agent = await getAgentFromContext({ mastra, agentId, requestContext });
       if (agent && await isGatewayAgentAsync(agent)) {
@@ -34556,7 +34763,7 @@ var LIST_MESSAGES_ROUTE = createRoute$1({
             order: orderBy?.direction?.toLowerCase()
           });
           if (!result) {
-            throw new HTTPException$1(404, { message: "Thread not found" });
+            throw new HTTPException$2(404, { message: "Thread not found" });
           }
           return {
             messages: result.messages.map(toLocalMessage),
@@ -34568,7 +34775,7 @@ var LIST_MESSAGES_ROUTE = createRoute$1({
       if (memory) {
         const thread = await memory.getThreadById({ threadId: effectiveThreadId });
         if (!thread) {
-          throw new HTTPException$1(404, { message: "Thread not found" });
+          throw new HTTPException$2(404, { message: "Thread not found" });
         }
         await enforceThreadAccess({
           mastra,
@@ -34599,7 +34806,7 @@ var LIST_MESSAGES_ROUTE = createRoute$1({
         if (memoryStore) {
           const thread = await memoryStore.getThreadById({ threadId: effectiveThreadId });
           if (!thread) {
-            throw new HTTPException$1(404, { message: "Thread not found" });
+            throw new HTTPException$2(404, { message: "Thread not found" });
           }
           await enforceThreadAccess({
             mastra,
@@ -34695,13 +34902,13 @@ var SAVE_MESSAGES_ROUTE = createRoute$1({
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       const memory = await getMemoryFromContext({ mastra, agentId, requestContext });
       if (!memory) {
-        throw new HTTPException$1(400, { message: "Memory is not initialized" });
+        throw new HTTPException$2(400, { message: "Memory is not initialized" });
       }
       if (!messages) {
-        throw new HTTPException$1(400, { message: "Messages are required" });
+        throw new HTTPException$2(400, { message: "Messages are required" });
       }
       if (!Array.isArray(messages)) {
-        throw new HTTPException$1(400, { message: "Messages should be an array" });
+        throw new HTTPException$2(400, { message: "Messages should be an array" });
       }
       const resourceIdByThread = /* @__PURE__ */ new Map();
       for (const message of messages) {
@@ -34712,21 +34919,21 @@ var SAVE_MESSAGES_ROUTE = createRoute$1({
         if (!existingResourceId) {
           resourceIdByThread.set(message.threadId, message.resourceId);
         } else if (existingResourceId !== message.resourceId) {
-          throw new HTTPException$1(400, {
+          throw new HTTPException$2(400, {
             message: "All messages for the same threadId must use the same resourceId."
           });
         }
       }
       const invalidMessages = messages.filter((message) => !message.threadId || !message.resourceId);
       if (invalidMessages.length > 0) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: `All messages must have threadId and resourceId fields. Found ${invalidMessages.length} invalid message(s).`
         });
       }
       if (effectiveResourceId) {
         const unauthorizedMessages = messages.filter((message) => message.resourceId !== effectiveResourceId);
         if (unauthorizedMessages.length > 0) {
-          throw new HTTPException$1(403, {
+          throw new HTTPException$2(403, {
             message: "Access denied: cannot save messages for a different resource"
           });
         }
@@ -34806,7 +35013,7 @@ var CREATE_THREAD_ROUTE = createRoute$1({
       }
       const memory = await getMemoryFromContext({ mastra, agentId, requestContext });
       if (!memory) {
-        throw new HTTPException$1(400, { message: "Memory is not initialized" });
+        throw new HTTPException$2(400, { message: "Memory is not initialized" });
       }
       const result = await memory.createThread({
         resourceId: effectiveResourceId,
@@ -34854,7 +35061,7 @@ var UPDATE_THREAD_ROUTE = createRoute$1({
           }
           const result2 = await gwClient.updateThread(effectiveThreadId, { title, metadata });
           if (!result2) {
-            throw new HTTPException$1(404, { message: "Thread not found" });
+            throw new HTTPException$2(404, { message: "Thread not found" });
           }
           return toLocalThread(result2.thread);
         }
@@ -34862,11 +35069,11 @@ var UPDATE_THREAD_ROUTE = createRoute$1({
       const memory = await getMemoryFromContext({ mastra, agentId, requestContext });
       const updatedAt = /* @__PURE__ */ new Date();
       if (!memory) {
-        throw new HTTPException$1(400, { message: "Memory is not initialized" });
+        throw new HTTPException$2(400, { message: "Memory is not initialized" });
       }
       const thread = await memory.getThreadById({ threadId: effectiveThreadId });
       if (!thread) {
-        throw new HTTPException$1(404, { message: "Thread not found" });
+        throw new HTTPException$2(404, { message: "Thread not found" });
       }
       await enforceThreadAccess({
         mastra,
@@ -34928,18 +35135,18 @@ var DELETE_THREAD_ROUTE = createRoute$1({
           }
           const deleteResult = await gwClient.deleteThread(effectiveThreadId);
           if (!deleteResult.ok) {
-            throw new HTTPException$1(404, { message: "Thread not found on gateway" });
+            throw new HTTPException$2(404, { message: "Thread not found on gateway" });
           }
           return { result: "Thread deleted" };
         }
       }
       const memory = await getMemoryFromContext({ mastra, agentId, requestContext });
       if (!memory) {
-        throw new HTTPException$1(400, { message: "Memory is not initialized" });
+        throw new HTTPException$2(400, { message: "Memory is not initialized" });
       }
       const thread = await memory.getThreadById({ threadId: effectiveThreadId });
       if (!thread) {
-        throw new HTTPException$1(404, { message: "Thread not found" });
+        throw new HTTPException$2(404, { message: "Thread not found" });
       }
       await enforceThreadAccess({
         mastra,
@@ -34976,11 +35183,11 @@ var CLONE_THREAD_ROUTE = createRoute$1({
       validateBody$1({ threadId: effectiveThreadId });
       const memory = await getMemoryFromContext({ mastra, agentId, requestContext });
       if (!memory) {
-        throw new HTTPException$1(400, { message: "Memory is not initialized" });
+        throw new HTTPException$2(400, { message: "Memory is not initialized" });
       }
       const sourceThread = await memory.getThreadById({ threadId: effectiveThreadId });
       if (!sourceThread) {
-        throw new HTTPException$1(404, { message: "Source thread not found" });
+        throw new HTTPException$2(404, { message: "Source thread not found" });
       }
       const cloneResourceId = effectiveResourceId ?? sourceThread.resourceId ?? void 0;
       await enforceThreadAccess({
@@ -35034,11 +35241,11 @@ var UPDATE_WORKING_MEMORY_ROUTE = createRoute$1({
       }
       const memory = await getMemoryFromContext({ mastra, agentId, requestContext });
       if (!memory) {
-        throw new HTTPException$1(400, { message: "Memory is not initialized" });
+        throw new HTTPException$2(400, { message: "Memory is not initialized" });
       }
       const thread = await memory.getThreadById({ threadId: effectiveThreadId });
       if (!thread) {
-        throw new HTTPException$1(404, { message: "Thread not found" });
+        throw new HTTPException$2(404, { message: "Thread not found" });
       }
       await enforceThreadAccess({
         mastra,
@@ -35075,7 +35282,7 @@ var DELETE_MESSAGES_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, resourceId);
       if (messageIds === void 0 || messageIds === null) {
-        throw new HTTPException$1(400, { message: "messageIds is required" });
+        throw new HTTPException$2(400, { message: "messageIds is required" });
       }
       let normalizedIds;
       if (Array.isArray(messageIds)) {
@@ -35090,11 +35297,11 @@ var DELETE_MESSAGES_ROUTE = createRoute$1({
       if (effectiveResourceId && stringIds.length > 0) {
         const storage = memory?.storage || getStorageFromContext({ mastra });
         if (!storage) {
-          throw new HTTPException$1(403, { message: "Access denied: unable to verify message ownership" });
+          throw new HTTPException$2(403, { message: "Access denied: unable to verify message ownership" });
         }
         const memoryStore = await storage.getStore("memory");
         if (!memoryStore) {
-          throw new HTTPException$1(400, { message: "Memory is not initialized" });
+          throw new HTTPException$2(400, { message: "Memory is not initialized" });
         }
         await enforceDeleteMessagesThreadAccess({
           mastra,
@@ -35106,11 +35313,11 @@ var DELETE_MESSAGES_ROUTE = createRoute$1({
       } else if (stringIds.length > 0) {
         const storage = memory?.storage || getStorageFromContext({ mastra });
         if (!storage) {
-          throw new HTTPException$1(400, { message: "Memory is not initialized" });
+          throw new HTTPException$2(400, { message: "Memory is not initialized" });
         }
         const memoryStore = await storage.getStore("memory");
         if (!memoryStore) {
-          throw new HTTPException$1(400, { message: "Memory is not initialized" });
+          throw new HTTPException$2(400, { message: "Memory is not initialized" });
         }
         await enforceDeleteMessagesThreadAccess({
           mastra,
@@ -35128,10 +35335,10 @@ var DELETE_MESSAGES_ROUTE = createRoute$1({
           if (memoryStore) {
             await memoryStore.deleteMessages(stringIds);
           } else {
-            throw new HTTPException$1(400, { message: "Memory is not initialized" });
+            throw new HTTPException$2(400, { message: "Memory is not initialized" });
           }
         } else {
-          throw new HTTPException$1(400, { message: "Memory is not initialized" });
+          throw new HTTPException$2(400, { message: "Memory is not initialized" });
         }
       }
       const count = Array.isArray(messageIds) ? messageIds.length : 1;
@@ -35168,7 +35375,7 @@ var SEARCH_MEMORY_ROUTE = createRoute$1({
       }
       const memory = await getMemoryFromContext({ mastra, agentId, requestContext });
       if (!memory) {
-        throw new HTTPException$1(400, { message: "Memory is not initialized" });
+        throw new HTTPException$2(400, { message: "Memory is not initialized" });
       }
       const config = memory.getMergedThreadConfig(memoryConfig || {});
       const hasSemanticRecall = !!config?.semanticRecall;
@@ -35462,7 +35669,7 @@ function getFeatures(observabilityStore) {
 function getStorage(mastra) {
   const storage = mastra.getStorage();
   if (!storage) {
-    throw new HTTPException$1(500, { message: "Storage is not available" });
+    throw new HTTPException$2(500, { message: "Storage is not available" });
   }
   return storage;
 }
@@ -35470,20 +35677,20 @@ async function getObservabilityStore(mastra) {
   const storage = getStorage(mastra);
   const observability = await storage.getStore("observability");
   if (!observability) {
-    throw new HTTPException$1(500, { message: "Observability storage domain is not available" });
+    throw new HTTPException$2(500, { message: "Observability storage domain is not available" });
   }
   return observability;
 }
 function assertObservabilityDeltaSupported(observabilityStore, endpoint) {
   if (!coreFeatures.has(OBSERVABILITY_DELTA_POLLING_FEATURE)) {
-    throw new HTTPException$1(501, {
+    throw new HTTPException$2(501, {
       message: `${OBSERVABILITY_DELTA_POLLING_UPGRADE_MESSAGE} (endpoint: ${endpoint})`
     });
   }
   if (getFeatures(observabilityStore)?.includes(OBSERVABILITY_DELTA_POLLING_STORAGE_FEATURE)) {
     return;
   }
-  throw new HTTPException$1(501, {
+  throw new HTTPException$2(501, {
     message: `Delta polling is not supported by the configured observability store for ${endpoint}`
   });
 }
@@ -36562,7 +36769,7 @@ function createNewRoute(def, config) {
     handler: (async (params) => {
       try {
         if (!coreFeatures.has("observability:v1.13.2")) {
-          throw new HTTPException$1(501, {
+          throw new HTTPException$2(501, {
             message: "New observability endpoints require @mastra/core >= 1.13.2, please upgrade."
           });
         }
@@ -36996,7 +37203,7 @@ async function getScoresStore(mastra) {
   const storage = getStorage(mastra);
   const scores = await storage.getStore("scores");
   if (!scores) {
-    throw new HTTPException$1(500, { message: "Scores storage domain is not available" });
+    throw new HTTPException$2(500, { message: "Scores storage domain is not available" });
   }
   return scores;
 }
@@ -37118,7 +37325,7 @@ var GET_BRANCH_ROUTE = createRoute$1({
       const observabilityStore = await getObservabilityStore(mastra);
       const branch = await observabilityStore.getBranch({ traceId, spanId, depth });
       if (!branch) {
-        throw new HTTPException$1(404, { message: `Branch not found for span '${spanId}' in trace '${traceId}'` });
+        throw new HTTPException$2(404, { message: `Branch not found for span '${spanId}' in trace '${traceId}'` });
       }
       return branch;
     } catch (error) {
@@ -37141,7 +37348,7 @@ var GET_TRACE_ROUTE = createRoute$1({
       const observabilityStore = await getObservabilityStore(mastra);
       const trace = await observabilityStore.getTrace({ traceId });
       if (!trace) {
-        throw new HTTPException$1(404, { message: `Trace with ID '${traceId}' not found` });
+        throw new HTTPException$2(404, { message: `Trace with ID '${traceId}' not found` });
       }
       return trace;
     } catch (error) {
@@ -37164,7 +37371,7 @@ var GET_TRACE_LIGHT_ROUTE = createRoute$1({
       const observabilityStore = await getObservabilityStore(mastra);
       const trace = await observabilityStore.getTraceLight({ traceId });
       if (!trace) {
-        throw new HTTPException$1(404, { message: `Trace with ID '${traceId}' not found` });
+        throw new HTTPException$2(404, { message: `Trace with ID '${traceId}' not found` });
       }
       return trace;
     } catch (error) {
@@ -37187,7 +37394,7 @@ var GET_SPAN_ROUTE = createRoute$1({
       const observabilityStore = await getObservabilityStore(mastra);
       const span = await observabilityStore.getSpan({ traceId, spanId });
       if (!span) {
-        throw new HTTPException$1(404, { message: `Span not found` });
+        throw new HTTPException$2(404, { message: `Span not found` });
       }
       return span;
     } catch (error) {
@@ -37215,7 +37422,7 @@ var GET_TRACE_TRAJECTORY_ROUTE = createRoute$1({
       const observabilityStore = await getObservabilityStore(mastra);
       const trace = await observabilityStore.getTrace({ traceId });
       if (!trace) {
-        throw new HTTPException$1(404, { message: `Trace with ID '${traceId}' not found` });
+        throw new HTTPException$2(404, { message: `Trace with ID '${traceId}' not found` });
       }
       const trajectory = extractTrajectoryFromTrace(trace.spans);
       return trajectory;
@@ -37240,7 +37447,7 @@ var SCORE_TRACES_ROUTE = createRoute$1({
       const { scorerName, targets } = params;
       const scorer = mastra.getScorerById(scorerName);
       if (!scorer) {
-        throw new HTTPException$1(404, { message: `Scorer '${scorerName}' not found` });
+        throw new HTTPException$2(404, { message: `Scorer '${scorerName}' not found` });
       }
       scoreTraces({
         scorerId: scorer.config.id || scorer.config.name,
@@ -37360,15 +37567,15 @@ var CREATE_CONVERSATION_ROUTE = createRoute$1({
   handler: async ({ mastra, requestContext, agent_id, conversation_id, resource_id, title, metadata }) => {
     try {
       if (!mastra) {
-        throw new HTTPException$1(500, { message: "Mastra instance is required for conversations" });
+        throw new HTTPException$2(500, { message: "Mastra instance is required for conversations" });
       }
       const agent = await getAgentFromSystem$1({ mastra, agentId: agent_id });
       const memory = await agent.getMemory({ requestContext });
       if (!memory) {
-        throw new HTTPException$1(400, { message: `Agent "${agent.id}" does not have memory configured` });
+        throw new HTTPException$2(400, { message: `Agent "${agent.id}" does not have memory configured` });
       }
       if (!await getAgentMemoryStore({ agent, requestContext })) {
-        throw new HTTPException$1(400, { message: `Memory storage is not configured for agent "${agent.id}"` });
+        throw new HTTPException$2(400, { message: `Memory storage is not configured for agent "${agent.id}"` });
       }
       const threadId = conversation_id ?? randomUUID();
       const resourceId = getEffectiveResourceId(requestContext, resource_id) ?? threadId;
@@ -37399,7 +37606,7 @@ var GET_CONVERSATION_ROUTE = createRoute$1({
     try {
       const match = await findConversationThreadAcrossAgents({ mastra, conversationId, requestContext });
       if (!match) {
-        throw new HTTPException$1(404, { message: `Conversation ${conversationId} was not found` });
+        throw new HTTPException$2(404, { message: `Conversation ${conversationId} was not found` });
       }
       return buildConversationObject({ thread: match.thread });
     } catch (error) {
@@ -37422,7 +37629,7 @@ var GET_CONVERSATION_ITEMS_ROUTE = createRoute$1({
     try {
       const match = await findConversationThreadAcrossAgents({ mastra, conversationId, requestContext });
       if (!match) {
-        throw new HTTPException$1(404, { message: `Conversation ${conversationId} was not found` });
+        throw new HTTPException$2(404, { message: `Conversation ${conversationId} was not found` });
       }
       const { messages } = await match.memoryStore.listMessages({
         threadId: conversationId,
@@ -37450,7 +37657,7 @@ var DELETE_CONVERSATION_ROUTE = createRoute$1({
     try {
       const match = await findConversationThreadAcrossAgents({ mastra, conversationId, requestContext });
       if (!match) {
-        throw new HTTPException$1(404, { message: `Conversation ${conversationId} was not found` });
+        throw new HTTPException$2(404, { message: `Conversation ${conversationId} was not found` });
       }
       await match.memoryStore.deleteThread({ threadId: conversationId });
       return buildConversationDeleted(conversationId);
@@ -38411,7 +38618,7 @@ var GET_SSO_LOGIN_ROUTE = createPublicRoute({
       const isStudio = isStudioRequest(request);
       const auth = getAuthProvider(mastra, isStudio);
       if (!auth || !implementsInterface(auth, "getLoginUrl")) {
-        throw new HTTPException$1(404, { message: "SSO not configured" });
+        throw new HTTPException$2(404, { message: "SSO not configured" });
       }
       const origin = getPublicOrigin(request);
       const raw = (routePrefix || "/api").trim();
@@ -38594,15 +38801,15 @@ var POST_REFRESH_ROUTE = createPublicRoute({
     try {
       const auth = getAuthProvider(mastra, isStudio);
       if (!auth || !implementsInterface(auth, "refreshSession") || !implementsInterface(auth, "getSessionIdFromRequest")) {
-        throw new HTTPException$1(404, { message: "Session refresh not configured" });
+        throw new HTTPException$2(404, { message: "Session refresh not configured" });
       }
       const sessionId = auth.getSessionIdFromRequest(request);
       if (!sessionId) {
-        throw new HTTPException$1(401, { message: "No session" });
+        throw new HTTPException$2(401, { message: "No session" });
       }
       const newSession = await auth.refreshSession(sessionId);
       if (!newSession) {
-        throw new HTTPException$1(401, { message: "Session expired" });
+        throw new HTTPException$2(401, { message: "Session expired" });
       }
       const headers = new Headers({ "Content-Type": "application/json" });
       if (implementsInterface(auth, "getSessionHeaders")) {
@@ -38616,7 +38823,7 @@ var POST_REFRESH_ROUTE = createPublicRoute({
         headers
       });
     } catch (error) {
-      if (error instanceof HTTPException$1) throw error;
+      if (error instanceof HTTPException$2) throw error;
       return handleError$2(error, "Error refreshing session");
     }
   }
@@ -38635,7 +38842,7 @@ var POST_CREDENTIALS_SIGN_IN_ROUTE = createPublicRoute({
     try {
       const auth = getAuthProvider(mastra, isStudio);
       if (!auth || !implementsInterface(auth, "signIn")) {
-        throw new HTTPException$1(404, { message: "Credentials authentication not configured" });
+        throw new HTTPException$2(404, { message: "Credentials authentication not configured" });
       }
       const result = await auth.signIn(email, password, request);
       const user = result.user;
@@ -38658,8 +38865,8 @@ var POST_CREDENTIALS_SIGN_IN_ROUTE = createPublicRoute({
       }
       return new Response(responseBody, { status: 200, headers });
     } catch (error) {
-      if (error instanceof HTTPException$1) throw error;
-      throw new HTTPException$1(401, { message: "Invalid email or password" });
+      if (error instanceof HTTPException$2) throw error;
+      throw new HTTPException$2(401, { message: "Invalid email or password" });
     }
   }
 });
@@ -38677,7 +38884,7 @@ var POST_CREDENTIALS_SIGN_UP_ROUTE = createPublicRoute({
     try {
       const auth = getAuthProvider(mastra, isStudio);
       if (!auth || !implementsInterface(auth, "signUp")) {
-        throw new HTTPException$1(404, { message: "Credentials authentication not configured" });
+        throw new HTTPException$2(404, { message: "Credentials authentication not configured" });
       }
       const result = await auth.signUp(email, password, name, request);
       const user = result.user;
@@ -38700,12 +38907,12 @@ var POST_CREDENTIALS_SIGN_UP_ROUTE = createPublicRoute({
       }
       return new Response(responseBody, { status: 200, headers });
     } catch (error) {
-      if (error instanceof HTTPException$1) throw error;
+      if (error instanceof HTTPException$2) throw error;
       const mastra2 = ctx.mastra;
       mastra2?.getLogger?.()?.error("Sign-up error", {
         error: error instanceof Error ? { message: error.message, stack: error.stack } : error
       });
-      throw new HTTPException$1(400, { message: "Failed to create account" });
+      throw new HTTPException$2(400, { message: "Failed to create account" });
     }
   }
 });
@@ -38727,16 +38934,16 @@ var GET_ROLE_PERMISSIONS_ROUTE = createRoute$1({
       const callerPermissions = requestContext?.get(MASTRA_USER_PERMISSIONS_KEY) ?? [];
       const isAdmin = callerPermissions.some((p) => p === "*" || p === "*:*");
       if (!isAdmin) {
-        throw new HTTPException$1(403, { message: "Admin access required" });
+        throw new HTTPException$2(403, { message: "Admin access required" });
       }
       const rbac = getRBACProvider(mastra);
       if (!rbac?.getPermissionsForRole) {
-        throw new HTTPException$1(404, { message: "RBAC provider does not support role permission resolution" });
+        throw new HTTPException$2(404, { message: "RBAC provider does not support role permission resolution" });
       }
       const permissions = await rbac.getPermissionsForRole(roleId);
       return { roleId, permissions };
     } catch (error) {
-      if (error instanceof HTTPException$1) throw error;
+      if (error instanceof HTTPException$2) throw error;
       return handleError$2(error, "Error getting role permissions");
     }
   }
@@ -40596,7 +40803,7 @@ __export(workflows_exports, {
 async function listWorkflowsFromSystem({ mastra, workflowId }) {
   const logger = mastra.getLogger();
   if (!workflowId) {
-    throw new HTTPException$1(400, { message: "Workflow ID is required" });
+    throw new HTTPException$2(400, { message: "Workflow ID is required" });
   }
   let workflow;
   workflow = WorkflowRegistry.getWorkflow(workflowId);
@@ -40625,7 +40832,7 @@ async function listWorkflowsFromSystem({ mastra, workflowId }) {
     }
   }
   if (!workflow) {
-    throw new HTTPException$1(404, { message: "Workflow not found" });
+    throw new HTTPException$2(404, { message: "Workflow not found" });
   }
   return { workflow };
 }
@@ -40688,7 +40895,7 @@ var GET_WORKFLOW_BY_ID_ROUTE = createRoute$1({
   handler: (async ({ mastra, workflowId }) => {
     try {
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       return getWorkflowInfo(workflow);
@@ -40724,7 +40931,7 @@ var LIST_WORKFLOW_RUNS_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, resourceId);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       let finalPage = page;
       let finalPerPage = perPage;
@@ -40735,14 +40942,14 @@ var LIST_WORKFLOW_RUNS_ROUTE = createRoute$1({
         finalPage = Math.floor(offset / finalPerPage);
       }
       if (finalPerPage !== void 0 && (typeof finalPerPage !== "number" || !Number.isInteger(finalPerPage) || finalPerPage <= 0)) {
-        throw new HTTPException$1(400, { message: "perPage must be a positive integer" });
+        throw new HTTPException$2(400, { message: "perPage must be a positive integer" });
       }
       if (finalPage !== void 0 && (!Number.isInteger(finalPage) || finalPage < 0)) {
-        throw new HTTPException$1(400, { message: "page must be a non-negative integer" });
+        throw new HTTPException$2(400, { message: "page must be a non-negative integer" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const workflowRuns = await workflow.listWorkflowRuns({
         fromDate: fromDate ? typeof fromDate === "string" ? new Date(fromDate) : fromDate : void 0,
@@ -40776,14 +40983,14 @@ var GET_WORKFLOW_RUN_BY_ID_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "Run ID is required" });
+        throw new HTTPException$2(400, { message: "Run ID is required" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const fieldList = fields ? fields.split(",").map((f) => f.trim()) : void 0;
       const run = await workflow.getWorkflowRunById(runId, {
@@ -40792,7 +40999,7 @@ var GET_WORKFLOW_RUN_BY_ID_ROUTE = createRoute$1({
         fields: fieldList
       });
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       return run;
@@ -40815,18 +41022,18 @@ var DELETE_WORKFLOW_RUN_BY_ID_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "Run ID is required" });
+        throw new HTTPException$2(400, { message: "Run ID is required" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.getWorkflowRunById(runId);
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       await workflow.deleteWorkflowRunById(runId);
@@ -40856,11 +41063,11 @@ var CREATE_WORKFLOW_RUN_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, resourceId);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.createRun({ runId, resourceId: effectiveResourceId, disableScorers });
       return { runId: run.runId };
@@ -40884,14 +41091,14 @@ var STREAM_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, resourceId);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to stream workflow" });
+        throw new HTTPException$2(400, { message: "runId required to stream workflow" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const serverCache = mastra.getServerCache();
       const run = await workflow.createRun({ runId, resourceId: effectiveResourceId });
@@ -40925,18 +41132,18 @@ var RESUME_STREAM_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to resume workflow" });
+        throw new HTTPException$2(400, { message: "runId required to resume workflow" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.getWorkflowRunById(runId);
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       const _run = await workflow.createRun({ runId, resourceId: run.resourceId });
@@ -40971,11 +41178,11 @@ var START_ASYNC_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, resourceId);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const _run = await workflow.createRun({ runId, resourceId: effectiveResourceId });
       const result = await _run.start({ ...params, requestContext });
@@ -41001,18 +41208,18 @@ var START_WORKFLOW_RUN_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to start run" });
+        throw new HTTPException$2(400, { message: "runId required to start run" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.getWorkflowRunById(runId);
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       const _run = await workflow.createRun({ runId, resourceId: run.resourceId });
@@ -41041,24 +41248,24 @@ var OBSERVE_STREAM_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to observe workflow stream" });
+        throw new HTTPException$2(400, { message: "runId required to observe workflow stream" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.getWorkflowRunById(runId);
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       const _run = await workflow.createRun({ runId, resourceId: run.resourceId });
       const serverCache = mastra.getServerCache();
       if (!serverCache) {
-        throw new HTTPException$1(500, { message: "Server cache not found" });
+        throw new HTTPException$2(500, { message: "Server cache not found" });
       }
       const startIndex = offset ?? 0;
       const cachedRunChunks = await serverCache.listFromTo(runId, startIndex);
@@ -41088,18 +41295,18 @@ var RESUME_ASYNC_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to resume workflow" });
+        throw new HTTPException$2(400, { message: "runId required to resume workflow" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.getWorkflowRunById(runId);
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       const _run = await workflow.createRun({ runId, resourceId: run.resourceId });
@@ -41126,18 +41333,18 @@ var RESUME_NO_WAIT_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to resume workflow" });
+        throw new HTTPException$2(400, { message: "runId required to resume workflow" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.getWorkflowRunById(runId);
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       const _run = await workflow.createRun({ runId, resourceId: run.resourceId });
@@ -41164,18 +41371,18 @@ var RESUME_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to resume workflow" });
+        throw new HTTPException$2(400, { message: "runId required to resume workflow" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.getWorkflowRunById(runId);
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       const _run = await workflow.createRun({ runId, resourceId: run.resourceId });
@@ -41202,18 +41409,18 @@ var RESTART_ASYNC_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to restart workflow" });
+        throw new HTTPException$2(400, { message: "runId required to restart workflow" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.getWorkflowRunById(runId);
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       const _run = await workflow.createRun({ runId, resourceId: run.resourceId });
@@ -41240,18 +41447,18 @@ var RESTART_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to restart workflow" });
+        throw new HTTPException$2(400, { message: "runId required to restart workflow" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.getWorkflowRunById(runId);
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       const _run = await workflow.createRun({ runId, resourceId: run.resourceId });
@@ -41275,11 +41482,11 @@ var RESTART_ALL_ACTIVE_WORKFLOW_RUNS_ASYNC_ROUTE = createRoute$1({
   handler: async ({ mastra, workflowId }) => {
     try {
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       await workflow.restartAllActiveWorkflowRuns();
       return { message: "All active workflow runs restarted" };
@@ -41301,11 +41508,11 @@ var RESTART_ALL_ACTIVE_WORKFLOW_RUNS_ROUTE = createRoute$1({
   handler: async ({ mastra, workflowId }) => {
     try {
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       void workflow.restartAllActiveWorkflowRuns();
       return { message: "All active workflow runs restarted" };
@@ -41330,18 +41537,18 @@ var TIME_TRAVEL_ASYNC_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to time travel workflow" });
+        throw new HTTPException$2(400, { message: "runId required to time travel workflow" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.getWorkflowRunById(runId);
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       const _run = await workflow.createRun({ runId, resourceId: run.resourceId });
@@ -41368,18 +41575,18 @@ var TIME_TRAVEL_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to time travel workflow" });
+        throw new HTTPException$2(400, { message: "runId required to time travel workflow" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.getWorkflowRunById(runId);
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       const _run = await workflow.createRun({ runId, resourceId: run.resourceId });
@@ -41405,18 +41612,18 @@ var TIME_TRAVEL_STREAM_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to time travel workflow stream" });
+        throw new HTTPException$2(400, { message: "runId required to time travel workflow stream" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const existingRun = await workflow.getWorkflowRunById(runId);
       if (!existingRun) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(existingRun, effectiveResourceId);
       const serverCache = mastra.getServerCache();
@@ -41449,18 +41656,18 @@ var CANCEL_WORKFLOW_RUN_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to cancel workflow run" });
+        throw new HTTPException$2(400, { message: "runId required to cancel workflow run" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.getWorkflowRunById(runId);
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       const _run = await workflow.createRun({ runId, resourceId: run.resourceId });
@@ -41487,14 +41694,14 @@ var STREAM_LEGACY_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, resourceId);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to resume workflow" });
+        throw new HTTPException$2(400, { message: "runId required to resume workflow" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const serverCache = mastra.getServerCache();
       const run = await workflow.createRun({ runId, resourceId: effectiveResourceId });
@@ -41529,29 +41736,29 @@ var OBSERVE_STREAM_LEGACY_WORKFLOW_ROUTE = createRoute$1({
     try {
       const effectiveResourceId = getEffectiveResourceId(requestContext, void 0);
       if (!workflowId) {
-        throw new HTTPException$1(400, { message: "Workflow ID is required" });
+        throw new HTTPException$2(400, { message: "Workflow ID is required" });
       }
       if (!runId) {
-        throw new HTTPException$1(400, { message: "runId required to observe workflow stream" });
+        throw new HTTPException$2(400, { message: "runId required to observe workflow stream" });
       }
       const { workflow } = await listWorkflowsFromSystem({ mastra, workflowId });
       if (!workflow) {
-        throw new HTTPException$1(404, { message: "Workflow not found" });
+        throw new HTTPException$2(404, { message: "Workflow not found" });
       }
       const run = await workflow.getWorkflowRunById(runId);
       if (!run) {
-        throw new HTTPException$1(404, { message: "Workflow run not found" });
+        throw new HTTPException$2(404, { message: "Workflow run not found" });
       }
       await validateRunOwnership(run, effectiveResourceId);
       const _run = await workflow.createRun({ runId, resourceId: run.resourceId });
       const serverCache = mastra.getServerCache();
       if (!serverCache) {
-        throw new HTTPException$1(500, { message: "Server cache not found" });
+        throw new HTTPException$2(500, { message: "Server cache not found" });
       }
       const cachedRunChunks = await serverCache.listFromTo(runId, 0);
       const result = _run.observeStreamLegacy();
       if (!result.stream) {
-        throw new HTTPException$1(500, { message: "Failed to create observe stream" });
+        throw new HTTPException$2(500, { message: "Failed to create observe stream" });
       }
       return createReplayStream({
         history: cachedRunChunks,
@@ -41658,7 +41865,7 @@ var RECEIVE_WORKFLOW_EVENT_ROUTE = createRoute$1({
       const rawCreatedAt = event.createdAt;
       const createdAt = rawCreatedAt instanceof Date ? rawCreatedAt : new Date(rawCreatedAt);
       if (Number.isNaN(createdAt.getTime())) {
-        throw new HTTPException$1(400, { message: "Invalid createdAt" });
+        throw new HTTPException$2(400, { message: "Invalid createdAt" });
       }
       return await mastra.handleWorkflowEvent({ ...event, createdAt });
     } catch (error) {
@@ -41749,7 +41956,7 @@ var GET_AGENT_BUILDER_ACTION_BY_ID_ROUTE = createRoute$1({
     try {
       const agentBuilderWorkflows = await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, {
+        throw new HTTPException$2(400, {
           message: `Invalid agent-builder action: ${actionId}. Valid actions are: ${Object.keys(agentBuilderWorkflows).join(", ")}`
         });
       }
@@ -41780,7 +41987,7 @@ var LIST_AGENT_BUILDER_ACTION_RUNS_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Listing agent builder action runs", { actionId });
       return await LIST_WORKFLOW_RUNS_ROUTE.handler({
@@ -41812,7 +42019,7 @@ var GET_AGENT_BUILDER_ACTION_RUN_BY_ID_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Getting agent builder action run by ID", { actionId, runId });
       return await GET_WORKFLOW_RUN_BY_ID_ROUTE.handler({
@@ -41844,7 +42051,7 @@ var CREATE_AGENT_BUILDER_ACTION_RUN_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Creating agent builder action run", { actionId, runId });
       return await CREATE_WORKFLOW_RUN_ROUTE.handler({
@@ -41877,7 +42084,7 @@ var STREAM_AGENT_BUILDER_ACTION_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Streaming agent builder action", { actionId, runId });
       return await STREAM_WORKFLOW_ROUTE.handler({
@@ -41911,7 +42118,7 @@ var START_ASYNC_AGENT_BUILDER_ACTION_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Starting agent builder action asynchronously", { actionId, runId });
       return await START_ASYNC_WORKFLOW_ROUTE.handler({
@@ -41945,7 +42152,7 @@ var START_AGENT_BUILDER_ACTION_RUN_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Starting specific agent builder action run", { actionId, runId });
       return await START_WORKFLOW_RUN_ROUTE.handler({
@@ -41978,7 +42185,7 @@ var OBSERVE_STREAM_AGENT_BUILDER_ACTION_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Observing agent builder action stream", { actionId, runId });
       return await OBSERVE_STREAM_WORKFLOW_ROUTE.handler({
@@ -42011,7 +42218,7 @@ var RESUME_ASYNC_AGENT_BUILDER_ACTION_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Resuming agent builder action asynchronously", { actionId, runId, step });
       return await RESUME_ASYNC_WORKFLOW_ROUTE.handler({
@@ -42045,7 +42252,7 @@ var RESUME_NO_WAIT_AGENT_BUILDER_ACTION_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Resuming agent builder action without waiting", { actionId, runId, step });
       return await RESUME_NO_WAIT_WORKFLOW_ROUTE.handler({
@@ -42079,7 +42286,7 @@ var RESUME_AGENT_BUILDER_ACTION_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Resuming agent builder action", { actionId, runId, step });
       return await RESUME_WORKFLOW_ROUTE.handler({
@@ -42113,7 +42320,7 @@ var RESUME_STREAM_AGENT_BUILDER_ACTION_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Resuming agent builder action stream", { actionId, runId, step });
       return await RESUME_STREAM_WORKFLOW_ROUTE.handler({
@@ -42145,7 +42352,7 @@ var CANCEL_AGENT_BUILDER_ACTION_RUN_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Cancelling agent builder action run", { actionId, runId });
       return await CANCEL_WORKFLOW_RUN_ROUTE.handler({
@@ -42178,7 +42385,7 @@ var STREAM_LEGACY_AGENT_BUILDER_ACTION_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Streaming agent builder action (legacy)", { actionId, runId });
       return await STREAM_LEGACY_WORKFLOW_ROUTE.handler({
@@ -42211,7 +42418,7 @@ var OBSERVE_STREAM_LEGACY_AGENT_BUILDER_ACTION_ROUTE = createRoute$1({
     try {
       await registerAgentBuilderWorkflows(mastra);
       if (actionId && !WorkflowRegistry.isAgentBuilderWorkflow(actionId)) {
-        throw new HTTPException$1(400, { message: `Invalid agent-builder action: ${actionId}` });
+        throw new HTTPException$2(400, { message: `Invalid agent-builder action: ${actionId}` });
       }
       logger.info("Observing agent builder action stream (legacy)", { actionId, runId });
       return await OBSERVE_STREAM_LEGACY_WORKFLOW_ROUTE.handler({
@@ -42233,7 +42440,7 @@ function isReservedThreadMetadataKey(key) {
 function getAgentControllerOrThrow(mastra, controllerId) {
   const controller = mastra.getAgentController?.(controllerId);
   if (!controller) {
-    throw new HTTPException$1(404, { message: `agent controller "${controllerId}" not found` });
+    throw new HTTPException$2(404, { message: `agent controller "${controllerId}" not found` });
   }
   return controller;
 }
@@ -43237,7 +43444,7 @@ var SET_AGENT_CONTROLLER_GOAL_ROUTE = createRoute$1({
       const controller = getAgentControllerOrThrow(mastra, controllerId);
       const session = await getSession(controller, resourceId);
       const threadId = session.thread.getId();
-      if (!threadId) throw new HTTPException$1(400, { message: "session has no active thread" });
+      if (!threadId) throw new HTTPException$2(400, { message: "session has no active thread" });
       const agent = getAgentForSession(controller, session);
       const record = await agent.setObjective(objective, {
         threadId,
@@ -43268,7 +43475,7 @@ var UPDATE_AGENT_CONTROLLER_GOAL_ROUTE = createRoute$1({
       const controller = getAgentControllerOrThrow(mastra, controllerId);
       const session = await getSession(controller, resourceId);
       const threadId = session.thread.getId();
-      if (!threadId) throw new HTTPException$1(400, { message: "session has no active thread" });
+      if (!threadId) throw new HTTPException$2(400, { message: "session has no active thread" });
       const agent = getAgentForSession(controller, session);
       const record = await agent.updateObjectiveOptions({
         threadId,
@@ -43298,7 +43505,7 @@ var CLEAR_AGENT_CONTROLLER_GOAL_ROUTE = createRoute$1({
       const controller = getAgentControllerOrThrow(mastra, controllerId);
       const session = await getSession(controller, resourceId);
       const threadId = session.thread.getId();
-      if (!threadId) throw new HTTPException$1(400, { message: "session has no active thread" });
+      if (!threadId) throw new HTTPException$2(400, { message: "session has no active thread" });
       const agent = getAgentForSession(controller, session);
       await agent.clearObjective({ threadId });
       return { ok: true };
@@ -44135,6 +44342,39 @@ var compose = (middleware, onError, onNotFound) => {
   };
 };
 
+// src/http-exception.ts
+var HTTPException = class extends Error {
+  res;
+  status;
+  /**
+   * Creates an instance of `HTTPException`.
+   * @param status - HTTP status code for the exception. Defaults to 500.
+   * @param options - Additional options for the exception.
+   */
+  constructor(status = 500, options) {
+    super(options?.message, { cause: options?.cause });
+    this.res = options?.res;
+    this.status = status;
+  }
+  /**
+   * Returns the response object associated with the exception.
+   * If a response object is not provided, a new response is created with the error message and status code.
+   * @returns The response object.
+   */
+  getResponse() {
+    if (this.res) {
+      const newResponse = new Response(this.res.body, {
+        status: this.status,
+        headers: this.res.headers
+      });
+      return newResponse;
+    }
+    return new Response(this.message, {
+      status: this.status
+    });
+  }
+};
+
 // src/request/constants.ts
 var GET_MATCH_RESULT = /* @__PURE__ */ Symbol();
 
@@ -44692,37 +44932,6 @@ var HonoRequest = class {
    */
   get routePath() {
     return this.#matchResult[0].map(([[, route]]) => route)[this.routeIndex].path;
-  }
-};
-
-// src/utils/html.ts
-var HtmlEscapedCallbackPhase = {
-  Stringify: 1};
-var resolveCallback = async (str, phase, preserveCallbacks, context, buffer) => {
-  if (typeof str === "object" && !(str instanceof String)) {
-    if (!(str instanceof Promise)) {
-      str = str.toString();
-    }
-    if (str instanceof Promise) {
-      str = await str;
-    }
-  }
-  const callbacks = str.callbacks;
-  if (!callbacks?.length) {
-    return Promise.resolve(str);
-  }
-  if (buffer) {
-    buffer[0] += str;
-  } else {
-    buffer = [str];
-  }
-  const resStr = Promise.all(callbacks.map((c) => c({ phase, buffer, context }))).then(
-    (res) => Promise.all(
-      res.filter(Boolean).map((str2) => resolveCallback(str2, phase, false, context, buffer))
-    ).then(() => buffer[0])
-  );
-  {
-    return resStr;
   }
 };
 
@@ -47176,6 +47385,175 @@ function getFGAResourcePermissionSlug(resourceType) {
   return resourcePermissionSlugs[resourceType] ?? resourceType;
 }
 
+// src/middleware/body-limit/index.ts
+var ERROR_MESSAGE = "Payload Too Large";
+var bodyLimit = (options) => {
+  const onError = options.onError || (() => {
+    const res = new Response(ERROR_MESSAGE, {
+      status: 413
+    });
+    throw new HTTPException(413, { res });
+  });
+  const maxSize = options.maxSize;
+  return async function bodyLimit2(c, next) {
+    if (!c.req.raw.body) {
+      return next();
+    }
+    const hasTransferEncoding = c.req.raw.headers.has("transfer-encoding");
+    const hasContentLength = c.req.raw.headers.has("content-length");
+    if (hasContentLength && !hasTransferEncoding) {
+      const contentLength = parseInt(c.req.raw.headers.get("content-length") || "0", 10);
+      return contentLength > maxSize ? onError(c) : next();
+    }
+    let size = 0;
+    const chunks = [];
+    const rawReader = c.req.raw.body.getReader();
+    for (; ; ) {
+      const { done, value } = await rawReader.read();
+      if (done) {
+        break;
+      }
+      size += value.length;
+      if (size > maxSize) {
+        return onError(c);
+      }
+      chunks.push(value);
+    }
+    const requestInit = {
+      body: new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) {
+            controller.enqueue(chunk);
+          }
+          controller.close();
+        }
+      }),
+      duplex: "half"
+    };
+    c.req.raw = new Request(c.req.raw, requestInit);
+    return next();
+  };
+};
+
+// src/utils/stream.ts
+var StreamingApi = class {
+  writer;
+  encoder;
+  writable;
+  abortSubscribers = [];
+  responseReadable;
+  /**
+   * Whether the stream has been aborted.
+   */
+  aborted = false;
+  /**
+   * Whether the stream has been closed normally.
+   */
+  closed = false;
+  constructor(writable, _readable) {
+    this.writable = writable;
+    this.writer = writable.getWriter();
+    this.encoder = new TextEncoder();
+    const reader = _readable.getReader();
+    this.abortSubscribers.push(async () => {
+      await reader.cancel();
+    });
+    this.responseReadable = new ReadableStream({
+      async pull(controller) {
+        const { done, value } = await reader.read();
+        done ? controller.close() : controller.enqueue(value);
+      },
+      cancel: () => {
+        if (!this.closed) {
+          this.abort();
+        }
+      }
+    });
+  }
+  async write(input) {
+    try {
+      if (typeof input === "string") {
+        input = this.encoder.encode(input);
+      }
+      await this.writer.write(input);
+    } catch {
+    }
+    return this;
+  }
+  async writeln(input) {
+    await this.write(input + "\n");
+    return this;
+  }
+  sleep(ms) {
+    return new Promise((res) => setTimeout(res, ms));
+  }
+  async close() {
+    this.closed = true;
+    try {
+      await this.writer.close();
+    } catch {
+    }
+  }
+  async pipe(body) {
+    this.writer.releaseLock();
+    await body.pipeTo(this.writable, { preventClose: true });
+    this.writer = this.writable.getWriter();
+  }
+  onAbort(listener) {
+    this.abortSubscribers.push(listener);
+  }
+  /**
+   * Abort the stream.
+   * You can call this method when stream is aborted by external event.
+   */
+  abort() {
+    if (!this.aborted) {
+      this.aborted = true;
+      this.abortSubscribers.forEach((subscriber) => subscriber());
+    }
+  }
+};
+
+// src/helper/streaming/utils.ts
+var isOldBunVersion = () => {
+  const version = typeof Bun !== "undefined" ? Bun.version : void 0;
+  if (version === void 0) {
+    return false;
+  }
+  const result = version.startsWith("1.1") || version.startsWith("1.0") || version.startsWith("0.");
+  isOldBunVersion = () => result;
+  return result;
+};
+
+// src/helper/streaming/stream.ts
+var contextStash = /* @__PURE__ */ new WeakMap();
+var stream = (c, cb, onError) => {
+  const { readable, writable } = new TransformStream();
+  const stream2 = new StreamingApi(writable, readable);
+  if (isOldBunVersion()) {
+    c.req.raw.signal.addEventListener("abort", () => {
+      if (!stream2.closed) {
+        stream2.abort();
+      }
+    });
+  }
+  contextStash.set(stream2.responseReadable, c);
+  (async () => {
+    try {
+      await cb(stream2);
+    } catch (e) {
+      if (e === void 0) ; else if (e instanceof Error && onError) {
+        await onError(e, stream2);
+      } else {
+        console.error(e);
+      }
+    } finally {
+      stream2.close();
+    }
+  })();
+  return c.newResponse(stream2.responseReadable);
+};
+
 // src/server/browser-stream/viewer-registry.ts
 var ViewerRegistry = class {
   /** Map of agentId to set of connected WebSocket contexts */
@@ -47809,6 +48187,458 @@ var InMemoryTaskStore = class {
       signal?.addEventListener("abort", onAbort, { once: true });
     });
   }
+};
+
+// src/utils/accept.ts
+var isWhitespace = (char) => char === 32 || char === 9 || char === 10 || char === 13;
+var consumeWhitespace = (acceptHeader, startIndex) => {
+  while (startIndex < acceptHeader.length) {
+    if (!isWhitespace(acceptHeader.charCodeAt(startIndex))) {
+      break;
+    }
+    startIndex++;
+  }
+  return startIndex;
+};
+var ignoreTrailingWhitespace = (acceptHeader, startIndex) => {
+  while (startIndex > 0) {
+    if (!isWhitespace(acceptHeader.charCodeAt(startIndex - 1))) {
+      break;
+    }
+    startIndex--;
+  }
+  return startIndex;
+};
+var skipInvalidParam = (acceptHeader, startIndex) => {
+  while (startIndex < acceptHeader.length) {
+    const char = acceptHeader.charCodeAt(startIndex);
+    if (char === 59) {
+      return [startIndex + 1, true];
+    }
+    if (char === 44) {
+      return [startIndex + 1, false];
+    }
+    startIndex++;
+  }
+  return [startIndex, false];
+};
+var skipInvalidAcceptValue = (acceptHeader, startIndex) => {
+  let i = startIndex;
+  let inQuotes = false;
+  while (i < acceptHeader.length) {
+    const char = acceptHeader.charCodeAt(i);
+    if (inQuotes && char === 92) {
+      i++;
+    } else if (char === 34) {
+      inQuotes = !inQuotes;
+    } else if (!inQuotes && char === 44) {
+      return i + 1;
+    }
+    i++;
+  }
+  return i;
+};
+var getNextParam = (acceptHeader, startIndex) => {
+  startIndex = consumeWhitespace(acceptHeader, startIndex);
+  let i = startIndex;
+  let key;
+  let value;
+  let hasNext = false;
+  while (i < acceptHeader.length) {
+    const char = acceptHeader.charCodeAt(i);
+    if (char === 61) {
+      key = acceptHeader.slice(startIndex, ignoreTrailingWhitespace(acceptHeader, i));
+      i++;
+      break;
+    }
+    if (char === 59) {
+      return [i + 1, void 0, void 0, true];
+    }
+    if (char === 44) {
+      return [i + 1, void 0, void 0, false];
+    }
+    i++;
+  }
+  if (key === void 0) {
+    return [i, void 0, void 0, false];
+  }
+  i = consumeWhitespace(acceptHeader, i);
+  if (acceptHeader.charCodeAt(i) === 61) {
+    const skipResult = skipInvalidParam(acceptHeader, i + 1);
+    return [skipResult[0], key, void 0, skipResult[1]];
+  }
+  let inQuotes = false;
+  const paramStartIndex = i;
+  while (i < acceptHeader.length) {
+    const char = acceptHeader.charCodeAt(i);
+    if (inQuotes && char === 92) {
+      i++;
+    } else if (char === 34) {
+      if (inQuotes) {
+        let nextIndex = consumeWhitespace(acceptHeader, i + 1);
+        const nextChar = acceptHeader.charCodeAt(nextIndex);
+        if (nextIndex < acceptHeader.length && !(nextChar === 59 || nextChar === 44)) {
+          const skipResult = skipInvalidParam(acceptHeader, nextIndex);
+          return [skipResult[0], key, void 0, skipResult[1]];
+        }
+        value = acceptHeader.slice(paramStartIndex + 1, i);
+        if (value.includes("\\")) {
+          value = value.replace(/\\(.)/g, "$1");
+        }
+        if (nextChar === 44) {
+          return [nextIndex + 1, key, value, false];
+        }
+        if (nextChar === 59) {
+          hasNext = true;
+          nextIndex++;
+        }
+        i = nextIndex;
+        break;
+      }
+      inQuotes = true;
+    } else if (!inQuotes && (char === 59 || char === 44)) {
+      value = acceptHeader.slice(paramStartIndex, ignoreTrailingWhitespace(acceptHeader, i));
+      if (char === 59) {
+        hasNext = true;
+      }
+      i++;
+      break;
+    }
+    i++;
+  }
+  return [
+    i,
+    key,
+    value ?? acceptHeader.slice(paramStartIndex, ignoreTrailingWhitespace(acceptHeader, i)),
+    hasNext
+  ];
+};
+var getNextAcceptValue = (acceptHeader, startIndex) => {
+  const accept = {
+    type: "",
+    params: {},
+    q: 1
+  };
+  startIndex = consumeWhitespace(acceptHeader, startIndex);
+  let i = startIndex;
+  while (i < acceptHeader.length) {
+    const char = acceptHeader.charCodeAt(i);
+    if (char === 59 || char === 44) {
+      accept.type = acceptHeader.slice(startIndex, ignoreTrailingWhitespace(acceptHeader, i));
+      i++;
+      if (char === 44) {
+        return [i, accept.type ? accept : void 0];
+      }
+      if (!accept.type) {
+        return [skipInvalidAcceptValue(acceptHeader, i), void 0];
+      }
+      break;
+    }
+    i++;
+  }
+  if (!accept.type) {
+    accept.type = acceptHeader.slice(
+      startIndex,
+      ignoreTrailingWhitespace(acceptHeader, acceptHeader.length)
+    );
+    return [acceptHeader.length, accept.type ? accept : void 0];
+  }
+  let param;
+  let value;
+  let hasNext;
+  while (i < acceptHeader.length) {
+    [i, param, value, hasNext] = getNextParam(acceptHeader, i);
+    if (param && value) {
+      accept.params[param] = value;
+    }
+    if (!hasNext) {
+      break;
+    }
+  }
+  return [i, accept];
+};
+var parseAccept = (acceptHeader) => {
+  if (!acceptHeader) {
+    return [];
+  }
+  const values = [];
+  let i = 0;
+  let accept;
+  let requiresSort = false;
+  let lastAccept;
+  while (i < acceptHeader.length) {
+    [i, accept] = getNextAcceptValue(acceptHeader, i);
+    if (accept) {
+      accept.q = parseQuality(accept.params.q);
+      values.push(accept);
+      if (lastAccept && lastAccept.q < accept.q) {
+        requiresSort = true;
+      }
+      lastAccept = accept;
+    }
+  }
+  if (requiresSort) {
+    values.sort((a, b) => b.q - a.q);
+  }
+  return values;
+};
+var parseQuality = (qVal) => {
+  if (qVal === void 0) {
+    return 1;
+  }
+  if (qVal === "") {
+    return 1;
+  }
+  if (qVal === "NaN") {
+    return 0;
+  }
+  const num = Number(qVal);
+  if (num === Infinity) {
+    return 1;
+  }
+  if (num === -Infinity) {
+    return 0;
+  }
+  if (Number.isNaN(num)) {
+    return 1;
+  }
+  if (num < 0 || num > 1) {
+    return 1;
+  }
+  return num;
+};
+
+// src/utils/compress.ts
+var COMPRESSIBLE_CONTENT_TYPE_REGEX$1 = /^\s*(?:text\/(?!event-stream(?:[;\s]|$))[^;\s]+|application\/(?:javascript|json|xml|xml-dtd|ecmascript|dart|msgpack|postscript|rtf|tar|toml|vnd\.dart|vnd\.ms-fontobject|vnd\.ms-opentype|vnd\.msgpack|wasm|x-httpd-php|x-javascript|x-msgpack|x-ns-proxy-autoconfig|x-sh|x-tar|x-virtualbox-hdd|x-virtualbox-ova|x-virtualbox-ovf|x-virtualbox-vbox|x-virtualbox-vdi|x-virtualbox-vhd|x-virtualbox-vmdk|x-www-form-urlencoded)|font\/(?:otf|ttf)|image\/(?:bmp|vnd\.adobe\.photoshop|vnd\.microsoft\.icon|vnd\.ms-dds|x-icon|x-ms-bmp)|message\/rfc822|model\/gltf-binary|x-shader\/x-fragment|x-shader\/x-vertex|[^;\s]+?\+(?:json|text|xml|yaml|msgpack))(?:[;\s]|$)/i;
+
+// src/middleware/compress/index.ts
+var ENCODING_TYPES = ["gzip", "deflate"];
+var cacheControlNoTransformRegExp = /(?:^|,)\s*?no-transform\s*?(?:,|$)/i;
+var selectEncoding = (header, candidates) => {
+  if (header === void 0) {
+    return void 0;
+  }
+  const accepts = parseAccept(header);
+  const wildcardQ = accepts.find((a) => a.type === "*")?.q;
+  let best;
+  for (const enc of candidates) {
+    const explicit = accepts.find((a) => a.type.toLowerCase() === enc);
+    const q = explicit ? explicit.q : wildcardQ ?? 0;
+    if (q === 1) {
+      return enc;
+    } else if (q > 0 && (!best || q > best.q)) {
+      best = { encoding: enc, q };
+    }
+  }
+  return best?.encoding;
+};
+var compress = (options) => {
+  const threshold = 1024;
+  const candidates = ENCODING_TYPES;
+  const contentTypeFilter = COMPRESSIBLE_CONTENT_TYPE_REGEX$1;
+  const shouldCompress = typeof contentTypeFilter === "function" ? (res) => {
+    const type = res.headers.get("Content-Type");
+    return type && contentTypeFilter(type);
+  } : (res) => {
+    const type = res.headers.get("Content-Type");
+    return type && contentTypeFilter.test(type);
+  };
+  return async function compress2(ctx, next) {
+    await next();
+    const contentLength = ctx.res.headers.get("Content-Length");
+    if (ctx.res.headers.has("Content-Encoding") || // already encoded
+    ctx.res.headers.has("Transfer-Encoding") || // already encoded or chunked
+    ctx.req.method === "HEAD" || // HEAD request
+    contentLength && Number(contentLength) < threshold || // content-length below threshold
+    !shouldCompress(ctx.res) || // not compressible type
+    !shouldTransform(ctx.res)) {
+      return;
+    }
+    const accepted = ctx.req.header("Accept-Encoding");
+    const encoding = selectEncoding(accepted, candidates);
+    if (!encoding || !ctx.res.body) {
+      return;
+    }
+    const stream = new CompressionStream(encoding);
+    ctx.res = new Response(ctx.res.body.pipeThrough(stream), ctx.res);
+    ctx.res.headers.delete("Content-Length");
+    ctx.res.headers.set("Content-Encoding", encoding);
+    const etag = ctx.res.headers.get("ETag");
+    if (etag && !etag.startsWith("W/")) {
+      ctx.res.headers.set("ETag", `W/${etag}`);
+    }
+  };
+};
+var shouldTransform = (res) => {
+  const cacheControl = res.headers.get("Cache-Control");
+  return !cacheControl || !cacheControlNoTransformRegExp.test(cacheControl);
+};
+
+// src/middleware/cors/index.ts
+var cors = (options) => {
+  const opts = {
+    origin: "*",
+    allowMethods: ["GET", "HEAD", "PUT", "POST", "DELETE", "PATCH"],
+    allowHeaders: [],
+    exposeHeaders: [],
+    ...options
+  };
+  const findAllowOrigin = ((optsOrigin) => {
+    if (typeof optsOrigin === "string") {
+      if (optsOrigin === "*") {
+        return () => optsOrigin;
+      } else {
+        return (origin) => optsOrigin === origin ? origin : null;
+      }
+    } else if (typeof optsOrigin === "function") {
+      return optsOrigin;
+    } else {
+      return (origin) => optsOrigin.includes(origin) ? origin : null;
+    }
+  })(opts.origin);
+  const findAllowMethods = ((optsAllowMethods) => {
+    if (typeof optsAllowMethods === "function") {
+      return optsAllowMethods;
+    } else if (Array.isArray(optsAllowMethods)) {
+      return () => optsAllowMethods;
+    } else {
+      return () => [];
+    }
+  })(opts.allowMethods);
+  return async function cors2(c, next) {
+    function set(key, value) {
+      c.res.headers.set(key, value);
+    }
+    const allowOrigin = await findAllowOrigin(c.req.header("origin") || "", c);
+    if (allowOrigin) {
+      set("Access-Control-Allow-Origin", allowOrigin);
+    }
+    if (opts.credentials) {
+      set("Access-Control-Allow-Credentials", "true");
+    }
+    if (opts.exposeHeaders?.length) {
+      set("Access-Control-Expose-Headers", opts.exposeHeaders.join(","));
+    }
+    if (c.req.method === "OPTIONS") {
+      if (opts.origin !== "*") {
+        set("Vary", "Origin");
+      }
+      if (opts.maxAge != null) {
+        set("Access-Control-Max-Age", opts.maxAge.toString());
+      }
+      const allowMethods = await findAllowMethods(c.req.header("origin") || "", c);
+      if (allowMethods.length) {
+        set("Access-Control-Allow-Methods", allowMethods.join(","));
+      }
+      let headers = opts.allowHeaders;
+      if (!headers?.length) {
+        const requestHeaders = c.req.header("Access-Control-Request-Headers");
+        if (requestHeaders) {
+          headers = requestHeaders.split(/\s*,\s*/);
+        }
+      }
+      if (headers?.length) {
+        set("Access-Control-Allow-Headers", headers.join(","));
+        c.res.headers.append("Vary", "Access-Control-Request-Headers");
+      }
+      c.res.headers.delete("Content-Length");
+      c.res.headers.delete("Content-Type");
+      return new Response(null, {
+        headers: c.res.headers,
+        status: 204,
+        statusText: "No Content"
+      });
+    }
+    await next();
+    if (opts.origin !== "*") {
+      c.header("Vary", "Origin", { append: true });
+    }
+  };
+};
+
+// src/utils/color.ts
+function getColorEnabled() {
+  const { process, Deno } = globalThis;
+  const isNoColor = typeof Deno?.noColor === "boolean" ? Deno.noColor : process !== void 0 ? (
+    // eslint-disable-next-line no-unsafe-optional-chaining
+    "NO_COLOR" in process?.env
+  ) : false;
+  return !isNoColor;
+}
+async function getColorEnabledAsync() {
+  const { navigator } = globalThis;
+  const cfWorkers = "cloudflare:workers";
+  const isNoColor = navigator !== void 0 && navigator.userAgent === "Cloudflare-Workers" ? await (async () => {
+    try {
+      return "NO_COLOR" in ((await import(cfWorkers)).env ?? {});
+    } catch {
+      return false;
+    }
+  })() : !getColorEnabled();
+  return !isNoColor;
+}
+
+// src/middleware/logger/index.ts
+var humanize = (times) => {
+  const [delimiter, separator] = [",", "."];
+  const orderTimes = times.map((v) => v.replace(/(\d)(?=(\d\d\d)+(?!\d))/g, "$1" + delimiter));
+  return orderTimes.join(separator);
+};
+var time = (start) => {
+  const delta = Date.now() - start;
+  return humanize([delta < 1e3 ? delta + "ms" : Math.round(delta / 1e3) + "s"]);
+};
+var colorStatus = async (status) => {
+  const colorEnabled = await getColorEnabledAsync();
+  if (colorEnabled) {
+    switch (status / 100 | 0) {
+      case 5:
+        return `\x1B[31m${status}\x1B[0m`;
+      case 4:
+        return `\x1B[33m${status}\x1B[0m`;
+      case 3:
+        return `\x1B[36m${status}\x1B[0m`;
+      case 2:
+        return `\x1B[32m${status}\x1B[0m`;
+    }
+  }
+  return `${status}`;
+};
+async function log(fn, prefix, method, path, status = 0, elapsed) {
+  const out = prefix === "<--" /* Incoming */ ? `${prefix} ${method} ${path}` : `${prefix} ${method} ${path} ${await colorStatus(status)} ${elapsed}`;
+  fn(out);
+}
+var logger = (fn = console.log) => {
+  return async function logger2(c, next) {
+    const { method, url } = c.req;
+    const path = url.slice(url.indexOf("/", 8));
+    await log(fn, "<--" /* Incoming */, method, path);
+    const start = Date.now();
+    await next();
+    await log(fn, "-->" /* Outgoing */, method, path, c.res.status, time(start));
+  };
+};
+
+// src/middleware/timeout/index.ts
+var defaultTimeoutException = new HTTPException(504, {
+  message: "Gateway Timeout"
+});
+var timeout = (duration, exception = defaultTimeoutException) => {
+  return async function timeout2(context, next) {
+    let timer;
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(typeof exception === "function" ? exception(context) : exception);
+      }, duration);
+    });
+    try {
+      await Promise.race([next(), timeoutPromise]);
+    } finally {
+      if (timer !== void 0) {
+        clearTimeout(timer);
+      }
+    }
+  };
 };
 
 var RequestError = class extends Error {
@@ -51283,13 +52113,13 @@ function isHotReloadDisabled() {
 }
 function handleError(error, defaultMessage) {
   const apiError = error;
-  throw new HTTPException$2(apiError.status || 500, {
+  throw new HTTPException(apiError.status || 500, {
     message: apiError.message || defaultMessage,
     cause: apiError.cause
   });
 }
 function errorHandler(err, c, isDev) {
-  if (err instanceof HTTPException$2) {
+  if (err instanceof HTTPException) {
     if (isDev) {
       return c.json({ error: err.message, cause: err.cause, stack: err.stack }, err.status);
     }

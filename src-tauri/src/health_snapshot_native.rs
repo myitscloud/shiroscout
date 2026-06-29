@@ -462,7 +462,7 @@ $r | ConvertTo-Json -Compress -Depth 4"#;
     let opts = crate::ps::PsOptions {
         target: None,
         timeout_secs: Some(30),
-    };
+     require_allowlist: false};
     let result = crate::ps::run_ps(ps_script, opts).await;
 
     match result {

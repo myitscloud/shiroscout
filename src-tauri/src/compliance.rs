@@ -202,7 +202,7 @@ async fn run_single_check(check: &ComplianceCheck) -> ComplianceResult {
     let opts = crate::ps::PsOptions {
         target: None,
         timeout_secs: Some(15),
-    };
+     require_allowlist: false};
 
     let value = match crate::ps::run_ps(&check.command, opts).await {
         Ok(result) => {

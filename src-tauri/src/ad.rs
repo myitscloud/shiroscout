@@ -189,7 +189,7 @@ try {{
     let opts = PsOptions {
         target: None,
         timeout_secs: Some(30),
-    };
+     require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
 
     if !result.success {
@@ -265,7 +265,7 @@ pub async fn ad_unlock_user(
     let opts = PsOptions {
         target: None,
         timeout_secs: Some(15),
-    };
+     require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!(
@@ -294,7 +294,7 @@ pub async fn ad_enable_user(
     let opts = PsOptions {
         target: None,
         timeout_secs: Some(15),
-    };
+     require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!(
@@ -323,7 +323,7 @@ pub async fn ad_disable_user(
     let opts = PsOptions {
         target: None,
         timeout_secs: Some(15),
-    };
+     require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!(
@@ -368,7 +368,7 @@ pub async fn ad_reset_password(
     let opts = PsOptions {
         target: None,
         timeout_secs: Some(15),
-    };
+     require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!(
@@ -468,7 +468,7 @@ try {{
     let opts = PsOptions {
         target: None,
         timeout_secs: Some(15),
-    };
+     require_allowlist: false};
     let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!(

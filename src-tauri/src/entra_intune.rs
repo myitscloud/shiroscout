@@ -201,7 +201,7 @@ try {
 } | ConvertTo-Json -Depth 4 -Compress
 "#;
 
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = ps::run_ps(ps, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Entra/Intune diagnostics failed: {}", result.stderr));
@@ -238,7 +238,7 @@ try {
 }
 "#;
 
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = ps::run_ps(ps, opts).await.map_err(|e| e.message)?;
     if result.success {
         Ok(result.stdout.trim().to_string())
@@ -273,7 +273,7 @@ foreach ($ep in $endpoints) {
 $results -join "`n"
 "#;
 
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = ps::run_ps(ps, opts).await.map_err(|e| e.message)?;
     if result.success {
         Ok(result.stdout.trim().to_string())

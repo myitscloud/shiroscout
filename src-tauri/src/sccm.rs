@@ -47,7 +47,7 @@ try {{
         schedule_id = schedule_id,
         id = schedule_id
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if result.success {
         Ok(result.stdout.trim().to_string())
@@ -106,7 +106,7 @@ if ($updates.Count -eq 0) {
 }
 $updates | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(20) };
+    let opts = PsOptions { target: None, timeout_secs: Some(20) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
         return Ok(vec![]);
@@ -169,7 +169,7 @@ if ($apps.Count -eq 0) {
 }
 $apps | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(20) };
+    let opts = PsOptions { target: None, timeout_secs: Some(20) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
         return Ok(vec![]);
@@ -204,7 +204,7 @@ pub async fn install_application(app_name: &str) -> Result<String, String> {
         escaped_name = escaped_name,
         app_name = app_name
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(60) };
+    let opts = PsOptions { target: None, timeout_secs: Some(60) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if result.success {
         Ok(result.stdout.trim().to_string())
@@ -227,7 +227,7 @@ try {
     throw "Failed to restart CcmExec: $_"
 }
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.success {
         Ok(result.stdout.trim().to_string())
@@ -252,7 +252,7 @@ if (Test-Path $path) {{
 "#,
         tail = tail_lines
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     Ok(result.stdout.trim().to_string())
 }
@@ -276,7 +276,7 @@ if (Test-Path $repairPath) {
     throw "ccmrepair.exe not found at $repairPath"
 }
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(120) };
+    let opts = PsOptions { target: None, timeout_secs: Some(120) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.success {
         Ok(result.stdout.trim().to_string())
@@ -332,7 +332,7 @@ try {
 } catch {}
 $result | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     serde_json::from_str(result.stdout.trim())
         .map_err(|e| format!("Failed to parse SCCM health: {e}"))

@@ -71,7 +71,7 @@ $d=@{}; foreach($r in $results){$o=$r|ConvertFrom-Json;foreach($p in $o.PSObject
 $un=$d.userNameRaw -replace '.*\\','';$lu=Get-LocalUser $un -EA 0;$ll=if($lu -and $lu.LastLogon){$lu.LastLogon.ToString('MMM dd HH:mm')}else{''}
 [PSCustomObject]@{ totalRAM=$d.totalRAM; usedRAM=$d.usedRAM; diskTotalGB=$d.diskTotalGB; diskUsedGB=$d.diskUsedGB; uptimeDays=$d.uptimeDays; uptimeHours=$d.uptimeHours; lastBoot=$d.lastBoot; osCaption=$d.osCaption; loggedUser=$d.loggedUser; lastLogon=$ll; ipAddress=$d.ipAddress; serialNum=$d.serialNum; manufacturer=$d.manufacturer; model=$d.model; biosVer=$d.biosVer; biosDate=$d.biosDate } | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     serde_json::from_str(result.stdout.trim())
         .map_err(|e| format!("Failed to parse dashboard stats: {e}"))
@@ -119,7 +119,7 @@ $issues.Add([PSCustomObject]@{label=$lbl;badge=$bdg;variant=$var})}}catch{}
 if($issues.Count -eq 0){$issues.Add([PSCustomObject]@{label='No active issues detected';badge='All Clear';variant='ok'})}
 $issues | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(20) };
+    let opts = PsOptions { target: None, timeout_secs: Some(20) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() {
         return Ok(vec![]);
@@ -152,7 +152,7 @@ pub struct ProcessInfo {
 
 async fn get_processes_fallback() -> Result<Vec<ProcessInfo>, String> {
     let cmd = r#"Get-Process | Select-Object Id,Name,@{n='CPU';e={[math]::Round($_.CPU,2)}},@{n='RamMB';e={[math]::Round($_.WorkingSet64/1MB)}},Path | ConvertTo-Json -Compress -Depth 2"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = run_ps(cmd, opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() {
         return Ok(vec![]);
@@ -229,7 +229,7 @@ pub async fn kill_process(pid: i32) -> Result<(), String> {
 
     // 2. PowerShell Fallback
     let cmd = format!("Stop-Process -Id {} -Force -ErrorAction Stop", pid);
-    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to kill process {}: {}", pid, result.stderr));
@@ -406,7 +406,7 @@ Get-CimInstance -ClassName Win32_Service | ForEach-Object {
     let opts = PsOptions {
         target,
         timeout_secs: Some(30),
-    };
+     require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
 
     if result.stdout.trim().is_empty() {
@@ -439,7 +439,7 @@ pub async fn get_services(target: Option<String>) -> Result<Vec<ServiceInfo>, St
 #[allow(dead_code)]
 pub async fn start_service(name: &str) -> Result<(), String> {
     let cmd = format!("Start-Service {} -Verbose", crate::ps::shell_escape_single(name));
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to start service '{}': {}", name, result.stderr));
@@ -450,7 +450,7 @@ pub async fn start_service(name: &str) -> Result<(), String> {
 #[allow(dead_code)]
 pub async fn stop_service(name: &str) -> Result<(), String> {
     let cmd = format!("Stop-Service {} -Force", crate::ps::shell_escape_single(name));
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to stop service '{}': {}", name, result.stderr));
@@ -461,7 +461,7 @@ pub async fn stop_service(name: &str) -> Result<(), String> {
 #[allow(dead_code)]
 pub async fn restart_service(name: &str) -> Result<(), String> {
     let cmd = format!("Restart-Service {} -Force", crate::ps::shell_escape_single(name));
-    let opts = PsOptions { target: None, timeout_secs: Some(20) };
+    let opts = PsOptions { target: None, timeout_secs: Some(20) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to restart service '{}': {}", name, result.stderr));
@@ -504,7 +504,7 @@ Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -ne $null -and $_.Us
     }
 } | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(20) };
+    let opts = PsOptions { target: None, timeout_secs: Some(20) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() {
         return Ok(vec![]);
@@ -570,7 +570,7 @@ pub async fn get_drives() -> Result<Vec<DriveInfo>, String> {
 
 pub async fn get_smart_data() -> Result<serde_json::Value, String> {
     let cmd = r#"Get-Disk | Select-Object -First 1 | Get-StorageReliabilityCounter | Select-Object Temperature,Wear,ReadErrorsTotal,WriteErrorsTotal,StartStopCycleCount,PowerOnHours,ReadLatencyMax,WriteLatencyMax | ConvertTo-Json -Compress"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = run_ps(cmd, opts).await.map_err(|e| e.message)?;
     serde_json::from_str(result.stdout.trim())
         .map_err(|e| format!("Failed to parse SMART data: {e}"))
@@ -767,7 +767,7 @@ Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object {
     }
 } | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() {
         return Ok(vec![]);
@@ -828,7 +828,7 @@ $evts | Sort-Object TimeCreated -Descending | Select-Object -First 100 | ForEach
   }
 } | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() {
         return Ok(vec![]);
@@ -877,7 +877,7 @@ $ramSlots = @($ram | Where-Object {$_.Capacity -gt 0}).Count
   mac=(Get-NetAdapter -InterfaceIndex $net.InterfaceIndex -ErrorAction SilentlyContinue).MacAddress
 } | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(25) };
+    let opts = PsOptions { target: None, timeout_secs: Some(25) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     serde_json::from_str(result.stdout.trim())
         .map_err(|e| format!("Failed to parse system info: {e}"))
@@ -907,7 +907,7 @@ $ws    = if ($cs.PartOfDomain) { 'domain' } else { 'workgroup' }
 $sccm  = (Test-Path "$env:SystemRoot\CCM") -or ((Get-Service CcmExec -EA 0).Status -eq 'Running')
 [PSCustomObject]@{ workstation=$ws; rdpEnabled=$rdp; psRemotingEnabled=$psrem; sccmInstalled=$sccm } | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     serde_json::from_str(result.stdout.trim())
         .map_err(|e| format!("Failed to parse workstation features: {e}"))
@@ -926,7 +926,7 @@ pub async fn run_app_diag_ps() -> Result<serde_json::Value, String> {
     sysInfo  = try { Get-ComputerInfo | Select-Object WindowsVersion,OsBuildNumber,TotalPhysicalMemory,CsManufacturer,CsModel | ConvertTo-Json -Compress } catch { "{}" }
 } | ConvertTo-Json -Compress -Depth 5
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(25) };
+    let opts = PsOptions { target: None, timeout_secs: Some(25) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     serde_json::from_str(result.stdout.trim())
         .map_err(|e| format!("Failed to parse app diagnostics: {e}"))
@@ -947,7 +947,7 @@ pub async fn get_group_policy_results() -> Result<Vec<GpoResult>, String> {
     let _cmd = r#"gpresult /r /scope computer 2>&1"#;
     // gpresult is a command-line tool, not a PS cmdlet — use cmd /c
     let ps_cmd = r#"& cmd /c 'gpresult /r /scope computer 2>&1'"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = run_ps(ps_cmd, opts).await.map_err(|e| e.message)?;
     let output = if !result.stdout.is_empty() { &result.stdout } else { &result.stderr };
     // Parse gpresult text output into structured entries
@@ -969,7 +969,7 @@ pub async fn get_group_policy_results() -> Result<Vec<GpoResult>, String> {
 
 pub async fn run_gpupdate() -> Result<String, String> {
     let cmd = r#"& cmd /c 'gpupdate /force 2>&1'"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(60) };
+    let opts = PsOptions { target: None, timeout_secs: Some(60) , require_allowlist: false};
     let result = run_ps(cmd, opts).await.map_err(|e| e.message)?;
     Ok(result.stdout)
 }
@@ -1004,7 +1004,7 @@ try {
     } | ConvertTo-Json -Compress
 } catch { '[]' }
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(20) };
+    let opts = PsOptions { target: None, timeout_secs: Some(20) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
         return Ok(vec![]);
@@ -1105,7 +1105,7 @@ $apps | Where-Object { $_.DisplayName -and $_.DisplayName -notmatch 'Update for|
     Sort-Object name -Unique |
     ConvertTo-Json -Compress -Depth 2
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() {
         return Ok(vec![]);
@@ -1154,7 +1154,7 @@ $sec = Get-WinEvent -LogName Security -MaxEvents 100 -EA 0 |
     } | ConvertTo-Json -Compress
 $sec
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() {
         return Ok(serde_json::Value::Array(vec![]));
@@ -1178,7 +1178,7 @@ $evts | Sort-Object TimeCreated -Descending | ForEach-Object {
     "[$($_.TimeCreated.ToString('s'))] [$($_.LevelDisplayName)] $($_.ProviderName): $($_.Message.Substring(0, [Math]::Min(300, $_.Message.Length)))"
 } | ConvertTo-Json -Compress
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() {
         return Ok(vec![]);
@@ -1247,7 +1247,7 @@ $all += Get-WinEvent -LogName System -EA 0 |
 $all = $all | Sort t -Descending
 if ($all.Count -eq 0) { '[]' } else { $all | ConvertTo-Json -Compress }
 "#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
     let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
         return Ok(vec![]);
@@ -1295,7 +1295,7 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
         "check_startup_apps" => "Get-CimInstance Win32_StartupCommand | Select-Object Name, Command, Location, User | Format-Table -AutoSize",
         _ => return Err(format!("Unknown fix_id: {}", fix_id)),
     };
-    let opts = PsOptions { target: None, timeout_secs: Some(60) };
+    let opts = PsOptions { target: None, timeout_secs: Some(60) , require_allowlist: false};
     let result = run_ps(cmd, opts).await.map_err(|e| e.message)?;
     if result.success {
         Ok(result.stdout)
@@ -1350,7 +1350,7 @@ try {{
 }}
 "#
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
         return Ok(vec![]);
@@ -1393,7 +1393,7 @@ try {{
 }}
 "#
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
         return Ok(vec![]);
@@ -1450,7 +1450,7 @@ pub async fn set_registry_value(path: &str, name: &str, value: &str, value_type:
             )
         }
     };
-    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to set registry value: {}", result.stderr));
@@ -1465,7 +1465,7 @@ pub async fn delete_registry_value(path: &str, name: &str) -> Result<(), String>
     let cmd = format!(
         "Remove-ItemProperty -Path {escaped_path} -Name {escaped_name} -ErrorAction Stop"
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to delete registry value: {}", result.stderr));
@@ -1479,7 +1479,7 @@ pub async fn delete_registry_key(path: &str) -> Result<(), String> {
     let cmd = format!(
         "Remove-Item -Path {escaped_path} -Recurse -Force -ErrorAction Stop"
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(10) };
+    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if !result.success {
         return Err(format!("Failed to delete registry key: {}", result.stderr));
@@ -1547,7 +1547,7 @@ try {{
 }}
 "#
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
         return Ok(vec![]);
@@ -1598,7 +1598,7 @@ try {{
 }}
 "#
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) };
+    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
     let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
     serde_json::from_str(result.stdout.trim())
         .map_err(|e| format!("Failed to parse file info: {e}"))

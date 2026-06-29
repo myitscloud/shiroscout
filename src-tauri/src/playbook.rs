@@ -160,7 +160,7 @@ async fn execute_step(
             let opts = crate::ps::PsOptions {
                 target: None,
                 timeout_secs: Some(effective_timeout),
-            };
+             require_allowlist: false};
 
             let script = if step.inline {
                 step.command.clone()
@@ -236,7 +236,7 @@ async fn execute_step(
                     let opts = crate::ps::PsOptions {
                         target: None,
                         timeout_secs: Some(effective_timeout),
-                    };
+                     require_allowlist: false};
 
                     let script = crate::cmd_catalog::find_command(&step.command)
                         .map(|c| c.script.to_string())

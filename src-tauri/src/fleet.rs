@@ -559,7 +559,7 @@ if (-not $results) { $results = arp -a | Select-String '\d+\.\d+\.\d+\.\d+' | Fo
 }}
 $results | ConvertTo-Json -Compress
 "#;
-    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(10) };
+    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
     let result = crate::ps::run_ps(script, opts).await.map_err(|e| e.message)?;
     if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
         return Ok(vec![]);
@@ -634,7 +634,7 @@ $jobs | Where-Object {{ $_.State -ne 'Completed' }} | Remove-Job -Force
 $results.ToArray() | ConvertTo-Json -Compress
 "#, base = base);
 
-    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(60) };
+    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(60) , require_allowlist: false};
     let result = crate::ps::run_ps(&script, opts).await.map_err(|e| e.message)?;
 
     let hosts: Vec<String> = serde_json::from_str(result.stdout.trim()).unwrap_or_default();
@@ -672,7 +672,7 @@ try {{
 }}
 "#, hostname = hostname.replace('\'', "''"));
 
-    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(10) };
+    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
     let result = crate::ps::run_ps(&script, opts).await.map_err(|e| e.message)?;
 
     #[derive(Deserialize)]
@@ -742,7 +742,7 @@ try {{
     $entry.HostName
 }} catch {{ '' }}
 "#, host.ip_address);
-            let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(5) };
+            let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(5) , require_allowlist: false};
             if let Ok(res) = crate::ps::run_ps(&script, opts).await {
                 let name = res.stdout.trim().to_string();
                 if !name.is_empty() && name != host.ip_address {
@@ -845,7 +845,7 @@ pub async fn fleet_batch_command(
                 let opts = crate::ps::PsOptions {
                     target: Some(hostname.clone()),
                     timeout_secs: Some(catalog_cmd.timeout_secs),
-                };
+                 require_allowlist: false};
                 let result = crate::ps::run_ps(catalog_cmd.script, opts).await;
                 let duration_ms = start.elapsed().as_millis() as u64;
                 match result {
@@ -875,7 +875,7 @@ pub async fn fleet_batch_command(
                 let opts = crate::ps::PsOptions {
                     target: Some(hostname.clone()),
                     timeout_secs: Some(30),
-                };
+                 require_allowlist: false};
                 let result = crate::ps::run_ps(&command_id, opts).await;
                 let duration_ms = start.elapsed().as_millis() as u64;
                 match result {
@@ -970,7 +970,7 @@ pub async fn fleet_dispatch_playbook(
             let opts = crate::ps::PsOptions {
                 target: Some(hostname.clone()),
                 timeout_secs: Some(step_timeout),
-            };
+             require_allowlist: false};
 
             let script = if step.inline {
                 step.command.clone()

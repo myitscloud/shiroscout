@@ -58,7 +58,7 @@ async fn ping_target(target: &str) -> Result<(f64, Vec<f64>), String> {
     let opts = PsOptions {
         target: None,
         timeout_secs: Some(20),
-    };
+     require_allowlist: false};
 
     let result = ps::run_ps(&script, opts).await.map_err(|e| e.message)?;
 

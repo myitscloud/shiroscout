@@ -267,7 +267,7 @@ impl CommandRelay {
             let opts = crate::ps::PsOptions {
                 target: Some(target),
                 timeout_secs: Some(timeout),
-            };
+             require_allowlist: false};
             let rt = tokio::runtime::Runtime::new().unwrap();
             rt.block_on(async {
                 crate::ps::run_ps(&script, opts).await

@@ -195,7 +195,7 @@ try { $lic = Get-CimInstance SoftwareLicensingProduct -Filter "Name like 'Window
 $results | ConvertTo-Json -Compress -Depth 4
 "##;
 
-    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(60) };
+    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(60) , require_allowlist: false};
     let result = crate::ps::run_ps(cmd, opts).await;
 
     const UNKNOWN_FALLBACK: HealthFinding = HealthFinding {

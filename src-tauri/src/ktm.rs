@@ -216,7 +216,7 @@ impl KtmManager {
             "Checkpoint-Computer -Description '{}' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; Write-Output 'RESTORE_POINT_CREATED'",
             escaped_desc
         );
-        let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(120) };
+        let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(120) , require_allowlist: false};
         let rt = tokio::runtime::Handle::try_current();
         match rt {
             Ok(handle) => {

@@ -25,7 +25,7 @@ fn get_motherboard_uuid() -> Result<String, String> {
     let opts = ps::PsOptions {
         target: None,
         timeout_secs: Some(5),
-    };
+     require_allowlist: false};
     let rt = tokio::runtime::Runtime::new().map_err(|e| format!("Tokio error: {e}"))?;
     let result = rt.block_on(ps::run_ps(cmd, opts)).map_err(|e| e.message)?;
     let uuid = result.stdout.trim().to_string();
