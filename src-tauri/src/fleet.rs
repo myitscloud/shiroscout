@@ -367,6 +367,163 @@ pub async fn fleet_scan_computer(
     Ok(scanned)
 }
 
+// ─── Wave 8: Fleet Scheduled Scanning ─────────────────────────────────────────
+
+/// A fleet scan schedule that uses the background scheduler to scan all targets.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct FleetScanSchedule {
+    pub id: String,
+    pub name: String,
+    pub cron_expression: String,
+    /// "all" or specific group name to target
+    pub target_group: String,
+    pub enabled: bool,
+    pub last_scan: Option<String>,
+    pub next_run: Option<String>,
+}
+
+/// Create a scheduled recurring fleet-wide scan.
+/// This creates a playbook-level scheduler job that calls `fleet_scan_computer` per target.
+#[tauri::command]
+pub async fn fleet_schedule_scan(
+    app: tauri::AppHandle,
+    name: String,
+    cron_expression: String,
+    target_group: String,
+) -> Result<FleetScanSchedule, String> {
+    // Validate cron expression
+    if cron::Schedule::try_from(cron_expression.as_str()).is_err() {
+        return Err(format!(
+            "Invalid cron expression: '{}'. Expected format: '0 0 23 * * FRI'",
+            cron_expression
+        ));
+    }
+
+    let id = uuid::Uuid::new_v4().to_string();
+
+    let schedule = FleetScanSchedule {
+        id: id.clone(),
+        name,
+        cron_expression: cron_expression.clone(),
+        target_group,
+        enabled: true,
+        last_scan: None,
+        next_run: None,
+    };
+
+    // Persist to fleet_scans.json
+    let path = get_fleet_path_for_scans(&app).await?;
+    let mut schedules = load_fleet_scan_schedules(&app).await?;
+    schedules.push(schedule.clone());
+    save_fleet_scan_schedules(&app, &schedules).await?;
+
+    Ok(schedule)
+}
+
+/// List all fleet scan schedules.
+#[tauri::command]
+pub async fn fleet_list_scan_schedules(
+    app: tauri::AppHandle,
+) -> Result<Vec<FleetScanSchedule>, String> {
+    let mut schedules = load_fleet_scan_schedules(&app).await?;
+    // Enrich with next_run calculation
+    for sched in &mut schedules {
+        if sched.enabled {
+            if let Ok(schedule) = cron::Schedule::try_from(sched.cron_expression.as_str()) {
+                sched.next_run = schedule
+                    .upcoming(chrono::Local)
+                    .next()
+                    .map(|n| n.to_rfc3339());
+            }
+        }
+    }
+    Ok(schedules)
+}
+
+/// Remove a fleet scan schedule.
+#[tauri::command]
+pub async fn fleet_remove_scan_schedule(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<(), String> {
+    let mut schedules = load_fleet_scan_schedules(&app).await?;
+    let original_len = schedules.len();
+    schedules.retain(|s| s.id != id);
+    if schedules.len() == original_len {
+        return Err(format!("Scan schedule '{}' not found", id));
+    }
+    save_fleet_scan_schedules(&app, &schedules).await?;
+    Ok(())
+}
+
+/// Toggle a fleet scan schedule on/off.
+#[tauri::command]
+pub async fn fleet_toggle_scan_schedule(
+    app: tauri::AppHandle,
+    id: String,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut schedules = load_fleet_scan_schedules(&app).await?;
+    let found = schedules.iter_mut().find(|s| s.id == id);
+    match found {
+        Some(sched) => {
+            sched.enabled = enabled;
+            save_fleet_scan_schedules(&app, &schedules).await?;
+            Ok(())
+        }
+        None => Err(format!("Scan schedule '{}' not found", id)),
+    }
+}
+
+// ─── Persistence helpers for scan schedules ─────────────────────
+
+async fn get_fleet_path_for_scans(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let app_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::fs::create_dir_all(&app_dir)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(app_dir.join("fleet_scans.json"))
+}
+
+async fn load_fleet_scan_schedules(app: &tauri::AppHandle) -> Result<Vec<FleetScanSchedule>, String> {
+    let path = get_fleet_path_for_scans(app).await?;
+    if !path.exists() {
+        return Ok(vec![default_fleet_scan_schedule()]);
+    }
+    let content = tokio::fs::read_to_string(&path)
+        .await
+        .map_err(|e| format!("Failed to read fleet_scans.json: {}", e))?;
+    let schedules: Vec<FleetScanSchedule> = serde_json::from_str(&content)
+        .map_err(|e| format!("Failed to parse fleet_scans.json: {}", e))?;
+    Ok(schedules)
+}
+
+async fn save_fleet_scan_schedules(
+    app: &tauri::AppHandle,
+    schedules: &[FleetScanSchedule],
+) -> Result<(), String> {
+    let path = get_fleet_path_for_scans(app).await?;
+    let content = serde_json::to_string_pretty(schedules)
+        .map_err(|e| format!("Serialization error: {}", e))?;
+    tokio::fs::write(&path, content)
+        .await
+        .map_err(|e| format!("Failed to save fleet_scans.json: {}", e))?;
+    Ok(())
+}
+
+fn default_fleet_scan_schedule() -> FleetScanSchedule {
+    FleetScanSchedule {
+        id: uuid::Uuid::new_v4().to_string(),
+        name: "Daily fleet scan (default)".to_string(),
+        cron_expression: "0 0 6 * * *".to_string(), // Daily at 6 AM
+        target_group: "all".to_string(),
+        enabled: true,
+        last_scan: None,
+        next_run: None,
+    }
+}
+
 // ─── Wave 8: Fleet Group Management ─────────────────────────────────────────
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

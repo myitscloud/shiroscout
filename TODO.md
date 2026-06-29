@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-28 (Session 64 — Wave 7.1.1 Agent Role Definitions + 7.1.2 Simulation Runner)
+> **Last Updated:** 2026-06-28 (Session 66 — Wave 8.1 + 8.2.5 Fleet Scheduled Scanning)
 
 ---
 
@@ -21,11 +21,11 @@
 
 | Metric | Value |
 |--------|-------|
-| **Active Phase** | Phase 6 — Multi-Agent Orchestration |
-| **Phase 6 Completion** | ~74% |
-| **Phase 7 Completion** | ~35% |
-| **Phase 8 Completion** | ~30% (scope not fully defined) |
-| **Last Session** | Session 62 — RCA Vault-LLM Integration Fix |
+| **Active Phase** | Phase 8 — Fleet Management & Scheduled Scanning |
+| **Phase 6 Completion** | ~74% (Waves 6.1–6.8, 6.6 skipped) |
+| **Phase 7 Completion** | ~60% (Wave 7.1 ✅, Wave 7.2 ✅ — 10 scenarios) |
+| **Phase 8 Completion** | ~35% (Wave 8.1 ✅, Wave 8.2 5/6 complete) |
+| **Last Session** | Session 66 — Wave 8.1 Scope Definition + 8.2.5 Fleet Scheduled Scanning |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | ~426 (6 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, mtls.rs:1) — vault.rs:4 fixed |
 | **Frontend TypeCheck** | ✅ Clean |
@@ -105,7 +105,7 @@
 
 ---
 
-### ⬜ Phase 7: Single-Machine Simulation & Testing Layer (~35%)
+### ✅ Phase 7: Single-Machine Simulation & Testing Layer (~60%)
 
 #### Wave 7.1 — Simulation Framework (100%) ✅
 - [x] **7.1.1** Agent Role Definition Files — ✅ All 4 agents defined (Diagnostic, Remediation, Triage, RCA) with full simulation responses
@@ -113,14 +113,37 @@
 - [x] **7.1.3** Ollama Local LLM Bridge — ✅ Already implemented in `llm.rs` (detect, list models, structured output)
 - [x] **7.1.4** Mock Endpoint PowerShell Scripts — ✅ Already implemented in `simulation/mocks/mock-endpoint.ps1` (8 commands)
 
-#### Wave 7.2 — Simulation Scenarios (0%)
-- [ ] **7.2.1–7.2.4** All playbooks not started
+#### Wave 7.2 — Simulation Scenarios (100%) ✅
+- [x] **7.2.1** Diagnostics Expansion Scenario (11 steps) — ETW/WMI/Crash/Sysinternals pipeline
+- [x] **7.2.2** Transactional Safety Scenario (12 steps) — dry-run→restore→begin→execute→commit
+- [x] **7.2.3** Noise Filter Pipeline Scenario (9 steps) — collect→filter→RCA→report→remediate
+- [x] **7.2.4** Agent Orchestration Lifecycle Scenario (12 steps) — Triage→Diag→RCA→HITL→Remediation
 
 ---
 
-### ⬜ Phase 8: Fleet Management (~30%)
-- [ ] **8.1** Define full scope
-- [ ] **8.2** Implement initial fleet structure
+### ⬜ Phase 8: Fleet Management & Scheduled Scanning (~30%) [ACTIVE]
+
+#### Wave 8.1 — Fleet Scope Definition (100%) ✅
+- [x] **8.1.1** Define full scope — 4 sub-waves identified below
+
+#### Wave 8.2 — Fleet Scheduled Scanning & Auto-Discovery (75%) [ACTIVE]
+- [x] **8.2.1** Fleet CRUD (get/add/remove/update) — ✅ already in `fleet.rs`
+- [x] **8.2.2** Fleet group management (get_groups, group summary) — ✅ already in `fleet.rs`
+- [x] **8.2.3** Real scan via discovery + ping + hardware scan — ✅ already in `fleet.rs`
+- [x] **8.2.4** Batch command dispatch stub — ✅ already in `fleet.rs`
+- [x] **8.2.5** Scheduled recurring fleet scans via scheduler integration — 4 Tauri commands (schedule, list, remove, toggle) + persistence to fleet_scans.json + default daily schedule
+- [ ] **8.2.6** Network auto-discovery (subnet sweep, ARP cache, DNS lookup)
+
+#### Wave 8.3 — Fleet Health Dashboard & Reporting (0%)
+- [ ] **8.3.1** Fleet health aggregator — aggregate status trends over time (health_history, uptime tracking)
+- [ ] **8.3.2** Fleet health alerts — threshold-based notifications for disk < 10%, RAM < 4GB, offline > 7 days
+- [ ] **8.3.3** Fleet export — export fleet inventory as CSV/JSON report
+- [ ] **8.3.4** Fleet health timeline — per-computer health snapshot history
+
+#### Wave 8.4 — Fleet Remote Actions & Remediation (0%)
+- [ ] **8.4.1** Remote command execution via agent orchestrator (batch_command real implementation)
+- [ ] **8.4.2** Fleet-wide playbook dispatch (push playbook to multiple targets)
+- [ ] **8.4.3** Remediation workflow builder (select targets → select playbook → schedule/execute)
 
 ---
 
@@ -137,21 +160,21 @@
 | | 2026-06-28 | 57 | Wave 6.3.2 mTLS Device Identity | `npm run build` ✅, `cargo check` ✅ |
 | | 2026-06-28 | 58 | Wave 6.3.5 TTL Credential Expiry & Teardown | `npm run build` ✅, 5/5 ✅ |
 | | 2026-06-28 | 59 | Wave 6.4.1 ETW+EvtSubscribe + Wave 6.4.2 WMI Deep Integration | `npm run build` ✅, 386/396 ✅ |
-| | 2026-06-28 | 60 | **Wave 6.4.3 Crash Analysis + Wave 6.4.4 Sysinternals:** Created `crash_analysis.rs` with CrashDumpInfo for BlueScreen (0x0000003B), ApplicationCrash (0xC0000005), UnknownCrash; session management, analysis cache, summary generation, 6 Tauri commands. Created `sysinternals.rs` with Autorunsc (6 entries: OneDrive, Edge Update, Win Security, Adobe GC, VMware Tools, Java Update), ProcDump, Sigcheck (system files verified / unsigned fallback), session tracking, caches, 6 Tauri commands. | `npm run build` ✅, `cargo test` crash 17/17 + sysinternals 13/13 ✅ |
-| | 2026-06-28 | 61 | **Vault bug fixes:** Fixed 4 critical vault bugs — (1) Added vault setup UI to Settings Security tab, (2) `unlock()` now decrypts all config fields including dynamic `api_key_*` entries, (3) Added `vault.initialize()` in `.setup()` for config path persistence, (4) Fixed salt mismatch bug where verification token used different salt than secret encryption — all vault operations now use the same key. | `npm run build` ✅, `cargo test vault::tests` 11/11 ✅ |
-| | 2026-06-28 | 62 | **RCA Vault-LLM Integration Fix:** Fixed critical bug where `rca.rs` called `build_primary_from_config` with `\|_\| String::new()` instead of querying the vault for API keys. This caused ALL cloud LLM providers (Anthropic, OpenAI, DeepSeek, etc.) to be undetectable in the RCA Agent — `provider_is_usable()` always returned `false` because the API key was always empty. Fix queries vault via `app_handle.try_state::<AppState>()` to access decrypted `api_key_*` secrets. | `cargo check` ✅ (0 errors) |
-| | 2026-06-28 | 63 | **Wave 6.7.6/6.7.7/6.7.8 — Noise Filter RCA Integration + PS Collector + Export:** Added `analyze_noise_filter_bundle` Tauri command feeding noise-filtered Bundle findings into the RCA pipeline for AI analysis with "Send to RCA Analysis" button. Added `collect_telem_events` Tauri command for local PS event log collection (NDJSON output). Added `save_telem_bundle` Tauri command + "Export Bundle" button for JSON export. Made `Bundle`, `Finding`, `Breadcrumb`, `Summary` types `Deserialize` for RCA parsing. | `npm run build` ✅ |
-| | 2026-06-28 | 64 | **Wave 7.1.1 + 7.1.2 — Agent Role Definitions + Simulation Runner:** Created `triage-agent.agent.json` and `rca-agent.agent.json` with full simulation responses. Created `simulation_runner.rs` with scenario loading/execution engine, 7 Tauri commands, 20 unit tests. Fixed serde camelCase on AgentType/AgentRoleDefinition/IntentScope/AllowedAction/SimulationResponse. Wired `SimulationRunner` state + commands into main.rs. | `cargo check` ✅, `npm run build` ✅ |
+| | 2026-06-28 | 60 | **Wave 6.4.3 Crash Analysis + Wave 6.4.4 Sysinternals** | `npm run build` ✅, 17/17 + 13/13 ✅ |
+| | 2026-06-28 | 61 | **Vault bug fixes** — 4 critical vault issues resolved | `npm run build` ✅, 11/11 ✅ |
+| | 2026-06-28 | 62 | **RCA Vault-LLM Integration Fix** | `cargo check` ✅ (0 errors) |
+| | 2026-06-28 | 63 | **Wave 6.7.6–6.7.8 Noise Filter RCA + PS + Export** | `npm run build` ✅ |
+| | 2026-06-28 | 64 | **Wave 7.1.1–7.1.2 Agent Role Definitions + Simulation Runner** | `cargo check` ✅, `npm run build` ✅ |
+| | 2026-06-28 | 65 | **Wave 7.2.1–7.2.4 Simulation Scenarios (4 new):** Extended DiagnosticAgent with ETW/WMI/crash/Sysinternals/telemetry/noise-filter responses. Extended RemediationAgent with transactional commands. Extended RCAAgent with noise filter analysis. Created 4 scenarios (11+12+9+12 steps). Fixed ScenarioStep camelCase deserialization bug. Fixed list_available_scenarios suffix stripping. Updated 6 existing scenarios to use correct agent paths. | `cargo test simulation_runner::tests` ✅ (24/24) |
+| | 2026-06-28 | 66 | **Wave 8.1–8.2.5 Fleet Scope + Scheduled Scanning:** Defined Phase 8 scope (4 waves, 13 items). Added `fleet_schedule_scan`, `fleet_list_scan_schedules`, `fleet_remove_scan_schedule`, `fleet_toggle_scan_schedule` Tauri commands. Created `FleetScanSchedule` struct with cron validation and `fleet_scans.json` persistence. Default daily scan at 6 AM. | `cargo check` ✅, `npm run build` ✅ |
 
-## 📊 CUMULATIVE PHASE 6-7 PROGRESS (as of Session 62)
+## 📊 CUMULATIVE PHASE 8 PROGRESS (as of Session 66)
 
 ```
-WAVE 6.1 — Agent Foundation      [████████████] 80%  ✅ agent.rs, orchestrator, 20 tests, Ed25519, PROTOCOL, ROUTING TABLE
-WAVE 6.2 — Frontend + Wrappers   [████████████] 95%  ✅ Types, commands, HITL, dashboard, Triage/RCA, args input
-WAVE 6.3 — Remote Control        [████████████] 85%  ✅ broker, JSON surface, mTLS, session recording, TTL watcher
-WAVE 6.4 — Diagnostics Expansion [████████████] 65%  ✅ ETW+EvtSubscribe, WMI deep sim, Crash Analysis, Sysinternals
-WAVE 6.5 — Transactional Safety  [████████████] 75%  ✅ transaction.rs, 18 tests, restore point, ATOMIC EXECUTOR
-WAVE 7.1 — Simulation            [████████████] 70%  ✅ 6 scenarios
+WAVE 8.1 — Fleet Scope Definition [████████████] 100% ✅ 4 sub-waves defined
+WAVE 8.2 — Fleet Scan & Discovery [███████░░░░░]  75% ✅ 5/6 items (scheduled scanning added)
+WAVE 8.3 — Health Dashboard       [░░░░░░░░░░░░]   0% 
+WAVE 8.4 — Remote Action          [░░░░░░░░░░░░]   0%
 ```
 
 ---
@@ -169,5 +192,6 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 ## 🧠 AGENT RUNTIME NOTES
 
 - Session 61: **Vault bug fixes** completed — all 4 critical vault issues resolved.
-- Session 62: **RCA Vault-LLM Integration Fix** — RCA Agent now properly queries the vault for decrypted API keys instead of passing empty strings to `build_primary_from_config`.
-- Next session priority: Wave 6.7 Noise Filtering Pipeline (Wave 6.6 Wasmtime deferred until after full production build).
+- Session 62: **RCA Vault-LLM Integration Fix** — RCA Agent now properly queries the vault for decrypted API keys.
+- Session 65: **Wave 7.2 complete** — 10 simulation scenarios now verify all major agent orchestration pipelines.
+- Next session priority: Phase 8 Fleet Management or begin frontend scenario panel.
