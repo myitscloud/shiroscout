@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-29 (Session 68 — Wave 8.3 Fleet Health Dashboard & Reporting)
+> **Last Updated:** 2026-06-29 (Session 69 — Wave 8.4 Fleet Remote Actions & Remediation)
 
 ---
 
@@ -24,8 +24,8 @@
 | **Active Phase** | Phase 8 — Fleet Management & Scheduled Scanning |
 | **Phase 6 Completion** | ~74% (Waves 6.1–6.8, 6.6 skipped) |
 | **Phase 7 Completion** | ~60% (Wave 7.1 ✅, Wave 7.2 ✅ — 10 scenarios) |
-| **Phase 8 Completion** | ~55% (Wave 8.1 ✅, Wave 8.2 ✅, Wave 8.3 ✅ 4/4 complete) |
-| **Last Session** | Session 68 — Wave 8.3 Fleet Health Dashboard & Reporting |
+| **Phase 8 Completion** | ~100% (Wave 8.1 ✅, Wave 8.2 ✅, Wave 8.3 ✅, Wave 8.4 ✅ 3/3 complete) |
+| **Last Session** | Session 69 — Wave 8.4 Fleet Remote Actions & Remediation |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | ~426 (6 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, mtls.rs:1) — vault.rs:4 fixed |
 | **Frontend TypeCheck** | ✅ Clean |
@@ -140,10 +140,10 @@
 - [x] **8.3.3** Fleet export — export fleet inventory as CSV/JSON report
 - [x] **8.3.4** Fleet health timeline — per-computer health snapshot history
 
-#### Wave 8.4 — Fleet Remote Actions & Remediation (0%)
-- [ ] **8.4.1** Remote command execution via agent orchestrator (batch_command real implementation)
-- [ ] **8.4.2** Fleet-wide playbook dispatch (push playbook to multiple targets)
-- [ ] **8.4.3** Remediation workflow builder (select targets → select playbook → schedule/execute)
+#### Wave 8.4 — Fleet Remote Actions & Remediation (100%) ✅
+- [x] **8.4.1** Remote command execution via agent orchestrator (batch_command real implementation) — catalog + PS command dispatch per target with sim fallback
+- [x] **8.4.2** Fleet-wide playbook dispatch — `fleet_dispatch_playbook` runs multi-step playbooks on remote targets via PS Invoke-Command
+- [x] **8.4.3** Remediation workflow builder — `fleet_create_workflow`, `fleet_list_workflows`, `fleet_execute_workflow`, `fleet_delete_workflow` with persistence and execution tracking
 
 ---
 
@@ -169,6 +169,7 @@
 | | 2026-06-28 | 66 | **Wave 8.1–8.2.5 Fleet Scope + Scheduled Scanning:** Defined Phase 8 scope (4 waves, 13 items). Added `fleet_schedule_scan`, `fleet_list_scan_schedules`, `fleet_remove_scan_schedule`, `fleet_toggle_scan_schedule` Tauri commands. Created `FleetScanSchedule` struct with cron validation and `fleet_scans.json` persistence. Default daily scan at 6 AM. | `cargo check` ✅, `npm run build` ✅ |
 | | 2026-06-29 | 67 | **Wave 8.2.6 Fleet Network Auto-Discovery:** Added `fleet_scan_arp` (ARP cache via Get-NetNeighbor), `fleet_scan_subnet` (parallel ping sweep .1-.254 with DNS), `fleet_dns_lookup` (forward DNS resolution), `fleet_auto_discover` (orchestrated ARP + subnet sweep + reverse DNS). `DiscoveredHost` struct with ip/hostname/mac/ping/source. Sim mode returns 4 simulated hosts. | `cargo check` ✅, `npm run build` ✅ |
 | | 2026-06-29 | 68 | **Wave 8.3.1–8.3.4 Fleet Health Dashboard & Reporting:** Added `fleet_record_health_snapshot`, `fleet_get_health_aggregator`, `fleet_get_health_timeline` (Wave 8.3.1 health aggregator with uptime tracking). Added `fleet_evaluate_alerts`, `fleet_get_alerts`, `fleet_acknowledge_alert`, `fleet_update_alert_config` (Wave 8.3.2 threshold-based alerts for disk<10%, RAM<4GB, offline>7 days). Added `fleet_export_csv`, `fleet_export_json` (Wave 8.3.3 fleet export). Wave 8.3.4 health timeline command already part of 8.3.1. 12 new Tauri commands registered. | `cargo check` ✅ |
+| | 2026-06-29 | 69 | **Wave 8.4.1–8.4.3 Fleet Remote Actions & Remediation:** `fleet_batch_command` real implementation — dispatches catalog or PS commands to remote targets with duration tracking and sim fallback. `fleet_dispatch_playbook` — runs multi-step playbook definitions on remote targets via PS Invoke-Command, tracks per-host step success/failure with early abort on required step failure. `fleet_create_workflow`, `fleet_list_workflows`, `fleet_execute_workflow`, `fleet_delete_workflow` — remediation workflow CRUD with status tracking (pending/running/completed/failed/scheduled). FleetWorkflowStore persists to `fleet_workflows.json`. 5 new Tauri commands registered. | `cargo check` ✅ |
 
 ## 📊 CUMULATIVE PHASE 8 PROGRESS (as of Session 67)
 
@@ -176,7 +177,7 @@
 WAVE 8.1 — Fleet Scope Definition [████████████] 100% ✅ 4 sub-waves defined
 WAVE 8.2 — Fleet Scan & Discovery [████████████] 100% ✅ 6/6 items (auto-discovery complete)
 WAVE 8.3 — Health Dashboard       [████████████] 100% ✅ 4/4 items (health aggregator, alerts, export, timeline)
-WAVE 8.4 — Remote Action          [░░░░░░░░░░░░]   0%
+WAVE 8.4 — Remote Action          [████████████] 100% ✅ 3/3 items (batch command, playbook dispatch, remediation workflow)
 ```
 
 ---

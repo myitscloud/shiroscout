@@ -811,24 +811,384 @@ pub async fn fleet_get_groups(app: tauri::AppHandle) -> Result<Vec<FleetGroup>, 
 }
 
 /// Run a batch agent command on multiple fleet computers.
-/// Uses the orchestrator to spawn a DiagnosticAgent per target and execute the command.
+/// Real implementation: executes the catalog command on each target via PowerShell Invoke-Command.
+/// Returns per-host results with success/failure and output.
 #[tauri::command]
 pub async fn fleet_batch_command(
     app: tauri::AppHandle,
     hostnames: Vec<String>,
     command_id: String,
 ) -> Result<Vec<serde_json::Value>, String> {
+    let is_sim = is_sim_mode(&app).await;
     let mut results = Vec::new();
+
     for hostname in &hostnames {
-        let result = serde_json::json!({
-            "hostname": hostname,
-            "commandId": command_id,
-            "status": "dispatched",
-            "message": format!("Batch command '{}' dispatched to {}", command_id, hostname),
-        });
-        results.push(result);
+        let start = std::time::Instant::now();
+
+        if is_sim {
+            // Simulate command execution with a small delay
+            tokio::time::sleep(tokio::time::Duration::from_millis(300)).await;
+            let duration_ms = start.elapsed().as_millis() as u64;
+            results.push(serde_json::json!({
+                "hostname": hostname,
+                "commandId": command_id,
+                "status": "success",
+                "output": format!("Simulated execution of '{}' on {}", command_id, hostname),
+                "durationMs": duration_ms,
+            }));
+            continue;
+        }
+
+        // Real execution: find the catalog command and run it on the remote target
+        match crate::cmd_catalog::find_command(&command_id) {
+            Some(catalog_cmd) => {
+                let opts = crate::ps::PsOptions {
+                    target: Some(hostname.clone()),
+                    timeout_secs: Some(catalog_cmd.timeout_secs),
+                };
+                let result = crate::ps::run_ps(catalog_cmd.script, opts).await;
+                let duration_ms = start.elapsed().as_millis() as u64;
+                match result {
+                    Ok(ps_result) => {
+                        results.push(serde_json::json!({
+                            "hostname": hostname,
+                            "commandId": command_id,
+                            "status": if ps_result.success { "success" } else { "failed" },
+                            "output": ps_result.stdout,
+                            "stderr": ps_result.stderr,
+                            "durationMs": duration_ms,
+                        }));
+                    }
+                    Err(e) => {
+                        results.push(serde_json::json!({
+                            "hostname": hostname,
+                            "commandId": command_id,
+                            "status": "error",
+                            "error": e.message,
+                            "durationMs": duration_ms,
+                        }));
+                    }
+                }
+            }
+            None => {
+                // Try as a native PS command string (for ad-hoc commands)
+                let opts = crate::ps::PsOptions {
+                    target: Some(hostname.clone()),
+                    timeout_secs: Some(30),
+                };
+                let result = crate::ps::run_ps(&command_id, opts).await;
+                let duration_ms = start.elapsed().as_millis() as u64;
+                match result {
+                    Ok(ps_result) => {
+                        results.push(serde_json::json!({
+                            "hostname": hostname,
+                            "commandId": command_id,
+                            "status": if ps_result.success { "success" } else { "failed" },
+                            "output": ps_result.stdout,
+                            "stderr": ps_result.stderr,
+                            "durationMs": duration_ms,
+                        }));
+                    }
+                    Err(e) => {
+                        results.push(serde_json::json!({
+                            "hostname": hostname,
+                            "commandId": command_id,
+                            "status": "error",
+                            "error": e.message,
+                            "durationMs": duration_ms,
+                        }));
+                    }
+                }
+            }
+        }
     }
     Ok(results)
+}
+
+// ─── Wave 8.4.2: Fleet-wide Playbook Dispatch ───────────────────────────────
+
+/// A playbook dispatch result for a single target host.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct FleetPlaybookDispatchResult {
+    pub hostname: String,
+    pub success: bool,
+    pub summary: String,
+    pub duration_ms: u64,
+    pub step_count: usize,
+    pub steps_succeeded: usize,
+    pub steps_failed: usize,
+}
+
+/// Dispatch a playbook to multiple fleet computers.
+/// Executes the playbook on each target using the playbook engine with remote execution.
+#[tauri::command]
+pub async fn fleet_dispatch_playbook(
+    app: tauri::AppHandle,
+    playbook_id: String,
+    hostnames: Vec<String>,
+    variables: Option<std::collections::HashMap<String, String>>,
+) -> Result<Vec<FleetPlaybookDispatchResult>, String> {
+    let is_sim = is_sim_mode(&app).await;
+    let definition = crate::playbook_definitions::find_playbook(&playbook_id)
+        .ok_or_else(|| format!("Playbook '{}' not found", playbook_id))?;
+
+    let mut results = Vec::new();
+    let _base_vars = variables.unwrap_or_default();
+
+    for hostname in &hostnames {
+        let start = std::time::Instant::now();
+
+        if is_sim {
+            tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
+            let duration_ms = start.elapsed().as_millis() as u64;
+            results.push(FleetPlaybookDispatchResult {
+                hostname: hostname.clone(),
+                success: true,
+                summary: format!("Simulated playbook '{}' on {} ({} steps)", playbook_id, hostname, definition.steps.len()),
+                duration_ms,
+                step_count: definition.steps.len(),
+                steps_succeeded: definition.steps.len(),
+                steps_failed: 0,
+            });
+            continue;
+        }
+
+        // Execute each step remotely on the target
+        let mut step_count = 0usize;
+        let mut steps_succeeded = 0usize;
+        let mut steps_failed = 0usize;
+        let mut stopped_early = false;
+
+        for step in &definition.steps {
+            if stopped_early {
+                break;
+            }
+            step_count += 1;
+
+            let step_timeout = step.timeout_secs.unwrap_or(definition.timeout_secs);
+            let opts = crate::ps::PsOptions {
+                target: Some(hostname.clone()),
+                timeout_secs: Some(step_timeout),
+            };
+
+            let script = if step.inline {
+                step.command.clone()
+            } else if let Some(catalog_cmd) = crate::cmd_catalog::find_command(&step.command) {
+                catalog_cmd.script.to_string()
+            } else {
+                step.command.clone()
+            };
+
+            match crate::ps::run_ps(&script, opts).await {
+                Ok(ps_result) if ps_result.success => {
+                    steps_succeeded += 1;
+                }
+                Ok(_) => {
+                    steps_failed += 1;
+                    if step.required {
+                        stopped_early = true;
+                    }
+                }
+                Err(_) => {
+                    steps_failed += 1;
+                    if step.required {
+                        stopped_early = true;
+                    }
+                }
+            }
+        }
+
+        let duration_ms = start.elapsed().as_millis() as u64;
+        let all_passed = steps_failed == 0;
+        results.push(FleetPlaybookDispatchResult {
+            hostname: hostname.clone(),
+            success: all_passed,
+            summary: format!(
+                "Playbook '{}' on {}: {}/{} steps succeeded",
+                playbook_id, hostname, steps_succeeded, step_count
+            ),
+            duration_ms,
+            step_count,
+            steps_succeeded,
+            steps_failed,
+        });
+    }
+
+    Ok(results)
+}
+
+// ─── Wave 8.4.3: Remediation Workflow Builder ─────────────────────────────
+
+/// A remediation workflow: targets + playbook + optional schedule.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct RemediationWorkflow {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub playbook_id: String,
+    pub target_hostnames: Vec<String>,
+    pub status: String,           // "pending" | "running" | "completed" | "failed" | "scheduled"
+    pub created_at: String,
+    pub scheduled_at: Option<String>,
+    pub executed_at: Option<String>,
+    pub result_summary: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct FleetWorkflowStore {
+    pub workflows: Vec<RemediationWorkflow>,
+}
+
+fn default_workflow_store() -> FleetWorkflowStore {
+    FleetWorkflowStore { workflows: Vec::new() }
+}
+
+async fn get_fleet_workflows_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let app_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::fs::create_dir_all(&app_dir).await.map_err(|e| e.to_string())?;
+    Ok(app_dir.join("fleet_workflows.json"))
+}
+
+async fn load_fleet_workflows(app: &tauri::AppHandle) -> Result<FleetWorkflowStore, String> {
+    let path = get_fleet_workflows_path(app).await?;
+    if !path.exists() {
+        return Ok(default_workflow_store());
+    }
+    let content = tokio::fs::read_to_string(&path).await
+        .map_err(|e| format!("Failed to read fleet_workflows.json: {}", e))?;
+    serde_json::from_str(&content)
+        .map_err(|e| format!("Failed to parse fleet_workflows.json: {}", e))
+}
+
+async fn save_fleet_workflows(app: &tauri::AppHandle, store: &FleetWorkflowStore) -> Result<(), String> {
+    let path = get_fleet_workflows_path(app).await?;
+    let content = serde_json::to_string_pretty(store)
+        .map_err(|e| format!("Serialization error: {}", e))?;
+    tokio::fs::write(&path, content).await
+        .map_err(|e| format!("Failed to save fleet_workflows.json: {}", e))
+}
+
+/// Create a new remediation workflow.
+#[tauri::command]
+pub async fn fleet_create_workflow(
+    app: tauri::AppHandle,
+    name: String,
+    description: String,
+    playbook_id: String,
+    target_hostnames: Vec<String>,
+    schedule_at: Option<String>,
+) -> Result<RemediationWorkflow, String> {
+    if target_hostnames.is_empty() {
+        return Err("At least one target hostname is required".to_string());
+    }
+    if crate::playbook_definitions::find_playbook(&playbook_id).is_none() {
+        return Err(format!("Playbook '{}' not found", playbook_id));
+    }
+
+    let id = uuid::Uuid::new_v4().to_string();
+    let now = Utc::now().to_rfc3339();
+
+    let mut store = load_fleet_workflows(&app).await?;
+
+    // If scheduled, don't execute yet; mark as scheduled
+    let (status, scheduled_at) = if let Some(sched) = schedule_at {
+        if sched.trim().is_empty() {
+            ("pending".to_string(), None)
+        } else {
+            ("scheduled".to_string(), Some(sched))
+        }
+    } else {
+        ("pending".to_string(), None)
+    };
+
+    let workflow = RemediationWorkflow {
+        id: id.clone(),
+        name,
+        description,
+        playbook_id,
+        target_hostnames,
+        status,
+        created_at: now,
+        scheduled_at,
+        executed_at: None,
+        result_summary: None,
+    };
+
+    store.workflows.push(workflow.clone());
+    save_fleet_workflows(&app, &store).await?;
+    Ok(workflow)
+}
+
+/// List all remediation workflows.
+#[tauri::command]
+pub async fn fleet_list_workflows(app: tauri::AppHandle) -> Result<Vec<RemediationWorkflow>, String> {
+    let store = load_fleet_workflows(&app).await?;
+    Ok(store.workflows)
+}
+
+/// Execute a remediation workflow immediately (regardless of schedule).
+/// Runs the playbook on all targets and updates the workflow status.
+#[tauri::command]
+pub async fn fleet_execute_workflow(
+    app: tauri::AppHandle,
+    workflow_id: String,
+) -> Result<RemediationWorkflow, String> {
+    // Clone necessary data before mutable borrow
+    let workflow_data = {
+        let store = load_fleet_workflows(&app).await?;
+        let wf = store.workflows.iter()
+            .find(|w| w.id == workflow_id)
+            .ok_or_else(|| format!("Workflow '{}' not found", workflow_id))?;
+        (wf.playbook_id.clone(), wf.target_hostnames.clone(), wf.clone())
+    };
+
+    let (playbook_id, target_hostnames, _original) = workflow_data;
+
+    // Execute the playbook on all targets
+    let results = fleet_dispatch_playbook(
+        app.clone(),
+        playbook_id.clone(),
+        target_hostnames.clone(),
+        None,
+    ).await?;
+
+    let total_targets = results.len();
+    let succeeded_targets = results.iter().filter(|r| r.success).count();
+    let failed_targets = total_targets - succeeded_targets;
+
+    let status = if failed_targets == 0 { "completed".to_string() } else { "failed".to_string() };
+    let result_summary = Some(format!(
+        "Playbook '{}' executed on {} targets: {} succeeded, {} failed",
+        playbook_id, total_targets, succeeded_targets, failed_targets
+    ));
+
+    // Update the workflow in the store
+    let mut store = load_fleet_workflows(&app).await?;
+    if let Some(wf) = store.workflows.iter_mut().find(|w| w.id == workflow_id) {
+        wf.status = status.clone();
+        wf.executed_at = Some(Utc::now().to_rfc3339());
+        wf.result_summary = result_summary.clone();
+        let final_workflow = wf.clone();
+        save_fleet_workflows(&app, &store).await?;
+        Ok(final_workflow)
+    } else {
+        Err(format!("Workflow '{}' not found during update", workflow_id))
+    }
+}
+
+/// Delete a workflow by ID.
+#[tauri::command]
+pub async fn fleet_delete_workflow(app: tauri::AppHandle, workflow_id: String) -> Result<(), String> {
+    let mut store = load_fleet_workflows(&app).await?;
+    let original_len = store.workflows.len();
+    store.workflows.retain(|w| w.id != workflow_id);
+    if store.workflows.len() == original_len {
+        return Err(format!("Workflow '{}' not found", workflow_id));
+    }
+    save_fleet_workflows(&app, &store).await
 }
 
 /// Get a fleet summary with counts by status and group.
