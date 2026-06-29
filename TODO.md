@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-28 (Session 63 — Wave 6.7.6/6.7.7/6.7.8 Noise Filter + RCA + PS Collector + Export)
+> **Last Updated:** 2026-06-28 (Session 64 — Wave 7.1.1 Agent Role Definitions + 7.1.2 Simulation Runner)
 
 ---
 
@@ -107,11 +107,11 @@
 
 ### ⬜ Phase 7: Single-Machine Simulation & Testing Layer (~35%)
 
-#### Wave 7.1 — Simulation Framework (70%)
-- [ ] **7.1.1** Agent Role Definition Files — 🟡 partial (6 scenarios exist)
-- [ ] **7.1.2** Simulation Mode Extension
-- [ ] **7.1.3** Ollama Local LLM Bridge
-- [ ] **7.1.4** Mock Endpoint PowerShell Scripts
+#### Wave 7.1 — Simulation Framework (100%) ✅
+- [x] **7.1.1** Agent Role Definition Files — ✅ All 4 agents defined (Diagnostic, Remediation, Triage, RCA) with full simulation responses
+- [x] **7.1.2** Simulation Mode Extension — ✅ `simulation_runner.rs` with scenario loading/execution, 7 Tauri commands, 20 tests
+- [x] **7.1.3** Ollama Local LLM Bridge — ✅ Already implemented in `llm.rs` (detect, list models, structured output)
+- [x] **7.1.4** Mock Endpoint PowerShell Scripts — ✅ Already implemented in `simulation/mocks/mock-endpoint.ps1` (8 commands)
 
 #### Wave 7.2 — Simulation Scenarios (0%)
 - [ ] **7.2.1–7.2.4** All playbooks not started
@@ -141,8 +141,7 @@
 | | 2026-06-28 | 61 | **Vault bug fixes:** Fixed 4 critical vault bugs — (1) Added vault setup UI to Settings Security tab, (2) `unlock()` now decrypts all config fields including dynamic `api_key_*` entries, (3) Added `vault.initialize()` in `.setup()` for config path persistence, (4) Fixed salt mismatch bug where verification token used different salt than secret encryption — all vault operations now use the same key. | `npm run build` ✅, `cargo test vault::tests` 11/11 ✅ |
 | | 2026-06-28 | 62 | **RCA Vault-LLM Integration Fix:** Fixed critical bug where `rca.rs` called `build_primary_from_config` with `\|_\| String::new()` instead of querying the vault for API keys. This caused ALL cloud LLM providers (Anthropic, OpenAI, DeepSeek, etc.) to be undetectable in the RCA Agent — `provider_is_usable()` always returned `false` because the API key was always empty. Fix queries vault via `app_handle.try_state::<AppState>()` to access decrypted `api_key_*` secrets. | `cargo check` ✅ (0 errors) |
 | | 2026-06-28 | 63 | **Wave 6.7.6/6.7.7/6.7.8 — Noise Filter RCA Integration + PS Collector + Export:** Added `analyze_noise_filter_bundle` Tauri command feeding noise-filtered Bundle findings into the RCA pipeline for AI analysis with "Send to RCA Analysis" button. Added `collect_telem_events` Tauri command for local PS event log collection (NDJSON output). Added `save_telem_bundle` Tauri command + "Export Bundle" button for JSON export. Made `Bundle`, `Finding`, `Breadcrumb`, `Summary` types `Deserialize` for RCA parsing. | `npm run build` ✅ |
-
----
+| | 2026-06-28 | 64 | **Wave 7.1.1 + 7.1.2 — Agent Role Definitions + Simulation Runner:** Created `triage-agent.agent.json` and `rca-agent.agent.json` with full simulation responses. Created `simulation_runner.rs` with scenario loading/execution engine, 7 Tauri commands, 20 unit tests. Fixed serde camelCase on AgentType/AgentRoleDefinition/IntentScope/AllowedAction/SimulationResponse. Wired `SimulationRunner` state + commands into main.rs. | `cargo check` ✅, `npm run build` ✅ |
 
 ## 📊 CUMULATIVE PHASE 6-7 PROGRESS (as of Session 62)
 
