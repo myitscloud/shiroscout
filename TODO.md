@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-28 (Session 66 — Wave 8.1 + 8.2.5 Fleet Scheduled Scanning)
+> **Last Updated:** 2026-06-29 (Session 67 — Wave 8.2.6 Fleet Network Auto-Discovery)
 
 ---
 
@@ -24,8 +24,8 @@
 | **Active Phase** | Phase 8 — Fleet Management & Scheduled Scanning |
 | **Phase 6 Completion** | ~74% (Waves 6.1–6.8, 6.6 skipped) |
 | **Phase 7 Completion** | ~60% (Wave 7.1 ✅, Wave 7.2 ✅ — 10 scenarios) |
-| **Phase 8 Completion** | ~35% (Wave 8.1 ✅, Wave 8.2 5/6 complete) |
-| **Last Session** | Session 66 — Wave 8.1 Scope Definition + 8.2.5 Fleet Scheduled Scanning |
+| **Phase 8 Completion** | ~40% (Wave 8.1 ✅, Wave 8.2 6/6 complete) |
+| **Last Session** | Session 67 — Wave 8.2.6 Fleet Network Auto-Discovery |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | ~426 (6 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, mtls.rs:1) — vault.rs:4 fixed |
 | **Frontend TypeCheck** | ✅ Clean |
@@ -167,8 +167,9 @@
 | | 2026-06-28 | 64 | **Wave 7.1.1–7.1.2 Agent Role Definitions + Simulation Runner** | `cargo check` ✅, `npm run build` ✅ |
 | | 2026-06-28 | 65 | **Wave 7.2.1–7.2.4 Simulation Scenarios (4 new):** Extended DiagnosticAgent with ETW/WMI/crash/Sysinternals/telemetry/noise-filter responses. Extended RemediationAgent with transactional commands. Extended RCAAgent with noise filter analysis. Created 4 scenarios (11+12+9+12 steps). Fixed ScenarioStep camelCase deserialization bug. Fixed list_available_scenarios suffix stripping. Updated 6 existing scenarios to use correct agent paths. | `cargo test simulation_runner::tests` ✅ (24/24) |
 | | 2026-06-28 | 66 | **Wave 8.1–8.2.5 Fleet Scope + Scheduled Scanning:** Defined Phase 8 scope (4 waves, 13 items). Added `fleet_schedule_scan`, `fleet_list_scan_schedules`, `fleet_remove_scan_schedule`, `fleet_toggle_scan_schedule` Tauri commands. Created `FleetScanSchedule` struct with cron validation and `fleet_scans.json` persistence. Default daily scan at 6 AM. | `cargo check` ✅, `npm run build` ✅ |
+| | 2026-06-29 | 67 | **Wave 8.2.6 Fleet Network Auto-Discovery:** Added `fleet_scan_arp` (ARP cache via Get-NetNeighbor), `fleet_scan_subnet` (parallel ping sweep .1-.254 with DNS), `fleet_dns_lookup` (forward DNS resolution), `fleet_auto_discover` (orchestrated ARP + subnet sweep + reverse DNS). `DiscoveredHost` struct with ip/hostname/mac/ping/source. Sim mode returns 4 simulated hosts. | `cargo check` ✅, `npm run build` ✅ |
 
-## 📊 CUMULATIVE PHASE 8 PROGRESS (as of Session 66)
+## 📊 CUMULATIVE PHASE 8 PROGRESS (as of Session 67)
 
 ```
 WAVE 8.1 — Fleet Scope Definition [████████████] 100% ✅ 4 sub-waves defined
