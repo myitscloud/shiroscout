@@ -35,6 +35,42 @@
         "description": "Reboot the target system",
         "requiresGate": true,
         "minPermission": "Destructive"
+      },
+      {
+        "commandId": "begin_transaction",
+        "description": "Begin a transactional safety scope",
+        "requiresGate": true,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "execute_atomic",
+        "description": "Execute a command inside an active transaction with rollback support",
+        "requiresGate": true,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "commit_transaction",
+        "description": "Commit an active transaction",
+        "requiresGate": true,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "rollback_transaction",
+        "description": "Roll back an active transaction",
+        "requiresGate": false,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "create_restore_point",
+        "description": "Create a system restore point before making changes",
+        "requiresGate": true,
+        "minPermission": "Destructive"
+      },
+      {
+        "commandId": "dry_run",
+        "description": "Preview changes without executing them",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
       }
     ]
   },
@@ -63,6 +99,36 @@
       "success": true,
       "output": "{\"status\":\"reboot_initiated\",\"message\":\"System reboot has been initiated. All unsaved work will be lost.\",\"countdownSeconds\":30}",
       "delayMs": 500
+    },
+    "begin_transaction": {
+      "success": true,
+      "output": "{\"transactionId\":\"txn-a1b2c3d4\",\"scope\":\"registry\",\"status\":\"active\",\"timestamp\":\"2026-06-28T10:00:00Z\"}",
+      "delayMs": 50
+    },
+    "execute_atomic": {
+      "success": true,
+      "output": "{\"transactionId\":\"txn-a1b2c3d4\",\"command\":\"restart_service\",\"params\":{\"name\":\"Spooler\"},\"phase\":\"executed\",\"status\":\"pending_commit\",\"undoAction\":\"start_service\",\"undoParams\":{\"name\":\"Spooler\"},\"dryRun\":false}",
+      "delayMs": 200
+    },
+    "commit_transaction": {
+      "success": true,
+      "output": "{\"transactionId\":\"txn-a1b2c3d4\",\"status\":\"committed\",\"changesApplied\":2,\"changesRolledBack\":0,\"timestamp\":\"2026-06-28T10:00:05Z\"}",
+      "delayMs": 100
+    },
+    "rollback_transaction": {
+      "success": true,
+      "output": "{\"transactionId\":\"txn-a1b2c3d4\",\"status\":\"rolled_back\",\"changesApplied\":0,\"changesRolledBack\":2,\"undoActions\":[\"start_service Spooler\",\"set_service_start_type Spooler Automatic\"],\"timestamp\":\"2026-06-28T10:00:10Z\"}",
+      "delayMs": 150
+    },
+    "create_restore_point": {
+      "success": true,
+      "output": "{\"restorePointId\":\"rp-7f8g9h0j\",\"description\":\"Before Spooler service maintenance\",\"creationTime\":\"2026-06-28T10:00:00Z\",\"restorePointType\":\"MODIFY_SETTINGS\",\"sequenceNumber\":142}",
+      "delayMs": 2000
+    },
+    "dry_run": {
+      "success": true,
+      "output": "{\"dryRunId\":\"dr-1a2b3c4d\",\"intendedChanges\":[{\"action\":\"restart_service\",\"target\":\"Spooler\",\"effect\":\"Service will be stopped for ~5 seconds then restarted\",\"risk\":\"Low\",\"rollbackAvailable\":true},{\"action\":\"flush_dns\",\"target\":\"Dnscache\",\"effect\":\"DNS cache will be cleared\",\"risk\":\"None\",\"rollbackAvailable\":false}],\"estimatedDuration\":\"30 seconds\",\"overallRisk\":\"Low\"}",
+      "delayMs": 100
     }
   }
 }

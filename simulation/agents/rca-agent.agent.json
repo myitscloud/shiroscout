@@ -29,10 +29,32 @@
         "description": "Suggest remediation steps based on analysis",
         "requiresGate": false,
         "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "analyze_noise_filter_bundle",
+        "description": "Analyze a noise-filtered telemetry bundle for root cause",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "generate_noise_filter_report",
+        "description": "Generate structured report from noise-filtered bundle analysis",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
       }
     ]
   },
   "simulationResponses": {
+    "analyze_noise_filter_bundle": {
+      "success": true,
+      "output": "{\"analysisId\":\"nf-rca-b1c2d3e4\",\"bundleSummary\":\"Noise filter reduced 156 raw events to 23 folded signatures (85.3% reduction). Three unique signatures identified: DNS timeout (x12), unclean shutdown (x2), service crash (x1).\",\"rootCause\":\"Primary: Persistent DNS resolution failures for dc01.shiroscout.com (12 occurrences over 22 hours). Secondary: Two unclean shutdowns correlate with DNS timeout events suggesting system instability during network outages.\",\"severity\":\"Warning\",\"confidence\":0.85,\"temporalAnalysis\":\"DNS timeouts began at 2026-06-27T10:29Z and recurred every ~90 minutes, suggesting periodic network scanning or DHCP lease renewal failures.\",\"recommendedActions\":[{\"command\":\"flush_dns\",\"description\":\"Flush DNS resolver cache\",\"riskLevel\":\"None\",\"order\":1},{\"command\":\"restart_service\",\"params\":{\"name\":\"Spooler\"},\"description\":\"Restart Print Spooler service\",\"riskLevel\":\"Low\",\"order\":2},{\"command\":\"gpupdate\",\"description\":\"Force Group Policy update\",\"riskLevel\":\"None\",\"order\":3}]}",
+      "delayMs": 2500
+    },
+    "generate_noise_filter_report": {
+      "success": true,
+      "output": "{\"reportId\":\"nf-rpt-5g6h7i8j\",\"format\":\"markdown\",\"content\":\"# Noise Filter RCA Report\\n\\n## Summary\\nNoise filter analysis of 156 events over 24-hour period identified 3 root cause signatures.\\n\\n## Key Signatures\\n- **dns_timeout (x12):** DNS resolution for dc01.shiroscout.com failed repeatedly\\n- **unclean_shutdown (x2):** System rebooted without clean shutdown\\n- **service_crash (x1):** Print Spooler terminated unexpectedly\\n\\n## Noise Reduction\\n- Raw events collected: 156\\n- Folded signatures: 23\\n- Reduction: 85.3%\\n\\n## Root Cause\\nPrimary cause: Persistent DNS resolution failures. Secondary: Network instability caused unclean shutdowns and service crashes.\\n\\n## Recommended Actions\\n1. Flush DNS cache (immediate, no risk)\\n2. Restart Print Spooler (low risk)\\n3. Force Group Policy update (no risk)\\n4. Investigate network connectivity to dc01.shiroscout.com\\n\",\"generatedAt\":\"2026-06-28T00:00:00Z\"}",
+      "delayMs": 1500
+    },
     "analyze_findings": {
       "success": true,
       "output": "{\"analysisId\":\"rca-a1b2c3d4\",\"findingsSummary\":\"Detected DNS resolution timeout for domain controller dc01.shiroscout.com, unexpected termination of Print Spooler, and unclean system shutdown. Root cause likely network connectivity issue or resource exhaustion preceding the unexpected shutdown.\",\"severity\":\"Warning\",\"confidence\":0.78,\"recommendedActions\":[{\"command\":\"flush_dns\",\"description\":\"Flush DNS resolver cache\",\"riskLevel\":\"None\"},{\"command\":\"restart_service\",\"params\":{\"name\":\"Spooler\"},\"description\":\"Restart Print Spooler service\",\"riskLevel\":\"Low\"},{\"command\":\"check_dns_connectivity\",\"description\":\"Verify DNS resolution for domain controllers\",\"riskLevel\":\"None\"}]}",

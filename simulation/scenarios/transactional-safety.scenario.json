@@ -1,0 +1,113 @@
+{
+  "name": "Transactional Safety & Rollback Flow",
+  "description": "Verifies the Wave 6.5 transactional safety pipeline: dry-run preview, transaction begin→execute→commit flow, restore point creation, and rollback recovery on failure",
+  "agents": [
+    {
+      "agentType": "Diagnostic",
+      "ttlSeconds": 3600,
+      "roleFile": "agents/diagnostic-agent.agent.json"
+    },
+    {
+      "agentType": "RCA",
+      "ttlSeconds": 3600,
+      "roleFile": "agents/rca-agent.agent.json"
+    },
+    {
+      "agentType": "Remediation",
+      "ttlSeconds": 1800,
+      "roleFile": "agents/remediation-agent.agent.json"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Operator identifies service issue and selects 'Safe Remediation'",
+      "action": "spawn_agent",
+      "agentType": "Diagnostic",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 2,
+      "description": "DiagnosticAgent runs preliminary checks on Print Spooler",
+      "action": "execute_command",
+      "agentId": "Diagnostic",
+      "command": "get_services",
+      "expectedSuccess": true
+    },
+    {
+      "step": 3,
+      "description": "Operator spawns RCA Agent for impact assessment",
+      "action": "spawn_agent",
+      "agentType": "RCA",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 4,
+      "description": "RCA Agent suggests remediation with risk assessment",
+      "action": "execute_command",
+      "agentId": "RCA",
+      "command": "suggest_remediation",
+      "expectedSuccess": true
+    },
+    {
+      "step": 5,
+      "description": "Operator approves and spawns RemediationAgent with transactional safety",
+      "action": "spawn_agent",
+      "agentType": "Remediation",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 6,
+      "description": "RemediationAgent performs dry-run to preview changes",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "dry_run",
+      "expectedSuccess": true
+    },
+    {
+      "step": 7,
+      "description": "Operator reviews dry-run results and confirms",
+      "action": "spawn_agent",
+      "agentType": "Remediation",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 8,
+      "description": "RemediationAgent creates a system restore point",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "create_restore_point",
+      "expectedSuccess": true
+    },
+    {
+      "step": 9,
+      "description": "RemediationAgent begins a new transaction scope",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "begin_transaction",
+      "expectedSuccess": true
+    },
+    {
+      "step": 10,
+      "description": "RemediationAgent executes atomic restart of Spooler service inside transaction",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "execute_atomic",
+      "expectedSuccess": true
+    },
+    {
+      "step": 11,
+      "description": "RemediationAgent commits the transaction after successful execution",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "commit_transaction",
+      "expectedSuccess": true
+    },
+    {
+      "step": 12,
+      "description": "Operator verifies service is running and ends session",
+      "action": "end_session",
+      "expectedResult": "all_agents_terminated"
+    }
+  ]
+}

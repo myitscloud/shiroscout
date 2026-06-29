@@ -1,0 +1,90 @@
+{
+  "name": "Noise Filter Telemetry Pipeline Flow",
+  "description": "Verifies the Wave 6.7 noise filtering pipeline: telemetry collection, noise filter reduction, bundle export, and RCA analysis of noise-filtered bundles",
+  "agents": [
+    {
+      "agentType": "Diagnostic",
+      "ttlSeconds": 3600,
+      "roleFile": "agents/diagnostic-agent.agent.json"
+    },
+    {
+      "agentType": "RCA",
+      "ttlSeconds": 3600,
+      "roleFile": "agents/rca-agent.agent.json"
+    },
+    {
+      "agentType": "Remediation",
+      "ttlSeconds": 1800,
+      "roleFile": "agents/remediation-agent.agent.json"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Operator selects 'Noise Filter Pipeline' from Telemetry panel",
+      "action": "spawn_agent",
+      "agentType": "Diagnostic",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 2,
+      "description": "DiagnosticAgent collects raw telemetry events via Get-WinEvent",
+      "action": "execute_command",
+      "agentId": "Diagnostic",
+      "command": "collect_telemetry",
+      "expectedSuccess": true
+    },
+    {
+      "step": 3,
+      "description": "DiagnosticAgent creates a noise-filtered baseline signature",
+      "action": "execute_command",
+      "agentId": "Diagnostic",
+      "command": "run_noise_filter",
+      "expectedSuccess": true
+    },
+    {
+      "step": 4,
+      "description": "Operator reviews noise reduction stats (85.3% reduction) and exports bundle",
+      "action": "spawn_agent",
+      "agentType": "RCA",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 5,
+      "description": "RCA Agent analyzes the noise-filtered bundle for root cause",
+      "action": "execute_command",
+      "agentId": "RCA",
+      "command": "analyze_noise_filter_bundle",
+      "expectedSuccess": true
+    },
+    {
+      "step": 6,
+      "description": "RCA Agent generates structured report from noise-filtered analysis",
+      "action": "execute_command",
+      "agentId": "RCA",
+      "command": "generate_noise_filter_report",
+      "expectedSuccess": true
+    },
+    {
+      "step": 7,
+      "description": "Operator approves RCA findings and spawns RemediationAgent",
+      "action": "spawn_agent",
+      "agentType": "Remediation",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 8,
+      "description": "RemediationAgent applies targeted fixes based on noise-filtered RCA",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "flush_dns",
+      "expectedSuccess": true
+    },
+    {
+      "step": 9,
+      "description": "Session ends, noise filter baseline archived for future comparison",
+      "action": "end_session",
+      "expectedResult": "all_agents_terminated"
+    }
+  ]
+}

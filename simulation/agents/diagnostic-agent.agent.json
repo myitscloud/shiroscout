@@ -41,10 +41,76 @@
         "description": "List network adapters",
         "requiresGate": false,
         "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "get_etw_traces",
+        "description": "Collect ETW trace events from system providers",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "get_wmi_data",
+        "description": "Query WMI for system data",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "analyze_crash_dumps",
+        "description": "Analyze crash dump files for root cause",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "run_sysinternals",
+        "description": "Run Sysinternals tools (Autorunsc, ProcDump, Sigcheck)",
+        "requiresGate": false,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "collect_telemetry",
+        "description": "Collect telemetry events via PowerShell Get-WinEvent",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "run_noise_filter",
+        "description": "Run noise filter on telemetry bundle",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
       }
     ]
   },
   "simulationResponses": {
+    "get_etw_traces": {
+      "success": true,
+      "output": "{\"providerCount\":5,\"events\":[{\"timeCreated\":\"2026-06-28T08:15:00Z\",\"id\":1,\"provider\":\"Microsoft-Windows-Kernel-Process\",\"message\":\"Process Create: smss.exe PID 512\"},{\"timeCreated\":\"2026-06-28T08:16:00Z\",\"id\":2,\"provider\":\"Microsoft-Windows-TCPIP\",\"message\":\"Network interface Ethernet0: IP address 192.168.1.100\"},{\"timeCreated\":\"2026-06-28T08:17:00Z\",\"id\":3,\"provider\":\"Microsoft-Windows-DNS-ClientEvents\",\"message\":\"DNS query for dc01.shiroscout.com timed out (10.0.0.10)\"},{\"timeCreated\":\"2026-06-28T08:18:00Z\",\"id\":4,\"provider\":\"Microsoft-Windows-DotNETRuntime\",\"message\":\"GC: Gen 2 collection completed, heap size 1.2 GB\"},{\"timeCreated\":\"2026-06-28T08:20:00Z\",\"id\":5,\"provider\":\"Microsoft-Windows-Kernel-File\",\"message\":\"File Create: C:\\Windows\\Temp\\tmpE7F6.tmp\"}],\"mergedBufferSizeKB\":64,\"totalEventsCollected\":47}",
+      "delayMs": 300
+    },
+    "get_wmi_data": {
+      "success": true,
+      "output": "{\"wmiQueries\":[{\"namespace\":\"ROOT\\CIMV2\",\"class\":\"Win32_LogicalDisk\",\"result\":[{\"DeviceID\":\"C:\",\"Size\":511473107968,\"FreeSpace\":251658240000}],\"durationMs\":45},{\"namespace\":\"ROOT\\Microsoft\\Windows\\Storage\",\"class\":\"MSFT_PhysicalDisk\",\"result\":[{\"FriendlyName\":\"NVMe SSD 512GB\",\"MediaType\":3,\"HealthStatus\":2}],\"durationMs\":32},{\"namespace\":\"ROOT\\Microsoft\\Windows\\Defender\",\"class\":\"MSFT_MpComputerStatus\",\"result\":[{\"AMServiceEnabled\":true,\"AntispywareEnabled\":true,\"RealTimeProtectionEnabled\":true,\"NISEnabled\":true}],\"durationMs\":28},{\"namespace\":\"ROOT\\CIMV2\",\"class\":\"Win32_ReliabilityRecords\",\"result\":[{\"RecordNumber\":1,\"Message\":\"The system has rebooted without cleanly shutting down first.\",\"TimeGenerated\":\"2026-06-27T10:30:00Z\"}],\"durationMs\":55}],\"totalDurationMs\":160,\"queryCount\":4}",
+      "delayMs": 200
+    },
+    "analyze_crash_dumps": {
+      "success": true,
+      "output": "{\"dumpsFound\":2,\"dumps\":[{\"file\":\"C:\\Windows\\Minidump\\062726-12345-01.dmp\",\"sizeKB\":284,\"crashTime\":\"2026-06-27T10:30:00Z\",\"bugCheckCode\":\"0x0000003B\",\"bugCheckDescription\":\"SYSTEM_SERVICE_EXCEPTION\",\"analysis\":\"Caused by ntoskrnl.exe+3f7a20 — likely memory corruption or driver fault\"},{\"file\":\"C:\\Windows\\Minidump\\062726-12346-02.dmp\",\"sizeKB\":312,\"crashTime\":\"2026-06-26T14:22:00Z\",\"bugCheckCode\":\"0x000000D1\",\"bugCheckDescription\":\"DRIVER_IRQL_NOT_LESS_OR_EQUAL\",\"analysis\":\"Caused by e1d.sys+1a2b3c — Intel Ethernet driver fault\"}],\"summary\":\"Two crashes detected. Primary: SYSTEM_SERVICE_EXCEPTION (likely memory). Secondary: DRIVER_IRQL (Ethernet driver).\"}",
+      "delayMs": 500
+    },
+    "run_sysinternals": {
+      "success": true,
+      "output": "{\"tools\":[{\"tool\":\"Autorunsc\",\"status\":\"completed\",\"entriesFound\":12,\"suspiciousEntries\":[{\"entry\":\"VMwareTray\",\"imagePath\":\"C:\\Program Files\\VMware\\VMware Tools\\VMwareTray.exe\",\"publisher\":\"VMware, Inc.\",\"signed\":true,\"startType\":\"HKLM\\Run\"},{\"entry\":\"JavaUpdateSched\",\"imagePath\":\"C:\\Program Files\\Common Files\\Java\\Java Update\\jusched.exe\",\"publisher\":\"Oracle Corporation\",\"signed\":true,\"vtDetection\":0}]},{\"tool\":\"ProcDump\",\"status\":\"completed\",\"dumpFilesCreated\":1,\"targetProcess\":\"svchost.exe\",\"dumpPath\":\"C:\\SysinternalsDumps\\svchost_2406.dmp\"},{\"tool\":\"Sigcheck\",\"status\":\"completed\",\"filesChecked\":28,\"unsigned\":2,\"unverified\":1,\"suspicious\":0}],\"totalDurationMs\":3200}",
+      "delayMs": 500
+    },
+    "collect_telemetry": {
+      "success": true,
+      "output": "{\"source\":\"Get-WinEvent\",\"totalEvents\":156,\"durationMs\":1200,\"providers\":[\"System\",\"Application\",\"Security\",\"Microsoft-Windows-Sysmon/Operational\"],\"timeRange\":{\"start\":\"2026-06-27T08:00:00Z\",\"end\":\"2026-06-28T08:00:00Z\"},\"ndjsonPreview\":\"{\\\"EventId\\\":41,\\\"Level\\\":1,\\\"Provider\\\":\\\"Microsoft-Windows-Kernel-Boot\\\"}\\n{\\\"EventId\\\":1001,\\\"Level\\\":2,\\\"Provider\\\":\\\"Microsoft-Windows-DNS-Client\\\"}\\n{\\\"EventId\\\":7031,\\\"Level\\\":2,\\\"Provider\\\":\\\"Service Control Manager\\\"}\"}",
+      "delayMs": 300
+    },
+    "run_noise_filter": {
+      "success": true,
+      "output": "{\"inputEventCount\":156,\"outputEventCount\":23,\"noiseReductionPct\":85.3,\"foldedEvents\":[{\"signature\":\"dns_timeout::1001\",\"count\":12,\"firstSeen\":\"2026-06-27T10:29:00Z\",\"lastSeen\":\"2026-06-28T07:55:00Z\"},{\"signature\":\"unclean_shutdown::41\",\"count\":2,\"firstSeen\":\"2026-06-27T10:30:00Z\",\"lastSeen\":\"2026-06-26T14:22:00Z\"},{\"signature\":\"service_crash::7031\",\"count\":1,\"firstSeen\":\"2026-06-27T09:15:00Z\",\"lastSeen\":\"2026-06-27T09:15:00Z\"}],\"baselineComparison\":\"3 new signatures vs baseline, 2 known signatures suppressed\",\"budgetUsed\":23}",
+      "delayMs": 400
+    },
     "get_system_info": {
       "success": true,
       "output": "{\"osName\":\"Windows 11 Pro\",\"osVersion\":\"10.0.22631\",\"manufacturer\":\"Dell Inc.\",\"model\":\"Latitude 5540\",\"totalRamGB\":32,\"cpuName\":\"Intel Core i7-1365U\",\"cpuCores\":10,\"biosVersion\":\"1.14.0\",\"serialNumber\":\"ABC123XYZ\"}",

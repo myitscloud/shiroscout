@@ -3,15 +3,50 @@
   "description": "Spawn a TriageAgent to scan a remote target for recent errors, then escalate to RCA for analysis.",
   "agents": [
     {
-      "name": "TriageAgent",
-      "type": "Triage",
-      "ttl": 1800
+      "agentType": "Triage",
+      "ttlSeconds": 1800,
+      "roleFile": "agents/triage-agent.agent.json"
+    },
+    {
+      "agentType": "Diagnostic",
+      "ttlSeconds": 3600,
+      "roleFile": "agents/diagnostic-agent.agent.json"
+    },
+    {
+      "agentType": "RCA",
+      "ttlSeconds": 3600,
+      "roleFile": "agents/rca-agent.agent.json"
     }
   ],
   "steps": [
-    { "action": "spawn", "agent": "TriageAgent" },
-    { "action": "execute", "agent": "TriageAgent", "command": "quick_scan", "args": { "hours_back": "24" }, "expected": "success" },
-    { "action": "execute", "agent": "TriageAgent", "command": "deep_scan", "args": { "hours_back": "72" }, "expected": "success" },
-    { "action": "terminate", "agent": "TriageAgent" }
+    {
+      "step": 1,
+      "description": "Operator initiates remote triage session from Command Palette",
+      "action": "spawn_agent",
+      "agentType": "Triage",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 2,
+      "description": "TriageAgent performs quick scan on remote target for last 24 hours",
+      "action": "execute_command",
+      "agentId": "Triage",
+      "command": "quick_scan",
+      "expectedSuccess": true
+    },
+    {
+      "step": 3,
+      "description": "TriageAgent performs deep scan across 72-hour window",
+      "action": "execute_command",
+      "agentId": "Triage",
+      "command": "deep_scan",
+      "expectedSuccess": true
+    },
+    {
+      "step": 4,
+      "description": "Session ends, all agents terminated",
+      "action": "end_session",
+      "expectedResult": "all_agents_terminated"
+    }
   ]
 }

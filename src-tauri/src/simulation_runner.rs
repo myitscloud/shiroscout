@@ -27,6 +27,7 @@ pub struct ScenarioAgentRef {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ScenarioStep {
     pub step: u32,
     pub description: String,
@@ -180,7 +181,9 @@ impl SimulationRunner {
                 let path = entry.path();
                 if path.extension().and_then(|s| s.to_str()) == Some("json") {
                     if let Some(name) = path.file_stem().and_then(|s| s.to_str()) {
-                        scenarios.push(name.to_string());
+                        // Strip the .scenario suffix from files named like "xxx.scenario.json"
+                        let cleaned = name.strip_suffix(".scenario").unwrap_or(name).to_string();
+                        scenarios.push(cleaned);
                     }
                 }
             }
@@ -230,11 +233,25 @@ impl SimulationRunner {
         // Ensure agent roles referenced by the scenario are loaded
         for agent_ref in &scenario.agents {
             if let Some(role_file) = &agent_ref.role_file {
-                // Resolve relative path from scenarios dir
-                let resolved = Path::new(&base_path)
-                    .parent()
-                    .map(|p| p.join(role_file))
-                    .unwrap_or_else(|| Path::new(role_file).to_path_buf());
+                // Resolve relative to the simulation/ directory (parent of scenarios/ and agents/)
+                let resolved = if let Some(scenarios_parent) = Path::new(&base_path).parent() {
+                    let joined = scenarios_parent.join(role_file);
+                    // Normalize path (strip .. components)
+                    let mut normalized = std::path::PathBuf::new();
+                    for component in joined.components() {
+                        match component {
+                            std::path::Component::ParentDir => {
+                                normalized.pop();
+                            }
+                            other => {
+                                normalized.push(other);
+                            }
+                        }
+                    }
+                    normalized
+                } else {
+                    Path::new(role_file).to_path_buf()
+                };
 
                 let path_str = resolved.to_string_lossy().to_string();
                 if let Err(e) = self.load_agent_role(&path_str) {
@@ -650,8 +667,9 @@ mod tests {
     fn test_run_scenario_playbook_maintenance() {
         let runner = test_runner();
         let report = runner.run_scenario("playbook-maintenance");
-        assert_eq!(report.total_steps, 5);
-        assert_eq!(report.completed_steps, 5);
+        // playbook-maintenance now has 6 steps (added verification step)
+        assert_eq!(report.total_steps, 6);
+        assert_eq!(report.completed_steps, 6);
         assert_eq!(report.failed_steps, 0);
     }
 
@@ -705,6 +723,46 @@ mod tests {
     }
 
     #[test]
+    fn test_run_scenario_diagnostics_expansion() {
+        let runner = test_runner();
+        let report = runner.run_scenario("diagnostics-expansion");
+        assert_eq!(report.total_steps, 11);
+        assert_eq!(report.completed_steps, 11);
+        assert_eq!(report.failed_steps, 0);
+        assert_eq!(report.status, ScenarioStatus::Completed);
+    }
+
+    #[test]
+    fn test_run_scenario_transactional_safety() {
+        let runner = test_runner();
+        let report = runner.run_scenario("transactional-safety");
+        assert_eq!(report.total_steps, 12);
+        assert_eq!(report.completed_steps, 12);
+        assert_eq!(report.failed_steps, 0);
+        assert_eq!(report.status, ScenarioStatus::Completed);
+    }
+
+    #[test]
+    fn test_run_scenario_noise_filter_pipeline() {
+        let runner = test_runner();
+        let report = runner.run_scenario("noise-filter-pipeline");
+        assert_eq!(report.total_steps, 9);
+        assert_eq!(report.completed_steps, 9);
+        assert_eq!(report.failed_steps, 0);
+        assert_eq!(report.status, ScenarioStatus::Completed);
+    }
+
+    #[test]
+    fn test_run_scenario_agent_orchestration_lifecycle() {
+        let runner = test_runner();
+        let report = runner.run_scenario("agent-orchestration-lifecycle");
+        assert_eq!(report.total_steps, 12);
+        assert_eq!(report.completed_steps, 12);
+        assert_eq!(report.failed_steps, 0);
+        assert_eq!(report.status, ScenarioStatus::Completed);
+    }
+
+    #[test]
     fn test_all_scenarios_loaded_correctly() {
         let manifest_dir = env!("CARGO_MANIFEST_DIR");
         let workspace_root = std::path::Path::new(manifest_dir).parent().unwrap();
@@ -714,11 +772,15 @@ mod tests {
         let scenarios = runner.list_available_scenarios();
         let expected = vec![
             "ad-diagnostic",
+            "agent-orchestration-lifecycle",
             "basic-diagnostic",
+            "diagnostics-expansion",
             "network-diagnostic",
+            "noise-filter-pipeline",
             "playbook-maintenance",
             "remote-triage",
             "sccm-diagnostic",
+            "transactional-safety",
         ];
 
         for s in expected {

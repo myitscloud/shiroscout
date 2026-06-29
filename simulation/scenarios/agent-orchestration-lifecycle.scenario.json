@@ -1,0 +1,122 @@
+{
+  "name": "Agent Orchestration Multi-Session Lifecycle",
+  "description": "Verifies the full Wave 6.1–6.3 agent orchestration lifecycle: Triage spin-up, deep scan, HITL gate approval, broker-mediated remote execution, session recording, and credential teardown",
+  "agents": [
+    {
+      "agentType": "Triage",
+      "ttlSeconds": 1800,
+      "roleFile": "agents/triage-agent.agent.json"
+    },
+    {
+      "agentType": "Diagnostic",
+      "ttlSeconds": 3600,
+      "roleFile": "agents/diagnostic-agent.agent.json"
+    },
+    {
+      "agentType": "RCA",
+      "ttlSeconds": 3600,
+      "roleFile": "agents/rca-agent.agent.json"
+    },
+    {
+      "agentType": "Remediation",
+      "ttlSeconds": 1800,
+      "roleFile": "agents/remediation-agent.agent.json"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Operator initiates triage session from Command Palette",
+      "action": "spawn_agent",
+      "agentType": "Triage",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 2,
+      "description": "TriageAgent performs quick scan for last 24 hours of errors",
+      "action": "execute_command",
+      "agentId": "Triage",
+      "command": "quick_scan",
+      "expectedSuccess": true
+    },
+    {
+      "step": 3,
+      "description": "TriageAgent escalates to deep scan after finding critical events",
+      "action": "execute_command",
+      "agentId": "Triage",
+      "command": "deep_scan",
+      "expectedSuccess": true
+    },
+    {
+      "step": 4,
+      "description": "Operator spawns DiagnosticAgent for deeper investigation",
+      "action": "spawn_agent",
+      "agentType": "Diagnostic",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 5,
+      "description": "DiagnosticAgent collects ETW traces via native Windows tracing",
+      "action": "execute_command",
+      "agentId": "Diagnostic",
+      "command": "get_etw_traces",
+      "expectedSuccess": true
+    },
+    {
+      "step": 6,
+      "description": "DiagnosticAgent queries WMI for system health data",
+      "action": "execute_command",
+      "agentId": "Diagnostic",
+      "command": "get_wmi_data",
+      "expectedSuccess": true
+    },
+    {
+      "step": 7,
+      "description": "All findings forwarded to RCA Agent for LLM analysis",
+      "action": "spawn_agent",
+      "agentType": "RCA",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 8,
+      "description": "RCA Agent performs deep analysis with 72-hour window",
+      "action": "execute_command",
+      "agentId": "RCA",
+      "command": "analyze",
+      "params": {
+        "hours_back": "72",
+        "user_complaint": "Intermittent network connectivity and DNS resolution failures"
+      },
+      "expectedSuccess": true
+    },
+    {
+      "step": 9,
+      "description": "HITL Gate: Operator reviews RCA findings and approves remediation (simulated approval)",
+      "action": "spawn_agent",
+      "agentType": "Remediation",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 10,
+      "description": "RemediationAgent executes DNS flush (non-destructive, no gate required)",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "flush_dns",
+      "expectedSuccess": true
+    },
+    {
+      "step": 11,
+      "description": "RemediationAgent executes Spooler restart (requires HITL gate — simulated approved)",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "restart_service",
+      "expectedSuccess": true
+    },
+    {
+      "step": 12,
+      "description": "Operator ends session — all agents terminated, credentials zeroized",
+      "action": "end_session",
+      "expectedResult": "all_agents_terminated"
+    }
+  ]
+}

@@ -3,16 +3,61 @@
   "description": "Spawn a RemediationAgent to execute a multi-step maintenance playbook: flush DNS, clear temp files, and run GPUpdate.",
   "agents": [
     {
-      "name": "RemediationAgent",
-      "type": "Remediation",
-      "ttl": 3600
+      "agentType": "Remediation",
+      "ttlSeconds": 3600,
+      "roleFile": "agents/remediation-agent.agent.json"
+    },
+    {
+      "agentType": "Diagnostic",
+      "ttlSeconds": 3600,
+      "roleFile": "agents/diagnostic-agent.agent.json"
     }
   ],
   "steps": [
-    { "action": "spawn", "agent": "RemediationAgent" },
-    { "action": "execute", "agent": "RemediationAgent", "command": "flush_dns", "expected": "success" },
-    { "action": "execute", "agent": "RemediationAgent", "command": "clear_temp", "expected": "success" },
-    { "action": "execute", "agent": "RemediationAgent", "command": "gpupdate", "expected": "success" },
-    { "action": "terminate", "agent": "RemediationAgent" }
+    {
+      "step": 1,
+      "description": "Operator selects maintenance playbook from Command Palette",
+      "action": "spawn_agent",
+      "agentType": "Remediation",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 2,
+      "description": "RemediationAgent flushes DNS cache",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "flush_dns",
+      "expectedSuccess": true
+    },
+    {
+      "step": 3,
+      "description": "RemediationAgent clears temporary files",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "clear_temp",
+      "expectedSuccess": true
+    },
+    {
+      "step": 4,
+      "description": "RemediationAgent runs Group Policy update",
+      "action": "execute_command",
+      "agentId": "Remediation",
+      "command": "gpupdate",
+      "expectedSuccess": true
+    },
+    {
+      "step": 5,
+      "description": "DiagnosticAgent verifies changes took effect",
+      "action": "execute_command",
+      "agentId": "Diagnostic",
+      "command": "get_services",
+      "expectedSuccess": true
+    },
+    {
+      "step": 6,
+      "description": "Session ends, all agents terminated",
+      "action": "end_session",
+      "expectedResult": "all_agents_terminated"
+    }
   ]
 }

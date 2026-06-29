@@ -5,17 +5,17 @@
     {
       "agentType": "Diagnostic",
       "ttlSeconds": 3600,
-      "roleFile": "../agents/diagnostic-agent.agent.json"
+      "roleFile": "agents/diagnostic-agent.agent.json"
     },
     {
       "agentType": "Triage",
       "ttlSeconds": 3600,
-      "roleFile": "../agents/triage-agent.agent.json"
+      "roleFile": "agents/triage-agent.agent.json"
     },
     {
       "agentType": "RCA",
       "ttlSeconds": 3600,
-      "roleFile": "../agents/rca-agent.agent.json"
+      "roleFile": "agents/rca-agent.agent.json"
     }
   ],
   "steps": [
