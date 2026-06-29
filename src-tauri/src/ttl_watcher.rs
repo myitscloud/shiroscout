@@ -126,7 +126,7 @@ pub fn start_ttl_watcher(app_handle: &tauri::AppHandle) {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(interval_secs)).await;
             let state = handle.state::<tokio::sync::Mutex<AgentOrchestrator>>();
-            let mut o = state.lock().await;
+            let o = state.lock().await;
             let reclaimed = o.reclaim_expired();
             if reclaimed > 0 {
                 eprintln!("[ttl_watcher] Reclaimed {} expired agent(s) with zeroize", reclaimed);

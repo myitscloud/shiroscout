@@ -19,6 +19,11 @@ pub const MAX_OUTPUT_SIZE: usize = 1_048_576; // 1 MB
 /// Maximum number of concurrent PowerShell executions.
 pub const MAX_CONCURRENT_PS: usize = 4;
 
+/// Hard cap on PowerShell execution timeout (seconds).
+/// No single PS command may run longer than this, regardless of caller input.
+/// P-2: Prevents runaway PowerShell processes from hanging the application.
+pub const MAX_TIMEOUT_SECS: u64 = 300; // 5 minutes
+
 /// Global semaphore limiting concurrent PowerShell processes.
 static PS_SEMAPHORE: OnceLock<Arc<Semaphore>> = OnceLock::new();
 
@@ -456,7 +461,8 @@ pub async fn run_ps(cmd: &str, opts: PsOptions) -> Result<PsResult, PsError> {
     
     LAST_PS_TIME.store(now_ms, Ordering::Release);
 
-    let timeout_secs = opts.timeout_secs.unwrap_or(60);
+    // P-2: Enforce hard cap — no single PS command may exceed MAX_TIMEOUT_SECS
+    let timeout_secs = opts.timeout_secs.unwrap_or(60).min(MAX_TIMEOUT_SECS);
     match &opts.target {
         None => run_local(cmd, timeout_secs).await,
         Some(t) if t == "localhost" || t == "127.0.0.1" || t.is_empty() => {

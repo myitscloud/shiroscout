@@ -414,7 +414,7 @@ pub async fn fleet_schedule_scan(
     };
 
     // Persist to fleet_scans.json
-    let path = get_fleet_path_for_scans(&app).await?;
+    let _path = get_fleet_path_for_scans(&app).await?;
     let mut schedules = load_fleet_scan_schedules(&app).await?;
     schedules.push(schedule.clone());
     save_fleet_scan_schedules(&app, &schedules).await?;

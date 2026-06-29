@@ -206,7 +206,7 @@ impl CommandRelay {
         agent_id: &str,
         target_hostname: &str,
         command_id: &str,
-        args: &HashMap<String, String>,
+        _args: &HashMap<String, String>,
     ) -> Result<CommandResult, String> {
         if target_hostname.is_empty() {
             return Err("Target hostname cannot be empty".to_string());

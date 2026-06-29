@@ -134,7 +134,7 @@ impl AgentOrchestrator {
             return; // Already running
         }
         self.ttl_watcher_active.store(true, Ordering::Release);
-        let interval = std::time::Duration::from_secs(interval_secs.max(1));
+        let _interval = std::time::Duration::from_secs(interval_secs.max(1));
 
         // We need an Arc to self — but AgentOrchestrator is managed via tokio::sync::Mutex
         // in Tauri state. We use a separate atomic flag to coordinate shutdown.
@@ -746,7 +746,7 @@ pub async fn orchestrator_start_ttl_watcher(
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(interval)).await;
             let state = handle.state::<tokio::sync::Mutex<AgentOrchestrator>>();
-            let mut o = state.lock().await;
+            let o = state.lock().await;
             let reclaimed = o.reclaim_expired();
             if reclaimed > 0 {
                 eprintln!("[ttl_watcher] Reclaimed {} expired agent(s)", reclaimed);

@@ -94,7 +94,7 @@ use crate::gp::{
 };
 use crate::entra_intune::{entra_get_diagnostics, intune_sync_policy, entra_test_endpoints};
 use crate::fleet::{fleet_get_computers, fleet_add_computer, fleet_remove_computer, fleet_update_computer, fleet_scan_computer, fleet_get_groups, fleet_batch_command, fleet_get_summary, fleet_schedule_scan, fleet_list_scan_schedules, fleet_remove_scan_schedule, fleet_toggle_scan_schedule, fleet_scan_arp, fleet_scan_subnet, fleet_dns_lookup, fleet_auto_discover, fleet_record_health_snapshot, fleet_get_health_aggregator, fleet_get_health_timeline, fleet_evaluate_alerts, fleet_get_alerts, fleet_acknowledge_alert, fleet_update_alert_config, fleet_export_csv, fleet_export_json, fleet_dispatch_playbook, fleet_create_workflow, fleet_list_workflows, fleet_execute_workflow, fleet_delete_workflow};
-use noise_filter::{Bundle, Options, RawEvent, baseline_signatures, optimize, parse_ndjson, W_SEVERITY, W_CATEGORY, W_NOVELTY, W_RECENCY, W_FOCUS};
+use noise_filter::{Bundle, Options, baseline_signatures, optimize, parse_ndjson, W_SEVERITY, W_CATEGORY, W_NOVELTY, W_RECENCY, W_FOCUS};
 
 use tauri::Manager;
 use std::sync::Mutex;
@@ -3076,7 +3076,7 @@ async fn collect_telem_events(
     baseline_mode: Option<bool>,
 ) -> Result<String, String> {
     let hours = hours_back.unwrap_or(24).clamp(1, 168);
-    let is_baseline = baseline_mode.unwrap_or(false);
+    let _is_baseline = baseline_mode.unwrap_or(false);
     
     // PowerShell collector script — gathers recent Error/Warning events from System, Application, Security, PowerShell, and OAlerts logs
     let script = format!(r#"
@@ -3363,7 +3363,7 @@ fn main() {
             } else {
                 // No config exists yet — update the vault path so it's consistent when setup creates one
                 let app_state: tauri::State<'_, AppState> = app.state::<AppState>();
-                let mut vault_guard = app_state.vault.lock().unwrap();
+                let _vault_guard = app_state.vault.lock().unwrap();
                 // vault_guard is VaultModule; it stores config_path as PathBuf
                 // We can't modify it directly since there's no setter, but we can create a new one
                 // and initialize from scratch (Uninitialized is the default state)
