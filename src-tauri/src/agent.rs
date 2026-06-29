@@ -28,12 +28,15 @@ impl std::fmt::Display for AgentId {
 // ─── Agent Types ─────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase")]
 pub enum AgentType {
     Diagnostic,
     Remediation,
     RemoteControl,
+    #[serde(rename = "LLM")]
     Llm,
     Triage,
+    #[serde(rename = "RCA")]
     Rca,
 }
 
@@ -54,6 +57,7 @@ impl AgentType {
 // ─── Intent Scope ────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AllowedAction {
     pub command_id: String,
     pub description: String,
@@ -62,6 +66,7 @@ pub struct AllowedAction {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct IntentScope {
     pub name: String,
     pub allowed_actions: Vec<AllowedAction>,
@@ -270,6 +275,7 @@ pub trait Agent: Send + Sync {
 // ─── Simulation / Agent Role Definitions ─────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AgentRoleDefinition {
     pub name: String,
     pub agent_type: AgentType,
@@ -279,6 +285,7 @@ pub struct AgentRoleDefinition {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SimulationResponse {
     pub success: bool,
     pub output: String,

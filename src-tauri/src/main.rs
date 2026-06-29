@@ -16,6 +16,7 @@ mod rca;
 mod ad;
 mod gp;
 mod commands;
+mod simulation_runner;
 mod system;
 mod sccm;
 mod audit;
@@ -3097,7 +3098,7 @@ $catMap = @{{
 $sevMap = @{{ 'Error' = 2; 'Warning' = 3; 'Critical' = 1; 'Information' = 4; 'Verbose' = 5 }}
 
 $logs = @('System', 'Application', 'Security', 'Windows PowerShell', 'PowerShell')
-if ($isBaseline -eq $false) {{ $logs += 'OAlerts' }}
+if ($is_baseline -eq $false) {{ $logs += 'OAlerts' }}
 
 foreach ($logName in $logs) {{
     try {{
@@ -3112,9 +3113,9 @@ foreach ($logName in $logs) {{
             elseif ($e.Level -eq 3) {{ $level = 'Warning'; $levelValue = 3 }}
             
             # Baseline mode: collect only Information (routine) events
-            if ($isBaseline -and ($level -ne 'Information')) {{ continue }}
+            if ($is_baseline -and ($level -ne 'Information')) {{ continue }}
             # Non-baseline: collect only Error/Warning/Critical
-            if (-not $isBaseline -and ($level -notin @('Error','Warning','Critical'))) {{ continue }}
+            if (-not $is_baseline -and ($level -notin @('Error','Warning','Critical'))) {{ continue }}
             
             $dataFields = @{{}}
             $e.Properties | ForEach-Object {{ $dataFields[$_.Value] = $_ }}
@@ -3138,7 +3139,7 @@ foreach ($logName in $logs) {{
 }}
 
 $lines | Out-String
-"#, hours = hours, isBaseline = is_baseline);
+"#, hours = hours);
     
     let opts = PsOptions { target: None, timeout_secs: Some(30) };
     let result = ps::run_ps(&script, opts).await.map_err(|e| e.message)?;
@@ -3319,6 +3320,7 @@ fn main() {
         .manage(tokio::sync::Mutex::new(ktm::KtmManagerState {
             manager: ktm::KtmManager::new(),
         }))
+        .manage(tokio::sync::Mutex::new(simulation_runner::SimulationRunner::new()))
         .on_window_event(|window, event| {
             // A-5: Graceful shutdown — log shutdown and clean up resources
             crate::on_window_event_impl(&window, &event);
@@ -3765,6 +3767,14 @@ Write-Output "PS_WARMUP_OK""#;
             analyze_noise_filter_bundle,
             collect_telem_events,
             save_telem_bundle,
+            // Simulation Runner Commands (Wave 7.1.2)
+            simulation_runner::sim_set_mode,
+            simulation_runner::sim_status,
+            simulation_runner::sim_load_roles,
+            simulation_runner::sim_list_scenarios,
+            simulation_runner::sim_run_scenario,
+            simulation_runner::sim_get_scenario,
+            simulation_runner::sim_get_role,
         ])
 
         .run(tauri::generate_context!())
