@@ -1,0 +1,57 @@
+{
+  "name": "RCAAgent",
+  "agentType": "RCA",
+  "ttlSeconds": 3600,
+  "intentScope": {
+    "name": "rca",
+    "allowRawPs": false,
+    "allowedActions": [
+      {
+        "commandId": "analyze_findings",
+        "description": "Analyze diagnostic findings and suggest root cause",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "analyze",
+        "description": "Deep analysis with hours_back and user_complaint params",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "generate_report",
+        "description": "Generate a structured RCA report",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "suggest_remediation",
+        "description": "Suggest remediation steps based on analysis",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      }
+    ]
+  },
+  "simulationResponses": {
+    "analyze_findings": {
+      "success": true,
+      "output": "{\"analysisId\":\"rca-a1b2c3d4\",\"findingsSummary\":\"Detected DNS resolution timeout for domain controller dc01.shiroscout.com, unexpected termination of Print Spooler, and unclean system shutdown. Root cause likely network connectivity issue or resource exhaustion preceding the unexpected shutdown.\",\"severity\":\"Warning\",\"confidence\":0.78,\"recommendedActions\":[{\"command\":\"flush_dns\",\"description\":\"Flush DNS resolver cache\",\"riskLevel\":\"None\"},{\"command\":\"restart_service\",\"params\":{\"name\":\"Spooler\"},\"description\":\"Restart Print Spooler service\",\"riskLevel\":\"Low\"},{\"command\":\"check_dns_connectivity\",\"description\":\"Verify DNS resolution for domain controllers\",\"riskLevel\":\"None\"}]}",
+      "delayMs": 2000
+    },
+    "analyze": {
+      "success": true,
+      "output": "{\"analysisId\":\"rca-x9y8z7w6\",\"hoursBack\":24,\"userComplaint\":\"Intermittent network connectivity and DNS resolution failures\",\"summary\":\"Analysis of 12 events over 72 hours reveals repeated DNS timeout errors (Event ID 1001) for domain controller dc01.shiroscout.com. Two unclean shutdowns (Event ID 41) correlate with network instability. Service Control Manager logged unexpected Print Spooler termination (Event ID 7031). Security log shows failed logon attempts (Event ID 4625) suggesting possible credential issues.\",\"rootCause\":\"Likely network infrastructure issue causing DNS resolution failures, leading to services terminating unexpectedly and unclean shutdowns. Secondary concern: investigate failed logon attempts.\",\"severity\":\"Warning\",\"confidence\":0.82,\"recommendedActions\":[{\"command\":\"flush_dns\",\"description\":\"Clear DNS resolver cache\",\"riskLevel\":\"None\",\"order\":1},{\"command\":\"restart_service\",\"params\":{\"name\":\"Spooler\"},\"description\":\"Restart Print Spooler service\",\"riskLevel\":\"Low\",\"order\":2},{\"command\":\"gpupdate\",\"description\":\"Force Group Policy update to refresh network policies\",\"riskLevel\":\"None\",\"order\":3}]}",
+      "delayMs": 3000
+    },
+    "generate_report": {
+      "success": true,
+      "output": "{\"reportId\":\"rpt-7f8g9h0j\",\"format\":\"markdown\",\"content\":\"# RCA Report\\n\\n## Summary\\nSystem experienced DNS resolution failures and service instability over 72-hour period.\\n\\n## Key Findings\\n- 12 total errors detected\\n- 3 critical events requiring attention\\n- DNS timeout repeated 4 times\\n- Print Spooler terminated unexpectedly\\n- 2 unclean shutdowns recorded\\n\\n## Recommended Actions\\n1. Flush DNS cache (immediate, no risk)\\n2. Restart Print Spooler (low risk)\\n3. Force Group Policy update (no risk)\\n4. Schedule network infrastructure review (planning required)\\n\\n## Confidence\\nAnalysis confidence: 82% - High confidence\\n\",\"generatedAt\":\"2026-06-28T00:00:00Z\"}",
+      "delayMs": 1500
+    },
+    "suggest_remediation": {
+      "success": true,
+      "output": "{\"remediationPlan\":[{\"step\":1,\"action\":\"flush_dns\",\"description\":\"Flush DNS resolver cache\",\"riskLevel\":\"None\",\"estimatedTime\":\"5 seconds\"},{\"step\":2,\"action\":\"restart_service\",\"params\":{\"name\":\"Spooler\"},\"description\":\"Restart Print Spooler service\",\"riskLevel\":\"Low\",\"estimatedTime\":\"30 seconds\"},{\"step\":3,\"action\":\"gpupdate\",\"description\":\"Force Group Policy update\",\"riskLevel\":\"None\",\"estimatedTime\":\"2 minutes\"}],\"verificationSteps\":[\"Verify DNS resolution: nslookup dc01.shiroscout.com\",\"Verify Print Spooler is running: Get-Service Spooler\",\"Check event logs for new errors: Get-WinEvent -LogName System -MaxEvents 10\"]}",
+      "delayMs": 1000
+    }
+  }
+}

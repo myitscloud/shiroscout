@@ -1,0 +1,68 @@
+{
+  "name": "TriageAgent",
+  "agentType": "Triage",
+  "ttlSeconds": 1800,
+  "intentScope": {
+    "name": "triage",
+    "allowRawPs": false,
+    "allowedActions": [
+      {
+        "commandId": "quick_scan",
+        "description": "Quick scan recent errors (last N hours)",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "deep_scan",
+        "description": "Deep scan for errors across system and application logs",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "get_event_logs",
+        "description": "Query Windows Event Log with filtering",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "get_crash_dumps",
+        "description": "List recent crash dump files",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "check_disk_health",
+        "description": "Run CHKDSK or assess disk health",
+        "requiresGate": true,
+        "minPermission": "Maintenance"
+      }
+    ]
+  },
+  "simulationResponses": {
+    "quick_scan": {
+      "success": true,
+      "output": "{\"scanType\":\"quick\",\"hoursBack\":24,\"totalErrors\":3,\"errorCounts\":{\"System\":2,\"Application\":1},\"criticalEvents\":[{\"id\":41,\"level\":\"Critical\",\"provider\":\"Microsoft-Windows-Kernel-Boot\",\"timeCreated\":\"2026-06-27T10:30:00Z\",\"message\":\"The system has rebooted without cleanly shutting down first.\"},{\"id\":1001,\"level\":\"Error\",\"provider\":\"Microsoft-Windows-DNS-Client\",\"timeCreated\":\"2026-06-27T10:29:00Z\",\"message\":\"Name resolution for 'dc01.shiroscout.com' timed out.\"},{\"id\":7031,\"level\":\"Error\",\"provider\":\"Service Control Manager\",\"timeCreated\":\"2026-06-27T09:15:00Z\",\"message\":\"The Print Spooler service terminated unexpectedly.\"}]}",
+      "delayMs": 500
+    },
+    "deep_scan": {
+      "success": true,
+      "output": "{\"scanType\":\"deep\",\"hoursBack\":72,\"totalErrors\":12,\"errorCounts\":{\"System\":7,\"Application\":3,\"Security\":2},\"criticalEvents\":[{\"id\":41,\"level\":\"Critical\",\"provider\":\"Microsoft-Windows-Kernel-Boot\",\"timeCreated\":\"2026-06-27T10:30:00Z\",\"message\":\"The system has rebooted without cleanly shutting down first.\"},{\"id\":1001,\"level\":\"Error\",\"provider\":\"Microsoft-Windows-DNS-Client\",\"timeCreated\":\"2026-06-27T10:29:00Z\",\"message\":\"Name resolution for 'dc01.shiroscout.com' timed out.\"},{\"id\":7031,\"level\":\"Error\",\"provider\":\"Service Control Manager\",\"timeCreated\":\"2026-06-27T09:15:00Z\",\"message\":\"The Print Spooler service terminated unexpectedly.\"},{\"id\":4625,\"level\":\"Audit Failure\",\"provider\":\"Microsoft-Windows-Security-Auditing\",\"timeCreated\":\"2026-06-26T22:45:00Z\",\"message\":\"An account failed to log on.\"}],\"summary\":\"Multiple system-level errors detected. DNS resolution failures and unexpected service terminations indicate potential network or resource exhaustion issues.\"}",
+      "delayMs": 1000
+    },
+    "get_event_logs": {
+      "success": true,
+      "output": "[{\"timeCreated\":\"2026-06-27T10:30:00Z\",\"id\":41,\"level\":\"Critical\",\"provider\":\"Microsoft-Windows-Kernel-Boot\",\"message\":\"The system has rebooted without cleanly shutting down first.\"},{\"timeCreated\":\"2026-06-27T10:29:00Z\",\"id\":1001,\"level\":\"Error\",\"provider\":\"Microsoft-Windows-DNS-Client\",\"message\":\"Name resolution for 'dc01.shiroscout.com' timed out.\"},{\"timeCreated\":\"2026-06-27T09:15:00Z\",\"id\":7031,\"level\":\"Error\",\"provider\":\"Service Control Manager\",\"message\":\"The Print Spooler service terminated unexpectedly.\"}]",
+      "delayMs": 300
+    },
+    "get_crash_dumps": {
+      "success": true,
+      "output": "[{\"file\":\"C:\\\\Windows\\\\Minidump\\\\062726-12345-01.dmp\",\"sizeKB\":284,\"crashTime\":\"2026-06-27T10:30:00Z\",\"bugCheckCode\":\"0x0000003B\",\"bugCheckDescription\":\"SYSTEM_SERVICE_EXCEPTION\"}]",
+      "delayMs": 100
+    },
+    "check_disk_health": {
+      "success": true,
+      "output": "{\"drive\":\"C:\",\"status\":\"Healthy\",\"fileSystem\":\"NTFS\",\"totalGB\":476,\"freeGB\":234,\"freePct\":49,\"chkdskRequired\":false,\"lastChkdsk\":\"2026-06-20T03:00:00Z\"}",
+      "delayMs": 2000
+    }
+  }
+}
