@@ -242,6 +242,42 @@ export default function TelemetryNoiseFilterPanel() {
     setError(null);
   };
 
+  const handleAnalyzeInRca = async () => {
+    if (!bundle) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const bundleJson = JSON.stringify(bundle);
+      const result = await (window as any).__TAURI_INTERNALS__.invoke("analyze_noise_filter_bundle", {
+        bundleJson,
+        userComplaint: null,
+      });
+      // Navigate to RCA results — for now, show success alert
+      alert(`RCA Analysis complete. Root cause findings: ${JSON.stringify(result, null, 2).substring(0, 200)}...`);
+    } catch (e: any) {
+      setError(`RCA Analysis error: ${e}`);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleExportBundle = async () => {
+    if (!bundle) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const bundleJson = JSON.stringify(bundle, null, 2);
+      const filePath: string = await (window as any).__TAURI_INTERNALS__.invoke("save_telem_bundle", {
+        bundleJson,
+      });
+      alert(`Bundle exported to: ${filePath}`);
+    } catch (e: any) {
+      setError(`Export error: ${e}`);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
     <Box sx={{ p: 3 }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 3 }}>
@@ -459,12 +495,29 @@ export default function TelemetryNoiseFilterPanel() {
             </Table>
           </TableContainer>
 
-          <Box sx={{ mt: 2, display: "flex", gap: 2 }}>
+          <Box sx={{ mt: 2, display: "flex", gap: 2, flexWrap: "wrap" }}>
             <Button variant="outlined" onClick={() => setTabIndex(0)}>Back to Input</Button>
             {bundle.summary.baselineUsed && (
               <Chip label="Baseline applied" color="info" size="small" />
             )}
             <Chip label={`~${bundle.summary.estTokensUsed} / ${bundle.summary.tokenBudget} tokens`} size="small" variant="outlined" />
+            <Button
+              variant="contained"
+              color="secondary"
+              startIcon={<ScienceIcon />}
+              onClick={handleAnalyzeInRca}
+              disabled={isLoading}
+            >
+              Send to RCA Analysis
+            </Button>
+            <Button
+              variant="outlined"
+              color="primary"
+              onClick={handleExportBundle}
+              disabled={isLoading}
+            >
+              Export Bundle
+            </Button>
           </Box>
         </Box>
       )}

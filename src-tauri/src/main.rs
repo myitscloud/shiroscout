@@ -2908,6 +2908,261 @@ fn noise_filter_options() -> Result<serde_json::Value, String> {
     }))
 }
 
+/// Save a baseline signature set to a named JSON file in the app data directory.
+/// The baseline is stored as `baselines/{name}.json` containing the NDJSON used to create it.
+#[tauri::command]
+async fn save_telem_baseline(app: tauri::AppHandle, name: String, ndjson: String) -> Result<usize, String> {
+    // Validate name (alphanumeric, hyphens, underscores only)
+    if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_') {
+        return Err("Baseline name must be non-empty and contain only letters, numbers, hyphens, or underscores".to_string());
+    }
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let baselines_dir = data_dir.join("baselines");
+    std::fs::create_dir_all(&baselines_dir).map_err(|e| format!("Failed to create baselines dir: {e}"))?;
+    
+    let events = parse_ndjson(&ndjson);
+    let sigs = baseline_signatures(&events);
+    
+    let baseline_data = serde_json::json!({
+        "name": name,
+        "created_utc": chrono::Utc::now().to_rfc3339(),
+        "signature_count": sigs.len(),
+        "ndjson": ndjson,
+    });
+    
+    let file_path = baselines_dir.join(format!("{}.json", name));
+    std::fs::write(&file_path, serde_json::to_string_pretty(&baseline_data).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("Failed to write baseline file: {e}"))?;
+    
+    Ok(sigs.len())
+}
+
+/// Load a saved baseline by name, returning its NDJSON content (for use as a baseline in optimization).
+#[tauri::command]
+async fn load_telem_baseline(app: tauri::AppHandle, name: String) -> Result<serde_json::Value, String> {
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let file_path = data_dir.join("baselines").join(format!("{}.json", name));
+    let content = std::fs::read_to_string(&file_path)
+        .map_err(|e| format!("Baseline '{}' not found: {}", name, e))?;
+    let data: serde_json::Value = serde_json::from_str(&content)
+        .map_err(|e| format!("Failed to parse baseline file: {e}"))?;
+    Ok(data)
+}
+
+/// List all saved baselines with metadata (name, created_utc, signature_count).
+#[tauri::command]
+async fn list_telem_baselines(app: tauri::AppHandle) -> Result<Vec<serde_json::Value>, String> {
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let baselines_dir = data_dir.join("baselines");
+    if !baselines_dir.exists() {
+        return Ok(vec![]);
+    }
+    let mut baselines = Vec::new();
+    let entries = std::fs::read_dir(&baselines_dir).map_err(|e| format!("Failed to read baselines dir: {e}"))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Failed to read entry: {e}"))?;
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("json") {
+            if let Ok(content) = std::fs::read_to_string(&path) {
+                if let Ok(data) = serde_json::from_str::<serde_json::Value>(&content) {
+                    baselines.push(data);
+                }
+            }
+        }
+    }
+    // Sort by created_utc descending
+    baselines.sort_by(|a, b| {
+        let a_time = a["created_utc"].as_str().unwrap_or("");
+        let b_time = b["created_utc"].as_str().unwrap_or("");
+        b_time.cmp(a_time)
+    });
+    Ok(baselines)
+}
+
+/// Delete a saved baseline by name.
+#[tauri::command]
+async fn delete_telem_baseline(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let file_path = data_dir.join("baselines").join(format!("{}.json", name));
+    if file_path.exists() {
+        std::fs::remove_file(&file_path)
+            .map_err(|e| format!("Failed to delete baseline: {e}"))?;
+        Ok(())
+    } else {
+        Err(format!("Baseline '{}' not found", name))
+    }
+}
+
+/// Feed a noise-filtered Bundle into the RCA pipeline for AI analysis.
+/// Converts the Bundle's findings into triage-like events and runs RCA.
+#[tauri::command]
+async fn analyze_noise_filter_bundle(
+    app: tauri::AppHandle,
+    bundle_json: String,
+    user_complaint: Option<String>,
+) -> Result<serde_json::Value, String> {
+    use std::collections::BTreeSet;
+
+    let bundle: noise_filter::Bundle = serde_json::from_str(&bundle_json)
+        .map_err(|e| format!("Failed to parse noise filter bundle: {}", e))?;
+
+    let complaint = user_complaint.unwrap_or_default();
+
+    let top_event_ids: Vec<u32> = bundle.findings
+        .iter()
+        .map(|f| f.event_id as u32)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(20)
+        .collect();
+
+    let mut source_counts: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+    for finding in &bundle.findings {
+        *source_counts.entry(finding.provider.clone()).or_insert(0) += 1;
+    }
+    let mut source_vec: Vec<(String, u32)> = source_counts.into_iter().collect();
+    source_vec.sort_by_key(|b| std::cmp::Reverse(b.1));
+    let top_sources: Vec<String> = source_vec.into_iter().take(10).map(|(s, _)| s).collect();
+
+    let triage_summary = rca::RcaTriageSummary {
+        total_relevant_events: bundle.findings.len(),
+        total_filtered_noise: (bundle.summary.dropped_by_baseline + bundle.summary.dropped_by_threshold + bundle.summary.dropped_by_budget) as u32,
+        top_event_ids,
+        top_sources,
+        time_range_hours: 24,
+        logs_scanned: vec!["TelemetryNoiseFilter".to_string()],
+    };
+
+    let events_json = serde_json::to_string(&bundle.findings)
+        .map_err(|e| format!("Failed to serialize bundle findings: {}", e))?;
+
+    let triage_events: Vec<triage::TriageEvent> = bundle.findings.iter().map(|f| triage::TriageEvent {
+        event_id: f.event_id as u32,
+        log_name: f.channel.clone(),
+        level: match f.severity.as_str() {
+            "Critical" => triage::EventLevel::Critical,
+            "Error" => triage::EventLevel::Error,
+            "Warning" => triage::EventLevel::Warning,
+            "Information" => triage::EventLevel::Information,
+            "Verbose" => triage::EventLevel::Verbose,
+            _ => triage::EventLevel::Unknown,
+        },
+        source: f.provider.clone(),
+        timestamp: f.last_utc.clone(),
+        message: f.representative_message.clone(),
+        triage_reason: format!("Noise filter rank {} score {}", f.rank, f.score),
+        triage_score: (f.score * 100.0) as u8,
+    }).collect();
+    let similar_fixes = rca::query_similar_fixes(&triage_events).await;
+
+    let result = rca::run_rca(
+        triage_summary,
+        events_json,
+        complaint,
+        similar_fixes,
+        app,
+    ).await?;
+
+    serde_json::to_value(&result)
+        .map_err(|e| format!("Failed to serialize RCA result: {}", e))
+}
+
+/// Collect telemetry events from the local machine via PowerShell (Invoke-SSTelemetryCollection.ps1 equivalent).
+/// Returns NDJSON lines suitable for feeding into the noise filter pipeline.
+#[tauri::command]
+async fn collect_telem_events(
+    hours_back: Option<u32>,
+    baseline_mode: Option<bool>,
+) -> Result<String, String> {
+    let hours = hours_back.unwrap_or(24).clamp(1, 168);
+    let is_baseline = baseline_mode.unwrap_or(false);
+    
+    // PowerShell collector script — gathers recent Error/Warning events from System, Application, Security, PowerShell, and OAlerts logs
+    let script = format!(r#"
+$ErrorActionPreference = 'Continue'
+$hours = {hours}
+$cutoff = (Get-Date).AddHours(-$hours)
+$lines = [System.Collections.Generic.List[string]]::new()
+
+# Provider and channel categories for noise filter enrichment
+$catMap = @{{
+    'Application'  = 'application'
+    'System'       = 'system'
+    'Security'     = 'security'
+    'Windows PowerShell' = 'context'
+    'PowerShell'   = 'context'
+    'OAlerts'      = 'hardware'
+}}
+
+$sevMap = @{{ 'Error' = 2; 'Warning' = 3; 'Critical' = 1; 'Information' = 4; 'Verbose' = 5 }}
+
+$logs = @('System', 'Application', 'Security', 'Windows PowerShell', 'PowerShell')
+if ($isBaseline -eq $false) {{ $logs += 'OAlerts' }}
+
+foreach ($logName in $logs) {{
+    try {{
+        $events = Get-WinEvent -LogName $logName -ErrorAction SilentlyContinue | Where-Object {{ $_.TimeCreated -ge $cutoff }}
+        foreach ($e in $events) {{
+            $cat = $catMap[$logName]
+            if (-not $cat) {{ $cat = 'unknown' }}
+            $level = 'Information'
+            $levelValue = 4
+            if ($e.Level -eq 1) {{ $level = 'Critical'; $levelValue = 1 }}
+            elseif ($e.Level -eq 2) {{ $level = 'Error'; $levelValue = 2 }}
+            elseif ($e.Level -eq 3) {{ $level = 'Warning'; $levelValue = 3 }}
+            
+            # Baseline mode: collect only Information (routine) events
+            if ($isBaseline -and ($level -ne 'Information')) {{ continue }}
+            # Non-baseline: collect only Error/Warning/Critical
+            if (-not $isBaseline -and ($level -notin @('Error','Warning','Critical'))) {{ continue }}
+            
+            $dataFields = @{{}}
+            $e.Properties | ForEach-Object {{ $dataFields[$_.Value] = $_ }}
+            $json = [PSCustomObject]@{{
+                ts = $e.TimeCreated.ToString('o')
+                provider = $e.ProviderName
+                channel = $logName
+                id = $e.Id
+                level = $level
+                levelValue = $levelValue
+                machine = $env:COMPUTERNAME
+                category = $cat
+                alwaysKeep = ($level -eq 'Critical').ToString().ToLower()
+                message = $e.Message -replace '\s+',' '
+                data = $dataFields
+            }} | ConvertTo-Json -Compress
+            $lines.Add($json)
+        }}
+    }}
+    catch {{ }}
+}}
+
+$lines | Out-String
+"#, hours = hours, isBaseline = is_baseline);
+    
+    let opts = PsOptions { target: None, timeout_secs: Some(30) };
+    let result = ps::run_ps(&script, opts).await.map_err(|e| e.message)?;
+    if !result.success {
+        return Err(format!("Failed to collect telemetry: {}", result.stderr));
+    }
+    Ok(result.stdout)
+}
+
+/// Save a noise-filtered Bundle as a JSON file (bundle export).
+#[tauri::command]
+async fn save_telem_bundle(app: tauri::AppHandle, bundle_json: String) -> Result<String, String> {
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let exports_dir = data_dir.join("exports");
+    std::fs::create_dir_all(&exports_dir).map_err(|e| format!("Failed to create exports dir: {e}"))?;
+    
+    let now = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
+    let file_path = exports_dir.join(format!("telem_bundle_{}.json", now));
+    std::fs::write(&file_path, &bundle_json)
+        .map_err(|e| format!("Failed to write bundle export: {e}"))?;
+    
+    Ok(file_path.to_string_lossy().to_string())
+}
+
 /// Get noise filter module version info.
 #[tauri::command]
 fn noise_filter_version() -> Result<serde_json::Value, String> {
@@ -3503,6 +3758,13 @@ Write-Output "PS_WARMUP_OK""#;
             create_telem_baseline,
             noise_filter_options,
             noise_filter_version,
+            save_telem_baseline,
+            load_telem_baseline,
+            list_telem_baselines,
+            delete_telem_baseline,
+            analyze_noise_filter_bundle,
+            collect_telem_events,
+            save_telem_bundle,
         ])
 
         .run(tauri::generate_context!())

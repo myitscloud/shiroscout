@@ -193,7 +193,7 @@ struct Acc {
 // ----------------------------------------------------------------------------
 // Output bundle
 // ----------------------------------------------------------------------------
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Finding {
     pub rank: usize,
     pub signature: String,
@@ -217,7 +217,7 @@ pub struct Finding {
     pub key_fields: HashMap<String, String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Breadcrumb {
     pub category: String,
     pub severity: String,
@@ -228,7 +228,7 @@ pub struct Breadcrumb {
     pub score: f64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Summary {
     #[serde(rename = "eventsConsidered")]
     pub events_considered: usize,
@@ -250,7 +250,7 @@ pub struct Summary {
     pub baseline_used: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Bundle {
     #[serde(rename = "schemaVersion")]
     pub schema_version: String,

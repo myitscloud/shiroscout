@@ -344,6 +344,13 @@ export const AgentIcon = () => (
   </SvgIcon>
 );
 
+export const TelemetryNoiseFilterIcon = () => (
+  <SvgIcon>
+    <path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" />
+    <line x1="2" y1="3" x2="22" y2="3" />
+  </SvgIcon>
+);
+
 export const SettingsIcon = () => (
   <SvgIcon>
     <circle cx="12" cy="12" r="3" />

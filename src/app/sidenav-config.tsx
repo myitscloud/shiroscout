@@ -38,6 +38,7 @@ import {
   SettingsIcon,
   SoftwareCenterIcon,
   StartupIcon,
+  TelemetryNoiseFilterIcon,
   TicketsIcon,
   UsersIcon,
   WebhooksIcon,
@@ -131,6 +132,10 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         variant: "new",
       }),
       item("Triage Board", "/tools/escalation", EscalationIcon, {
+        text: "New",
+        variant: "new",
+      }),
+      item("Telemetry Noise Filter", "/tools/telemetry-noise-filter", TelemetryNoiseFilterIcon, {
         text: "New",
         variant: "new",
       }),

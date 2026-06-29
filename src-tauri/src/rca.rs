@@ -529,7 +529,21 @@ pub async fn run_rca(
         .join("config.json");
 
     let cfg = crate::load_config_from_path(&config_path).await?;
-    let provider = crate::llm::build_primary_from_config(&cfg, |_| String::new())
+
+    // Query vault for API keys — this is critical for cloud providers (Anthropic,
+    // OpenAI, DeepSeek, etc.) which need their api_key_* secrets to be usable.
+    // The vault may be unlocked with decrypted secrets, or locked (returns empty).
+    let get_api_key = |id: &str| -> String {
+        // Try to access the vault from app state
+        if let Some(app_state) = app_handle.try_state::<crate::AppState>() {
+            if let Ok(vault_guard) = app_state.vault.lock() {
+                return vault_guard.get_secret(&format!("api_key_{}", id)).unwrap_or_default();
+            }
+        }
+        String::new()
+    };
+
+    let provider = crate::llm::build_primary_from_config(&cfg, get_api_key)
         .ok_or_else(|| "No primary LLM provider configured. Go to Settings → LLM Providers to enable one.".to_string())?;
 
     let model_used = provider.provider_id().to_string();

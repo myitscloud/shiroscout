@@ -4,9 +4,12 @@ description: Immutable architectural laws and session protocols for the ShiroSco
 # ShiroScout Core Engineering Directives
 
 ## Directory Constraints
-- **Rust Backend:** The `Cargo.toml` file and all Rust source code are located in the `src-tauri\` directory. Whenever you need to read `Cargo.toml`, modify Rust files, or run `cargo` commands (e.g., `cargo add`, `cargo check`, `cargo build`), you MUST execute them from within the `src-tauri\` directory (e.g., `cd .\src-tauri && cargo...`).
-  - Full path reference: `C:\Powershell-React-Material-Dashboard\shiroscout\src-tauri\Cargo.toml`
-- **Frontend:** All frontend dependencies, Node commands, and configuration files remain at the workspace root.
+
+* **Rust Backend:** The `Cargo.toml` file and all Rust source code are located in the `src-tauri/` directory. Whenever you need to read `Cargo.toml`, modify Rust files, or run `cargo` commands (e.g., `cargo add`, `cargo check`, `cargo build`), you MUST execute them from within the `src-tauri/` directory. 
+  * **To execute commands:** First change into the directory using `cd src-tauri && cargo <command>`.
+  * **Relative Path:** The workspace-relative path to the manifest is `./src-tauri/Cargo.toml`.
+  
+* **Frontend:** All frontend dependencies, Node commands, and configuration files remain at the workspace root (`./`).
 
 ## 1. Session Protocol and Autonomous Pipeline
 
@@ -30,13 +33,13 @@ For each unchecked item in `TODO.md`:
 
 ### Memory Compaction & Handoff Ritual (Context Management)
 *CRITICAL: You cannot calculate your own context window percentage. Do NOT guess.*
-- After successfully completing EXACTLY SIX (6) items from `TODO.md`, you MUST end the session to clear the context buffer.
+- After successfully completing EXACTLY FOUR (4) items from `TODO.md`, you MUST end the session to clear the context buffer.
 - Perform these exact steps:
   1. Commit all current functional changes.
   2. Update `TODO.md` with progress bars and session logs.
   3. If `TODO.md` exceeds 800 lines, move older Session Log entries into `MEMORY.md`.
   4. Execute the `attempt_completion` tool with this exact message:
-     "HANDOFF COMPLETE: 6 items finished. Please click the '+' button to start a New Task and paste the Kickoff Prompt to continue."
+     "HANDOFF COMPLETE: 4 items finished. Please click the '+' button to start a New Task and paste the Kickoff Prompt to continue."
 
 ## 2. Token Optimization Rules
 - Never read whole files if you only need a specific function. Use the `grep` or search tool first.

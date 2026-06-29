@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-28 (Session 61 — Vault bug fixes: salt mismatch, unlock decrypt, UI)
+> **Last Updated:** 2026-06-28 (Session 63 — Wave 6.7.6/6.7.7/6.7.8 Noise Filter + RCA + PS Collector + Export)
 
 ---
 
@@ -25,7 +25,7 @@
 | **Phase 6 Completion** | ~74% |
 | **Phase 7 Completion** | ~35% |
 | **Phase 8 Completion** | ~30% (scope not fully defined) |
-| **Last Session** | Session 61 — Vault bug fixes: salt mismatch, unlock decrypt, UI |
+| **Last Session** | Session 62 — RCA Vault-LLM Integration Fix |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | ~426 (6 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, mtls.rs:1) — vault.rs:4 fixed |
 | **Frontend TypeCheck** | ✅ Clean |
@@ -94,11 +94,11 @@
 - [x] **6.7.1** Core Rust Module (`noise_filter.rs`) — normalize → signature → baseline diff → fold → score → budget pipeline with 11 unit tests ✅
 - [x] **6.7.2** Tauri Commands (`optimize_telemetry_bundle`, `parse_ndjson_events`, `create_telem_baseline`, `noise_filter_options`, `noise_filter_version`) registered in invoke_handler ✅
 - [x] **6.7.3** Frontend Panel (`TelemetryNoiseFilterPanel.tsx`) — three-tab UI with NDJSON input, bundle results viewer, baseline management ✅
-- [ ] **6.7.4** Sidebar navigation menu entry for Telemetry Noise Filter
-- [ ] **6.7.5** Baseline persistence (save/load baseline signatures to local file)
-- [ ] **6.7.6** Integration with existing triage/RCA pipeline (feed noise-filtered bundles to AI analysis)
-- [ ] **6.7.7** PowerShell collector integration (`Invoke-SSTelemetryCollection.ps1` → Tauri command)
-- [ ] **6.7.8** Bundle export (save bundle as JSON file)
+- [x] **6.7.4** Sidebar navigation menu entry for Telemetry Noise Filter
+- [x] **6.7.5** Baseline persistence (save/load baseline signatures to local file) — `save_telem_baseline`, `load_telem_baseline`, `list_telem_baselines`, `delete_telem_baseline` Tauri commands registered in invoke_handler
+- [x] **6.7.6** Integration with existing triage/RCA pipeline (feed noise-filtered bundles to AI analysis) — **Session 63** `analyze_noise_filter_bundle` Tauri command + "Send to RCA Analysis" button on panel
+- [x] **6.7.7** PowerShell collector integration (`Invoke-SSTelemetryCollection.ps1` → Tauri command) — **Session 63** `collect_telem_events` Tauri command using `Get-WinEvent` to produce NDJSON output
+- [x] **6.7.8** Bundle export (save bundle as JSON file) — **Session 63** `save_telem_bundle` Tauri command + "Export Bundle" button on panel
 
 #### Wave 6.8 — Shiro Horizon Theme (100%) ✅
 - [x] **6.8.1–6.8.7** All theme items complete
@@ -139,10 +139,12 @@
 | | 2026-06-28 | 59 | Wave 6.4.1 ETW+EvtSubscribe + Wave 6.4.2 WMI Deep Integration | `npm run build` ✅, 386/396 ✅ |
 | | 2026-06-28 | 60 | **Wave 6.4.3 Crash Analysis + Wave 6.4.4 Sysinternals:** Created `crash_analysis.rs` with CrashDumpInfo for BlueScreen (0x0000003B), ApplicationCrash (0xC0000005), UnknownCrash; session management, analysis cache, summary generation, 6 Tauri commands. Created `sysinternals.rs` with Autorunsc (6 entries: OneDrive, Edge Update, Win Security, Adobe GC, VMware Tools, Java Update), ProcDump, Sigcheck (system files verified / unsigned fallback), session tracking, caches, 6 Tauri commands. | `npm run build` ✅, `cargo test` crash 17/17 + sysinternals 13/13 ✅ |
 | | 2026-06-28 | 61 | **Vault bug fixes:** Fixed 4 critical vault bugs — (1) Added vault setup UI to Settings Security tab, (2) `unlock()` now decrypts all config fields including dynamic `api_key_*` entries, (3) Added `vault.initialize()` in `.setup()` for config path persistence, (4) Fixed salt mismatch bug where verification token used different salt than secret encryption — all vault operations now use the same key. | `npm run build` ✅, `cargo test vault::tests` 11/11 ✅ |
+| | 2026-06-28 | 62 | **RCA Vault-LLM Integration Fix:** Fixed critical bug where `rca.rs` called `build_primary_from_config` with `\|_\| String::new()` instead of querying the vault for API keys. This caused ALL cloud LLM providers (Anthropic, OpenAI, DeepSeek, etc.) to be undetectable in the RCA Agent — `provider_is_usable()` always returned `false` because the API key was always empty. Fix queries vault via `app_handle.try_state::<AppState>()` to access decrypted `api_key_*` secrets. | `cargo check` ✅ (0 errors) |
+| | 2026-06-28 | 63 | **Wave 6.7.6/6.7.7/6.7.8 — Noise Filter RCA Integration + PS Collector + Export:** Added `analyze_noise_filter_bundle` Tauri command feeding noise-filtered Bundle findings into the RCA pipeline for AI analysis with "Send to RCA Analysis" button. Added `collect_telem_events` Tauri command for local PS event log collection (NDJSON output). Added `save_telem_bundle` Tauri command + "Export Bundle" button for JSON export. Made `Bundle`, `Finding`, `Breadcrumb`, `Summary` types `Deserialize` for RCA parsing. | `npm run build` ✅ |
 
 ---
 
-## 📊 CUMULATIVE PHASE 6-7 PROGRESS (as of Session 60)
+## 📊 CUMULATIVE PHASE 6-7 PROGRESS (as of Session 62)
 
 ```
 WAVE 6.1 — Agent Foundation      [████████████] 80%  ✅ agent.rs, orchestrator, 20 tests, Ed25519, PROTOCOL, ROUTING TABLE
@@ -155,7 +157,18 @@ WAVE 7.1 — Simulation            [████████████] 70%  �
 
 ---
 
+## ⚠️ CRITICAL RUNTIME NOTE — Vault Required for AI Features
+**The Credential Vault MUST be unlocked** (`Settings → Security → Vault → Unlock`) before using any AI/LLM-powered features:
+- **AI Diagnostics** (`ai_analyze_session` / AI Analyze button)
+- **RCA Agent** (`rca_quick_scan`, `rca_deep_scan`, `rca_analyze`)
+- **AI Chat** (`ai_chat`)
+
+Without unlocking the vault, cloud LLM providers (Anthropic, OpenAI, DeepSeek, Groq, Mistral, OpenRouter) receive an empty API key → `provider_is_usable()` returns `false` → the fallback error "No primary LLM provider configured" is shown. Local providers (Ollama, LM Studio) do NOT require vault unlock since they don't need API keys.
+
+The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vault shows as `locked`, navigate to **Settings → Security → Credential Vault** and enter your master password.
+
 ## 🧠 AGENT RUNTIME NOTES
 
-- Session 60 complete: **Wave 6.4.3 + 6.4.4** implemented. All 4 Wave 6.4 diagnostics items now complete (55% → 65%).
+- Session 61: **Vault bug fixes** completed — all 4 critical vault issues resolved.
+- Session 62: **RCA Vault-LLM Integration Fix** — RCA Agent now properly queries the vault for decrypted API keys instead of passing empty strings to `build_primary_from_config`.
 - Next session priority: Wave 6.7 Noise Filtering Pipeline (Wave 6.6 Wasmtime deferred until after full production build).
