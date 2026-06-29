@@ -27,6 +27,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import ScienceIcon from "@mui/icons-material/Science";
 import FilterAltIcon from "@mui/icons-material/FilterAlt";
 import type { TelemetryBundle, TelemetryFinding, TelemetrySummary, NoiseFilterOptions } from "./types";
+import { safeInvoke } from "@/lib/tauri-commands";
 
 // ─── Severity color mapping ──────────────────────────────────────────
 const severityColor = (sev: string): string => {
@@ -165,12 +166,12 @@ export default function TelemetryNoiseFilterPanel() {
   const [eventCount, setEventCount] = React.useState<number | null>(null);
   const [baselineCount, setBaselineCount] = React.useState<number | null>(null);
 
-  // Load filter options on mount
+  // Load filter options on mount (F-3: retry with exponential backoff)
   React.useEffect(() => {
     (async () => {
       try {
-        const res = await (window as any).__TAURI_INTERNALS__.invoke("noise_filter_options");
-        setOptions(res as NoiseFilterOptions);
+        const res = await safeInvoke<NoiseFilterOptions>("noise_filter_options");
+        setOptions(res);
       } catch { /* ignore */ }
     })();
   }, []);
@@ -187,9 +188,9 @@ export default function TelemetryNoiseFilterPanel() {
     setIsLoading(true);
     setError(null);
     try {
-      const count: number = await (window as any).__TAURI_INTERNALS__.invoke("parse_ndjson_events", {
+      const count: number = await safeInvoke<number>("parse_ndjson_events", {
         ndjson: ndjsonInput,
-      });
+      }, { maxRetries: 2 });
       setEventCount(count);
     } catch (e: any) {
       setError(`Parse error: ${e}`);
@@ -203,9 +204,9 @@ export default function TelemetryNoiseFilterPanel() {
     setIsLoading(true);
     setError(null);
     try {
-      const count: number = await (window as any).__TAURI_INTERNALS__.invoke("create_telem_baseline", {
+      const count: number = await safeInvoke<number>("create_telem_baseline", {
         ndjson: baselineInput,
-      });
+      }, { maxRetries: 2 });
       setBaselineCount(count);
     } catch (e: any) {
       setError(`Baseline error: ${e}`);
@@ -219,13 +220,13 @@ export default function TelemetryNoiseFilterPanel() {
     setIsLoading(true);
     setError(null);
     try {
-      const result: TelemetryBundle = await (window as any).__TAURI_INTERNALS__.invoke("optimize_telemetry_bundle", {
+      const result: TelemetryBundle = await safeInvoke<TelemetryBundle>("optimize_telemetry_bundle", {
         ndjson: ndjsonInput,
         baseline: baselineInput.trim() || null,
         tokenBudget,
         maxFindings,
         scoreThreshold,
-      });
+      }, { maxRetries: 2 });
       setBundle(result);
       setTabIndex(1);
     } catch (e: any) {
@@ -248,10 +249,10 @@ export default function TelemetryNoiseFilterPanel() {
     setError(null);
     try {
       const bundleJson = JSON.stringify(bundle);
-      const result = await (window as any).__TAURI_INTERNALS__.invoke("analyze_noise_filter_bundle", {
+      const result = await safeInvoke("analyze_noise_filter_bundle", {
         bundleJson,
         userComplaint: null,
-      });
+      }, { maxRetries: 2 });
       // Navigate to RCA results — for now, show success alert
       alert(`RCA Analysis complete. Root cause findings: ${JSON.stringify(result, null, 2).substring(0, 200)}...`);
     } catch (e: any) {
@@ -267,9 +268,9 @@ export default function TelemetryNoiseFilterPanel() {
     setError(null);
     try {
       const bundleJson = JSON.stringify(bundle, null, 2);
-      const filePath: string = await (window as any).__TAURI_INTERNALS__.invoke("save_telem_bundle", {
+      const filePath: string = await safeInvoke<string>("save_telem_bundle", {
         bundleJson,
-      });
+      }, { maxRetries: 2 });
       alert(`Bundle exported to: ${filePath}`);
     } catch (e: any) {
       setError(`Export error: ${e}`);

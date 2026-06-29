@@ -16,6 +16,10 @@ use tokio::sync::Semaphore;
 /// Maximum number of bytes to read from PowerShell stdout/stderr.
 pub const MAX_OUTPUT_SIZE: usize = 1_048_576; // 1 MB
 
+/// Hard reject threshold: if estimated output exceeds this, reject before execution.
+/// Prevents runaway PS commands from generating gigabytes of output.
+pub const HARD_OUTPUT_LIMIT: usize = 10 * 1_048_576; // 10 MB
+
 /// Maximum number of concurrent PowerShell executions.
 pub const MAX_CONCURRENT_PS: usize = 4;
 
@@ -354,8 +358,30 @@ pub async fn run_local(cmd: &str, timeout_secs: u64) -> Result<PsResult, PsError
             let exit_code = status.map(|s| s.code().unwrap_or(-1)).unwrap_or(-1);
             let raw_stdout = String::from_utf8_lossy(&out).trim().to_string();
             let raw_stderr = String::from_utf8_lossy(&err).trim().to_string();
-            let (sanitized_out, _truncated_out) = truncate_output(&sanitize_output(&raw_stdout));
-            let (sanitized_err, _truncated_err) = truncate_output(&sanitize_output(&raw_stderr));
+            let sanitized_stdout = sanitize_output(&raw_stdout);
+            let sanitized_stderr = sanitize_output(&raw_stderr);
+            // P-3: Hard output limit enforcement — reject if total output exceeds HARD_OUTPUT_LIMIT
+            let total_size = sanitized_stdout.len() + sanitized_stderr.len();
+            if total_size > HARD_OUTPUT_LIMIT {
+                // Kill the process if it's still running
+                if let Some(pid) = child_pid {
+                    let _ = std::process::Command::new("taskkill")
+                        .args(["/F", "/T", "/PID", &pid.to_string()])
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .spawn();
+                }
+                return Err(PsError {
+                    message: format!(
+                        "Output exceeds hard limit of {} MB (got {} MB). Command rejected.",
+                        HARD_OUTPUT_LIMIT / 1_048_576,
+                        total_size / 1_048_576
+                    ),
+                    command: cmd.to_string(),
+                });
+            }
+            let (sanitized_out, _truncated_out) = truncate_output(&sanitized_stdout);
+            let (sanitized_err, _truncated_err) = truncate_output(&sanitized_stderr);
             Ok(PsResult {
                 stdout: sanitized_out,
                 stderr: sanitized_err,
@@ -862,5 +888,46 @@ Connection string: data source=server;user id=sa;password=MySecret!";
         let result = sanitize_error_message(msg);
         assert!(!result.contains("C:\\Users\\admin"), "Path should be redacted");
         assert!(result.contains("***PATH***"), "Should contain PATH redaction marker");
+    }
+
+    #[test]
+    fn test_hard_output_limit_constant() {
+        // Verify HARD_OUTPUT_LIMIT is exactly 10 MB
+        assert_eq!(HARD_OUTPUT_LIMIT, 10 * 1_048_576);
+        assert!(HARD_OUTPUT_LIMIT > MAX_OUTPUT_SIZE, "Hard limit must exceed truncation threshold");
+        assert_eq!(HARD_OUTPUT_LIMIT / MAX_OUTPUT_SIZE, 10, "Hard limit should be 10x soft limit");
+    }
+
+    #[test]
+    fn test_shell_escape_handles_path_traversal() {
+        // Path traversal attempts (P-4)
+        assert_eq!(shell_escape_single("../etc/passwd"), "'../etc/passwd'");
+        assert_eq!(shell_escape_single(r"..\Windows\system32"), "'..\\Windows\\system32'");
+        assert_eq!(shell_escape_single("../../config"), "'../../config'");
+    }
+
+    #[test]
+    fn test_shell_escape_handles_null_byte() {
+        // Null byte injection attempts (P-4)
+        assert_eq!(shell_escape_single("safe\0malicious"), "''");
+        assert_eq!(shell_escape_single("\0"), "''");
+    }
+
+    #[test]
+    fn test_shell_escape_handles_single_quotes() {
+        // Single quote handling
+        assert_eq!(shell_escape_single("it's"), "'it''s'");
+        assert_eq!(shell_escape_single("''"), "''''''");
+        assert_eq!(shell_escape_single("normal"), "'normal'");
+    }
+
+    #[test]
+    fn test_shell_escape_handles_oversized_input() {
+        // Input exceeding MAX_SHELL_ARG_LEN should be truncated
+        let oversized = "x".repeat(MAX_SHELL_ARG_LEN + 100);
+        let result = shell_escape_single(&oversized);
+        assert!(result.len() < oversized.len() + 4, "Should truncate oversized input");
+        assert!(result.starts_with("'"), "Should be wrapped in quotes");
+        assert!(result.ends_with("'"), "Should be wrapped in quotes");
     }
 }
