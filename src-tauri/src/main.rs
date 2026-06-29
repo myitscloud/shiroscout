@@ -93,7 +93,7 @@ use crate::gp::{
     gp_check_gpo_errors, gp_list_logon_scripts, gp_check_domain_shares,
 };
 use crate::entra_intune::{entra_get_diagnostics, intune_sync_policy, entra_test_endpoints};
-use crate::fleet::{fleet_get_computers, fleet_add_computer, fleet_remove_computer, fleet_update_computer, fleet_scan_computer, fleet_get_groups, fleet_batch_command, fleet_get_summary, fleet_schedule_scan, fleet_list_scan_schedules, fleet_remove_scan_schedule, fleet_toggle_scan_schedule, fleet_scan_arp, fleet_scan_subnet, fleet_dns_lookup, fleet_auto_discover};
+use crate::fleet::{fleet_get_computers, fleet_add_computer, fleet_remove_computer, fleet_update_computer, fleet_scan_computer, fleet_get_groups, fleet_batch_command, fleet_get_summary, fleet_schedule_scan, fleet_list_scan_schedules, fleet_remove_scan_schedule, fleet_toggle_scan_schedule, fleet_scan_arp, fleet_scan_subnet, fleet_dns_lookup, fleet_auto_discover, fleet_record_health_snapshot, fleet_get_health_aggregator, fleet_get_health_timeline, fleet_evaluate_alerts, fleet_get_alerts, fleet_acknowledge_alert, fleet_update_alert_config, fleet_export_csv, fleet_export_json};
 use noise_filter::{Bundle, Options, RawEvent, baseline_signatures, optimize, parse_ndjson, W_SEVERITY, W_CATEGORY, W_NOVELTY, W_RECENCY, W_FOCUS};
 
 use tauri::Manager;
@@ -3605,6 +3605,18 @@ Write-Output "PS_WARMUP_OK""#;
             fleet_scan_subnet,
             fleet_dns_lookup,
             fleet_auto_discover,
+            // Fleet Health Aggregator (Wave 8.3.1)
+            fleet_record_health_snapshot,
+            fleet_get_health_aggregator,
+            fleet_get_health_timeline,
+            // Fleet Health Alerts (Wave 8.3.2)
+            fleet_evaluate_alerts,
+            fleet_get_alerts,
+            fleet_acknowledge_alert,
+            fleet_update_alert_config,
+            // Fleet Export (Wave 8.3.3)
+            fleet_export_csv,
+            fleet_export_json,
             // Ã¢â€â‚¬Ã¢â€â‚¬ Session Recording (Phase 2 Ã¢â‚¬â€ Item 9) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
             session_start,
             session_record_ps_command,

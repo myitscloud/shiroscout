@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use tauri::Manager;
 use rand::Rng;
+use chrono::Utc;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -848,3 +849,416 @@ pub async fn fleet_get_summary(app: tauri::AppHandle) -> Result<serde_json::Valu
         "groups": fleet_get_groups(app).await.unwrap_or_default().len(),
     }))
 }
+
+// ─── Wave 8.3.1: Fleet Health Aggregator ──────────────────────────────────
+
+/// A single health snapshot for one computer at a point in time.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct HealthSnapshotPoint {
+    pub timestamp: String,
+    pub status: String,
+    pub disk_free_pct: Option<u32>,
+    pub ram_gb: Option<u32>,
+    pub ping_ms: Option<u32>,
+    pub uptime_days: Option<u64>,
+}
+
+/// Per-computer health history.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ComputerHealthHistory {
+    pub hostname: String,
+    pub snapshots: Vec<HealthSnapshotPoint>,
+}
+
+/// The aggregated health store for the entire fleet.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct FleetHealthAggregator {
+    pub computers: Vec<ComputerHealthHistory>,
+}
+
+fn default_health_aggregator() -> FleetHealthAggregator {
+    FleetHealthAggregator {
+        computers: Vec::new(),
+    }
+}
+
+async fn get_fleet_health_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let app_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::fs::create_dir_all(&app_dir).await.map_err(|e| e.to_string())?;
+    Ok(app_dir.join("fleet_health.json"))
+}
+
+async fn load_fleet_health(app: &tauri::AppHandle) -> Result<FleetHealthAggregator, String> {
+    let path = get_fleet_health_path(app).await?;
+    if !path.exists() {
+        return Ok(default_health_aggregator());
+    }
+    let content = tokio::fs::read_to_string(&path).await
+        .map_err(|e| format!("Failed to read fleet_health.json: {}", e))?;
+    serde_json::from_str(&content)
+        .map_err(|e| format!("Failed to parse fleet_health.json: {}", e))
+}
+
+async fn save_fleet_health(app: &tauri::AppHandle, health: &FleetHealthAggregator) -> Result<(), String> {
+    let path = get_fleet_health_path(app).await?;
+    let content = serde_json::to_string_pretty(health)
+        .map_err(|e| format!("Serialization error: {}", e))?;
+    tokio::fs::write(&path, content).await
+        .map_err(|e| format!("Failed to save fleet_health.json: {}", e))
+}
+
+/// Record a health snapshot for a specific computer.
+/// Creates a new entry if none exists, appends to existing history (max 365 points).
+#[tauri::command]
+pub async fn fleet_record_health_snapshot(
+    app: tauri::AppHandle,
+    hostname: String,
+    status: String,
+    disk_free_pct: Option<u32>,
+    ram_gb: Option<u32>,
+    ping_ms: Option<u32>,
+    uptime_days: Option<u64>,
+) -> Result<(), String> {
+    let mut health = load_fleet_health(&app).await?;
+    let snapshot = HealthSnapshotPoint {
+        timestamp: Utc::now().to_rfc3339(),
+        status,
+        disk_free_pct,
+        ram_gb,
+        ping_ms,
+        uptime_days,
+    };
+    
+    let host_lower = hostname.to_lowercase();
+    if let Some(computer) = health.computers.iter_mut().find(|c| c.hostname.to_lowercase() == host_lower) {
+        computer.snapshots.push(snapshot);
+        // Keep max 365 snapshots (daily for a year)
+        if computer.snapshots.len() > 365 {
+            computer.snapshots.remove(0);
+        }
+    } else {
+        health.computers.push(ComputerHealthHistory {
+            hostname: hostname.clone(),
+            snapshots: vec![snapshot],
+        });
+    }
+    
+    save_fleet_health(&app, &health).await
+}
+
+/// Get health history for all computers (aggregated).
+#[tauri::command]
+pub async fn fleet_get_health_aggregator(app: tauri::AppHandle) -> Result<FleetHealthAggregator, String> {
+    let mut health = load_fleet_health(&app).await?;
+    // Enrich with uptime tracking: if a computer has back-to-back "Ready" status
+    // snapshots, estimate uptime days from the first snapshot in each contiguous block.
+    for computer in &mut health.computers {
+        if computer.snapshots.len() >= 2 {
+            // Reverse chronological — find the most recent Ready streak start
+            let mut consecutive_ready = 0u64;
+            for snap in computer.snapshots.iter().rev() {
+                if snap.status == "Ready" {
+                    consecutive_ready += 1;
+                } else {
+                    break;
+                }
+            }
+            if consecutive_ready > 0 && consecutive_ready == computer.snapshots.iter().rev().take_while(|s| s.status == "Ready").count() as u64 {
+                // All recent snapshots are "Ready" — approximate uptime from first ready snapshot
+                if let Some(first_ready) = computer.snapshots.iter().rev().last() {
+                    if let Ok(first_ts) = chrono::DateTime::parse_from_rfc3339(&first_ready.timestamp) {
+                        let now = Utc::now();
+                        let uptime = (now - first_ts.to_utc()).num_days().max(0) as u64;
+                        // Inject uptime into the latest snapshot if it's ready and uptime_days is None
+                        if let Some(latest) = computer.snapshots.last_mut() {
+                            if latest.status == "Ready" && latest.uptime_days.is_none() {
+                                latest.uptime_days = Some(uptime);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(health)
+}
+
+/// Get health timeline (all snapshots) for a specific computer.
+#[tauri::command]
+pub async fn fleet_get_health_timeline(
+    app: tauri::AppHandle,
+    hostname: String,
+) -> Result<Vec<HealthSnapshotPoint>, String> {
+    let health = load_fleet_health(&app).await?;
+    let host_lower = hostname.to_lowercase();
+    let computer = health.computers.iter()
+        .find(|c| c.hostname.to_lowercase() == host_lower);
+    match computer {
+        Some(c) => Ok(c.snapshots.clone()),
+        None => Ok(Vec::new()),
+    }
+}
+
+// ─── Wave 8.3.2: Fleet Health Alerts ──────────────────────────────────────
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct FleetHealthAlert {
+    pub id: String,
+    pub hostname: String,
+    pub alert_type: String,     // "disk_low" | "ram_low" | "offline_long" | "custom"
+    pub severity: String,       // "warning" | "critical"
+    pub message: String,
+    pub triggered_at: String,
+    pub acknowledged: bool,
+    pub acknowledged_at: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct FleetAlertConfig {
+    pub disk_threshold_pct: u32,   // Default: 10
+    pub ram_threshold_gb: u32,     // Default: 4
+    pub offline_days_threshold: u64, // Default: 7
+}
+
+impl Default for FleetAlertConfig {
+    fn default() -> Self {
+        Self {
+            disk_threshold_pct: 10,
+            ram_threshold_gb: 4,
+            offline_days_threshold: 7,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct FleetAlertState {
+    pub alerts: Vec<FleetHealthAlert>,
+    pub config: FleetAlertConfig,
+}
+
+fn default_alert_state() -> FleetAlertState {
+    FleetAlertState {
+        alerts: Vec::new(),
+        config: FleetAlertConfig::default(),
+    }
+}
+
+async fn get_fleet_alerts_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let app_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::fs::create_dir_all(&app_dir).await.map_err(|e| e.to_string())?;
+    Ok(app_dir.join("fleet_alerts.json"))
+}
+
+async fn load_fleet_alerts(app: &tauri::AppHandle) -> Result<FleetAlertState, String> {
+    let path = get_fleet_alerts_path(app).await?;
+    if !path.exists() {
+        return Ok(default_alert_state());
+    }
+    let content = tokio::fs::read_to_string(&path).await
+        .map_err(|e| format!("Failed to read fleet_alerts.json: {}", e))?;
+    serde_json::from_str(&content)
+        .map_err(|e| format!("Failed to parse fleet_alerts.json: {}", e))
+}
+
+async fn save_fleet_alerts(app: &tauri::AppHandle, state: &FleetAlertState) -> Result<(), String> {
+    let path = get_fleet_alerts_path(app).await?;
+    let content = serde_json::to_string_pretty(state)
+        .map_err(|e| format!("Serialization error: {}", e))?;
+    tokio::fs::write(&path, content).await
+        .map_err(|e| format!("Failed to save fleet_alerts.json: {}", e))
+}
+
+/// Evaluate fleet computers against alert thresholds and generate new alerts.
+/// Compares each computer's latest health snapshot with the configured thresholds.
+#[tauri::command]
+pub async fn fleet_evaluate_alerts(app: tauri::AppHandle) -> Result<Vec<FleetHealthAlert>, String> {
+    let computers = fleet_get_computers(app.clone()).await?;
+    let mut alert_state = load_fleet_alerts(&app).await?;
+    let config = alert_state.config.clone();
+    let mut new_alerts = Vec::new();
+    let now = Utc::now();
+
+    for computer in &computers {
+        // Check disk threshold
+        if let Some(disk_pct) = computer.disk_free_pct {
+            if disk_pct < config.disk_threshold_pct {
+                let already_exists = alert_state.alerts.iter().any(|a| 
+                    a.hostname.to_lowercase() == computer.hostname.to_lowercase() 
+                    && a.alert_type == "disk_low" 
+                    && !a.acknowledged
+                );
+                if !already_exists {
+                    let alert = FleetHealthAlert {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        hostname: computer.hostname.clone(),
+                        alert_type: "disk_low".to_string(),
+                        severity: if disk_pct < 5 { "critical".to_string() } else { "warning".to_string() },
+                        message: format!("Disk free space is {}% on {} (threshold: {}%)", disk_pct, computer.hostname, config.disk_threshold_pct),
+                        triggered_at: now.to_rfc3339(),
+                        acknowledged: false,
+                        acknowledged_at: None,
+                    };
+                    new_alerts.push(alert.clone());
+                    alert_state.alerts.push(alert);
+                }
+            }
+        }
+
+        // Check RAM threshold
+        if let Some(ram) = computer.ram_gb {
+            if ram < config.ram_threshold_gb {
+                let already_exists = alert_state.alerts.iter().any(|a| 
+                    a.hostname.to_lowercase() == computer.hostname.to_lowercase() 
+                    && a.alert_type == "ram_low" 
+                    && !a.acknowledged
+                );
+                if !already_exists {
+                    let alert = FleetHealthAlert {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        hostname: computer.hostname.clone(),
+                        alert_type: "ram_low".to_string(),
+                        severity: "warning".to_string(),
+                        message: format!("RAM is {} GB on {} (threshold: {} GB)", ram, computer.hostname, config.ram_threshold_gb),
+                        triggered_at: now.to_rfc3339(),
+                        acknowledged: false,
+                        acknowledged_at: None,
+                    };
+                    new_alerts.push(alert.clone());
+                    alert_state.alerts.push(alert);
+                }
+            }
+        }
+
+        // Check offline duration
+        if computer.status == "Offline" {
+            if let Some(ref last_scan_str) = computer.last_scan {
+                if let Ok(last_scan) = chrono::DateTime::parse_from_rfc3339(last_scan_str) {
+                    let offline_days = (now - last_scan.to_utc()).num_days();
+                    if offline_days >= config.offline_days_threshold as i64 {
+                        let already_exists = alert_state.alerts.iter().any(|a| 
+                            a.hostname.to_lowercase() == computer.hostname.to_lowercase() 
+                            && a.alert_type == "offline_long" 
+                            && !a.acknowledged
+                        );
+                        if !already_exists {
+                            let alert = FleetHealthAlert {
+                                id: uuid::Uuid::new_v4().to_string(),
+                                hostname: computer.hostname.clone(),
+                                alert_type: "offline_long".to_string(),
+                                severity: "critical".to_string(),
+                                message: format!("{} has been offline for {} days (threshold: {} days)", 
+                                    computer.hostname, offline_days, config.offline_days_threshold),
+                                triggered_at: now.to_rfc3339(),
+                                acknowledged: false,
+                                acknowledged_at: None,
+                            };
+                            new_alerts.push(alert.clone());
+                            alert_state.alerts.push(alert);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Keep max 500 alerts (trim oldest acknowledged)
+    if alert_state.alerts.len() > 500 {
+        // Sort: unacknowledged first, then by newest
+        alert_state.alerts.sort_by(|a, b| {
+            b.acknowledged.cmp(&a.acknowledged)
+                .then_with(|| b.triggered_at.cmp(&a.triggered_at))
+        });
+        alert_state.alerts.truncate(500);
+    }
+
+    save_fleet_alerts(&app, &alert_state).await?;
+    Ok(new_alerts)
+}
+
+/// Get all current fleet health alerts.
+#[tauri::command]
+pub async fn fleet_get_alerts(app: tauri::AppHandle) -> Result<FleetAlertState, String> {
+    load_fleet_alerts(&app).await
+}
+
+/// Acknowledge a specific alert by ID.
+#[tauri::command]
+pub async fn fleet_acknowledge_alert(app: tauri::AppHandle, alert_id: String) -> Result<(), String> {
+    let mut alert_state = load_fleet_alerts(&app).await?;
+    let alert = alert_state.alerts.iter_mut().find(|a| a.id == alert_id);
+    match alert {
+        Some(a) => {
+            a.acknowledged = true;
+            a.acknowledged_at = Some(Utc::now().to_rfc3339());
+            save_fleet_alerts(&app, &alert_state).await
+        }
+        None => Err(format!("Alert '{}' not found", alert_id)),
+    }
+}
+
+/// Update the alert configuration thresholds.
+#[tauri::command]
+pub async fn fleet_update_alert_config(
+    app: tauri::AppHandle,
+    disk_threshold_pct: Option<u32>,
+    ram_threshold_gb: Option<u32>,
+    offline_days_threshold: Option<u64>,
+) -> Result<FleetAlertConfig, String> {
+    let mut alert_state = load_fleet_alerts(&app).await?;
+    if let Some(v) = disk_threshold_pct { alert_state.config.disk_threshold_pct = v; }
+    if let Some(v) = ram_threshold_gb { alert_state.config.ram_threshold_gb = v; }
+    if let Some(v) = offline_days_threshold { alert_state.config.offline_days_threshold = v; }
+    let config = alert_state.config.clone();
+    save_fleet_alerts(&app, &alert_state).await?;
+    Ok(config)
+}
+
+// ─── Wave 8.3.3: Fleet Export ─────────────────────────────────────────────
+
+/// Export the entire fleet inventory as a CSV string.
+#[tauri::command]
+pub async fn fleet_export_csv(app: tauri::AppHandle) -> Result<String, String> {
+    let computers = fleet_get_computers(app.clone()).await?;
+    let mut csv = String::from("Hostname,Group,Status,TargetType,PingMs,OS,CPU,RAM_GB,DiskFreePct,LastScan\n");
+    for c in &computers {
+        csv.push_str(&format!(
+            "{},{},{},{},{},{},{},{},{},{}\n",
+            csv_escape(&c.hostname),
+            csv_escape(c.group_name.as_deref().unwrap_or("")),
+            csv_escape(&c.status),
+            csv_escape(&c.target_type),
+            c.ping_ms.map(|v| v.to_string()).unwrap_or_default(),
+            csv_escape(c.os_name.as_deref().unwrap_or("")),
+            csv_escape(c.cpu.as_deref().unwrap_or("")),
+            c.ram_gb.map(|v| v.to_string()).unwrap_or_default(),
+            c.disk_free_pct.map(|v| v.to_string()).unwrap_or_default(),
+            csv_escape(c.last_scan.as_deref().unwrap_or("")),
+        ));
+    }
+    Ok(csv)
+}
+
+/// Export the entire fleet inventory as a JSON string (pretty-printed).
+#[tauri::command]
+pub async fn fleet_export_json(app: tauri::AppHandle) -> Result<String, String> {
+    let computers = fleet_get_computers(app.clone()).await?;
+    serde_json::to_string_pretty(&computers)
+        .map_err(|e| format!("Serialization error: {}", e))
+}
+
+/// Helper: escape a field for CSV (wrap in quotes if contains comma, quote, or newline)
+fn csv_escape(s: &str) -> String {
+    if s.contains(',') || s.contains('"') || s.contains('\n') {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
+}
+
+// ─── Wave 8.3.4: Fleet Health Timeline (command already registered above as fleet_get_health_timeline) ───

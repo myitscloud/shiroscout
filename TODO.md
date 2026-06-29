@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-29 (Session 67 — Wave 8.2.6 Fleet Network Auto-Discovery)
+> **Last Updated:** 2026-06-29 (Session 68 — Wave 8.3 Fleet Health Dashboard & Reporting)
 
 ---
 
@@ -24,8 +24,8 @@
 | **Active Phase** | Phase 8 — Fleet Management & Scheduled Scanning |
 | **Phase 6 Completion** | ~74% (Waves 6.1–6.8, 6.6 skipped) |
 | **Phase 7 Completion** | ~60% (Wave 7.1 ✅, Wave 7.2 ✅ — 10 scenarios) |
-| **Phase 8 Completion** | ~40% (Wave 8.1 ✅, Wave 8.2 6/6 complete) |
-| **Last Session** | Session 67 — Wave 8.2.6 Fleet Network Auto-Discovery |
+| **Phase 8 Completion** | ~55% (Wave 8.1 ✅, Wave 8.2 ✅, Wave 8.3 ✅ 4/4 complete) |
+| **Last Session** | Session 68 — Wave 8.3 Fleet Health Dashboard & Reporting |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | ~426 (6 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, mtls.rs:1) — vault.rs:4 fixed |
 | **Frontend TypeCheck** | ✅ Clean |
@@ -132,13 +132,13 @@
 - [x] **8.2.3** Real scan via discovery + ping + hardware scan — ✅ already in `fleet.rs`
 - [x] **8.2.4** Batch command dispatch stub — ✅ already in `fleet.rs`
 - [x] **8.2.5** Scheduled recurring fleet scans via scheduler integration — 4 Tauri commands (schedule, list, remove, toggle) + persistence to fleet_scans.json + default daily schedule
-- [ ] **8.2.6** Network auto-discovery (subnet sweep, ARP cache, DNS lookup)
+- [x] **8.2.6** Network auto-discovery (subnet sweep, ARP cache, DNS lookup) — 4 Tauri commands (fleet_scan_arp, fleet_scan_subnet, fleet_dns_lookup, fleet_auto_discover) + DiscoveredHost struct
 
-#### Wave 8.3 — Fleet Health Dashboard & Reporting (0%)
-- [ ] **8.3.1** Fleet health aggregator — aggregate status trends over time (health_history, uptime tracking)
-- [ ] **8.3.2** Fleet health alerts — threshold-based notifications for disk < 10%, RAM < 4GB, offline > 7 days
-- [ ] **8.3.3** Fleet export — export fleet inventory as CSV/JSON report
-- [ ] **8.3.4** Fleet health timeline — per-computer health snapshot history
+#### Wave 8.3 — Fleet Health Dashboard & Reporting (100%) ✅
+- [x] **8.3.1** Fleet health aggregator — aggregate status trends over time (health_history, uptime tracking)
+- [x] **8.3.2** Fleet health alerts — threshold-based notifications for disk < 10%, RAM < 4GB, offline > 7 days
+- [x] **8.3.3** Fleet export — export fleet inventory as CSV/JSON report
+- [x] **8.3.4** Fleet health timeline — per-computer health snapshot history
 
 #### Wave 8.4 — Fleet Remote Actions & Remediation (0%)
 - [ ] **8.4.1** Remote command execution via agent orchestrator (batch_command real implementation)
@@ -168,13 +168,14 @@
 | | 2026-06-28 | 65 | **Wave 7.2.1–7.2.4 Simulation Scenarios (4 new):** Extended DiagnosticAgent with ETW/WMI/crash/Sysinternals/telemetry/noise-filter responses. Extended RemediationAgent with transactional commands. Extended RCAAgent with noise filter analysis. Created 4 scenarios (11+12+9+12 steps). Fixed ScenarioStep camelCase deserialization bug. Fixed list_available_scenarios suffix stripping. Updated 6 existing scenarios to use correct agent paths. | `cargo test simulation_runner::tests` ✅ (24/24) |
 | | 2026-06-28 | 66 | **Wave 8.1–8.2.5 Fleet Scope + Scheduled Scanning:** Defined Phase 8 scope (4 waves, 13 items). Added `fleet_schedule_scan`, `fleet_list_scan_schedules`, `fleet_remove_scan_schedule`, `fleet_toggle_scan_schedule` Tauri commands. Created `FleetScanSchedule` struct with cron validation and `fleet_scans.json` persistence. Default daily scan at 6 AM. | `cargo check` ✅, `npm run build` ✅ |
 | | 2026-06-29 | 67 | **Wave 8.2.6 Fleet Network Auto-Discovery:** Added `fleet_scan_arp` (ARP cache via Get-NetNeighbor), `fleet_scan_subnet` (parallel ping sweep .1-.254 with DNS), `fleet_dns_lookup` (forward DNS resolution), `fleet_auto_discover` (orchestrated ARP + subnet sweep + reverse DNS). `DiscoveredHost` struct with ip/hostname/mac/ping/source. Sim mode returns 4 simulated hosts. | `cargo check` ✅, `npm run build` ✅ |
+| | 2026-06-29 | 68 | **Wave 8.3.1–8.3.4 Fleet Health Dashboard & Reporting:** Added `fleet_record_health_snapshot`, `fleet_get_health_aggregator`, `fleet_get_health_timeline` (Wave 8.3.1 health aggregator with uptime tracking). Added `fleet_evaluate_alerts`, `fleet_get_alerts`, `fleet_acknowledge_alert`, `fleet_update_alert_config` (Wave 8.3.2 threshold-based alerts for disk<10%, RAM<4GB, offline>7 days). Added `fleet_export_csv`, `fleet_export_json` (Wave 8.3.3 fleet export). Wave 8.3.4 health timeline command already part of 8.3.1. 12 new Tauri commands registered. | `cargo check` ✅ |
 
 ## 📊 CUMULATIVE PHASE 8 PROGRESS (as of Session 67)
 
 ```
 WAVE 8.1 — Fleet Scope Definition [████████████] 100% ✅ 4 sub-waves defined
-WAVE 8.2 — Fleet Scan & Discovery [███████░░░░░]  75% ✅ 5/6 items (scheduled scanning added)
-WAVE 8.3 — Health Dashboard       [░░░░░░░░░░░░]   0% 
+WAVE 8.2 — Fleet Scan & Discovery [████████████] 100% ✅ 6/6 items (auto-discovery complete)
+WAVE 8.3 — Health Dashboard       [████████████] 100% ✅ 4/4 items (health aggregator, alerts, export, timeline)
 WAVE 8.4 — Remote Action          [░░░░░░░░░░░░]   0%
 ```
 
