@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-29 (Session 69 — Wave 8.4 Fleet Remote Actions & Remediation)
+> **Last Updated:** 2026-06-29 (Session 71 — zod v3 override)
 
 ---
 
@@ -25,7 +25,7 @@
 | **Phase 6 Completion** | ~74% (Waves 6.1–6.8, 6.6 skipped) |
 | **Phase 7 Completion** | ~60% (Wave 7.1 ✅, Wave 7.2 ✅ — 10 scenarios) |
 | **Phase 8 Completion** | ~100% (Wave 8.1 ✅, Wave 8.2 ✅, Wave 8.3 ✅, Wave 8.4 ✅ 3/3 complete) |
-| **Last Session** | Session 69 — Wave 8.4 Fleet Remote Actions & Remediation |
+| **Last Session** | Session 71 — zod v3 override |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | ~426 (6 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, mtls.rs:1) — vault.rs:4 fixed |
 | **Frontend TypeCheck** | ✅ Clean |
@@ -171,8 +171,9 @@
 | | 2026-06-29 | 68 | **Wave 8.3.1–8.3.4 Fleet Health Dashboard & Reporting:** Added `fleet_record_health_snapshot`, `fleet_get_health_aggregator`, `fleet_get_health_timeline` (Wave 8.3.1 health aggregator with uptime tracking). Added `fleet_evaluate_alerts`, `fleet_get_alerts`, `fleet_acknowledge_alert`, `fleet_update_alert_config` (Wave 8.3.2 threshold-based alerts for disk<10%, RAM<4GB, offline>7 days). Added `fleet_export_csv`, `fleet_export_json` (Wave 8.3.3 fleet export). Wave 8.3.4 health timeline command already part of 8.3.1. 12 new Tauri commands registered. | `cargo check` ✅ |
 | | 2026-06-29 | 69 | **Wave 8.4.1–8.4.3 Fleet Remote Actions & Remediation:** `fleet_batch_command` real implementation — dispatches catalog or PS commands to remote targets with duration tracking and sim fallback. `fleet_dispatch_playbook` — runs multi-step playbook definitions on remote targets via PS Invoke-Command, tracks per-host step success/failure with early abort on required step failure. `fleet_create_workflow`, `fleet_list_workflows`, `fleet_execute_workflow`, `fleet_delete_workflow` — remediation workflow CRUD with status tracking (pending/running/completed/failed/scheduled). FleetWorkflowStore persists to `fleet_workflows.json`. 5 new Tauri commands registered. | `cargo check` ✅ |
 | | 2026-06-29 | 70 | **Phase 9 — Hardening & Cleanup:** P-12 fixed unused import warnings via cargo fix. P-2 enforced hard cap on PS timeout (MAX_TIMEOUT_SECS=300s). Audited F-4 (ErrorBoundary wraps all routes) and F-8 (ConfirmDialog+useConfirm hook). Phase 8 confirmed 100% complete across all waves. | `npm run build` ✅ |
+| | 2026-06-29 | 71 | **zod v3 override:** Added `overrides` field with `"zod": "^3.23.8"` to pin zod to v3. Resolved to 3.25.76. | zod v3.25.76 verified ✅, no zod build errors ✅ |
 
-## 📊 CUMULATIVE PHASE 8 PROGRESS (as of Session 67)
+## 📊 CUMULATIVE PHASE 8 PROGRESS (as of Session 71)
 
 ```
 WAVE 8.1 — Fleet Scope Definition [████████████] 100% ✅ 4 sub-waves defined
