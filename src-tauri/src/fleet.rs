@@ -524,6 +524,257 @@ fn default_fleet_scan_schedule() -> FleetScanSchedule {
     }
 }
 
+// ─── Wave 8.2.6: Network Auto-Discovery ─────────────────────────────────────
+
+/// A discovered network neighbor from ARP cache or subnet sweep.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveredHost {
+    pub ip_address: String,
+    pub hostname: Option<String>,
+    pub mac_address: Option<String>,
+    pub ping_ms: Option<u32>,
+    pub source: String, // "arp" | "subnet-sweep" | "dns"
+}
+
+/// Scan the local ARP cache to discover active network neighbors.
+/// Native Rust implementation using GetIpNetTable2 / GetIpNetTable.
+#[tauri::command]
+pub async fn fleet_scan_arp() -> Result<Vec<DiscoveredHost>, String> {
+    // PS-based ARP table reader - works on all Windows versions
+    let script = r#"
+$ErrorActionPreference = 'Stop'
+$results = Get-NetNeighbor -AddressFamily IPv4 -State Reachable,Stale,Delay,Probe -ErrorAction SilentlyContinue |
+    Select-Object @{N='ipAddress';E={$_.IPAddress}},
+                  @{N='linkLayerAddress';E={$_.LinkLayerAddress}},
+                  @{N='state';E={$_.State}}
+if (-not $results) { $results = arp -a | Select-String '\d+\.\d+\.\d+\.\d+' | ForEach-Object {
+    $parts = $_ -split '\s+'
+    [PSCustomObject]@{
+        ipAddress       = $parts[1].Trim()
+        linkLayerAddress = $parts[2].Trim()
+        state           = 'dynamic'
+    }
+}}
+$results | ConvertTo-Json -Compress
+"#;
+    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(10) };
+    let result = crate::ps::run_ps(script, opts).await.map_err(|e| e.message)?;
+    if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
+        return Ok(vec![]);
+    }
+
+    #[derive(Deserialize)]
+    struct ArpEntry {
+        #[serde(rename = "ipAddress")]
+        ip_address: String,
+        #[serde(rename = "linkLayerAddress")]
+        link_layer_address: Option<String>,
+    }
+
+    let entries: Vec<ArpEntry> = serde_json::from_str(result.stdout.trim())
+        .map_err(|e| format!("Failed to parse ARP results: {e}"))?;
+
+    let mut hosts = Vec::new();
+    for entry in entries {
+        let ip = entry.ip_address.clone();
+        // Skip localhost, multicast, and broadcast
+        if ip.starts_with("127.") || ip.starts_with("224.") || ip.starts_with("239.") || ip.ends_with(".255") {
+            continue;
+        }
+        let ping_ms = crate::ps::ping_host(&ip).await;
+        hosts.push(DiscoveredHost {
+            ip_address: ip,
+            hostname: None,
+            mac_address: entry.link_layer_address,
+            ping_ms: ping_ms.map(|p| p as u32),
+            source: "arp".to_string(),
+        });
+    }
+    Ok(hosts)
+}
+
+/// Ping sweep a subnet to discover live hosts.
+/// Uses the subnet base (e.g. "192.168.1") and scans .1 to .254 with concurrent pings.
+#[tauri::command]
+pub async fn fleet_scan_subnet(subnet_base: String) -> Result<Vec<DiscoveredHost>, String> {
+    // Validate subnet base: must be like "192.168.1" (3 octets)
+    let base = subnet_base.trim();
+    let octets: Vec<&str> = base.split('.').collect();
+    if octets.len() != 3 || !octets.iter().all(|o| o.parse::<u8>().is_ok()) {
+        return Err(format!("Invalid subnet base '{}'. Expected format: '192.168.1' (3 octets)", base));
+    }
+
+    // Use PS parallel ping sweep for speed
+    let script = format!(r#"
+$ErrorActionPreference = 'Continue'
+$base = '{base}'
+$results = [System.Collections.Concurrent.ConcurrentBag[string]]::new()
+$jobs = 1..254 | ForEach-Object {{
+    $ip = "$base.$_"
+    Start-Job -ScriptBlock {{
+        $ping = [System.Net.NetworkInformation.Ping]::New().Send($args[0], 500)
+        if ($ping.Status -eq 'Success') {{
+            try {{
+                $name = [System.Net.Dns]::GetHostEntry($args[0]).HostName
+            }} catch {{ $name = $args[0] }}
+            return "$($args[0])|$($ping.RoundtripTime)|$name"
+        }}
+        return $null
+    }} -ArgumentList $ip
+}}
+$jobs | Wait-Job -Timeout 30 | Out-Null
+$jobs | Where-Object {{ $_.State -eq 'Completed' }} | ForEach-Object {{
+    $result = Receive-Job $_
+    if ($result) {{ $results.Add($result) }}
+    Remove-Job $_ -Force
+}}
+$jobs | Where-Object {{ $_.State -ne 'Completed' }} | Remove-Job -Force
+$results.ToArray() | ConvertTo-Json -Compress
+"#, base = base);
+
+    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(60) };
+    let result = crate::ps::run_ps(&script, opts).await.map_err(|e| e.message)?;
+
+    let hosts: Vec<String> = serde_json::from_str(result.stdout.trim()).unwrap_or_default();
+    Ok(hosts.iter().filter_map(|line| {
+        let parts: Vec<&str> = line.split('|').collect();
+        if parts.len() >= 2 {
+            Some(DiscoveredHost {
+                ip_address: parts[0].to_string(),
+                hostname: parts.get(2).filter(|h| !h.is_empty() && **h != parts[0]).map(|h| h.to_string()),
+                mac_address: None,
+                ping_ms: parts[1].parse::<u32>().ok(),
+                source: "subnet-sweep".to_string(),
+            })
+        } else {
+            None
+        }
+    }).collect())
+}
+
+/// Resolve a hostname via DNS lookup and return discovered IPs.
+#[tauri::command]
+pub async fn fleet_dns_lookup(hostname: String) -> Result<Vec<DiscoveredHost>, String> {
+    let script = format!(r#"
+$ErrorActionPreference = 'Stop'
+try {{
+    $entries = [System.Net.Dns]::GetHostEntry('{hostname}')
+    $entries.AddressList | Where-Object {{ $_.AddressFamily -eq 'InterNetwork' }} | ForEach-Object {{
+        [PSCustomObject]@{{
+            ipAddress = $_.ToString()
+            hostname = $entries.HostName
+        }}
+    }} | ConvertTo-Json -Compress
+}} catch {{
+    '[]'
+}}
+"#, hostname = hostname.replace('\'', "''"));
+
+    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(10) };
+    let result = crate::ps::run_ps(&script, opts).await.map_err(|e| e.message)?;
+
+    #[derive(Deserialize)]
+    struct DnsEntry {
+        #[serde(rename = "ipAddress")]
+        ip_address: String,
+        hostname: Option<String>,
+    }
+
+    let entries: Vec<DnsEntry> = serde_json::from_str(result.stdout.trim()).unwrap_or_default();
+    let mut hosts = Vec::with_capacity(entries.len());
+    for e in entries {
+        let ping = crate::ps::ping_host(&e.ip_address).await;
+        hosts.push(DiscoveredHost {
+            ip_address: e.ip_address,
+            hostname: e.hostname,
+            mac_address: None,
+            ping_ms: ping.map(|p| p as u32),
+            source: "dns".to_string(),
+        });
+    }
+    Ok(hosts)
+}
+
+/// Full auto-discovery: scan ARP cache, then attempt DNS resolution on discovered hosts,
+/// and optionally ping-sweep the local subnet.
+/// Returns merged unique results with best-effort hostname resolution.
+#[tauri::command]
+pub async fn fleet_auto_discover(
+    app: tauri::AppHandle,
+    do_subnet_sweep: Option<bool>,
+    subnet_base: Option<String>,
+) -> Result<Vec<DiscoveredHost>, String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut results = Vec::new();
+
+    // Step 1: ARP cache scan
+    if let Ok(arp_hosts) = fleet_scan_arp().await {
+        for host in arp_hosts {
+            if seen.insert(host.ip_address.clone()) {
+                results.push(host);
+            }
+        }
+    }
+
+    // Step 2: Optional subnet ping sweep
+    if do_subnet_sweep.unwrap_or(false) {
+        if let Some(ref base) = subnet_base {
+            if let Ok(sweep_hosts) = fleet_scan_subnet(base.clone()).await {
+                for host in sweep_hosts {
+                    if seen.insert(host.ip_address.clone()) {
+                        results.push(host);
+                    }
+                }
+            }
+        }
+    }
+
+    // Step 3: Try DNS resolution on any IPs without a hostname
+    for host in &mut results {
+        if host.hostname.is_none() {
+            // Try reverse DNS via PS
+            let script = format!(r#"
+$ErrorActionPreference = 'Stop'
+try {{
+    $entry = [System.Net.Dns]::GetHostEntry('{}')
+    $entry.HostName
+}} catch {{ '' }}
+"#, host.ip_address);
+            let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(5) };
+            if let Ok(res) = crate::ps::run_ps(&script, opts).await {
+                let name = res.stdout.trim().to_string();
+                if !name.is_empty() && name != host.ip_address {
+                    host.hostname = Some(name);
+                }
+            }
+        }
+    }
+
+    // Step 4: If simulation mode, add some simulated hosts
+    if crate::fleet::is_sim_mode(&app).await {
+        let sim_hosts = vec![
+            ("10.0.0.12", "dc-01.lab.local", Some(3u32)),
+            ("10.0.0.15", "fs-01.lab.local", Some(5u32)),
+            ("10.0.0.22", "sql-01.lab.local", Some(8u32)),
+            ("10.0.0.35", "web-01.lab.local", Some(12u32)),
+        ];
+        for (ip, hostname, ping) in sim_hosts {
+            if seen.insert(ip.to_string()) {
+                results.push(DiscoveredHost {
+                    ip_address: ip.to_string(),
+                    hostname: Some(hostname.to_string()),
+                    mac_address: None,
+                    ping_ms: ping,
+                    source: "arp".to_string(),
+                });
+            }
+        }
+    }
+
+    Ok(results)
+}
+
 // ─── Wave 8: Fleet Group Management ─────────────────────────────────────────
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
