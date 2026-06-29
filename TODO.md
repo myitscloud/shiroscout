@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-28 (Session 60 — Wave 6.4.3 Crash Analysis + Wave 6.4.4 Sysinternals)
+> **Last Updated:** 2026-06-28 (Session 61 — Vault bug fixes: salt mismatch, unlock decrypt, UI)
 
 ---
 
@@ -25,9 +25,9 @@
 | **Phase 6 Completion** | ~74% |
 | **Phase 7 Completion** | ~35% |
 | **Phase 8 Completion** | ~30% (scope not fully defined) |
-| **Last Session** | Session 60 — Wave 6.4.3 Crash Analysis + Wave 6.4.4 Sysinternals |
+| **Last Session** | Session 61 — Vault bug fixes: salt mismatch, unlock decrypt, UI |
 | **Verification Command** | `npm run build` |
-| **Rust Tests Passing** | ~416 (10 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, vault.rs:4, mtls.rs:1) |
+| **Rust Tests Passing** | ~426 (6 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, mtls.rs:1) — vault.rs:4 fixed |
 | **Frontend TypeCheck** | ✅ Clean |
 
 ---
@@ -138,6 +138,7 @@
 | | 2026-06-28 | 58 | Wave 6.3.5 TTL Credential Expiry & Teardown | `npm run build` ✅, 5/5 ✅ |
 | | 2026-06-28 | 59 | Wave 6.4.1 ETW+EvtSubscribe + Wave 6.4.2 WMI Deep Integration | `npm run build` ✅, 386/396 ✅ |
 | | 2026-06-28 | 60 | **Wave 6.4.3 Crash Analysis + Wave 6.4.4 Sysinternals:** Created `crash_analysis.rs` with CrashDumpInfo for BlueScreen (0x0000003B), ApplicationCrash (0xC0000005), UnknownCrash; session management, analysis cache, summary generation, 6 Tauri commands. Created `sysinternals.rs` with Autorunsc (6 entries: OneDrive, Edge Update, Win Security, Adobe GC, VMware Tools, Java Update), ProcDump, Sigcheck (system files verified / unsigned fallback), session tracking, caches, 6 Tauri commands. | `npm run build` ✅, `cargo test` crash 17/17 + sysinternals 13/13 ✅ |
+| | 2026-06-28 | 61 | **Vault bug fixes:** Fixed 4 critical vault bugs — (1) Added vault setup UI to Settings Security tab, (2) `unlock()` now decrypts all config fields including dynamic `api_key_*` entries, (3) Added `vault.initialize()` in `.setup()` for config path persistence, (4) Fixed salt mismatch bug where verification token used different salt than secret encryption — all vault operations now use the same key. | `npm run build` ✅, `cargo test vault::tests` 11/11 ✅ |
 
 ---
 

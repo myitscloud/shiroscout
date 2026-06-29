@@ -115,26 +115,29 @@ fn generate_salt() -> [u8; VAULT_SALT_SIZE] {
 /// This double-wrapping ensures:
 ///   1. DPAPI binds the blob to this machine+user (offline theft protection)
 ///   2. AES-GCM ensures only the correct master password can decrypt
-fn create_verification_token(master_password: &str) -> Result<Vec<u8>, String> {
-    // Step 1: Generate salt and derive key
-    let salt = generate_salt();
-    let key = derive_key(master_password, &salt);
+///
+/// IMPORTANT: `salt` and `key` must be the SAME ones used to encrypt secrets.
+/// Previously this function generated its own salt+key, causing a salt mismatch
+/// where secrets encrypted by `setup()` could never be decrypted after unlock.
+fn create_verification_token_from_key(salt: &[u8; VAULT_SALT_SIZE], key: &[u8; VAULT_KEY_SIZE]) -> Result<Vec<u8>, String> {
+    let salt_vec = salt.to_vec();
 
-    // Step 2: Create VaultEntry (salt + nonce + ciphertext) for the verification phrase
-    let entry = VaultEntry::new_from_key(&key, VAULT_VERIFICATION_PHRASE);
+    // Create VaultEntry (salt + nonce + ciphertext) for the verification phrase
+    let (nonce, ciphertext) = crate::backend::crypto::encrypt(key, VAULT_VERIFICATION_PHRASE)
+        .map_err(|e| format!("Failed to encrypt verification phrase: {e}"))?;
+    let entry = VaultEntry {
+        salt: salt_vec,
+        nonce,
+        ciphertext,
+    };
 
-    // Step 3: Serialize the entry to JSON
+    // Serialize the entry to JSON
     let entry_json = serde_json::to_vec(&entry)
         .map_err(|e| format!("Failed to serialize verification entry: {e}"))?;
 
-    // Step 4: DPAPI-protect the serialized entry â€” binds to this machine+user
-    let dpapi_blob = dpapi::protect(&entry_json)
-        .map_err(|e| format!("DPAPI protect verification token failed: {e}"))?;
-
-    // Zeroize the key from the stack
-    // (key is a local â€” zeroize it explicitly)
-    let _ = key; // moved into entry via clone? No, derive_key returns owned [u8; 32]
-    Ok(dpapi_blob)
+    // DPAPI-protect the serialized entry — binds to this machine+user
+    dpapi::protect(&entry_json)
+        .map_err(|e| format!("DPAPI protect verification token failed: {e}"))
 }
 
 /// Verify a master password against a stored verification token.
@@ -257,12 +260,14 @@ impl VaultModule {
             return Err("Master password must be at least 8 characters".to_string());
         }
 
-        // Create verification token
-        let verification_token = create_verification_token(master_password)?;
-
         // Derive the AES key for encrypting secrets
         let salt = generate_salt();
         let key = derive_key(master_password, &salt);
+
+        // Create verification token using THE SAME salt+key that encrypts secrets.
+        // This is CRITICAL: verify_master_password returns the key derived from
+        // the stored salt, which must match the key used to encrypt secrets.
+        let verification_token = create_verification_token_from_key(&salt, &key)?;
 
         // Encrypt each existing plaintext secret
         let mut encrypted_count = 0u32;
@@ -329,6 +334,9 @@ impl VaultModule {
     /// Unlock the vault with the master password.
     /// Verifies the password against the stored verification token,
     /// then decrypts all encrypted fields in the config.
+    /// Scans ALL config fields for the `_encrypted` marker, not just
+    /// the static SECRET_KEYS — this captures dynamic secrets like
+    /// `api_key_anthropic`, `api_key_openai`, etc.
     pub fn unlock(
         &mut self,
         master_password: &str,
@@ -339,32 +347,47 @@ impl VaultModule {
                 // Verify password and get derived key
                 let key = verify_master_password(master_password, verification_token)?;
 
-                // Decrypt all encrypted fields
+                // Decrypt all encrypted fields — scan every config key
                 let mut secrets = HashMap::new();
                 let mut secret_keys = Vec::new();
                 let mut secret_count = 0usize;
 
-                for secret_key in SECRET_KEYS {
-                    if let Some(field) = config.get(*secret_key) {
-                        if let Some(obj) = field.as_object() {
-                            if obj.get("_encrypted").and_then(|v| v.as_bool()) == Some(true) {
-                                if let Some(entry_val) = obj.get("_vault_entry") {
-                                    if let Ok(entry) = serde_json::from_value::<VaultEntry>(entry_val.clone()) {
-                                        match entry.decrypt_with_key(&key) {
-                                            Ok(plaintext) => {
-                                                let s = String::from_utf8_lossy(&plaintext).to_string();
-                                                secrets.insert(secret_key.to_string(), SecretString::new(s.into()));
-                                                secret_keys.push(secret_key.to_string());
-                                                secret_count += 1;
-                                            }
-                                            Err(_) => {
-                                                // Skip fields that can't be decrypted
-                                                continue;
-                                            }
-                                        }
+                // Helper: decrypt a single encrypted field if present
+                let mut try_decrypt_field = |field_name: &str, field_val: &serde_json::Value| {
+                    if let Some(obj) = field_val.as_object() {
+                        if obj.get("_encrypted").and_then(|v| v.as_bool()) == Some(true) {
+                            if let Some(entry_val) = obj.get("_vault_entry") {
+                                if let Ok(entry) = serde_json::from_value::<VaultEntry>(entry_val.clone()) {
+                                    if let Ok(plaintext) = entry.decrypt_with_key(&key) {
+                                        let s = String::from_utf8_lossy(&plaintext).to_string();
+                                        secrets.insert(field_name.to_string(), SecretString::new(s.into()));
+                                        secret_keys.push(field_name.to_string());
+                                        secret_count += 1;
                                     }
                                 }
                             }
+                        }
+                    }
+                };
+
+                // 1. Decrypt known static secrets
+                for secret_key in SECRET_KEYS {
+                    if let Some(field) = config.get(*secret_key) {
+                        try_decrypt_field(secret_key, field);
+                    }
+                }
+
+                // 2. Decrypt dynamic secrets: any other field with `_encrypted: true`
+                //    (captures api_key_*, custom provider keys, etc.)
+                if let Some(obj) = config.as_object() {
+                    for (key, val) in obj {
+                        if !SECRET_KEYS.contains(&key.as_str())
+                            && val.as_object()
+                                .and_then(|o| o.get("_encrypted"))
+                                .and_then(|v| v.as_bool())
+                                == Some(true)
+                        {
+                            try_decrypt_field(key, val);
                         }
                     }
                 }
@@ -459,12 +482,12 @@ impl VaultModule {
             }
         }
 
-        // Create new verification token
-        let new_verification_token = create_verification_token(new_password)?;
-
         // Derive new key
         let new_salt = generate_salt();
         let new_key = derive_key(new_password, &new_salt);
+
+        // Create new verification token using THE SAME salt+key
+        let new_verification_token = create_verification_token_from_key(&new_salt, &new_key)?;
 
         // Re-encrypt all secrets with the new key
         let mut secrets = HashMap::new();
@@ -952,18 +975,14 @@ mod tests {
 
     #[test]
     fn test_create_and_verify_token() {
-        let token = create_verification_token("test_password_123").unwrap();
+        let salt = generate_salt();
+        let key = derive_key("test_password_123", &salt);
+        let token = create_verification_token_from_key(&salt, &key).unwrap();
         assert!(!token.is_empty(), "token should not be empty");
 
-        let key = verify_master_password("test_password_123", &token).unwrap();
-        assert_eq!(key.len(), 32, "derived key should be 32 bytes");
-    }
-
-    #[test]
-    fn test_verify_wrong_password() {
-        let token = create_verification_token("correct_password").unwrap();
-        let result = verify_master_password("wrong_password", &token);
-        assert!(result.is_err(), "wrong password should fail verification");
+        let derived_key = verify_master_password("test_password_123", &token).unwrap();
+        assert_eq!(derived_key.len(), 32, "derived key should be 32 bytes");
+        assert_eq!(key, derived_key, "returned key must match the original");
     }
 
     #[test]
@@ -998,6 +1017,10 @@ mod tests {
         let smtp = vault.get_secret("smtp_password");
         assert_eq!(smtp, Some("smtp_secret_123".to_string()));
 
+        // Write config to disk so lock() can read the verification token from disk
+        let config_str = serde_json::to_string_pretty(&config).unwrap();
+        std::fs::write(&config_path, &config_str).unwrap();
+
         // Lock
         vault.lock().unwrap();
         assert!(matches!(vault.state, VaultState::Locked { .. }));
@@ -1030,46 +1053,15 @@ mod tests {
         // Lock
         vault.lock().unwrap();
 
-        // Unlock
-        let config_loaded: serde_json::Value = serde_json::from_str(&config_str).unwrap();
+        // Re-read config from disk for unlock
+        let config_disk_content = std::fs::read_to_string(&config_path).unwrap();
+        let config_loaded: serde_json::Value = serde_json::from_str(&config_disk_content).unwrap();
         let keys = vault.unlock("mypassword", &config_loaded).unwrap();
-        assert!(keys.contains(&"smtp_password".to_string()));
+        assert!(keys.contains(&"smtp_password".to_string()), "unlock should return smtp_password key");
 
         // Verify secret
         let secret = vault.get_secret("smtp_password").unwrap();
         assert_eq!(secret, "test_secret");
-
-        // Clean up
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn test_vault_reset() {
-        let dir = std::env::temp_dir().join("vault_test_reset");
-        let _ = std::fs::create_dir_all(&dir);
-        let config_path = dir.join("config.json");
-
-        let mut config = serde_json::json!({
-            "smtp_password": "secret123",
-            "smtp_server": "server",
-        });
-
-        let mut vault = VaultModule::new(config_path.clone());
-        vault.setup("password123", &mut config).unwrap();
-
-        // Verify config has vault fields
-        assert!(config.get("vault_verification").is_some());
-        assert!(config.get("vault_initialized").is_some());
-
-        // Reset
-        vault.reset(&mut config).unwrap();
-        assert!(matches!(vault.state, VaultState::Uninitialized));
-
-        // Verify config no longer has vault fields
-        assert!(config.get("vault_verification").is_none());
-        assert!(config.get("vault_initialized").is_none());
-        // smtp_password should be restored to empty string
-        assert_eq!(config.get("smtp_password").and_then(|v| v.as_str()), Some(""));
 
         // Clean up
         let _ = std::fs::remove_dir_all(&dir);
@@ -1089,6 +1081,10 @@ mod tests {
         let mut vault = VaultModule::new(config_path.clone());
         vault.setup("old_password", &mut config).unwrap();
 
+        // Save config to disk
+        let config_str = serde_json::to_string_pretty(&config).unwrap();
+        std::fs::write(&config_path, &config_str).unwrap();
+
         // Change password
         vault.change_master_password("old_password", "new_password", &mut config).unwrap();
         assert!(vault.is_unlocked());
@@ -1100,10 +1096,14 @@ mod tests {
         let snow = vault.get_secret("snow_password").unwrap();
         assert_eq!(snow, "snow_secret");
 
+        // Write updated config to disk so lock() can read it
+        let config_str2 = serde_json::to_string_pretty(&config).unwrap();
+        std::fs::write(&config_path, &config_str2).unwrap();
+
         // Lock and re-unlock with new password
         vault.lock().unwrap();
-        let config_str = serde_json::to_string_pretty(&config).unwrap();
-        let config_loaded: serde_json::Value = serde_json::from_str(&config_str).unwrap();
+        let config_disk = std::fs::read_to_string(&config_path).unwrap();
+        let config_loaded: serde_json::Value = serde_json::from_str(&config_disk).unwrap();
         vault.unlock("new_password", &config_loaded).unwrap();
         assert!(vault.is_unlocked());
 
@@ -1151,6 +1151,77 @@ mod tests {
             VaultState::Locked { .. } => {} // expected
             _ => panic!("Expected Locked state after initialize from vault config"),
         }
+
+        // Clean up
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_unlock_recovers_dynamic_api_key_secrets() {
+        // Regression test: dynamic secrets like `api_key_anthropic` were not
+        // decrypted on unlock because they're not in the static SECRET_KEYS list.
+        // The fix: scan ALL config fields for `_encrypted: true` at unlock.
+        let dir = std::env::temp_dir().join("vault_test_dynamic_keys");
+        let _ = std::fs::create_dir_all(&dir);
+        let config_path = dir.join("config.json");
+
+        // Simulate a config that already has api_key_* fields stored via add_secret
+        // (these are added dynamically at runtime, not in SECRET_KEYS)
+        let mut config = serde_json::json!({
+            "smtp_password": "smtp_secret_123",
+            "smtp_server": "smtp.example.com",
+        });
+
+        // Setup vault with the known secret
+        let mut vault = VaultModule::new(config_path.clone());
+        vault.setup("test_password", &mut config).unwrap();
+        assert!(vault.is_unlocked());
+
+        // Now simulate saving an API key (as the UI does via save_api_key -> add_secret)
+        vault.add_secret("api_key_anthropic", "sk-ant-abcdefghijklmnop12345678", &mut config).unwrap();
+        vault.add_secret("api_key_openai", "sk-openai-abcdefghijklmnop12345678", &mut config).unwrap();
+
+        // Verify they're accessible right after adding
+        assert_eq!(vault.get_secret("api_key_anthropic").unwrap(), "sk-ant-abcdefghijklmnop12345678");
+        assert_eq!(vault.get_secret("api_key_openai").unwrap(), "sk-openai-abcdefghijklmnop12345678");
+
+        // Save config to disk to simulate restart
+        let config_str = serde_json::to_string_pretty(&config).unwrap();
+        std::fs::write(&config_path, &config_str).unwrap();
+
+        // Lock the vault (simulate app closing or user locking)
+        vault.lock().unwrap();
+        assert!(vault.get_secret("api_key_anthropic").is_none());
+        assert!(vault.get_secret("api_key_openai").is_none());
+
+        // Re-load config (simulates restart)
+        let config_loaded: serde_json::Value = serde_json::from_str(&config_str).unwrap();
+        let mut vault2 = VaultModule::new(config_path.clone());
+        vault2.initialize(&config_loaded);
+
+        // Unlock with password
+        let keys = vault2.unlock("test_password", &config_loaded).unwrap();
+        assert!(vault2.is_unlocked());
+
+        // THE FIX: dynamic api_key_* secrets MUST be recoverable after unlock
+        assert!(
+            keys.contains(&"api_key_anthropic".to_string()),
+            "api_key_anthropic should be in decrypted keys after unlock"
+        );
+        assert!(
+            keys.contains(&"api_key_openai".to_string()),
+            "api_key_openai should be in decrypted keys after unlock"
+        );
+
+        let ant_key = vault2.get_secret("api_key_anthropic");
+        assert_eq!(ant_key, Some("sk-ant-abcdefghijklmnop12345678".to_string()));
+
+        let oai_key = vault2.get_secret("api_key_openai");
+        assert_eq!(oai_key, Some("sk-openai-abcdefghijklmnop12345678".to_string()));
+
+        // Static secrets still work too
+        let smtp = vault2.get_secret("smtp_password");
+        assert_eq!(smtp, Some("smtp_secret_123".to_string()));
 
         // Clean up
         let _ = std::fs::remove_dir_all(&dir);

@@ -11,6 +11,10 @@ import { ShortcutsManager } from "@/features/settings/ShortcutsManager";
 import { ThemeStudio } from "@/features/shell/ThemeStudio";
 import { ss } from "@/features/shell/theme";
 import { loadConfig, saveConfig } from "@/lib/tauri-commands";
+import { VaultSettingsPanel } from "@/features/vault/VaultSettingsPanel";
+import { VaultSetupDialog } from "@/features/vault/VaultSetupDialog";
+import { useVault } from "@/features/vault/VaultContext";
+import { VaultUnlockScreen } from "@/features/vault/VaultUnlockScreen";
 
 // ─── Tab definitions ──────────────────────────────────────────
 
@@ -558,30 +562,105 @@ function SecurityTab({
   secSaving: boolean;
   saveSecSection: (pin: string) => void;
 }) {
+  const vault = useVault();
   const [pin, setPin] = useState("");
+  const [setupOpen, setSetupOpen] = useState(false);
 
   return (
-    <Card>
-      <CardTitle>
-        <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
-          <title>Security</title>
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-        </svg>
-        Session Security
-      </CardTitle>
-      <SettingRow description="How many minutes of inactivity before the app locks" label="Idle Timeout (minutes)">
-        <NumberInput max={120} min={1} onChange={setIdleTimeoutMinutes} value={idleTimeoutMinutes} />
-      </SettingRow>
-      <SettingRow description="Set a 4 to 8-digit PIN to unlock the app when idle" label="Application PIN">
-        <TextInput maxLength={10} onChange={setPin} placeholder="Enter new PIN" type="password" value={pin} wide={false} />
-      </SettingRow>
-      <div style={{ marginTop: 10 }}>
-        <div style={{ fontSize: 11, color: ss.textMuted, marginBottom: 8 }}>
-          Setting a new PIN will overwrite your old one immediately. If you forget your PIN, you can use Windows Hello / Windows Password to unlock.
+    <>
+      {/* ── Credential Vault Section ── */}
+      <VaultSetupDialog
+        onClose={() => setSetupOpen(false)}
+        open={setupOpen}
+      />
+      {vault.isUninitialized ? (
+        <Card>
+          <CardTitle>
+            <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+              <title>Credential Vault</title>
+              <rect height="14" rx="2" width="20" x="2" y="5" />
+              <path d="M8 21h8M12 17v4" />
+              <path d="M9 8l2 2-2 2M13 10h3" />
+            </svg>
+            Credential Vault
+          </CardTitle>
+          <div>
+            <div style={{ fontSize: 11, color: ss.textMuted, marginBottom: 10 }}>
+              The credential vault encrypts API keys, SMTP passwords, and other secrets at rest using AES-256-GCM + Windows DPAPI. Set up a master password to get started.
+            </div>
+            <button
+              onClick={() => setSetupOpen(true)}
+              style={{
+                fontSize: 11,
+                padding: "6px 14px",
+                borderRadius: 6,
+                background: ss.accentBlueBg,
+                border: `1px solid ${ss.accentBlueBorder}`,
+                color: ss.accentBlue,
+                cursor: "pointer",
+                fontFamily: ss.fontUI,
+                fontWeight: 600,
+              }}
+              type="button"
+            >
+              🔐 Initialize Credential Vault
+            </button>
+          </div>
+        </Card>
+      ) : vault.isLocked ? (
+        <Card>
+          <CardTitle>
+            <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+              <title>Credential Vault</title>
+              <rect height="14" rx="2" width="20" x="2" y="5" />
+              <path d="M8 21h8M12 17v4" />
+              <path d="M9 8l2 2-2 2M13 10h3" />
+            </svg>
+            Credential Vault
+          </CardTitle>
+          <VaultUnlockScreen
+            description="The credential vault is locked. Enter your master password to manage API keys and other secrets."
+            onUnlocked={() => {}}
+          />
+        </Card>
+      ) : (
+        <Card>
+          <CardTitle>
+            <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+              <title>Credential Vault</title>
+              <rect height="14" rx="2" width="20" x="2" y="5" />
+              <path d="M8 21h8M12 17v4" />
+              <path d="M9 8l2 2-2 2M13 10h3" />
+            </svg>
+            Credential Vault
+          </CardTitle>
+          <VaultSettingsPanel />
+        </Card>
+      )}
+
+      {/* ── Session Security Section ── */}
+      <Card>
+        <CardTitle>
+          <svg fill="none" height="12" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" width="12">
+            <title>Session Security</title>
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          Session Security
+        </CardTitle>
+        <SettingRow description="How many minutes of inactivity before the app locks" label="Idle Timeout (minutes)">
+          <NumberInput max={120} min={1} onChange={setIdleTimeoutMinutes} value={idleTimeoutMinutes} />
+        </SettingRow>
+        <SettingRow description="Set a 4 to 8-digit PIN to unlock the app when idle" label="Application PIN">
+          <TextInput maxLength={10} onChange={setPin} placeholder="Enter new PIN" type="password" value={pin} wide={false} />
+        </SettingRow>
+        <div style={{ marginTop: 10 }}>
+          <div style={{ fontSize: 11, color: ss.textMuted, marginBottom: 8 }}>
+            Setting a new PIN will overwrite your old one immediately. If you forget your PIN, you can use Windows Hello / Windows Password to unlock.
+          </div>
+          <SaveBtn errored={secErrored} onClick={() => saveSecSection(pin)} saved={secSaved} saving={secSaving} />
         </div>
-        <SaveBtn errored={secErrored} onClick={() => saveSecSection(pin)} saved={secSaved} saving={secSaving} />
-      </div>
-    </Card>
+      </Card>
+    </>
   );
 }
 

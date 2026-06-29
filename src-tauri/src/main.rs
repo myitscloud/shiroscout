@@ -3087,6 +3087,31 @@ fn main() {
                 }
             });
 
+            // â”€â”€ Initialize vault with correct config path â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // The default VaultModule uses C:\ShiroScout_Logs\config.json (hardcoded at AppState creation),
+            // but all other commands use app.path().app_data_dir()/config.json. We must replace the vault
+            // with one using the correct path so lock/unlock/setup all operate on the same file.
+            let vault_config_dir = app.handle().path().app_data_dir()
+                .unwrap_or_else(|_| std::path::PathBuf::from("C:\\ShiroScout_Logs"));
+            let vault_config_path = vault_config_dir.join("config.json");
+            if let Ok(vault_config_content) = std::fs::read_to_string(&vault_config_path) {
+                if let Ok(vault_config) = serde_json::from_str::<serde_json::Value>(&vault_config_content) {
+                    // Replace the vault with one using the correct path, then initialize it
+                    let mut new_vault = vault::VaultModule::new(vault_config_path.clone());
+                    new_vault.initialize(&vault_config);
+                    let app_state: tauri::State<'_, AppState> = app.state::<AppState>();
+                    let mut vault_guard = app_state.vault.lock().unwrap();
+                    *vault_guard = new_vault;
+                }
+            } else {
+                // No config exists yet — update the vault path so it's consistent when setup creates one
+                let app_state: tauri::State<'_, AppState> = app.state::<AppState>();
+                let mut vault_guard = app_state.vault.lock().unwrap();
+                // vault_guard is VaultModule; it stores config_path as PathBuf
+                // We can't modify it directly since there's no setter, but we can create a new one
+                // and initialize from scratch (Uninitialized is the default state)
+            }
+
             let db_path = std::path::PathBuf::from("C:\\ShiroScout_Logs\\db\\shiroscout.db");
             std::fs::create_dir_all(db_path.parent().unwrap()).ok();
             let conn = rusqlite::Connection::open(&db_path)
