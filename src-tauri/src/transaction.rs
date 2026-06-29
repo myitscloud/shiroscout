@@ -303,7 +303,7 @@ impl AtomicCommandExecutor {
         let start = std::time::Instant::now();
         let tx_id;
         let output;
-        let mut success = false;
+        let mut success;
 
         // Step 1: Begin transaction
         {

@@ -171,6 +171,7 @@
 | | 2026-06-29 | 70 | **Phase 9 — Hardening & Cleanup** | `npm run build` ✅ |
 | | 2026-06-29 | 71 | **zod v3 override** | zod v3.25.76 verified ✅ |
 | | **2026-06-29** | **72** | **Phase 9 Hardening: P-3 output hard limit, P-4 shell_escape tests, F-3 retry on TelemetryNoiseFilterPanel, F-4 ErrorBoundary confirmed on all routes** | **`cargo check` ✅ (exit 0), `npm run build` TBD** |
+| | **2026-06-29** | **73** | **Session 73: C-1 run_ps allowlist enforcement + P-12 cleanup** | **`cargo check` ✅ (exit 0)** |
 
 ---
 
@@ -181,7 +182,7 @@ P-3 — Output hard limit (10 MB hard reject)    [██████████
 P-4 — shell_escape_single path traversal fix    [████████████] 100% ✅ (tests)
 F-3 — Retry on failed Tauri invocations         [███·········] ~25% (TelemetryNoiseFilterPanel done)
 F-4 — ErrorBoundary on all routes              [████████████] 100% ✅ (verified in router.tsx)
-C-1 — run_ps allowlist enforcement              [············] not started
+C-1 — run_ps allowlist enforcement              [████████████] 100% ✅
 P-12 — Unused import cleanup                    [············] not started
 ```
 

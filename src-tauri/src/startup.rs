@@ -117,7 +117,7 @@ pub fn validate_config(
         }
         // Check port validity
         if let Some(port) = config.smtp_port {
-            if port == 0 || port > 65535 {
+            if port == 0 {
                 checks.push(ConfigCheck {
                     field: "smtp_port",
                     level: ConfigCheckLevel::Error,
