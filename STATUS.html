@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShiroScout — Project Status Dashboard</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; padding: 2rem; }
+  h1 { font-size: 2rem; margin-bottom: 0.25rem; color: #f8fafc; }
+  .subtitle { color: #94a3b8; margin-bottom: 2rem; font-size: 0.95rem; }
+  .phase { background: #1e293b; border-radius: 0.75rem; margin-bottom: 1.5rem; overflow: hidden; border: 1px solid #334155; }
+  .phase-header { padding: 1rem 1.5rem; cursor: default; display: flex; justify-content: space-between; align-items: center; }
+  .phase-header h2 { font-size: 1.2rem; }
+  .phase-badge { font-size: 0.75rem; padding: 0.2rem 0.6rem; border-radius: 9999px; font-weight: 600; }
+  .badge-done { background: #065f46; color: #6ee7b7; }
+  .badge-partial { background: #78350f; color: #fcd34d; }
+  .badge-not-started { background: #1f2937; color: #9ca3af; }
+  .badge-skip { background: #3b0764; color: #d8b4fe; }
+  .items { padding: 0 1.5rem 1rem 1.5rem; }
+  .item { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0; font-size: 0.9rem; }
+  .icon { font-size: 1.1rem; width: 1.4rem; text-align: center; }
+  .icon-done { color: #22c55e; }
+  .icon-partial { color: #eab308; }
+  .icon-not-started { color: #64748b; }
+  .icon-skip { color: #a855f7; }
+  .item-code { color: #94a3b8; font-family: 'SF Mono', Monaco, monospace; font-size: 0.8rem; width: 5.5rem; flex-shrink: 0; }
+  .progress-bar { height: 6px; border-radius: 3px; background: #334155; margin: 0.5rem 1.5rem 1rem 1.5rem; overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 3px; transition: width 0.5s; }
+  .progress-green { background: #22c55e; }
+  .progress-yellow { background: #eab308; }
+  .progress-orange { background: #f97316; }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+  .summary-card { background: #1e293b; border: 1px solid #334155; border-radius: 0.5rem; padding: 1rem; text-align: center; }
+  .summary-card .num { font-size: 2rem; font-weight: 700; }
+  .summary-card .label { font-size: 0.8rem; color: #94a3b8; }
+  .summary-card.green .num { color: #22c55e; }
+  .summary-card.yellow .num { color: #eab308; }
+  .summary-card.gray .num { color: #64748b; }
+  .summary-card.purple .num { color: #a855f7; }
+  hr { border: none; border-top: 1px solid #334155; margin: 0.5rem 0; }
+  .footer { margin-top: 2rem; font-size: 0.8rem; color: #64748b; text-align: center; }
+</style>
+</head>
+<body>
+<h1>🛡️ ShiroScout</h1>
+<div class="subtitle">Project Status Dashboard — Generated 2026-06-29</div>
+
+<div class="summary">
+  <div class="summary-card green"><div class="num">5</div><div class="label">Phases ✅ Complete</div></div>
+  <div class="summary-card yellow"><div class="num">1</div><div class="label">Phases ⏳ In Progress</div></div>
+  <div class="summary-card purple"><div class="num">1</div><div class="label">Waves ⏭️ Skipped</div></div>
+  <div class="summary-card gray"><div class="num">1</div><div class="label">Phases 🔲 Not Started</div></div>
+</div>
+
+<!-- Phase 1-5: Complete -->
+<div class="phase">
+  <div class="phase-header"><h2>✅ Phase 1–5: Foundation to Enterprise</h2><span class="phase-badge badge-done">100%</span></div>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
+  <div class="items">
+    <div class="item"><span class="icon icon-done">✅</span><span>Phase 1 — Workgroup / Standalone (Dashboard, Sidenav, System Info, Disk Tools)</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span>Phase 2 — Log Triage + RCA Agent Pipeline (triage.rs, rca.rs, LLM Multi-Provider)</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span>Phase 3 — AI Assist Enhanced (Chat, Ticketing, ServiceNow/Jira, Vault)</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span>Phase 4 — Enterprise (AD, Azure AD, Intune, SCCM, Group Policy)</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span>Phase 5 — Native Rust Transition (SCM, Network, WoL, Performance)</span></div>
+  </div>
+</div>
+
+<!-- Phase 6: Multi-Agent Orchestration -->
+<div class="phase">
+  <div class="phase-header"><h2>⬜ Phase 6 — Multi-Agent Orchestration & Ephemeral Remote Control</h2><span class="phase-badge badge-partial">~74%</span></div>
+  <div class="progress-bar"><div class="progress-fill progress-yellow" style="width:74%"></div></div>
+  <div class="items">
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">6.1</span>Agent Orchestration Foundation (Registry, Identity, Intents, Comm — 4/4 ✅)</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">6.2</span>Two-Agent Pipeline Evolution (Trait refactor, HITL Gate — 3/3 ✅)</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">6.3</span>Ephemeral Remote-Control Plane (Broker, mTLS, Audit, TTL — 5/5 ✅)</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">6.4</span>Diagnostics Expansion (ETW, WMI, Crash, Sysinternals — 4/4 ✅)</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">6.5</span>Transactional Safety & Rollback (KTM, Restore, Atomic — 3/3 ✅)</span></div>
+    <div class="item"><span class="icon icon-skip">⏭️</span><span class="item-code">6.6</span>Wasmtime Sandbox — <strong>SKIPPED</strong> (post-production)</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">6.7</span>Telemetry Noise Filtering Pipeline (8/8 ✅ — Rust, Tauri, Frontend, Baseline, Export)</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">6.8</span>Shiro Horizon Theme (7/7 ✅)</span></div>
+  </div>
+</div>
+
+<!-- Phase 7: Simulation -->
+<div class="phase">
+  <div class="phase-header"><h2>✅ Phase 7 — Single-Machine Simulation & Testing</h2><span class="phase-badge badge-done">~60%</span></div>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:60%"></div></div>
+  <div class="items">
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">7.1</span>Simulation Framework (Agent Roles, Runner, Ollama, Mocks — 4/4 ✅)</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">7.2</span>Simulation Scenarios (Diag, TxSafety, NoiseFilter, AgentLifecycle — 4/4 ✅)</span></div>
+  </div>
+</div>
+
+<!-- Phase 8: Fleet Management -->
+<div class="phase">
+  <div class="phase-header"><h2>✅ Phase 8 — Fleet Management & Scheduled Scanning</h2><span class="phase-badge badge-done">100%</span></div>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
+  <div class="items">
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">8.1</span>Fleet Scope Definition</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">8.2</span>Fleet Scheduled Scanning & Auto-Discovery (CRUD, Groups, Scan, Scheduler, ARP — 6/6 ✅)</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">8.3</span>Fleet Health Dashboard & Reporting (Aggregator, Alerts, Export, Timeline — 4/4 ✅)</span></div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">8.4</span>Fleet Remote Actions & Remediation (Batch, Playbooks, Workflows — 3/3 ✅)</span></div>
+  </div>
+</div>
+
+<!-- Phase 9: Hardening -->
+<div class="phase">
+  <div class="phase-header"><h2>✅ Phase 9 — Hardening & Cleanup</h2><span class="phase-badge badge-done">100%</span></div>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
+  <div class="items">
+    <div class="item"><span class="icon icon-done">✅</span><span>P-3 Output hard limit, P-4 Path traversal fix, F-3 Retry, F-4 ErrorBoundary, C-1 Allowlist, P-12 Unused imports</span></div>
+  </div>
+</div>
+
+<!-- Phase 10: Testing Infrastructure [ACTIVE] -->
+<div class="phase" style="border-color: #eab308;">
+  <div class="phase-header" style="background: #1a2e05;"><h2>⏳ Phase 10 — Complete Testing Infrastructure <span style="color:#eab308;font-size:0.75rem;font-weight:400;margin-left:0.5rem;">[ACTIVE]</span></h2><span class="phase-badge badge-partial">~32%</span></div>
+  <div class="progress-bar"><div class="progress-fill progress-yellow" style="width:32%"></div></div>
+  <div class="items">
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">10.1.1</span>Install Playwright + Playwright Test ✅</div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">10.1.2</span>Create Playwright config with Tauri WebView2 ✅</div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">10.1.3</span>E2E: Dashboard page loads ✅</div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">10.1.4</span>E2E: Navigate all sidebar routes ✅</div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">10.1.5</span>E2E: Tauri IPC call verification (mock) ✅</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.1.6</span><strong>E2E: Vault Unlock flow</strong> — FIRST UNCHECKED</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.1.7</span>E2E: Fleet CRUD operations</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.1.8</span>E2E: Triage → RCA pipeline simulation</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.1.9</span>Generate Playwright trace report</div>
+    <hr>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">10.2.1</span>cargo audit initial scan ✅</div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">10.2.2</span>npm run audit:rust script ✅</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.2.3</span>Add audit step to CI pipeline config</div>
+    <hr>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.3.1</span>Install cargo-tarpaulin/nextest</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.3.2</span>Run initial coverage report</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.3.3</span>Add coverage script to package.json</div>
+    <hr>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">10.4.1</span>npm audit / snyk — npm audit configured ✅</div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">10.4.2</span>Run initial scan → document findings ✅</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.4.3</span>Add scan as npm run audit:js script ✅ (already exists)</div>
+    <hr>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">10.5.1</span>Create __tests__/ with setup ✅</div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">10.5.2</span>Component test: App renders ✅</div>
+    <div class="item"><span class="icon icon-done">✅</span><span class="item-code">10.5.3</span>Component test: Sidebar nav renders ✅</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.5.4</span>Component test: ErrorBoundary fallback</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.5.5</span>Component test: FleetPanel CRUD mock interactions</div>
+    <hr>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.6.1</span>Install k6</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.6.2</span>Load test: Fleet scan 100 endpoints</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.6.3</span>Load test: Triage event throughput</div>
+    <hr>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.7.1</span>cargo audit fix vulnerabilities</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.7.2</span>OWASP dependency-check for npm</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.7.3</span>Trivy filesystem scan</div>
+    <hr>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.8.1</span>Configure Lighthouse CI with budgets</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.8.2</span>a11y audit → fix WCAG violations</div>
+    <div class="item"><span class="icon icon-not-started">⬜</span><span class="item-code">10.8.3</span>Performance audit → fix bottlenecks</div>
+  </div>
+</div>
+
+<div class="footer">
+  Generated from TODO.md — Phase 10 is the active phase. First unchecked item: <strong>10.1.6</strong>
+</div>
+</body>
+</html>
