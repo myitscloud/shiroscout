@@ -64,6 +64,7 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
     exclude: ["src/lib/tauri-commands.test.ts"],
+    setupFiles: ["./src/__tests__/setup.ts"],
   },
 });
 

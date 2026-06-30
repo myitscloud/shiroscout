@@ -166,15 +166,15 @@
 - [x] **10.1.6** Write E2E test: Settings → Security → Vault Unlock flow
 - [x] **10.1.7** Write E2E test: Fleet CRUD operations
 - [x] **10.1.8** Write E2E test: Triage → RCA pipeline simulation
-- [ ] **10.1.9** Generate Playwright trace report for all tests
+- [x] **10.1.9** Generate Playwright trace report for all tests
 
 #### Wave 10.2 — Rust Vulnerability Scanning
 - [x] **10.2.1** Run `cargo audit` initial scan → document findings
 - [x] **10.2.2** Add `cargo audit` as `npm run audit:rust` script
-- [ ] **10.2.3** Add audit step to CI pipeline config
+- [x] **10.2.3** Add audit step to CI pipeline config
 
 #### Wave 10.3 — Rust Code Coverage (tarpaulin/nextest)
-- [ ] **10.3.1** Install cargo-tarpaulin or cargo-nextest
+- [x] **10.3.1** Install cargo-tarpaulin
 - [ ] **10.3.2** Run initial coverage report → document baseline
 - [ ] **10.3.3** Add coverage script to package.json
 
@@ -188,7 +188,7 @@
 - [x] **10.5.2** Write component test: App renders without crashing
 - [x] **10.5.3** Write component test: Sidebar navigation renders all links
 - [x] **10.5.4** Write component test: ErrorBoundary displays fallback on error
-- [ ] **10.5.5** Write component test: FleetPanel CRUD mock interactions
+- [x] **10.5.5** Write component test: FleetPanel CRUD mock interactions
 
 #### Wave 10.6 — Performance / Load Testing (k6)
 - [ ] **10.6.1** Install k6
