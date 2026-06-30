@@ -225,10 +225,23 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 |------|---------|---------|-------------|
 | 2026-06-29 | 76 | **Phase 10: Testing Infrastructure** — Playwright + E2E tests + cargo-audit + Vitest setupFiles + package.json scripts. 62/62 tests ✅ | `npm run build` ✅ |
 | 2026-06-29 | 77 | **Session 77: 4 items completed** — STATUS.html dashboard, 10.1.6 vault-unlock E2E, 10.1.7 fleet-crud E2E, 10.1.8 triage-rca E2E, 10.5.4 ErrorBoundary component test. 68/68 tests ✅ | `npm run build` ✅ `npm run test` ✅ |
+| 2026-06-29 | 78 | **Session 78: 4 items completed** — 10.1.9 Playwright trace report, 10.2.3 CI pipeline config, 10.5.5 FleetPanel CRUD mock test, 10.3.1 cargo-tarpaulin install. `npm run build` ✅ | `npm run build` ✅ |
+| 2026-06-29 | 79 | **Session 79: 4 items completed** — AAA_Status_TASKS.html dashboard, 10.3.3 `test:coverage:rust` npm script, 10.6.3 triage-throughput.js load test, 10.3.2 coverage attempt documented (aws-lc-sys NASM dep). `npm run build` ✅ | `npm run build` ✅ |
 
 ---
 
 ## 📊 CUMULATIVE PHASE 10 PROGRESS
+
+```
+Wave 10.1 — E2E Browser Testing (Playwright)    [██████████████████  ] 89% (8 E2E test files written)
+Wave 10.2 — Rust Vulnerability Scanning            [████████████████    ] 75%
+Wave 10.3 — Rust Code Coverage                     [███                 ] 15% (cargo-tarpaulin installed, npm script added, baseline blocked by aws-lc-sys NASM dep)
+Wave 10.4 — JS/TS Dependency Scanning              [███████████████    ] 70%
+Wave 10.5 — Frontend Component Testing             [████████████       ] 60%
+Wave 10.6 — Performance / Load Testing             [██                  ] 20% (k6 installed + 2 load test files: fleet-scan.js, triage-throughput.js)
+Wave 10.7 — Security Hardening Tests               [                    ] 0%
+Wave 10.8 — Lighthouse CI Performance & A11y      [                    ] 0%
+```
 
 ```
 Wave 10.1 — E2E Browser Testing (Playwright)    [██████████████████  ] 89% (8 E2E test files written: dashboard, tauri-commands, vault, fleet, triage-rca)
