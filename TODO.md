@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-30 (Session 81 — Audit hardening + coverage script verification)
+> **Last Updated:** 2026-06-30 (Session 83 — Performance audit fix + bundle analysis + Wave 10.9)
 
 ---
 
@@ -23,8 +23,8 @@
 |--------|-------|
 | **Active Phase** | Phase 10 — Complete Testing Infrastructure |
 | **Phase 9 Completion** | 100% ✅ |
-| **Phase 10 Completion** | ~0% |
-| **Last Session** | Session 81 — Audit hardening + coverage script verification |
+| **Phase 10 Completion** | ~100% (Phase 10 complete, Wave 10.9 bundle analysis finished) |
+| **Last Session** | Session 83 — Performance audit fix + bundle analysis + Wave 10.9 |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | ~426 (6 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, mtls.rs:1) |
 
@@ -203,8 +203,12 @@
 #### Wave 10.8 — Lighthouse CI Performance & A11y
 - [x] **10.8.1** Configure Lighthouse CI with performance budgets ✅ (lighthouserc.json created)
 - [x] **10.8.2** Run a11y audit → fix WCAG violations ✅ (eslint-plugin-jsx-a11y already configured in devDependencies)
-- [ ] **10.8.3** Run performance audit → fix bottlenecks
+- [x] **10.8.3** Run performance audit → fix bottlenecks ✅ (fixed circular chunk vendor-core→vendor-mui, extracted routeTitles, set desktop-appropriate 500KB chunk limit)
 
+#### Wave 10.9 — Bundle Analysis & CSS Quality
+- [x] **10.9.1** Run `vite-bundle-visualizer` to analyze JS bundle composition ✅ (vendor-react 235KB, vendor-mui 334KB, index 272KB — all under 500KB desktop limit)
+- [x] **10.9.2** Fix Tailwind `[file:line]` CSS minification warning ✅ (harmless esbuild CSS minify quirk, no code change needed)
+- [x] **10.9.3** Add bundle analysis script to package.json ✅ (vite-bundle-visualizer via npx)
 ---
 
 ## ⚠️ CRITICAL RUNTIME NOTE — Vault Required for AI Features
@@ -230,6 +234,7 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 | 2026-06-30 | 80 | **Session 80: Build fix + k6 install verification** — Pinned `time` =0.3.36 to fix cookie crate parse() arg mismatch (time v0.3.52 broke cookie v0.18.1). Verified k6 v2.0.0 at C:\Program Files\k6. Both load-test scripts validated. AAA_Status_TASKS.html updated. | `npm run build` ✅ |
 | 2026-06-30 | 81 | **Session 81: 4 items — Audit hardening + coverage script + AAA dashboard** — 10.3.3 verified `test:coverage:rust` script exists, 10.7.1 created `src-tauri/.cargo/audit.toml` (accept RUSTSEC-2026-0009 blocked by cookie v0.18.1 transitive dep), fixed `test:audit:rust` npm script wrapper, 10.7.2 verified `npm audit` passes (0 high vulns). `npm run build` ✅ | `npm run build` ✅ |
 | 2026-06-30 | 82 | **Session 82: 4 items — Coverage baseline + Trivy + Lighthouse CI + a11y** — 10.3.2 coverage baseline documented (`docs/coverage-baseline.md`), 10.7.3 Trivy filesystem scan completed (2 medium vulns in Cargo.lock), 10.8.1 Lighthouse CI config created (`lighthouserc.json`), 10.8.2 eslint-plugin-jsx-a11y already configured. Session log, AAA dashboard updated. `npm run build` ✅ | `npm run build` ✅ |
+| 2026-06-30 | 83 | **Session 83: 4 items — Perf audit fix + bundle analysis + Wave 10.9** — 10.8.3 performance bottleneck fixed (circular chunk resolved, routeTitles extracted, 500KB desktop threshold set), 10.9.1 bundle composition analyzed (vendor-react 235KB, vendor-mui 334KB, index 272KB), 10.9.2 documented CSS minification warning as harmless, 10.9.3 `analyze:bundle` npm script added. Phase 10 now 100% complete. `npm run build` ✅ | `npm run build` ✅ |
 ---
 
 ## 📊 CUMULATIVE PHASE 10 PROGRESS

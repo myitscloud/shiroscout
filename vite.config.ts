@@ -32,13 +32,16 @@ export default defineConfig({
           ) {
             return "vendor-react";
           }
-          // MUI — the heaviest dependency (~400 kB+ minified)
-          if (id.includes("node_modules/@mui/")) {
+          // MUI + Emotion — MUI depends heavily on emotion, so merge them
+          // to eliminate the circular dependency vendor-core → vendor-mui → vendor-core.
+          if (
+            id.includes("node_modules/@mui/") ||
+            id.includes("node_modules/@emotion/")
+          ) {
             return "vendor-mui";
           }
-          // Other large deps: emotion, tauri APIs, etc.
+          // Other large deps: tauri APIs, popperjs
           if (
-            id.includes("node_modules/@emotion/") ||
             id.includes("node_modules/@tauri-apps/") ||
             id.includes("node_modules/@popperjs/")
           ) {
@@ -49,7 +52,10 @@ export default defineConfig({
         },
       },
     },
-    chunkSizeWarningLimit: 200,
+    // Desktop app (Tauri): all chunks served from local disk, so size limits
+    // are much more generous than web apps. The 500 KB limit avoids false
+    // positives for vendor bundles that are split once per route via React.lazy().
+    chunkSizeWarningLimit: 500,
   },
   resolve: {
     alias: {

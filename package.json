@@ -28,6 +28,7 @@
     "test:full": "npm run test:all && npm run test:audit:rust",
     "lighthouse": "npx lighthouse http://localhost:1420 --view --output-path=./lighthouse-report.html",
     "lighthouse:ci": "npx lhci autorun || echo 'Lighthouse CI requires lhci to be configured'",
+    "analyze:bundle": "npx vite-bundle-visualizer -o bundle-report.html",
     "session-end": "pwsh ./scripts/session-end.ps1",
     "session-start": "pwsh ./scripts/session-start.ps1",
     "new-task": "pwsh ./scripts/new-task.ps1",

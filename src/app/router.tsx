@@ -11,6 +11,7 @@ import { AiDiagnosticsProvider } from "@/features/ai-diagnostics/ai-diagnostics-
 import ShiroShell from "@/features/shell/layout";
 import { VaultProvider } from "@/features/vault/VaultContext";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { routeTitles } from "@/app/route-titles";
 
 // ─── Lazy route imports ──────────────────────────────────────────────────
 // Each route is dynamically imported as its own JS chunk for code splitting.
@@ -360,60 +361,6 @@ function RouteError() {
     </div>
   );
 }
-
-// ─── Route title map ─────────────────────────────────────────────────────
-const routeTitles: Record<string, string> = {
-  "/": "Dashboard",
-  "/dashboard": "Dashboard",
-  "/fix/desktop-health": "Desktop Health",
-  "/fix/quick-fixes": "Fix Library",
-  "/fix/services": "Services",
-  "/fix/network": "Network",
-  "/fix/disk": "Disk",
-  "/fix/users": "Users",
-  "/logs/event-logs": "Event Logs",
-  "/logs/windows-update": "Windows Update",
-  "/logs/application": "Application Logs",
-  "/logs/network": "Network Logs",
-  "/logs/security": "Security Logs",
-  "/tools/processes": "Processes",
-  "/tools/software": "Software",
-  "/tools/startup": "Startup",
-  "/tools/remote": "Remote",
-  "/tools/remote-services": "Remote Services",
-  "/tools/remote-registry": "Remote Registry",
-  "/tools/rdm": "Remote Desktop",
-  "/tools/scheduled-tasks": "Scheduled Tasks",
-  "/tools/device-manager": "Device Manager",
-  "/tools/installed-software": "Installed Software",
-  "/tools/network-config": "Network Config",
-  "/tools/perf-monitor": "Performance Monitor",
-  "/tools/registry-browser": "Registry Browser",
-  "/tools/file-explorer": "File Explorer",
-  "/tools/gp": "Group Policy",
-  "/tools/terminal-console": "Terminal",
-  "/tools/ad-users": "AD Users",
-  "/tools/entra-intune": "Entra & Intune",
-  "/tools/fleet": "Fleet View",
-  "/sccm/updates": "SCCM Updates",
-  "/sccm/actions": "SCCM Actions",
-  "/sccm/software-center": "Software Center",
-  "/ai/diagnostics": "AI Diagnostics",
-  "/ai/fix-history": "Fix History",
-  "/integrations": "Integrations",
-  "/integrations/tickets": "Tickets",
-  "/integrations/custom-webhooks": "Custom Webhooks",
-  "/settings": "Settings",
-  "/tools/playbooks": "Playbook Engine",
-  "/tools/session-playback": "Session Playback",
-  "/tools/batchops": "Batch Ops",
-  "/tools/network-monitor": "Network Monitor",
-  "/tools/escalation": "Triage Board",
-  "/tools/agents": "Agent Orchestrator",
-  "/tools/kpi": "KPI Dashboard",
-  "/tools/etw-monitor": "ETW Event Monitor",
-  "/tools/telemetry-noise-filter": "Telemetry Noise Filter",
-};
 
 // ─── Wrapper that sets page title ─────────────────────────────────────────
 function PageTitleWrapper({
