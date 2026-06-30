@@ -46,7 +46,9 @@ export function VaultProvider({ children }: VaultProviderProps) {
     try {
       setLoading(true);
       setError(null);
-      const result = await safeInvoke<VaultStatusResponse>("vault_status");
+      const result = await safeInvoke<VaultStatusResponse>("vault_status", undefined, {
+        maxRetries: 2,
+      });
       if (mountedRef.current) {
         setVaultStatus(result.status);
         setSecretKeys(result.secretKeys);
@@ -69,9 +71,11 @@ export function VaultProvider({ children }: VaultProviderProps) {
       setBusy(true);
       setError(null);
       try {
-        const keys = await safeInvoke<string[]>("vault_setup", {
-          masterPassword,
-        });
+        const keys = await safeInvoke<string[]>(
+          "vault_setup",
+          { masterPassword },
+          { maxRetries: 2 }
+        );
         if (mountedRef.current) {
           setVaultStatus("unlocked");
           setSecretKeys(keys);
@@ -98,9 +102,11 @@ export function VaultProvider({ children }: VaultProviderProps) {
       setBusy(true);
       setError(null);
       try {
-        const keys = await safeInvoke<string[]>("vault_unlock", {
-          masterPassword,
-        });
+        const keys = await safeInvoke<string[]>(
+          "vault_unlock",
+          { masterPassword },
+          { maxRetries: 2 }
+        );
         if (mountedRef.current) {
           setVaultStatus("unlocked");
           setSecretKeys(keys);
@@ -126,7 +132,7 @@ export function VaultProvider({ children }: VaultProviderProps) {
     setBusy(true);
     setError(null);
     try {
-      await safeInvoke<void>("vault_lock");
+      await safeInvoke<void>("vault_lock", undefined, { maxRetries: 2 });
       if (mountedRef.current) {
         setVaultStatus("locked");
         setSecretKeys([]);
@@ -150,10 +156,11 @@ export function VaultProvider({ children }: VaultProviderProps) {
       setBusy(true);
       setError(null);
       try {
-        await safeInvoke<void>("vault_change_master_password", {
-          oldPassword,
-          newPassword,
-        });
+        await safeInvoke<void>(
+          "vault_change_master_password",
+          { oldPassword, newPassword },
+          { maxRetries: 1 }
+        );
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (mountedRef.current) {
@@ -173,7 +180,7 @@ export function VaultProvider({ children }: VaultProviderProps) {
     setBusy(true);
     setError(null);
     try {
-      await safeInvoke<void>("vault_reset");
+      await safeInvoke<void>("vault_reset", undefined, { maxRetries: 1 });
       if (mountedRef.current) {
         setVaultStatus("uninitialized");
         setSecretKeys([]);

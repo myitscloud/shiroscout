@@ -916,21 +916,25 @@ export function WebhookConfigPanel({
       log("log-info", `[WEBHOOK] Testing "${wh.name}" → ${wh.url}`);
 
       try {
-        const result = await safeInvoke<WebhookTestResult>("test_webhook", {
-          webhook: {
-            id: wh.id,
-            name: wh.name,
-            url: wh.url,
-            method: wh.method,
-            headers: wh.headers,
-            authType: wh.authType,
-            authUsername: wh.authUsername,
-            authPassword: wh.authPassword,
-            authToken: wh.authToken,
-            templateId: wh.templateId,
-            enabled: wh.enabled,
+        const result = await safeInvoke<WebhookTestResult>(
+          "test_webhook",
+          {
+            webhook: {
+              id: wh.id,
+              name: wh.name,
+              url: wh.url,
+              method: wh.method,
+              headers: wh.headers,
+              authType: wh.authType,
+              authUsername: wh.authUsername,
+              authPassword: wh.authPassword,
+              authToken: wh.authToken,
+              templateId: wh.templateId,
+              enabled: wh.enabled,
+            },
           },
-        });
+          { maxRetries: 2 }
+        );
 
         setTestResults((p) => ({ ...p, [id]: result }));
         log(

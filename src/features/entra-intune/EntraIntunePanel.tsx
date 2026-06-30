@@ -1,7 +1,7 @@
 // src/features/entra-intune/EntraIntunePanel.tsx
 
-import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
+import { safeInvoke } from "@/lib/tauri-commands";
 import { useEnvironment } from "@/features/environment/use-environment";
 import { ss } from "@/features/shell/theme";
 import type { EntraIntuneDiagnostics } from "./types";
@@ -26,8 +26,10 @@ export function EntraIntunePanel() {
     setError(null);
     addLog("log-info", "[Entra] Gathering cloud identity & MDM diagnostics...");
     try {
-      const result = await invoke<EntraIntuneDiagnostics>(
-        "entra_get_diagnostics"
+      const result = await safeInvoke<EntraIntuneDiagnostics>(
+        "entra_get_diagnostics",
+        undefined,
+        { maxRetries: 2 }
       );
       setData(result);
       addLog("log-ok", "[OK] Entra & Intune diagnostics loaded successfully");
@@ -52,7 +54,7 @@ export function EntraIntunePanel() {
       "[Intune] Force triggering MDM policy synchronization..."
     );
     try {
-      const result = await invoke<string>("intune_sync_policy");
+      const result = await safeInvoke<string>("intune_sync_policy", undefined, { maxRetries: 2 });
       setSyncStatus("done");
       setSyncOutput(result);
       addLog("log-ok", "[OK] Intune policy sync triggered successfully");
@@ -73,7 +75,7 @@ export function EntraIntunePanel() {
       "[Entra] Probing Microsoft cloud authentication and management endpoints..."
     );
     try {
-      const result = await invoke<string>("entra_test_endpoints");
+      const result = await safeInvoke<string>("entra_test_endpoints", undefined, { maxRetries: 2 });
       setTestStatus("done");
       setTestOutput(result);
       addLog("log-ok", "[OK] Microsoft cloud endpoints tested successfully");

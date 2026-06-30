@@ -5,29 +5,8 @@
 // Uses Invoke-WmiMethod (SCCM-specific WMI namespace) which is the
 // standard SCCM client API and has no Get-CimInstance equivalent.
 
-use crate::ps::{PsError, PsOptions, PsResult, run_ps};
-use std::time::Duration;
-
-/// Retry a PowerShell operation with exponential backoff (P-9).
-async fn retry_with_backoff<F, Fut>(f: F, max_retries: u32) -> Result<PsResult, PsError>
-where
-    F: Fn() -> Fut,
-    Fut: std::future::Future<Output = Result<PsResult, PsError>>,
-{
-    let mut last_err = None;
-    for attempt in 0..max_retries {
-        match f().await {
-            Ok(r) => return Ok(r),
-            Err(e) => {
-                last_err = Some(e);
-                if attempt < max_retries - 1 {
-                    tokio::time::sleep(Duration::from_secs(2u64.pow(attempt))).await;
-                }
-            }
-        }
-    }
-    Err(last_err.unwrap())
-}
+use crate::ps::PsOptions;
+use crate::ps::run_ps;
 
 // ═══════════════════════════════════════════════════════════════
 //  SCCM SCHEDULE TRIGGER

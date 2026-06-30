@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-29 (Session 72 — Phase 9 Hardening: P-3, P-4, F-3)
+> **Last Updated:** 2026-06-29 (Session 74 — Phase 9 Hardening: F-3 expanded, P-12 started)
 
 ---
 
@@ -23,8 +23,8 @@
 |--------|-------|
 | **Active Phase** | Phase 9 — Hardening & Cleanup |
 | **Phase 8 Completion** | 100% ✅ |
-| **Phase 9 Completion** | ~25% (P-3 ✅, P-4 ✅, F-3 partial, F-4 ✅) |
-| **Last Session** | Session 72 — Phase 9 Hardening: P-3, P-4, F-3 |
+| **Phase 9 Completion** | ~40% (P-3 ✅, P-4 ✅, F-3 ~50%, F-4 ✅, C-1 ✅, P-12 ~5%) |
+| **Last Session** | Session 74 — Phase 9 Hardening: F-3 expanded, P-12 started |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | ~426 (6 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, mtls.rs:1) |
 
@@ -172,18 +172,19 @@
 | | 2026-06-29 | 71 | **zod v3 override** | zod v3.25.76 verified ✅ |
 | | **2026-06-29** | **72** | **Phase 9 Hardening: P-3 output hard limit, P-4 shell_escape tests, F-3 retry on TelemetryNoiseFilterPanel, F-4 ErrorBoundary confirmed on all routes** | **`cargo check` ✅ (exit 0), `npm run build` TBD** |
 | | **2026-06-29** | **73** | **Session 73: C-1 run_ps allowlist enforcement + P-12 cleanup** | **`cargo check` ✅ (exit 0)** |
+| | **2026-06-29** | **74** | **Session 74: F-3 retry on VaultContext, WebhookConfigPanel, EntraIntunePanel + P-12 dead_code cleanups (retry_with_backoff, unused_mut, unused imports)** | **`npm run build` ✅, `cargo check` 93 warnings** |
 
 ---
 
-## 📊 CUMULATIVE PHASE 9 PROGRESS (as of Session 73)
+## 📊 CUMULATIVE PHASE 9 PROGRESS (as of Session 74)
 
 ```
 P-3 — Output hard limit (10 MB hard reject)    [████████████] 100% ✅
 P-4 — shell_escape_single path traversal fix    [████████████] 100% ✅ (tests)
-F-3 — Retry on failed Tauri invocations         [███·········] ~25% (TelemetryNoiseFilterPanel done)
+F-3 — Retry on failed Tauri invocations         [██████······] ~50% (VaultContext, WebhookConfigPanel, EntraIntunePanel added)
 F-4 — ErrorBoundary on all routes              [████████████] 100% ✅ (verified in router.tsx)
 C-1 — run_ps allowlist enforcement              [████████████] 100% ✅
-P-12 — Unused import cleanup                    [············] not started
+P-12 — Unused import cleanup                    [██··········] ~5% (retry_with_backoff, unused_mut, unused imports cleaned)
 ```
 
 ---
@@ -204,3 +205,4 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 - Session 62: **RCA Vault-LLM Integration Fix** — RCA Agent now properly queries the vault for decrypted API keys.
 - Session 65: **Wave 7.2 complete** — 10 simulation scenarios now verify all major agent orchestration pipelines.
 - Session 72: **Phase 9 Hardening** — P-3 (output hard limit), P-4 (shell_escape tests), F-3 (retry on TelemetryNoiseFilterPanel), F-4 (ErrorBoundary confirmed on all routes).
+- Session 74: **F-3 expanded** — retry added to VaultContext, WebhookConfigPanel, EntraIntunePanel. **P-12 started** — removed unused `retry_with_backoff`, fixed `unused_mut`, cleaned unused imports.
