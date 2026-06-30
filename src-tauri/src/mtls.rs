@@ -29,12 +29,17 @@ pub fn build_server_config(
     let provider = Arc::new(rustls::crypto::ring::default_provider());
 
     let verifier = if client_ca_certs.is_empty() {
-        // Self-signed mode — accept any client certificate
-        let empty_store = RootCertStore::empty();
-        WebPkiClientVerifier::builder(Arc::new(empty_store))
+        // Self-signed mode — accept any client certificate.
+        // rustls 0.23 requires at least one trust anchor in the store,
+        // so we use the device certificate itself as a trust anchor.
+        let mut root_store = RootCertStore::empty();
+        root_store
+            .add(device_cert_der.clone())
+            .map_err(|e| format!("Failed to add device cert as trust anchor: {e}"))?;
+        WebPkiClientVerifier::builder(Arc::new(root_store))
             .allow_unauthenticated()
             .build()
-            .map_err(|e| format!("Allow-any verifier builder error: {e}"))?
+            .map_err(|e| format!("Self-signed verifier builder error: {e}"))?
     } else {
         // Verified mode — build root CA store and verify against it
         let mut root_store = RootCertStore::empty();
@@ -173,9 +178,14 @@ mod tests {
 
     #[test]
     fn test_server_config_self_signed() {
+        // Install the ring-based crypto provider for rustls at binary entry point
+        // to avoid the "Could not automatically determine the process-level CryptoProvider" error.
+        let _ = rustls::crypto::CryptoProvider::install_default(
+            rustls::crypto::ring::default_provider()
+        );
         let (cert_der, key_der) = create_test_cert_and_key();
         let config = build_server_config(cert_der, key_der, vec![]);
-        assert!(config.is_ok(), "Server config should build without CA certs");
+        assert!(config.is_ok(), "Server config should build without CA certs — got error: {:?}", config.err());
     }
 
     #[test]

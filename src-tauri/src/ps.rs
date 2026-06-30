@@ -85,9 +85,11 @@ pub async fn detect_ps_version() -> Result<String, PsError> {
 // ─── Output Sanitization ──────────────────────────────────────
 
 const SENSITIVE_PATTERNS: &[(&str, &str)] = &[
-    (r#"(?i)(password|passwd|pwd|secret|token|apikey|api_key)\s*[:=]\s*['"]?[^\s'"&|;]{4,}"#, "$1: ***REDACTED***"),
+    // Matches -Password MySecret123!  or  password: MySecret123!  or  password=MySecret123!
+    (r#"(?i)(password|passwd|pwd|secret|token|apikey|api_key)[:= ]\s*['"]?[^\s'"&|;]{4,}"#, "$1: ***REDACTED***"),
     (r#"(?i)(connection\s*string\s*[:=]\s*['"]?).*?(user\s*id|uid|password|pwd)\s*=\s*[^;'"]+"#, "$1$2=***REDACTED***"),
-    (r#"(?i)(authorization|basic|bearer)\s+[A-Za-z0-9+/]{40,}(=*)"#, "$1 ***REDACTED***"),
+    // Matches JWT tokens and similar long base64-like strings after Authorization/Basic/Bearer
+    (r#"(?i)(authorization|basic|bearer)\s+[A-Za-z0-9+/]{20,}(=*)"#, "$1 ***REDACTED***"),
 ];
 
 pub fn sanitize_output(output: &str) -> String {
@@ -252,6 +254,7 @@ const DENYLIST: &[&str] = &[
     "[scriptblock]::create(",
     "[reflection.assembly]",
     "::load(",
+    "-encodedcommand",
 ];
 
 
@@ -615,14 +618,14 @@ mod tests {
 
     #[test]
     fn ps_options_explicit_timeout() {
-        let opts = PsOptions { target: None, timeout_secs: Some(30) };
+        let opts = PsOptions { target: None, timeout_secs: Some(30), require_allowlist: false };
         assert_eq!(opts.timeout_secs, Some(30));
         assert!(opts.target.is_none());
     }
 
     #[test]
     fn ps_options_none_fields_allowed() {
-        let opts = PsOptions { target: None, timeout_secs: None };
+        let opts = PsOptions { target: None, timeout_secs: None, require_allowlist: false };
         assert!(opts.target.is_none());
         assert!(opts.timeout_secs.is_none());
     }
@@ -639,6 +642,7 @@ mod tests {
         let opts = PsOptions {
             target: Some("REMOTEPC01".to_string()),
             timeout_secs: Some(15),
+            require_allowlist: false,
         };
         assert_eq!(opts.target, Some("REMOTEPC01".to_string()));
         assert_eq!(opts.timeout_secs, Some(15));
@@ -646,7 +650,7 @@ mod tests {
 
     #[test]
     fn ps_options_clone_is_independent() {
-        let opts = PsOptions { target: Some("HOST-A".to_string()), timeout_secs: Some(45) };
+        let opts = PsOptions { target: Some("HOST-A".to_string()), timeout_secs: Some(45), require_allowlist: false };
         let cloned = opts.clone();
         assert_eq!(cloned.target, opts.target);
         assert_eq!(cloned.timeout_secs, opts.timeout_secs);

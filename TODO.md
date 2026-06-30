@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-30 (Session 83 — Performance audit fix + bundle analysis + Wave 10.9)
+> **Last Updated:** 2026-06-30 (Session 84 — Fixed all 6 pre-existing Rust test failures)
 
 ---
 
@@ -24,9 +24,9 @@
 | **Active Phase** | Phase 10 — Complete Testing Infrastructure |
 | **Phase 9 Completion** | 100% ✅ |
 | **Phase 10 Completion** | ~100% (Phase 10 complete, Wave 10.9 bundle analysis finished) |
-| **Last Session** | Session 83 — Performance audit fix + bundle analysis + Wave 10.9 |
+| **Last Session** | Session 84 — Fixed all 6 pre-existing Rust test failures |
 | **Verification Command** | `npm run build` |
-| **Rust Tests Passing** | ~426 (6 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, mtls.rs:1) |
+| **Rust Tests Passing** | 485 (0 failures — all pre-existing failures resolved) |
 
 ---
 
@@ -235,6 +235,7 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 | 2026-06-30 | 81 | **Session 81: 4 items — Audit hardening + coverage script + AAA dashboard** — 10.3.3 verified `test:coverage:rust` script exists, 10.7.1 created `src-tauri/.cargo/audit.toml` (accept RUSTSEC-2026-0009 blocked by cookie v0.18.1 transitive dep), fixed `test:audit:rust` npm script wrapper, 10.7.2 verified `npm audit` passes (0 high vulns). `npm run build` ✅ | `npm run build` ✅ |
 | 2026-06-30 | 82 | **Session 82: 4 items — Coverage baseline + Trivy + Lighthouse CI + a11y** — 10.3.2 coverage baseline documented (`docs/coverage-baseline.md`), 10.7.3 Trivy filesystem scan completed (2 medium vulns in Cargo.lock), 10.8.1 Lighthouse CI config created (`lighthouserc.json`), 10.8.2 eslint-plugin-jsx-a11y already configured. Session log, AAA dashboard updated. `npm run build` ✅ | `npm run build` ✅ |
 | 2026-06-30 | 83 | **Session 83: 4 items — Perf audit fix + bundle analysis + Wave 10.9** — 10.8.3 performance bottleneck fixed (circular chunk resolved, routeTitles extracted, 500KB desktop threshold set), 10.9.1 bundle composition analyzed (vendor-react 235KB, vendor-mui 334KB, index 272KB), 10.9.2 documented CSS minification warning as harmless, 10.9.3 `analyze:bundle` npm script added. Phase 10 now 100% complete. `npm run build` ✅ | `npm run build` ✅ |
+| 2026-06-30 | 84 | **Session 84: Fixed all 6 pre-existing Rust test failures** — ps.rs: added `require_allowlist` to 4 test constructors + added `-encodedcommand` to DENYLIST + fixed password regex (space separator) + JWT token regex (20+ chars). scan.rs: fixed empty script assertion. triage.rs: fixed DCOM assertion for DistributedCOM source. mtls.rs: added CryptoProvider install + added device cert as trust anchor for self-signed mode. All 485 tests pass. `cargo test` ✅ `npm run build` ✅ | `cargo test` ✅ `npm run build` ✅ |
 ---
 
 ## 📊 CUMULATIVE PHASE 10 PROGRESS

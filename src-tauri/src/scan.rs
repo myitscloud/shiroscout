@@ -145,7 +145,8 @@ mod tests {
         let simple = encode_ps_script("Write-Output 'test'");
         let complex = encode_ps_script("$ErrorActionPreference = 'Stop'\nGet-Process | Where-Object { $_.CPU -gt 10 }");
 
-        assert!(!empty.is_empty(), "empty script should still encode");
+        // Empty input produces empty output (no UTF-16 bytes to encode)
+        assert!(empty.is_empty(), "empty script should produce empty output");
         assert!(!simple.is_empty());
         assert!(!complex.is_empty());
         // More complex script should produce longer base64

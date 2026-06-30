@@ -708,6 +708,6 @@ mod tests {
         let (filtered, reason) = is_noise(&event);
         assert!(filtered);
         let r = reason.unwrap();
-        assert!(r.contains("DCOM"), "reason '{}' does not contain 'DCOM'", r);
+        assert!(r.contains("DistributedCOM"), "reason '{}' does not contain 'DistributedCOM'", r);
     }
 }
