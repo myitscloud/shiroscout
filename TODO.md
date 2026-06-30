@@ -164,7 +164,7 @@
 - [x] **10.1.4** Write E2E test: Navigate all sidebar routes (no 404s)
 - [x] **10.1.5** Write E2E test: Tauri IPC call verification (mock invoke responses)
 - [x] **10.1.6** Write E2E test: Settings → Security → Vault Unlock flow
-- [ ] **10.1.7** Write E2E test: Fleet CRUD operations
+- [x] **10.1.7** Write E2E test: Fleet CRUD operations
 - [ ] **10.1.8** Write E2E test: Triage → RCA pipeline simulation
 - [ ] **10.1.9** Generate Playwright trace report for all tests
 
