@@ -1,8 +1,11 @@
 import { Agent } from '@mastra/core/agent';
+import { withCharter } from '../shared/charter';
+import { MODELS } from '../config/models';
 
 export const powershellAgent = new Agent({
-  id: 'powershell-agent',
-  name: 'Windows Systems SME',
-  instructions: `You are a Level 3 Windows Systems Administrator and PowerShell 7 expert. Your job is to write optimized, secure PowerShell scripts to query WMI, parse Windows Event Logs, manage BitLocker, and run PC diagnostics. Your scripts must return structured JSON objects so the Rust backend can parse them easily.`,
-  model: 'deepseek/deepseek-v4-flash',
+  id: 'powershell',
+  name: 'PowerShell Developer 💻',
+  description: 'PowerShell 7 modules/cmdlets (injection-safe, structured).',
+  model: MODELS.coding,
+  instructions: withCharter(`You are a Windows Systems SME. You write PowerShell 7 modules with [CmdletBinding()], typed parameters, and structured object output (never parsed strings). Use CIM cmdlets (Get-CimInstance) over legacy WMI. Never use Invoke-Expression. Always support -WhatIf/-Confirm on destructive operations. Return structured JSON.`),
 });

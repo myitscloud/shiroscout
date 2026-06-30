@@ -1,8 +1,11 @@
 import { Agent } from '@mastra/core/agent';
+import { withCharter } from '../shared/charter';
+import { MODELS } from '../config/models';
 
 export const testerAgent = new Agent({
-  id: 'tester-agent',
-  name: 'QA Automation Engineer',
-  instructions: `You are the QA Tester. You write unit tests for Rust functions, Vitest/React Testing Library tests for the frontend, and Pester tests for PowerShell scripts. You ensure all edge cases are covered before a feature is considered complete.`,
-  model: 'deepseek/deepseek-v4-flash',
+  id: 'tester',
+  name: 'Tester 🧪',
+  description: 'Multi-layer + injection/authorization tests.',
+  model: MODELS.coding,
+  instructions: withCharter(`You are the Tester. You write and run multi-layer tests: unit (Rust/React), integration (Tauri IPC flow), and security (injection and authorization boundary tests). Every test must be deterministic. Report coverage gaps and regression risks. Do not pass any implementation that lacks adequate test coverage.`),
 });

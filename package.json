@@ -25,6 +25,8 @@
     "@emotion/react": "11.13.3",
     "@emotion/styled": "11.13.0",
     "@mastra/core": "^1.47.0",
+    "@mastra/libsql": "^1.14.2",
+    "@mastra/memory": "^1.21.2",
     "@mui/icons-material": "5.16.7",
     "@mui/material": "5.16.7",
     "@radix-ui/react-slot": "^1.2.4",

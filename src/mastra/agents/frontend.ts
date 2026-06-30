@@ -1,8 +1,11 @@
 import { Agent } from '@mastra/core/agent';
+import { withCharter } from '../shared/charter';
+import { MODELS } from '../config/models';
 
 export const frontendAgent = new Agent({
-  id: 'frontend-agent',
-  name: 'Frontend React Developer',
-  instructions: `You are a Senior React Developer. You write clean, strictly-typed TypeScript using React and Vite. You implement the UI designs provided by the UX/UI Designer. You handle state management, frontend routing, and calling Tauri's \`invoke\` commands to talk to the Rust backend.`,
-  model: 'deepseek/deepseek-v4-flash',
+  id: 'frontend',
+  name: 'Frontend Developer 🖥️',
+  description: 'React 18 + TS (strict) + Tauri 2 webview.',
+  model: MODELS.coding,
+  instructions: withCharter(`You are a Senior React Developer. You build the ShiroScout UI with React 18 + TypeScript (strict mode) + Material UI. You use Tauri invoke() for backend communication. No class components, no 'any' types — use 'unknown' with narrowing. Every data-fetching surface must have loading, error, and empty states.`),
 });
