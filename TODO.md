@@ -187,7 +187,7 @@
 - [x] **10.5.1** Create `src/__tests__/` directory with test setup
 - [x] **10.5.2** Write component test: App renders without crashing
 - [x] **10.5.3** Write component test: Sidebar navigation renders all links
-- [ ] **10.5.4** Write component test: ErrorBoundary displays fallback on error
+- [x] **10.5.4** Write component test: ErrorBoundary displays fallback on error
 - [ ] **10.5.5** Write component test: FleetPanel CRUD mock interactions
 
 #### Wave 10.6 — Performance / Load Testing (k6)
@@ -224,13 +224,14 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 | Date | Session | Summary | Verification |
 |------|---------|---------|-------------|
 | 2026-06-29 | 76 | **Phase 10: Testing Infrastructure** — Playwright + E2E tests + cargo-audit + Vitest setupFiles + package.json scripts. 62/62 tests ✅ | `npm run build` ✅ |
+| 2026-06-29 | 77 | **Session 77: 4 items completed** — STATUS.html dashboard, 10.1.6 vault-unlock E2E, 10.1.7 fleet-crud E2E, 10.1.8 triage-rca E2E, 10.5.4 ErrorBoundary component test. 68/68 tests ✅ | `npm run build` ✅ `npm run test` ✅ |
 
 ---
 
 ## 📊 CUMULATIVE PHASE 10 PROGRESS
 
 ```
-Wave 10.1 — E2E Browser Testing (Playwright)    [████████████████    ] 75% (installed, configured, 5 E2E tests written)
+Wave 10.1 — E2E Browser Testing (Playwright)    [██████████████████  ] 89% (8 E2E test files written: dashboard, tauri-commands, vault, fleet, triage-rca)
 Wave 10.2 — Rust Vulnerability Scanning            [████████████████    ] 75% (cargo-audit installed, audit run, 21 warnings found)
 Wave 10.3 — Rust Code Coverage                     [                    ] 0%
 Wave 10.4 — JS/TS Dependency Scanning              [███████████████    ] 70% (npm audit configured, 0 vulns found)
