@@ -306,10 +306,12 @@ const releaseAgent = new Agent({
 
 const mastra = new Mastra({
   // LibSQL local file — zero-infra, persists across mastra dev restarts.
-  // Swap to PostgresStore for production/fleet deployment.
+  // Use ':memory:' for quickstart, or swap to an absolute path for persistence.
+  // On Windows, libsql requires an absolute file: URI (e.g. file:C:/path/to/db)
+  // or the in-memory fallback.
   storage: new LibSQLStore({
     id: "shiroscout",
-    url: "file:./.shiroscout/memory.db"
+    url: ":memory:"
   }),
   agents: {
     // Coordinator
