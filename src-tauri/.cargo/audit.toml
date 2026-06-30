@@ -1,0 +1,6 @@
+[advisories]
+# RUSTSEC-2026-0009: time v0.3.36 — DoS via Stack Exhaustion (severity 6.8 medium)
+# Cannot upgrade past 0.3.36 because cookie v0.18.1 (transitive dep via tauri v2.11.2)
+# uses time::parse() API that changed in time >=0.3.47 (new required `defaults` argument).
+# Once tauri publishes a release that pins cookie >=0.19, this can be re-evaluated.
+ignore = ["RUSTSEC-2026-0009"]

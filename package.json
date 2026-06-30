@@ -20,7 +20,7 @@
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:report": "playwright show-report",
     "test:coverage:rust": "cargo tarpaulin --manifest-path src-tauri\\Cargo.toml --out Html --all-features --timeout 600",
-    "test:audit:rust": "cd src-tauri && cargo audit",
+    "test:audit:rust": "pwsh -Command \"cd src-tauri; cargo audit\"",
     "test:audit:js": "npm audit --audit-level=high",
     "test:load": "\"C:\\Program Files\\k6\\k6.exe\" run load-tests/fleet-scan.js",
     "test:load:staged": "\"C:\\Program Files\\k6\\k6.exe\" run --vus 50 --duration 30s load-tests/fleet-scan.js",

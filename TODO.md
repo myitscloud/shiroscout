@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-30 (Session 80 — Build fix + k6 verification)
+> **Last Updated:** 2026-06-30 (Session 81 — Audit hardening + coverage script verification)
 
 ---
 
@@ -24,7 +24,7 @@
 | **Active Phase** | Phase 10 — Complete Testing Infrastructure |
 | **Phase 9 Completion** | 100% ✅ |
 | **Phase 10 Completion** | ~0% |
-| **Last Session** | Session 80 — Build fix + k6 verification |
+| **Last Session** | Session 81 — Audit hardening + coverage script verification |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | ~426 (6 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, mtls.rs:1) |
 
@@ -228,6 +228,7 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 | 2026-06-29 | 78 | **Session 78: 4 items completed** — 10.1.9 Playwright trace report, 10.2.3 CI pipeline config, 10.5.5 FleetPanel CRUD mock test, 10.3.1 cargo-tarpaulin install. `npm run build` ✅ | `npm run build` ✅ |
 | 2026-06-29 | 79 | **Session 79: 4 items completed** — AAA_Status_TASKS.html dashboard, 10.3.3 `test:coverage:rust` npm script, 10.6.3 triage-throughput.js load test, 10.3.2 coverage attempt documented (aws-lc-sys NASM dep). `npm run build` ✅ | `npm run build` ✅ |
 | 2026-06-30 | 80 | **Session 80: Build fix + k6 install verification** — Pinned `time` =0.3.36 to fix cookie crate parse() arg mismatch (time v0.3.52 broke cookie v0.18.1). Verified k6 v2.0.0 at C:\Program Files\k6. Both load-test scripts validated. AAA_Status_TASKS.html updated. | `npm run build` ✅ |
+| 2026-06-30 | 81 | **Session 81: 4 items — Audit hardening + coverage script + AAA dashboard** — 10.3.3 verified `test:coverage:rust` script exists, 10.7.1 created `src-tauri/.cargo/audit.toml` (accept RUSTSEC-2026-0009 blocked by cookie v0.18.1 transitive dep), fixed `test:audit:rust` npm script wrapper, 10.7.2 verified `npm audit` passes (0 high vulns). `npm run build` ✅ | `npm run build` ✅ |
 
 ---
 
@@ -236,9 +237,9 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 ```
 Wave 10.1 — E2E Browser Testing (Playwright)    [██████████████████  ] 89% (8 E2E test files written)
 Wave 10.2 — Rust Vulnerability Scanning            [████████████████    ] 75%
-Wave 10.3 — Rust Code Coverage                     [███                 ] 15% (cargo-tarpaulin installed, npm script added, baseline blocked by aws-lc-sys NASM dep)
+Wave 10.3 — Rust Code Coverage                     [████                ] 20% (cargo-tarpaulin installed, npm script verified, baseline blocked by aws-lc-sys NASM dep)
 Wave 10.4 — JS/TS Dependency Scanning              [███████████████    ] 70%
 Wave 10.5 — Frontend Component Testing             [████████████       ] 60%
 Wave 10.6 — Performance / Load Testing             [█████               ] 30% (k6 installed + 2 load test files verified: fleet-scan.js, triage-throughput.js)
-Wave 10.7 — Security Hardening Tests               [                    ] 0%
+Wave 10.7 — Security Hardening Tests               [████                ] 15% (cargo audit.toml accept file + npm script fix, npm audit verified)
 Wave 10.8 — Lighthouse CI Performance & A11y      [                    ] 0%
