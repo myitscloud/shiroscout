@@ -48,6 +48,7 @@ const DESTRUCTIVE_COMMANDS: &[&str] = &[
 ];
 
 /// Fast (20/sec) commands — read-only, non-destructive operations.
+#[allow(dead_code)]
 const FAST_COMMANDS: &[&str] = &[
     "run_ps",
     "get_local_hostname",
@@ -176,6 +177,7 @@ impl CommandRateLimiter {
     }
 
     /// Purge entries older than `max_age_secs` to prevent unbounded memory growth.
+    #[allow(dead_code)]
     pub fn cleanup_old_entries(&self, max_age_secs: u64) -> Result<(), String> {
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)

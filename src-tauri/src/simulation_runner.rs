@@ -128,6 +128,7 @@ impl SimulationRunner {
         self.mode.lock().unwrap().clone()
     }
 
+    #[allow(dead_code)]
     pub fn is_active(&self) -> bool {
         *self.mode.lock().unwrap() != SimulationMode::Off
     }
@@ -193,6 +194,7 @@ impl SimulationRunner {
     }
 
     /// Get a simulation response for a given agent type and command
+    #[allow(dead_code)]
     pub fn get_simulation_response(
         &self,
         agent_type: &str,

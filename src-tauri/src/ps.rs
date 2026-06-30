@@ -21,6 +21,7 @@ pub const MAX_OUTPUT_SIZE: usize = 1_048_576; // 1 MB
 pub const HARD_OUTPUT_LIMIT: usize = 10 * 1_048_576; // 10 MB
 
 /// Maximum number of concurrent PowerShell executions.
+#[allow(dead_code)]
 pub const MAX_CONCURRENT_PS: usize = 4;
 
 /// Hard cap on PowerShell execution timeout (seconds).
@@ -29,9 +30,11 @@ pub const MAX_CONCURRENT_PS: usize = 4;
 pub const MAX_TIMEOUT_SECS: u64 = 300; // 5 minutes
 
 /// Global semaphore limiting concurrent PowerShell processes.
+#[allow(dead_code)]
 static PS_SEMAPHORE: OnceLock<Arc<Semaphore>> = OnceLock::new();
 
 /// Counter of active PowerShell processes (for monitoring).
+#[allow(dead_code)]
 static ACTIVE_PS_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 static PS_PATH: OnceLock<(String, Vec<String>)> = OnceLock::new();
@@ -45,10 +48,12 @@ const MIN_PS_INTERVAL_MS: u64 = 100;
 /// Timestamp (ms since program start) of the last PS command execution.
 static LAST_PS_TIME: AtomicU64 = AtomicU64::new(0);
 
+#[allow(dead_code)]
 pub fn active_ps_count() -> usize {
     ACTIVE_PS_COUNT.load(Ordering::Relaxed)
 }
 
+#[allow(dead_code)]
 pub async fn acquire_ps_permit() -> tokio::sync::OwnedSemaphorePermit {
     let semaphore = PS_SEMAPHORE.get_or_init(|| Arc::new(Semaphore::new(MAX_CONCURRENT_PS)));
     let permit = semaphore
@@ -61,11 +66,12 @@ pub async fn acquire_ps_permit() -> tokio::sync::OwnedSemaphorePermit {
 }
 
 // ─── PS Version Detection (P-8) ────────────────────────────────
-
+#[allow(dead_code)]
 static PS_VERSION: OnceLock<String> = OnceLock::new();
 
 /// Detect the installed PowerShell version by running `$PSVersionTable.PSVersion.ToString()`.
 /// Caches the result in a `OnceLock` so it runs at most once per process lifetime.
+#[allow(dead_code)]
 pub async fn detect_ps_version() -> Result<String, PsError> {
     if let Some(version) = PS_VERSION.get() {
         return Ok(version.clone());

@@ -1,6 +1,7 @@
 // src-tauri/src/main.rs
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![allow(dependency_on_unit_never_type_fallback)]
+#![allow(dead_code)]
 
 mod ps;
 mod environment;

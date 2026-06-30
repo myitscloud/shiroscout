@@ -16,6 +16,7 @@ use tauri::Manager;
 const DEFAULT_TIMEOUT_SECS: u64 = 600;
 
 /// Default unlock PIN.
+#[allow(dead_code)]
 const DEFAULT_PIN: &str = "0000";
 
 // ─── State ─────────────────────────────────────────────────────

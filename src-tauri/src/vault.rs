@@ -929,6 +929,7 @@ fn base64_decode(data: &str) -> Result<Vec<u8>, String> {
 }
 
 /// Decode a base64-encoded verification token from config.json.
+#[allow(dead_code)]
 pub fn decode_verification_token(token_b64: &str) -> Result<Vec<u8>, String> {
     base64_decode(token_b64)
 }
