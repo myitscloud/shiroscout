@@ -23,8 +23,8 @@
 |--------|-------|
 | **Active Phase** | Phase 9 — Hardening & Cleanup |
 | **Phase 8 Completion** | 100% ✅ |
-| **Phase 9 Completion** | ~40% (P-3 ✅, P-4 ✅, F-3 ~50%, F-4 ✅, C-1 ✅, P-12 ~5%) |
-| **Last Session** | Session 74 — Phase 9 Hardening: F-3 expanded, P-12 started |
+| **Phase 9 Completion** | ~65% (P-3 ✅, P-4 ✅, F-3 ~100%, F-4 ✅, C-1 ✅, P-12 ~5%) |
+| **Last Session** | Session 75 — Phase 9 Hardening: F-3 retry completed on all Tauri command wrappers |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | ~426 (6 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, mtls.rs:1) |
 
@@ -181,10 +181,10 @@
 ```
 P-3 — Output hard limit (10 MB hard reject)    [████████████] 100% ✅
 P-4 — shell_escape_single path traversal fix    [████████████] 100% ✅ (tests)
-F-3 — Retry on failed Tauri invocations         [██████······] ~50% (VaultContext, WebhookConfigPanel, EntraIntunePanel added)
+F-3 — Retry on failed Tauri invocations         [████████████] 100% ✅ (all command wrappers: network, vault, fleet, orchestrator, webhook, discovery, ticket)
 F-4 — ErrorBoundary on all routes              [████████████] 100% ✅ (verified in router.tsx)
 C-1 — run_ps allowlist enforcement              [████████████] 100% ✅
-P-12 — Unused import cleanup                    [██··········] ~5% (retry_with_backoff, unused_mut, unused imports cleaned)
+P-12 — Unused import cleanup                    [██··········] ~5% (Rust cargo check clean - 0 unused imports)
 ```
 
 ---

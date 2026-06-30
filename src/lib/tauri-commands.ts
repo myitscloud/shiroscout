@@ -216,7 +216,7 @@ export async function getLocalHostname(): Promise<string> {
   return safeInvoke<string>("get_local_hostname");
 }
 export async function pingHost(host: string): Promise<number> {
-  return safeInvoke<number>("ping_host", { host });
+  return safeInvoke<number>("ping_host", { host }, { maxRetries: 2 });
 }
 export async function checkPs7(): Promise<boolean> {
   return safeInvoke<boolean>("check_ps7");
@@ -333,7 +333,7 @@ export async function testServicenowConnection(
     instance,
     username,
     password,
-  });
+  }, { maxRetries: 1 });
 }
 
 export interface CmdbSyncResult {
@@ -391,7 +391,7 @@ export async function testJiraConnection(
   email: string,
   token: string
 ): Promise<string> {
-  return safeInvoke<string>("test_jira_connection", { jiraUrl, email, token });
+  return safeInvoke<string>("test_jira_connection", { jiraUrl, email, token }, { maxRetries: 1 });
 }
 
 /** Create an issue in Jira. */
@@ -432,10 +432,10 @@ export async function getPendingReboot(): Promise<boolean> {
 }
 
 export async function launchRdp(hostname?: string): Promise<string> {
-  return safeInvoke<string>("launch_rdp", { hostname: hostname ?? "" });
+  return safeInvoke<string>("launch_rdp", { hostname: hostname ?? "" }, { maxRetries: 1 });
 }
 export async function sendWol(macAddress: string): Promise<string> {
-  return safeInvoke<string>("send_wol", { macAddress });
+  return safeInvoke<string>("send_wol", { macAddress }, { maxRetries: 2 });
 }
 
 export interface PortResult {
@@ -450,7 +450,7 @@ export async function testPortConnectivity(
   return safeInvoke<PortResult[]>("test_port_connectivity", {
     hostname,
     ports,
-  });
+  }, { maxRetries: 1 });
 }
 
 export interface DashboardStats {
@@ -1708,14 +1708,14 @@ export interface ScanResult {
 
 /** Run triage discovery on a target hostname/IP. */
 export async function discoverTarget(target: string): Promise<DiscoveryResult> {
-  return safeInvoke<DiscoveryResult>("discover_target", { target });
+  return safeInvoke<DiscoveryResult>("discover_target", { target }, { maxRetries: 2 });
 }
 
 /** Run comprehensive remote readiness checks (DNS, ICMP, ports, WSMan, CIM, DCOM). */
 export async function checkReadiness(
   target: string
 ): Promise<Record<string, unknown>> {
-  return safeInvoke<Record<string, unknown>>("check_readiness", { target });
+  return safeInvoke<Record<string, unknown>>("check_readiness", { target }, { maxRetries: 2 });
 }
 
 /** Get hostname search history. */
@@ -1790,7 +1790,7 @@ export interface TicketEmailInput {
 
 /** Send a ticket email via SMTP. */
 export async function sendToSmtp(input: TicketEmailInput): Promise<string> {
-  return safeInvoke<string>("send_ticket_email", { input });
+  return safeInvoke<string>("send_ticket_email", { input }, { maxRetries: 1 });
 }
 
 // ─── Webhook Commands ────────────────────────────────────────────────
@@ -1832,26 +1832,26 @@ export async function sendWebhook(
   webhook: CustomWebhook,
   payload: string
 ): Promise<string> {
-  return safeInvoke<string>("send_webhook", { webhook, payload });
+  return safeInvoke<string>("send_webhook", { webhook, payload }, { maxRetries: 1 });
 }
 
 /** Test a webhook configuration with a sample payload. */
 export async function testWebhook(
   webhook: CustomWebhook
 ): Promise<WebhookTestResult> {
-  return safeInvoke<WebhookTestResult>("test_webhook", { webhook });
+  return safeInvoke<WebhookTestResult>("test_webhook", { webhook }, { maxRetries: 1 });
 }
 
 // ─── Vault (Phase 3 — Credential Vault) ─────────────────────────────────
 
 /** Set up the vault for the first time. Returns list of encrypted secret keys. */
 export async function vaultSetup(masterPassword: string): Promise<string[]> {
-  return safeInvoke<string[]>("vault_setup", { masterPassword });
+  return safeInvoke<string[]>("vault_setup", { masterPassword }, { maxRetries: 1 });
 }
 
 /** Unlock the vault with the master password. Returns list of decrypted secret keys. */
 export async function vaultUnlock(masterPassword: string): Promise<string[]> {
-  return safeInvoke<string[]>("vault_unlock", { masterPassword });
+  return safeInvoke<string[]>("vault_unlock", { masterPassword }, { maxRetries: 1 });
 }
 
 /** Lock the vault. Wipes all secrets from memory. */
@@ -1941,7 +1941,7 @@ import type { FleetComputer } from "@/features/fleet/types";
 
 /** List all computers in the fleet. */
 export async function fleetGetComputers(): Promise<FleetComputer[]> {
-  return safeInvoke<FleetComputer[]>("fleet_get_computers");
+  return safeInvoke<FleetComputer[]>("fleet_get_computers", undefined, { maxRetries: 1 });
 }
 
 /** Add a computer to the fleet. */
@@ -1995,12 +1995,12 @@ export async function fleetBatchCommand(
   hostnames: string[],
   commandId: string
 ): Promise<{ hostname: string; commandId: string; status: string; message: string }[]> {
-  return safeInvoke("fleet_batch_command", { hostnames, commandId });
+  return safeInvoke("fleet_batch_command", { hostnames, commandId }, { maxRetries: 1 });
 }
 
 /** Get a fleet summary with counts by status. */
 export async function fleetGetSummary(): Promise<FleetSummary> {
-  return safeInvoke<FleetSummary>("fleet_get_summary");
+  return safeInvoke<FleetSummary>("fleet_get_summary", undefined, { maxRetries: 1 });
 }
 
 // ── Playbook Scheduler ──────────────────────────────────────────
@@ -2245,7 +2245,7 @@ export async function batchopsGetSummary(): Promise<BatchJobSummary> {
 // NetMon Wrappers
 // ════════════════════════════════════════════════════════════
 export async function netmonPing(target: string): Promise<NetMonSummary> {
-  return safeInvoke<NetMonSummary>('netmon_ping', { target });
+  return safeInvoke<NetMonSummary>('netmon_ping', { target }, { maxRetries: 2 });
 }
 export async function netmonStartMonitoring(target: string): Promise<string> {
   return safeInvoke<string>('netmon_start_monitoring', { target });
@@ -2286,7 +2286,7 @@ import type {
 
 /** Start a new agent orchestration session. Returns session ID. */
 export async function orchestratorStartSession(): Promise<string> {
-  return safeInvoke<string>("orchestrator_start_session");
+  return safeInvoke<string>("orchestrator_start_session", undefined, { maxRetries: 1 });
 }
 
 /** End the current session and terminate all agents. */
@@ -2332,7 +2332,7 @@ export async function orchestratorListAgents(): Promise<AgentDescriptor[]> {
 
 /** Get orchestrator status summary. */
 export async function orchestratorStatus(): Promise<OrchestratorStatus> {
-  return safeInvoke<OrchestratorStatus>("orchestrator_status");
+  return safeInvoke<OrchestratorStatus>("orchestrator_status", undefined, { maxRetries: 1 });
 }
 
 /** Set simulation mode. */

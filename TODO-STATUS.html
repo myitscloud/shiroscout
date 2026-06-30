@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShiroScout TODO.md Status Report</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 900px; margin: 40px auto; padding: 20px; background: #0d1117; color: #c9d1d9; }
+  h1 { color: #58a6ff; border-bottom: 1px solid #30363d; padding-bottom: 10px; }
+  h2 { color: #f0f6fc; margin-top: 30px; }
+  h3 { color: #8b949e; }
+  .phase { border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin: 16px 0; background: #161b22; }
+  .complete { border-left: 4px solid #3fb950; }
+  .partial { border-left: 4px solid #d29922; }
+  .active { border-left: 4px solid #58a6ff; background: #1c2128; }
+  .skipped { border-left: 4px solid #484f58; }
+  ul { list-style: none; padding-left: 0; }
+  li { padding: 4px 0; color: #c9d1d9; }
+  .check { color: #3fb950; }
+  .partial-check { color: #d29922; }
+  .skip { color: #484f58; }
+  .uncheck { color: #484f58; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 600; margin-left: 8px; }
+  .badge-complete { background: #3fb95022; color: #3fb950; border: 1px solid #3fb95044; }
+  .badge-partial { background: #d2992222; color: #d29922; border: 1px solid #d2992244; }
+  .badge-skip { background: #484f5822; color: #484f58; border: 1px solid #484f5844; }
+  .badge-active { background: #58a6ff22; color: #58a6ff; border: 1px solid #58a6ff44; }
+  .summary-bar { background: #21262d; border-radius: 20px; height: 24px; overflow: hidden; margin: 8px 0; }
+  .summary-fill { height: 100%; border-radius: 20px; transition: width 0.3s; }
+  .summary-text { font-size: 14px; color: #8b949e; margin-top: 4px; }
+  .full-width { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin: 16px 0; }
+  .footer { margin-top: 40px; border-top: 1px solid #30363d; padding-top: 16px; font-size: 12px; color: #484f58; }
+</style>
+</head>
+<body>
+<h1>📊 ShiroScout — TODO.md Status Report</h1>
+<p><strong>Last Updated:</strong> 2026-06-29 (Session 74) | <strong>Active Phase:</strong> Phase 9 — Hardening & Cleanup</p>
+
+<div class="full-width">
+  <h2>📈 Overall Progress</h2>
+  <div style="display:flex; gap:24px; flex-wrap:wrap;">
+    <div><span class="check">✅</span> Phase 1: Workgroup <span class="badge badge-complete">100%</span></div>
+    <div><span class="check">✅</span> Phase 2: Log Triage + RCA <span class="badge badge-complete">100%</span></div>
+    <div><span class="check">✅</span> Phase 3: AI Assist <span class="badge badge-complete">100%</span></div>
+    <div><span class="check">✅</span> Phase 4: Enterprise <span class="badge badge-complete">100%</span></div>
+    <div><span class="check">✅</span> Phase 5: Native Rust <span class="badge badge-complete">100%</span></div>
+    <div><span class="partial-check">🟡</span> Phase 6: Multi-Agent <span class="badge badge-partial">~74%</span></div>
+    <div><span class="check">✅</span> Phase 7: Simulation <span class="badge badge-complete">~60%*</span></div>
+    <div><span class="check">✅</span> Phase 8: Fleet Mgmt <span class="badge badge-complete">100%</span></div>
+    <div><span class="partial-check">🟡</span> <strong>Phase 9: Hardening</strong> <span class="badge badge-partial">~40%</span></div>
+  </div>
+</div>
+
+<!-- Phase 9 - Active -->
+<div class="phase active">
+  <h2>📌 Phase 9: Hardening & Cleanup <span class="badge badge-active">ACTIVE</span> <span class="badge badge-partial">~40%</span></h2>
+  <div class="summary-bar"><div class="summary-fill" style="width:40%; background:#58a6ff;"></div></div>
+  <ul>
+    <li><span class="check">✅</span> <strong>P-3</strong> — Output hard limit (10 MB hard reject)</li>
+    <li><span class="check">✅</span> <strong>P-4</strong> — shell_escape_single path traversal fix</li>
+    <li><span class="partial-check">🟡</span> <strong>F-3</strong> — Retry on failed Tauri invocations <span class="badge badge-partial">~50%</span></li>
+    <li><span class="check">✅</span> <strong>F-4</strong> — ErrorBoundary on all routes</li>
+    <li><span class="check">✅</span> <strong>C-1</strong> — run_ps allowlist enforcement</li>
+    <li><span class="partial-check">🟡</span> <strong>P-12</strong> — Unused import cleanup <span class="badge badge-partial">~5%</span></li>
+  </ul>
+</div>
+
+<!-- Phase 8 -->
+<div class="phase complete">
+  <h2>✅ Phase 8: Fleet Management & Scheduled Scanning <span class="badge badge-complete">100%</span></h2>
+  <ul>
+    <li><span class="check">✅</span> 8.1.1 Fleet Scope Definition</li>
+    <li><span class="check">✅</span> 8.2.1–8.2.6 Fleet Scheduled Scanning & Auto-Discovery</li>
+    <li><span class="check">✅</span> 8.3.1–8.3.4 Fleet Health Dashboard & Reporting</li>
+    <li><span class="check">✅</span> 8.4.1–8.4.3 Fleet Remote Actions & Remediation</li>
+  </ul>
+</div>
+
+<!-- Phase 7 -->
+<div class="phase complete">
+  <h2>✅ Phase 7: Single-Machine Simulation & Testing Layer <span class="badge badge-complete">~60%*</span></h2>
+  <ul>
+    <li><span class="check">✅</span> 7.1.1 Agent Role Definition Files</li>
+    <li><span class="check">✅</span> 7.1.2 Simulation Mode Extension</li>
+    <li><span class="check">✅</span> 7.1.3 Ollama Local LLM Bridge</li>
+    <li><span class="check">✅</span> 7.1.4 Mock Endpoint PowerShell Scripts</li>
+    <li><span class="check">✅</span> 7.2.1 Diagnostics Expansion Scenario</li>
+    <li><span class="check">✅</span> 7.2.2 Transactional Safety Scenario</li>
+    <li><span class="check">✅</span> 7.2.3 Noise Filter Pipeline Scenario</li>
+    <li><span class="check">✅</span> 7.2.4 Agent Orchestration Lifecycle Scenario</li>
+  </ul>
+</div>
+
+<!-- Phase 6 -->
+<div class="phase partial">
+  <h2>🟡 Phase 6: Multi-Agent Orchestration & Ephemeral Remote Control <span class="badge badge-partial">~74%</span></h2>
+  
+  <h3>Wave 6.1 — Agent Orchestration Foundation (70%)</h3>
+  <ul>
+    <li><span class="check">✅</span> 6.1.1 Agent Registry & Lifecycle Manager</li>
+    <li><span class="check">✅</span> 6.1.2 Ephemeral Agent Identity Model</li>
+    <li><span class="check">✅</span> 6.1.3 Intent Scope Definition System</li>
+    <li><span class="check">✅</span> 6.1.4 Agent Communication Protocol</li>
+  </ul>
+
+  <h3>Wave 6.2 — Two-Agent Pipeline Evolution (95%)</h3>
+  <ul>
+    <li><span class="check">✅</span> 6.2.1 Refactor TriageAgent → Agent trait</li>
+    <li><span class="check">✅</span> 6.2.2 Refactor RCAAgent → Agent trait</li>
+    <li><span class="check">✅</span> 6.2.3 Human-in-the-Loop Gate (HITL)</li>
+  </ul>
+
+  <h3>Wave 6.3 — Ephemeral Remote-Control Plane (85%)</h3>
+  <ul>
+    <li><span class="check">✅</span> 6.3.1 Thin Broker Protocol</li>
+    <li><span class="check">✅</span> 6.3.2 mTLS Device Identity</li>
+    <li><span class="check">✅</span> 6.3.3 Headless JSON Command Surface</li>
+    <li><span class="check">✅</span> 6.3.4 Session Recording & Audit Trail</li>
+    <li><span class="check">✅</span> 6.3.5 TTL Credential Expiry & Teardown</li>
+  </ul>
+
+  <h3>Wave 6.4 — Diagnostics Expansion (65%)</h3>
+  <ul>
+    <li><span class="check">✅</span> 6.4.1 ETW Integration</li>
+    <li><span class="check">✅</span> 6.4.2 WMI Deep Integration</li>
+    <li><span class="check">✅</span> 6.4.3 Crash Analysis Engine</li>
+    <li><span class="check">✅</span> 6.4.4 Sysinternals Sidecar Integration</li>
+  </ul>
+
+  <h3>Wave 6.5 — Transactional Safety & Rollback (75%)</h3>
+  <ul>
+    <li><span class="check">✅</span> 6.5.1 Registry Transaction Manager</li>
+    <li><span class="check">✅</span> 6.5.2 System Restore Point Integration</li>
+    <li><span class="check">✅</span> 6.5.3 Atomic Command Execution Model</li>
+  </ul>
+
+  <h3>Wave 6.6 — Wasmtime Sandbox <span class="badge badge-skip">SKIPPED</span></h3>
+  <ul>
+    <li><span class="skip">⏭️</span> 6.6.1 Wasmtime Runtime Integration</li>
+    <li><span class="skip">⏭️</span> 6.6.2 Playbook → WASM Compiler</li>
+    <li><span class="skip">⏭️</span> 6.6.3 Capability Manifest Validation</li>
+  </ul>
+
+  <h3>Wave 6.7 — Telemetry Noise Filtering Pipeline <span class="badge badge-complete">100%</span></h3>
+  <ul>
+    <li><span class="check">✅</span> 6.7.1–6.7.8 All items complete</li>
+  </ul>
+
+  <h3>Wave 6.8 — Shiro Horizon Theme <span class="badge badge-complete">100%</span></h3>
+  <ul>
+    <li><span class="check">✅</span> 6.8.1–6.8.7 All theme items complete</li>
+  </ul>
+</div>
+
+<!-- Phase 5 -->
+<div class="phase complete">
+  <h2>✅ Phase 5: Native Rust Transition <span class="badge badge-complete">100%</span></h2>
+  <ul>
+    <li><span class="check">✅</span> SCM, Network Adapter, Wake-on-LAN, Performance Ports</li>
+  </ul>
+</div>
+
+<!-- Phase 4 -->
+<div class="phase complete">
+  <h2>✅ Phase 4: Enterprise <span class="badge badge-complete">100%</span></h2>
+  <ul>
+    <li><span class="check">✅</span> Active Directory, Azure AD/Intune, SCCM, Group Policy</li>
+  </ul>
+</div>
+
+<!-- Phase 3 -->
+<div class="phase complete">
+  <h2>✅ Phase 3: AI Assist Enhanced <span class="badge badge-complete">100%</span></h2>
+  <ul>
+    <li><span class="check">✅</span> Chat-bot, Ticketing, ServiceNow/Jira webhooks</li>
+    <li><span class="check">✅</span> Credential Vault</li>
+  </ul>
+</div>
+
+<!-- Phase 2 -->
+<div class="phase complete">
+  <h2>✅ Phase 2: Log Triage + RCA Agent Pipeline <span class="badge badge-complete">100%</span></h2>
+  <ul>
+    <li><span class="check">✅</span> triage.rs, rca.rs</li>
+    <li><span class="check">✅</span> Multi-provider LLM, Fix History DB</li>
+  </ul>
+</div>
+
+<!-- Phase 1 -->
+<div class="phase complete">
+  <h2>✅ Phase 1: Workgroup/Standalone <span class="badge badge-complete">100%</span></h2>
+  <ul>
+    <li><span class="check">✅</span> Dashboard, Sidenav, TargetBar, System Info</li>
+    <li><span class="check">✅</span> Service/Process/Disk Tools</li>
+  </ul>
+</div>
+
+<!-- Session Log Summary -->
+<div class="full-width">
+  <h2>📝 Session Log (Recent)</h2>
+  <table style="width:100%; border-collapse: collapse; font-size: 14px;">
+    <tr style="border-bottom: 1px solid #30363d;">
+      <th style="text-align:left; padding:6px 8px; color:#8b949e;">Date</th>
+      <th style="text-align:left; padding:6px 8px; color:#8b949e;">Session</th>
+      <th style="text-align:left; padding:6px 8px; color:#8b949e;">Summary</th>
+    </tr>
+    <tr><td>2026-06-29</td><td>74</td><td>F-3 retry on VaultContext, WebhookConfigPanel, EntraIntunePanel + P-12 cleanups</td></tr>
+    <tr><td>2026-06-29</td><td>73</td><td>C-1 run_ps allowlist enforcement + P-12 cleanup</td></tr>
+    <tr><td>2026-06-29</td><td>72</td><td>P-3, P-4, F-3 (TelemetryNoiseFilterPanel), F-4</td></tr>
+    <tr><td>2026-06-29</td><td>71</td><td>zod v3 override</td></tr>
+    <tr><td>2026-06-29</td><td>70</td><td>Phase 9 — Hardening & Cleanup</td></tr>
+  </table>
+</div>
+
+<div class="footer">
+  Generated from TODO.md — ShiroScout v1.0 | <strong>Active Phase:</strong> Phase 9 — Hardening & Cleanup
+</div>
+</body>
+</html>
