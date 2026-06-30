@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-29 (Session 76 — Phase 10: Testing Infrastructure)
+> **Last Updated:** 2026-06-30 (Session 80 — Build fix + k6 verification)
 
 ---
 
@@ -24,7 +24,7 @@
 | **Active Phase** | Phase 10 — Complete Testing Infrastructure |
 | **Phase 9 Completion** | 100% ✅ |
 | **Phase 10 Completion** | ~0% |
-| **Last Session** | Session 76 — Phase 10: Testing infrastructure setup |
+| **Last Session** | Session 80 — Build fix + k6 verification |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | ~426 (6 pre-existing failures: ps.rs:3, scan.rs:1, triage.rs:1, mtls.rs:1) |
 
@@ -191,9 +191,9 @@
 - [x] **10.5.5** Write component test: FleetPanel CRUD mock interactions
 
 #### Wave 10.6 — Performance / Load Testing (k6)
-- [ ] **10.6.1** Install k6
-- [ ] **10.6.2** Write load test: Fleet scan with 100 simulated endpoints
-- [ ] **10.6.3** Write load test: Triage event processing throughput
+- [x] **10.6.1** Install k6 — ✅ verified at C:\Program Files\k6\k6.exe v2.0.0 (Session 80)
+- [x] **10.6.2** Write load test: Fleet scan with 100 simulated endpoints — ✅ load-tests/fleet-scan.js verified (Session 80)
+- [x] **10.6.3** Write load test: Triage event processing throughput — ✅ load-tests/triage-throughput.js verified (Session 80)
 
 #### Wave 10.7 — Security Hardening Tests
 - [ ] **10.7.1** Run `cargo audit` fix for any vulnerable deps
@@ -227,6 +227,7 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 | 2026-06-29 | 77 | **Session 77: 4 items completed** — STATUS.html dashboard, 10.1.6 vault-unlock E2E, 10.1.7 fleet-crud E2E, 10.1.8 triage-rca E2E, 10.5.4 ErrorBoundary component test. 68/68 tests ✅ | `npm run build` ✅ `npm run test` ✅ |
 | 2026-06-29 | 78 | **Session 78: 4 items completed** — 10.1.9 Playwright trace report, 10.2.3 CI pipeline config, 10.5.5 FleetPanel CRUD mock test, 10.3.1 cargo-tarpaulin install. `npm run build` ✅ | `npm run build` ✅ |
 | 2026-06-29 | 79 | **Session 79: 4 items completed** — AAA_Status_TASKS.html dashboard, 10.3.3 `test:coverage:rust` npm script, 10.6.3 triage-throughput.js load test, 10.3.2 coverage attempt documented (aws-lc-sys NASM dep). `npm run build` ✅ | `npm run build` ✅ |
+| 2026-06-30 | 80 | **Session 80: Build fix + k6 install verification** — Pinned `time` =0.3.36 to fix cookie crate parse() arg mismatch (time v0.3.52 broke cookie v0.18.1). Verified k6 v2.0.0 at C:\Program Files\k6. Both load-test scripts validated. AAA_Status_TASKS.html updated. | `npm run build` ✅ |
 
 ---
 
@@ -238,17 +239,6 @@ Wave 10.2 — Rust Vulnerability Scanning            [████████�
 Wave 10.3 — Rust Code Coverage                     [███                 ] 15% (cargo-tarpaulin installed, npm script added, baseline blocked by aws-lc-sys NASM dep)
 Wave 10.4 — JS/TS Dependency Scanning              [███████████████    ] 70%
 Wave 10.5 — Frontend Component Testing             [████████████       ] 60%
-Wave 10.6 — Performance / Load Testing             [██                  ] 20% (k6 installed + 2 load test files: fleet-scan.js, triage-throughput.js)
-Wave 10.7 — Security Hardening Tests               [                    ] 0%
-Wave 10.8 — Lighthouse CI Performance & A11y      [                    ] 0%
-```
-
-```
-Wave 10.1 — E2E Browser Testing (Playwright)    [██████████████████  ] 89% (8 E2E test files written: dashboard, tauri-commands, vault, fleet, triage-rca)
-Wave 10.2 — Rust Vulnerability Scanning            [████████████████    ] 75% (cargo-audit installed, audit run, 21 warnings found)
-Wave 10.3 — Rust Code Coverage                     [                    ] 0%
-Wave 10.4 — JS/TS Dependency Scanning              [███████████████    ] 70% (npm audit configured, 0 vulns found)
-Wave 10.5 — Frontend Component Testing             [████████████       ] 60% (setup.ts created, vitest config updated, all 62 tests pass)
-Wave 10.6 — Performance / Load Testing             [                    ] 0%
+Wave 10.6 — Performance / Load Testing             [█████               ] 30% (k6 installed + 2 load test files verified: fleet-scan.js, triage-throughput.js)
 Wave 10.7 — Security Hardening Tests               [                    ] 0%
 Wave 10.8 — Lighthouse CI Performance & A11y      [                    ] 0%
