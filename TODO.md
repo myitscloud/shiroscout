@@ -165,7 +165,7 @@
 - [x] **10.1.5** Write E2E test: Tauri IPC call verification (mock invoke responses)
 - [x] **10.1.6** Write E2E test: Settings → Security → Vault Unlock flow
 - [x] **10.1.7** Write E2E test: Fleet CRUD operations
-- [ ] **10.1.8** Write E2E test: Triage → RCA pipeline simulation
+- [x] **10.1.8** Write E2E test: Triage → RCA pipeline simulation
 - [ ] **10.1.9** Generate Playwright trace report for all tests
 
 #### Wave 10.2 — Rust Vulnerability Scanning
