@@ -320,15 +320,15 @@
 - [x] **11.9.7** Convert `get_dashboard_issues()` — native sysinfo + winreg + sc + wevtutil ✅
 - [x] **11.9.8** Convert `collect_diagnostic_events()` + `collect_targeted_diagnostic_events()` — native wevtutil ✅
 
-#### Wave 11.10 — system.rs Remaining PS Fallbacks → Native All-Path (8 items) [ACTIVE — Session 96: 5/8 done]
+#### Wave 11.10 — system.rs Remaining PS Fallbacks → Native All-Path (8 items) ✅ ALL DONE
 - [x] **11.10.1** Convert `get_directory_contents()` → native `std::fs` (no PS fallback) ✅
 - [x] **11.10.2** Convert `get_file_info()` → native `std::fs` (no PS fallback) ✅
 - [x] **11.10.3** Convert registry browser (`get_registry_keys`) → native `winreg` ✅
 - [x] **11.10.4** Convert registry browser (`get_registry_values`) → native `winreg` ✅
 - [x] **11.10.5** Convert registry set/delete operations → native `winreg` ✅
-- [ ] **11.10.6** Convert `run_fix_command()` remaining PS commands → native `cmd.exe` + `winreg` [PENDING]
-- [ ] **11.10.7** Convert `get_drives_fallback()` → native `std::fs` + `winapi` [PENDING]
-- [ ] **11.10.8** Convert `get_network_adapters_fallback()` → native `GetAdaptersAddresses` [PENDING]
+- [x] **11.10.6** Convert `run_fix_command()` remaining PS commands → native `cmd.exe` + `winreg` ✅
+- [x] **11.10.7** Convert `get_drives_fallback()` → native `std::fs` + `winapi` ✅
+- [x] **11.10.8** Convert `get_network_adapters_fallback()` → native `GetAdaptersAddresses` ✅
 ---
 
 ## ⚠️ CRITICAL RUNTIME NOTE — Vault Required for AI Features
@@ -367,7 +367,7 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 | 2026-07-01 | **93** | **Session 93: 8 PS2Rust items — Wave 11.7.3 hardening + native SC Manager services + native gpresult.** batchops.rs hardened with catalog allowlist + hostname validation + audit. system.rs start_service/stop_service/restart_service converted to native Windows SC Manager (OpenServiceW/StartServiceW/ControlService). system.rs get_group_policy_results/run_gpupdate converted from PS to native cmd.exe. AAA_Status_TASKS.html updated. 544/544 tests ✅. HANDOFF. | `cargo test` ✅ |
 | 2026-07-01 | **94** | **Session 94: 8 PS2Rust items — system.rs + gp.rs native conversion (Wave 11.8).** gp.rs: gp_run_update→native, gp_get_result→native gpresult parse, gp_get_html_report→native, gp_test_secure_channel→native nltest, +7 more native gp commands. system.rs: get_dashboard_stats→native sysinfo+winreg+wmic, get_smart_data→native wmic, run_gpupdate→native. 543/544 tests ✅ (1 pre-existing flaky ETW test). HANDOFF. | `cargo test` ✅ |
 | 2026-07-01 | **95** | **Session 95: 8 PS2Rust items — Wave 11.9 all 8 items complete.** check_workstation_features→native winreg, get_system_info→native sysinfo+winreg+GetAdaptersAddresses, get_events→native wevtutil, get_security_logs→native wevtutil, run_app_diag_ps→native wevtutil+ipconfig, get_update_history→native winreg+wmic, get_dashboard_issues→native sysinfo+winreg+sc+wevtutil, collect_diagnostic_events→native wevtutil. AAA_Status_TASKS.html updated. HANDOFF. | `cargo test` ✅ |
-
+| 2026-07-01 | **96** | **Session 96: Wave 11.10 completed (last 3 items).** 11.10.6: native implementations for enable_bitlocker/enable_uac/update_defender/run_defender_scan/create_restore_point/optimize_drives in fix_cmds.rs. 11.10.7: removed PS fallback from get_drives(). 11.10.8: removed PS fallback from get_network_adapters(). Also fixed `get_value` turbofish syntax error at system.rs:1382. Phase 11 now 74/74 items complete (100%). HANDOFF. | `cargo test` ✅ 544/544 |
 ---
 
 ## 📊 CUMULATIVE PHASE 10 PROGRESS

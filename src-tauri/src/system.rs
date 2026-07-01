@@ -809,52 +809,47 @@ Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -ne $null -and $_.Us
 }
 
 pub async fn get_drives() -> Result<Vec<DriveInfo>, String> {
-    // 1. Native query
+    // Native query using sysinfo (no PowerShell)
     let disks = sysinfo::Disks::new_with_refreshed_list();
-    if !disks.is_empty() {
-        let mut list = Vec::new();
-        for disk in &disks {
-            let mount = disk.mount_point().to_string_lossy().to_string();
-            let letter = if mount.ends_with('\\') {
-                mount[..mount.len() - 1].to_string()
-            } else {
-                mount
-            };
+    let mut list = Vec::new();
+    for disk in &disks {
+        let mount = disk.mount_point().to_string_lossy().to_string();
+        let letter = if mount.ends_with('\\') {
+            mount[..mount.len() - 1].to_string()
+        } else {
+            mount
+        };
 
-            let label = disk.name().to_string_lossy().to_string();
-            let filesystem = disk.file_system().to_string_lossy().to_string();
+        let label = disk.name().to_string_lossy().to_string();
+        let filesystem = disk.file_system().to_string_lossy().to_string();
 
-            let total = disk.total_space() as f64 / (1024.0 * 1024.0 * 1024.0);
-            let free = disk.available_space() as f64 / (1024.0 * 1024.0 * 1024.0);
-            let used = total - free;
+        let total = disk.total_space() as f64 / (1024.0 * 1024.0 * 1024.0);
+        let free = disk.available_space() as f64 / (1024.0 * 1024.0 * 1024.0);
+        let used = total - free;
 
-            let drive_type = match disk.kind() {
-                sysinfo::DiskKind::SSD => "SSD".to_string(),
-                sysinfo::DiskKind::HDD => "HDD".to_string(),
-                _ => {
-                    if disk.is_removable() {
-                        "USB".to_string()
-                    } else {
-                        "SSD".to_string()
-                    }
+        let drive_type = match disk.kind() {
+            sysinfo::DiskKind::SSD => "SSD".to_string(),
+            sysinfo::DiskKind::HDD => "HDD".to_string(),
+            _ => {
+                if disk.is_removable() {
+                    "USB".to_string()
+                } else {
+                    "SSD".to_string()
                 }
-            };
+            }
+        };
 
-            list.push(DriveInfo {
-                letter,
-                label,
-                drive_type,
-                total_gb: (total * 10.0).round() / 10.0,
-                used_gb: (used * 10.0).round() / 10.0,
-                filesystem,
-                health: "Healthy".to_string(),
-            });
-        }
-        return Ok(list);
+        list.push(DriveInfo {
+            letter,
+            label,
+            drive_type,
+            total_gb: (total * 10.0).round() / 10.0,
+            used_gb: (used * 10.0).round() / 10.0,
+            filesystem,
+            health: "Healthy".to_string(),
+        });
     }
-
-    // 2. Fallback
-    get_drives_fallback().await
+    Ok(list)
 }
 
 pub async fn get_smart_data() -> Result<serde_json::Value, String> {
@@ -1098,13 +1093,8 @@ Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object {
 }
 
 pub async fn get_network_adapters() -> Result<Vec<AdapterInfo>, String> {
-    match get_network_adapters_native().await {
-        Ok(list) => Ok(list),
-        Err(e) => {
-            eprintln!("Native get_network_adapters failed, falling back: {e}");
-            get_network_adapters_fallback().await
-        }
-    }
+    // Native only via GetAdaptersAddresses (no PowerShell)
+    get_network_adapters_native().await
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1379,7 +1369,7 @@ pub async fn check_workstation_features() -> Result<WorkstationFeatures, String>
                 KEY_READ,
             )
         {
-            if let Ok(dn: String) = key.get_value("DistinguishedName") {
+            if let Ok(dn) = key.get_value::<String, _>("DistinguishedName") {
                 if !dn.is_empty() {
                     return ("domain".to_string(), true);
                 }
@@ -1953,7 +1943,14 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
         "run_sfc_scan" => Some(crate::fix_cmds::run_sfc_scan()),
         "run_dism_health" | "run_dism" => Some(crate::fix_cmds::run_dism_health()),
         "enable_psremoting" => Some(crate::fix_cmds::enable_psremoting()),
-        // ── Health snapshot fixes (keep PS for now) ────────────
+        // ── Wave 11.10 — Health snapshot fixes (now native) ────
+        "enable_bitlocker" => Some(crate::fix_cmds::enable_bitlocker()),
+        "enable_uac" => Some(crate::fix_cmds::enable_uac()),
+        "update_defender" => Some(crate::fix_cmds::update_defender()),
+        "run_defender_scan" => Some(crate::fix_cmds::run_defender_scan()),
+        "create_restore_point" => Some(crate::fix_cmds::create_restore_point()),
+        "optimize_drives" => Some(crate::fix_cmds::optimize_drives()),
+        "check_startup_apps" => Some(crate::fix_cmds::get_startup_apps()),
         _ => None,
     };
 

@@ -991,3 +991,117 @@ pub fn get_windows_update_status() -> Result<String, String> {
     #[cfg(not(windows))]
     Err("get_windows_update_status is Windows-only".to_string())
 }
+
+/// Enable BitLocker on C: via manage-bde (native, no PowerShell)
+pub fn enable_bitlocker() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("cmd")
+            .args(["/c", "manage-bde -on C: -RecoveryPassword -SkipHardwareTest"])
+            .output()
+            .map_err(|e| format!("Failed to run manage-bde: {e}"))?;
+        if output.status.success() {
+            Ok("BitLocker encryption initiated on C:".to_string())
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            Err(format!("manage-bde failed: {stderr}"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("enable_bitlocker is Windows-only".to_string())
+}
+
+/// Enable UAC via registry (native winreg, no PowerShell)
+pub fn enable_uac() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        let key = hklm.open_subkey_with_flags(
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
+            KEY_WRITE,
+        ).map_err(|e| format!("Failed to open registry: {e}"))?;
+        key.set_value("EnableLUA", &1u32)
+            .map_err(|e| format!("Failed to enable UAC: {e}"))?;
+        Ok("UAC enabled via registry".to_string())
+    }
+    #[cfg(not(windows))]
+    Err("enable_uac is Windows-only".to_string())
+}
+
+/// Update Windows Defender definitions via MpCmdRun (native, no PowerShell)
+pub fn update_defender() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("cmd")
+            .args(["/c", "\"C:\\Program Files\\Windows Defender\\MpCmdRun.exe\" -SignatureUpdate"])
+            .output()
+            .map_err(|e| format!("Failed to update Defender: {e}"))?;
+        if output.status.success() {
+            Ok("Defender definitions updated".to_string())
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            Err(format!("Defender update failed: {stderr}"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("update_defender is Windows-only".to_string())
+}
+
+/// Run Windows Defender quick scan via MpCmdRun (native, no PowerShell)
+pub fn run_defender_scan() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("cmd")
+            .args(["/c", "\"C:\\Program Files\\Windows Defender\\MpCmdRun.exe\" -Scan -ScanType 1"])
+            .output()
+            .map_err(|e| format!("Failed to run Defender scan: {e}"))?;
+        if output.status.success() {
+            Ok("Defender quick scan completed".to_string())
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            Err(format!("Defender scan failed: {stderr}"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("run_defender_scan is Windows-only".to_string())
+}
+
+/// Create a system restore point via WMI (native COM via WMIC, no PowerShell)
+pub fn create_restore_point() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("cmd")
+            .args(["/c", "wmic.exe /Namespace:\\\\root\\default Path SystemRestore Call CreateRestorePoint \"ShiroScout Pre-Maintenance\", 0, 100"])
+            .output()
+            .map_err(|e| format!("Failed to create restore point: {e}"))?;
+        if output.status.success() {
+            Ok("System restore point created".to_string())
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            Err(format!("Restore point creation failed: {stderr}"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("create_restore_point is Windows-only".to_string())
+}
+
+/// Optimize C: drive (TRIM/defrag) via native defrag.exe (no PowerShell)
+pub fn optimize_drives() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("cmd")
+            .args(["/c", "defrag C: /L /H"])
+            .output()
+            .map_err(|e| format!("Failed to optimize drives: {e}"))?;
+        if output.status.success() {
+            Ok("Drive optimization (retrim) completed on C:".to_string())
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            Err(format!("defrag failed: {stderr}"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("optimize_drives is Windows-only".to_string())
+}
