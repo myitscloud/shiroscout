@@ -1,4 +1,3 @@
-use crate::ps::{self, PsOptions};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
@@ -40,38 +39,68 @@ pub struct NetMonInner {
     pub active_target: String,
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────
+// ─── Native Ping (no PowerShell) ──────────────────────────────────────────
 
-async fn ping_target(target: &str) -> Result<(f64, Vec<f64>), String> {
-    let script = format!(
-        "$ErrorActionPreference = 'Stop'; \
-         $results = @(); \
-         1..4 | ForEach-Object {{ \
-             $ping = [System.Net.NetworkInformation.Ping]::New().Send('{}', 4000); \
-             if ($ping.Status -eq 'Success') {{ $results += $ping.RoundtripTime }} \
-         }}; \
-         if ($results.Count -eq 0) {{ 'ALL_FAILED' }} \
-         else {{ ($results | Measure-Object -Average).Average }}",
-        target.replace('\'', "''")
-    );
+/// Ping a target using native `ping.exe` and parse the output.
+/// Returns (average_latency_ms, vec_of_all_latencies).
+fn ping_target_native(target: &str) -> Result<(f64, Vec<f64>), String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("ping")
+            .args(["-n", "4", "-w", "4000", target])
+            .output()
+            .map_err(|e| format!("Failed to execute ping: {e}"))?;
 
-    let opts = PsOptions {
-        target: None,
-        timeout_secs: Some(20),
-     require_allowlist: false};
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let all_times: Vec<f64> = stdout
+            .lines()
+            .filter_map(|line| {
+                let line = line.trim();
+                // Parse lines like: "Reply from 8.8.8.8: bytes=32 time=14ms TTL=117"
+                // Or: "Reply from 8.8.8.8: bytes=32 time<1ms TTL=117"
+                // Or: "Reply from 192.168.1.1: Destination host unreachable."
+                if line.contains("Destination host unreachable")
+                    || line.contains("Request timed out")
+                    || line.contains("could not find host")
+                    || line.contains("Ping request could not find host")
+                {
+                    return None;
+                }
+                // Extract time=XXms or time<1ms
+                if let Some(time_start) = line.find("time=") {
+                    let after_time = &line[time_start + 5..];
+                    if let Some(ms_end) = after_time.find('m') {
+                        let num_str = after_time[..ms_end].trim();
+                        if num_str == "<1" || num_str == "0" || num_str.is_empty() {
+                            Some(0.0)
+                        } else {
+                            num_str.parse::<f64>().ok()
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            })
+            .collect();
 
-    let result = ps::run_ps(&script, opts).await.map_err(|e| e.message)?;
+        if all_times.is_empty() {
+            return Err(format!("All pings to '{}' failed — host unreachable or name resolution error", target));
+        }
 
-    let trimmed = result.stdout.trim();
-    if trimmed == "ALL_FAILED" || trimmed.is_empty() {
-        return Err("All pings failed".into());
+        let avg = if !all_times.is_empty() {
+            all_times.iter().sum::<f64>() / all_times.len() as f64
+        } else {
+            0.0
+        };
+
+        Ok((avg, all_times))
     }
-
-    let avg: f64 = trimmed
-        .parse()
-        .map_err(|_| format!("Failed to parse ping result: {}", trimmed))?;
-
-    Ok((avg, vec![avg])) // Simplified: in production you'd parse all 4 values
+    #[cfg(not(windows))]
+    {
+        Err("Ping is Windows-only in native mode".to_string())
+    }
 }
 
 // ─── Tauri Commands ──────────────────────────────────────────────────────
@@ -81,7 +110,7 @@ pub async fn netmon_ping(
     state: State<'_, NetMonState>,
     target: String,
 ) -> Result<NetMonSummary, String> {
-    let (avg_latency, all_latencies) = ping_target(&target).await?;
+    let (avg_latency, all_latencies) = ping_target_native(&target)?;
 
     let current = *all_latencies.last().unwrap_or(&0.0);
     let max_val = all_latencies
@@ -92,7 +121,9 @@ pub async fn netmon_ping(
         .iter()
         .cloned()
         .fold(f64::MAX, f64::min);
-    let packet_loss = ((4.0 - all_latencies.len() as f64) / 4.0) * 100.0;
+    let total_sent = 4;
+    let received = all_latencies.len();
+    let packet_loss = ((total_sent - received) as f64 / total_sent as f64) * 100.0;
 
     let sample = NetworkLatencySample {
         target: target.clone(),
@@ -117,7 +148,7 @@ pub async fn netmon_ping(
         max_latency_ms: max_val,
         min_latency_ms: if min_val == f64::MAX { 0.0 } else { min_val },
         packet_loss_pct: packet_loss,
-        samples_collected: all_latencies.len() as u32,
+        samples_collected: received as u32,
         active_interface: "Ethernet".into(),
         download_mbps: 0.0,
         upload_mbps: 0.0,

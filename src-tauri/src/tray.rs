@@ -4,9 +4,10 @@
 // Right-click menu with quick actions, left-click restores window.
 // Minimize-to-tray on close instead of exiting.
 //
-// Tray emits "notification" events that the frontend listens for
-// via @tauri-apps/api/event listen() — displayed as toast messages.
+// Phase 11, Wave 11.6.5: All tray operations converted to native Rust.
+// Uses std::process::Command + sysinfo (no PowerShell).
 
+use sysinfo::{Disks, System};
 use tauri::{
     AppHandle, Emitter, Manager, Runtime,
     menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder},
@@ -86,77 +87,78 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 }
             }
 
-            // ── Quick Actions ──────────────────────────────────
+            // ── Quick Actions (native Rust, no PowerShell) ────
 
-            // Clear DNS Cache: runs Clear-DnsClientCache via PS
+            // Clear DNS Cache: runs ipconfig /flushdns natively
             "clear_dns" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
-                    let opts = crate::PsOptions {
-                        target: None,
-                        timeout_secs: Some(10),
-                     require_allowlist: false};
-                    match crate::ps::run_ps("Clear-DnsClientCache -EA Stop", opts).await {
-                        Ok(_) => {
+                    let output = std::process::Command::new("cmd")
+                        .args(["/c", "ipconfig /flushdns"])
+                        .output();
+                    match output {
+                        Ok(o) if o.status.success() => {
                             let _ = app.emit("notification", "DNS cache flushed successfully");
                         }
+                        Ok(o) => {
+                            let stderr = String::from_utf8_lossy(&o.stderr);
+                            let _ = app.emit("notification", &format!("DNS flush failed: {}", stderr.trim()));
+                        }
                         Err(e) => {
-                            let _ = app.emit("notification", &format!("DNS flush failed: {}", e.message));
+                            let _ = app.emit("notification", &format!("DNS flush failed: {e}"));
                         }
                     }
                 });
             }
 
-            // Clear Temp Files: triggers cleanup via PS
+            // Clear Temp Files: uses native fix_cmds::clear_temp
             "clear_temp" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
-                    let opts = crate::PsOptions {
-                        target: None,
-                        timeout_secs: Some(30),
-                     require_allowlist: false};
-                    let cmd = r#"
-                        $ErrorActionPreference = 'Stop'
-                        $paths = @(
-                            "$env:TEMP\*",
-                            "$env:WINDIR\Temp\*",
-                            "$env:WINDIR\Prefetch\*"
-                        )
-                        foreach ($p in $paths) {
-                            if (Test-Path $p) { Remove-Item $p -Recurse -Force -EA SilentlyContinue }
-                        }
-                        Write-Output "Temp cleanup complete"
-                    "#;
-                    match crate::ps::run_ps(cmd, opts).await {
-                        Ok(_) => {
-                            let _ = app.emit("notification", "Temp file cleanup triggered from tray");
+                    match crate::fix_cmds::clear_temp() {
+                        Ok(msg) => {
+                            let _ = app.emit("notification", &format!("Temp cleanup: {msg}"));
                         }
                         Err(e) => {
-                            let _ = app.emit("notification", &format!("Temp cleanup failed: {}", e.message));
+                            let _ = app.emit("notification", &format!("Temp cleanup failed: {e}"));
                         }
                     }
                 });
             }
 
-            // Restart Print Spooler: stops, waits, starts
+            // Restart Print Spooler: native sc commands
             "restart_spooler" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
-                    let opts = crate::PsOptions {
-                        target: None,
-                        timeout_secs: Some(20),
-                     require_allowlist: false};
-                    let cmd = r#"
-                        $ErrorActionPreference = 'Stop'
-                        Restart-Service -Name Spooler -Force
-                        Write-Output "Print Spooler restarted"
-                    "#;
-                    match crate::ps::run_ps(cmd, opts).await {
-                        Ok(_) => {
-                            let _ = app.emit("notification", "Print Spooler restart triggered from tray");
+                    let stop = std::process::Command::new("cmd")
+                        .args(["/c", "net stop Spooler /y"])
+                        .output();
+                    match stop {
+                        Ok(o) if o.status.success() => {
+                            // Brief pause to let service stop
+                            std::thread::sleep(std::time::Duration::from_millis(2000));
+                            let start = std::process::Command::new("cmd")
+                                .args(["/c", "net start Spooler"])
+                                .output();
+                            match start {
+                                Ok(s) if s.status.success() => {
+                                    let _ = app.emit("notification", "Print Spooler restarted successfully");
+                                }
+                                Ok(s) => {
+                                    let stderr = String::from_utf8_lossy(&s.stderr);
+                                    let _ = app.emit("notification", &format!("Spooler start failed: {}", stderr.trim()));
+                                }
+                                Err(e) => {
+                                    let _ = app.emit("notification", &format!("Spooler start failed: {e}"));
+                                }
+                            }
+                        }
+                        Ok(o) => {
+                            let stderr = String::from_utf8_lossy(&o.stderr);
+                            let _ = app.emit("notification", &format!("Spooler stop failed: {}", stderr.trim()));
                         }
                         Err(e) => {
-                            let _ = app.emit("notification", &format!("Spooler restart failed: {}", e.message));
+                            let _ = app.emit("notification", &format!("Spooler stop failed: {e}"));
                         }
                     }
                 });
@@ -174,32 +176,47 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 let _ = app.emit("notification", "Opening settings");
             }
 
-            // ── About this PC: emits PC hardware summary ─────────
+            // ── About this PC: native sysinfo (no PowerShell) ────
             "about_pc" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
-                    let opts = crate::PsOptions {
-                        target: None,
-                        timeout_secs: Some(10),
-                     require_allowlist: false};
-                    let cmd = r#"
-                        $ErrorActionPreference = 'Stop'
-                        $os = Get-CimInstance Win32_OperatingSystem
-                        $cs = Get-CimInstance Win32_ComputerSystem
-                        $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-                        $ram = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
-                        $disk = Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID, @{N='SizeGB';E={[math]::Round($_.Size/1GB,1)}}, @{N='FreeGB';E={[math]::Round($_.FreeSpace/1GB,1)}}
-                        $diskStr = ($disk | ForEach-Object { "$($_.DeviceID) $($_.FreeGB)/$($_.SizeGB) GB" }) -join '; '
-                        "PC: $($cs.Name) | OS: $($os.Caption) $($os.Version) | CPU: $(if($cpu){$cpu.Name}else{'N/A'}) | RAM: ${ram}GB | Disks: $diskStr"
-                    "#;
-                    match crate::ps::run_ps(cmd, opts).await {
-                        Ok(r) if r.success => {
-                            let _ = app.emit("notification", &format!("About this PC: {}", r.stdout.trim()));
-                        }
-                        _ => {
-                            let _ = app.emit("notification", "About this PC: <unavailable>");
-                        }
-                    }
+                    // Use sysinfo to gather PC info natively
+                    let mut sys = System::new_all();
+
+                    let computer_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Unknown".to_string());
+
+                    // OS info
+                    let os_name = std::env::consts::OS;
+                    let os_version = sysinfo::System::os_version().unwrap_or_else(|| "Unknown".to_string());
+                    let kernel_version = sysinfo::System::kernel_version().unwrap_or_else(|| "Unknown".to_string());
+
+                    // CPU info
+                    let cpu_count = sys.cpus().len();
+                    let cpu_name = sys.cpus().first()
+                        .map(|c| c.brand().to_string())
+                        .unwrap_or_else(|| "Unknown".to_string());
+
+                    // RAM
+                    let total_ram_gb = sys.total_memory() as f64 / 1024.0 / 1024.0 / 1024.0;
+
+                    // Disk info via sysinfo
+                    let disks = Disks::new_with_refreshed_list();
+                    let disk_strs: Vec<String> = disks.iter().map(|d| {
+                        let mount = d.mount_point().to_string_lossy();
+                        let total_gb = d.total_space() as f64 / 1024.0 / 1024.0 / 1024.0;
+                        let free_gb = d.available_space() as f64 / 1024.0 / 1024.0 / 1024.0;
+                        format!("{mount} {free_gb:.1}/{total_gb:.1} GB")
+                    }).collect();
+                    let disk_info = if disk_strs.is_empty() {
+                        "N/A".to_string()
+                    } else {
+                        disk_strs.join("; ")
+                    };
+
+                    let summary = format!(
+                        "PC: {computer_name} | OS: {os_version} (kernel {kernel_version}) | CPU: {cpu_name} ({cpu_count} cores) | RAM: {total_ram_gb:.1} GB | Disks: {disk_info}"
+                    );
+                    let _ = app.emit("notification", &format!("About this PC: {summary}"));
                 });
             }
 
