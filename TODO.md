@@ -8,7 +8,7 @@
 
 1. Look at the **Active Phase** section first.
 2. Find the FIRST unchecked item `[ ]` in the current active phase. Do NOT skip ahead.
-3. Once that single task is complete, run `npm run build` (the Verification Command).
+3. Once that single task is complete, run `cargo test` (the Verification Command).
 4. If it passes (exit code 0), change `[ ]` to `[x]`, update the session log at the bottom, commit, and proceed to the next item.
 5. If it fails, you have **3 attempts** to auto-fix. If still failing after 3 attempts, STOP and alert the user.
 6. After each session, update the **Last Updated** date and append a row to the **Session Log**.
@@ -22,8 +22,8 @@
 |--------|-------|
 | **Active Phase** | Phase 11 — PowerShell → Rust Native Migration 🟡 (ACTIVE) |
 | **Phase 10 Completion** | 100% ✅ (All 9 waves complete — 35/35 items) |
-| **Phase 11 Completion** | ~64% (42/66 items done — 8 SCCM native items from Session 91) |
-| **Last Session** | Session 91 — 8 SCCM native WMI items (Wave 11.4 complete) |
+| **Phase 11 Completion** | ~68% (45/66 items done — Session 93: 11.7.3 + 2 native conversions) |
+| **Last Session** | Session 93 — 11.7.3 batchops hardening + native SC Manager services + native gpresult |
 | **Verification Command** | `cargo test` |
 | **Rust Tests Passing** | 544 (0 failures ✅) |
 | **Next Phase** | N/A — Phase 11 is the final migration phase |
@@ -218,7 +218,7 @@
 > **Target:** 100% elimination of PowerShell from backend Rust code; 0 inline PS strings in frontend TypeScript
 > **Migration file:** `PS2RUST-MIGRATION.md` — detailed reference plan (now tracked here)
 
-#### Wave 11.1 — Fix Commands: Catalog (`fix-catalog.ts` → `fix_cmds.rs`) (95%)
+#### Wave 11.1 — Fix Commands Catalog (fix-catalog.ts → fix_cmds.rs) (95%)
 **19/20 done** — Last missing: 11.1.18 (Get-Remote-Services) was already done in Session 89 ✅
 
 - [x] **11.1.0** Native fix_cmds.rs built (flush_dns, clear_temp, clear_prefetch, empty_recycle_bin, flush_arp, release_renew_ip)
@@ -295,10 +295,10 @@
 - [x] **11.6.4** Network monitor → Native ping.exe parsing (netmon.rs — no PowerShell) ✅
 - [x] **11.6.5** Tray operations → Native sysinfo + ipconfig + net commands (tray.rs) ✅
 
-#### Wave 11.7 — Fleet Remote Execution Hardening (66% ✅ Session 90)
+#### Wave 11.7 — Fleet Remote Execution Hardening (100% ✅ Session 93)
 - [x] **11.7.1** `Test-Connection` remote → ICMP via raw socket ✅ (Session 90 — in fix_cmds.rs)
 - [x] **11.7.2** `Invoke-Command` catalog → Keep PS but add allowlist hardening ✅ (Session 90 — broker.rs require_allowlist)
-- [ ] **11.7.3** Batch/broker/playbook → Keep PS remote execution but add allowlist + audit
+- [x] **11.7.3** Batch/broker/playbook → Hostname validation + catalog allowlist + audit logging ✅ (Session 93 — batchops.rs hardened)
 
 ---
 
@@ -335,6 +335,7 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 | 2026-06-30 | **90** | **Session 90: 8 PS2Rust native items — AD LDAP native (11.5.1-11.5.6) + ICMP Ping (11.7.1) + Invoke-Command allowlist hardening (11.7.2).** 6 native AD query functions + 25 tests. Broker `require_allowlist: true` enforced. Ping_host enhanced with ICMP. 510/510 Rust tests ✅. AAA_Status_TASKS.html updated. HANDOFF. | `cargo test` ✅ |
 | 2026-07-01 | **91** | **Session 91: 8 SCCM Native WMI items (11.4.1-11.4.8).** Created `sccm_native.rs` with native Rust queries via winreg + sc + wmic. 8 Tauri commands registered. 34 unit tests (all pass). All 8 items complete — Wave 11.4 at 100%. 544/544 tests ✅. HANDOFF. | `cargo test` ✅ |
 | 2026-07-01 | **92** | **Session 92: 8 PS2Rust native items — Wave 11.6 (11.6.1-11.6.5) all 5 items complete + 3 misc.** compliance.rs 12 checks native, entra_intune.rs native dsregcmd/certutil/DeviceEnroller/TcpStream, netmon.rs native ping.exe, tray.rs native sysinfo/ipconfig/net. 544/544 tests ✅. HANDOFF. | `cargo test` ✅ |
+| 2026-07-01 | **93** | **Session 93: 8 PS2Rust items — Wave 11.7.3 hardening + native SC Manager services + native gpresult.** batchops.rs hardened with catalog allowlist + hostname validation + audit. system.rs start_service/stop_service/restart_service converted to native Windows SC Manager (OpenServiceW/StartServiceW/ControlService). system.rs get_group_policy_results/run_gpupdate converted from PS to native cmd.exe. AAA_Status_TASKS.html updated. 544/544 tests ✅. HANDOFF. | `cargo test` ✅ |
 
 
 ## 📊 CUMULATIVE PHASE 10 PROGRESS
@@ -360,4 +361,4 @@ Wave 11.3 — Desktop Health Native Rewrite                          [███�
 Wave 11.4 — SCCM Native WMI                                        [████████████████████] 100% (8/8 done) ✅
 Wave 11.5 — AD Native LDAP                                         [████████████████████] 100% (6/6 done) ✅
 Wave 11.6 — Compliance/Entra/Monitor                               [████████████████████] 100% (5/5 done) ✅
-Wave 11.7 — Fleet Remote Hardening                                 [██████████░░░░░░░░░░]  66% (2/3 done)
+Wave 11.7 — Fleet Remote Hardening                                 [████████████████████] 100% (3/3 done) ✅

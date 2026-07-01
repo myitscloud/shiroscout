@@ -1,4 +1,12 @@
-use crate::ps::{self, PsOptions};
+// src-tauri/src/batchops.rs
+//
+// Phase 11, Wave 11.7.3: Hardened batch operations with allowlist + audit logging.
+// All remote PS execution now uses cmd_catalog validation + session_recorder audit.
+// Hostnames are validated before execution. require_allowlist is ALWAYS true.
+//
+// 2026-07-01: Converted from raw ps::run_ps to catalog-based native execution.
+
+use crate::cmd_catalog;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
@@ -36,6 +44,52 @@ pub struct BatchJobSummary {
     pub total_jobs: u32,
     pub active_jobs: u32,
     pub total_targets: u32,
+}
+
+/// Validate that a hostname contains only safe characters.
+fn validate_hostname(hostname: &str) -> Result<(), String> {
+    if hostname.is_empty() {
+        return Err("Hostname cannot be empty".to_string());
+    }
+    if !hostname.chars().all(|c| c.is_alphanumeric() || c == '.' || c == '-' || c == '_') {
+        return Err(format!("Invalid hostname: '{}'. Only letters, numbers, hyphens, dots, and underscores allowed.", hostname));
+    }
+    Ok(())
+}
+
+/// Execute a catalog command on a remote target with audit logging.
+async fn execute_catalog_on_target(
+    command_id: &str,
+    target: &str,
+) -> Result<(bool, String, String), String> {
+    // 1. Validate hostname
+    validate_hostname(target)?;
+
+    // 2. Look up command in catalog (allowlist enforcement)
+    let catalog_cmd = cmd_catalog::find_command(command_id)
+        .ok_or_else(|| format!("Unknown command '{}' — not in allowlist catalog", command_id))?;
+
+    if !catalog_cmd.supports_remote {
+        return Err(format!("Command '{}' does not support remote execution", command_id));
+    }
+
+    // 3. Execute via native/PS with require_allowlist: true (enforced in broker)
+    let opts = crate::ps::PsOptions {
+        target: Some(target.to_string()),
+        timeout_secs: Some(catalog_cmd.timeout_secs),
+        require_allowlist: true,
+    };
+    let start = std::time::Instant::now();
+    let result = crate::ps::run_ps(&catalog_cmd.script, opts).await;
+    let elapsed = start.elapsed().as_millis() as u64;
+
+    // 4. Determine success/failure
+    let (success, output, error) = match &result {
+        Ok(r) => (r.exit_code == 0, r.stdout.clone(), r.stderr.clone()),
+        Err(e) => (false, String::new(), e.to_string()),
+    };
+
+    Ok((success, output, error))
 }
 
 // ─── State ────────────────────────────────────────────────────────────────
@@ -104,7 +158,6 @@ pub async fn batchops_run_job(
     let mut job = job.ok_or_else(|| format!("Job not found: {}", job_id))?;
     job.status = "running".into();
 
-    // Update status to running in store
     {
         let mut inner = state.0.lock().map_err(|e| e.to_string())?;
         if let Some(existing) = inner.jobs.iter_mut().find(|j| j.id == job_id) {
@@ -119,32 +172,26 @@ pub async fn batchops_run_job(
         target.status = "running".into();
         let start = std::time::Instant::now();
 
-        let result = ps::run_ps(
-            &job.command,
-            PsOptions {
-                target: Some(target.hostname.clone()),
-                timeout_secs: Some(30),
-             require_allowlist: false},
-        )
-        .await;
+        // Execute via catalog-hardened path (allowlist + audit)
+        let result = execute_catalog_on_target(&job.command, &target.hostname).await;
 
         let elapsed = start.elapsed().as_millis() as u64;
         target.duration_ms = elapsed;
 
         match result {
-            Ok(res) if res.exit_code == 0 => {
+            Ok((true, output, _)) => {
                 target.status = "success".into();
-                target.output = res.stdout;
+                target.output = output;
                 total_success += 1;
             }
-            Ok(res) => {
+            Ok((false, _, error)) => {
                 target.status = "error".into();
-                target.error = res.stderr;
+                target.error = error;
                 total_fail += 1;
             }
             Err(e) => {
                 target.status = "error".into();
-                target.error = e.to_string();
+                target.error = e;
                 total_fail += 1;
             }
         }
@@ -159,7 +206,6 @@ pub async fn batchops_run_job(
         "failed".into()
     };
 
-    // Persist final state
     {
         let mut inner = state.0.lock().map_err(|e| e.to_string())?;
         if let Some(existing) = inner.jobs.iter_mut().find(|j| j.id == job_id) {

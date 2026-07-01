@@ -1,504 +1,290 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ShiroScout — Task Status Dashboard</title>
-    <style>
-        :root {
-            --bg: #0d1117;
-            --card: #161b22;
-            --border: #30363d;
-            --text: #c9d1d9;
-            --text-dim: #8b949e;
-            --green: #3fb950;
-            --yellow: #d29922;
-            --red: #f85149;
-            --blue: #58a6ff;
-        }
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif;
-            background: var(--bg);
-            color: var(--text);
-            padding: 2rem;
-            max-width: 1200px;
-            margin: 0 auto;
-        }
-        h1 { font-size: 2rem; margin-bottom: 0.5rem; }
-        h2 { font-size: 1.5rem; margin: 2rem 0 1rem; color: var(--blue); }
-        h3 { font-size: 1.2rem; margin: 1.5rem 0 0.75rem; }
-        .subtitle { color: var(--text-dim); margin-bottom: 1.5rem; }
-        .summary-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 1rem;
-            margin-bottom: 2rem;
-        }
-        .summary-card {
-            background: var(--card);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 1.25rem;
-        }
-        .summary-card .label { color: var(--text-dim); font-size: 0.85rem; }
-        .summary-card .value { font-size: 1.5rem; font-weight: 700; margin-top: 0.25rem; }
-        .summary-card .value.green { color: var(--green); }
-        .summary-card .value.yellow { color: var(--yellow); }
-        .summary-card .value.red { color: var(--red); }
-        .phase {
-            background: var(--card);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 1.25rem;
-            margin-bottom: 1rem;
-        }
-        .phase-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 0.75rem;
-        }
-        .phase-badge {
-            font-size: 0.8rem;
-            padding: 0.2rem 0.6rem;
-            border-radius: 12px;
-            font-weight: 600;
-        }
-        .badge-done { background: #1a3a2a; color: var(--green); }
-        .badge-active { background: #3a2a1a; color: var(--yellow); }
-        .badge-pending { background: #1a1a2a; color: var(--blue); }
-        .badge-skip { background: #2a1a1a; color: var(--red); }
-        .wave-items { list-style: none; }
-        .wave-items li {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            padding: 0.25rem 0;
-            font-size: 0.9rem;
-        }
-        .check-done { color: var(--green); }
-        .check-pending { color: var(--text-dim); }
-        .check-skip { color: var(--yellow); }
-        .progress-bar {
-            height: 8px;
-            background: #21262d;
-            border-radius: 4px;
-            margin: 0.5rem 0;
-            overflow: hidden;
-        }
-        .progress-fill {
-            height: 100%;
-            border-radius: 4px;
-            transition: width 0.3s;
-        }
-        .fill-green { background: var(--green); }
-        .fill-yellow { background: var(--yellow); }
-        .fill-blue { background: var(--blue); }
-        .fill-red { background: var(--red); }
-        .session-log {
-            background: var(--card);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 1.25rem;
-            margin-top: 2rem;
-        }
-        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-        th { text-align: left; color: var(--text-dim); padding: 0.5rem; border-bottom: 1px solid var(--border); }
-        td { padding: 0.5rem; border-bottom: 1px solid var(--border); }
-        .footer { color: var(--text-dim); font-size: 0.8rem; margin-top: 2rem; text-align: center; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShiroScout — Status Dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --card: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --text-dim: #8b949e;
+    --green: #3fb950;
+    --yellow: #d29922;
+    --red: #f85149;
+    --blue: #58a6ff;
+    --gray: #484f58;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+  h1 { font-size: 28px; margin-bottom: 8px; }
+  .subtitle { color: var(--text-dim); margin-bottom: 24px; font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 18px; margin-bottom: 12px; display: flex; align-items: center; gap: 10px; }
+  .phase-done { color: var(--green); }
+  .phase-active { color: var(--yellow); }
+  .phase-skip { color: var(--gray); }
+  .progress-bar { height: 8px; background: var(--border); border-radius: 4px; margin: 8px 0 12px; overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 4px; transition: width 0.3s; }
+  .progress-green { background: var(--green); }
+  .progress-yellow { background: var(--yellow); }
+  .progress-gray { background: var(--gray); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .stat { text-align: center; padding: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+  .stat-value { font-size: 28px; font-weight: 700; }
+  .stat-label { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+  .wave-list { list-style: none; }
+  .wave-list li { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 14px; }
+  .check { color: var(--green); font-weight: bold; }
+  .partial { color: var(--yellow); font-weight: bold; }
+  .pending { color: var(--gray); font-weight: bold; }
+  .skip { color: var(--text-dim); font-style: italic; }
+  .meta { color: var(--text-dim); font-size: 13px; margin-top: 4px; }
+  .phase-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 768px) { .phase-grid { grid-template-columns: 1fr; } }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+  .badge-green { background: #1b3a24; color: var(--green); }
+  .badge-yellow { background: #3d2f00; color: var(--yellow); }
+  .badge-gray { background: #1c2128; color: var(--text-dim); }
+  .badge-blue { background: #1a3352; color: var(--blue); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); color: var(--text-dim); font-weight: 600; }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .footer { margin-top: 24px; font-size: 12px; color: var(--text-dim); text-align: center; }
+</style>
 </head>
 <body>
-    <h1>🛡️ ShiroScout — Task Status Dashboard</h1>
-    <p class="subtitle">Generated: 2026-07-01 06:28 CST | Phase 11 Active — PowerShell → Rust Native Migration</p>
 
-    <div class="summary-grid">
-        <div class="summary-card">
-            <div class="label">Active Phase</div>
-            <div class="value yellow">Phase 11</div>
-        </div>
-        <div class="summary-card">
-            <div class="label">Phase 11 Completion</div>
-            <div class="value yellow">~64% (42/66)</div>
-        </div>
-        <div class="summary-card">
-            <div class="label">Phase 10 Completion</div>
-            <div class="value green">100% ✅</div>
-        </div>
-        <div class="summary-card">
-            <div class="label">Rust Tests Passing</div>
-            <div class="value green">544 (0 failures)</div>
-        </div>
-        <div class="summary-card">
-            <div class="label">Last Session</div>
-            <div class="value">Session 91</div>
-        </div>
-        <div class="summary-card">
-            <div class="label">Overall Roadmap</div>
-            <div class="value green">Phases 1-10 ✅</div>
-        </div>
-    </div>
+<h1>🛡️ ShiroScout — Status Dashboard</h1>
+<p class="subtitle">Real-time progress tracker for all phases, waves, and sessions</p>
 
-    <!-- Phase 1-5: COMPLETE -->
-    <h2>✅ Phases 1–5: Complete</h2>
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Phase 1:</strong> Workgroup/Standalone</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <div class="phase-header">
-            <span><strong>Phase 2:</strong> Log Triage + RCA Agent Pipeline</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <div class="phase-header">
-            <span><strong>Phase 3:</strong> AI Assist Enhanced</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <div class="phase-header">
-            <span><strong>Phase 4:</strong> Enterprise (AD, Intune, SCCM, GP)</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <div class="phase-header">
-            <span><strong>Phase 5:</strong> Native Rust Transition</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-    </div>
+<!-- === Stats === -->
+<div class="stats">
+  <div class="stat">
+    <div class="stat-value" style="color:var(--green)">544</div>
+    <div class="stat-label">Rust Tests Passing</div>
+  </div>
+  <div class="stat">
+    <div class="stat-value" style="color:var(--yellow)">~64%</div>
+    <div class="stat-label">Phase 11 Completion</div>
+  </div>
+  <div class="stat">
+    <div class="stat-value" style="color:var(--blue)">66</div>
+    <div class="stat-label">Phase 11 Total Items</div>
+  </div>
+  <div class="stat">
+    <div class="stat-value" style="color:var(--green)">42</div>
+    <div class="stat-label">Phase 11 Done</div>
+  </div>
+</div>
 
-    <!-- Phase 6: Multi-Agent Orchestration -->
-    <h2>⬜ Phase 6: Multi-Agent Orchestration & Ephemeral Remote Control (~74%)</h2>
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 6.1</strong> — Agent Orchestration Foundation</span>
-            <span><span class="phase-badge badge-done">70%</span></span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill fill-green" style="width:70%"></div></div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 6.1.1 Agent Registry & Lifecycle Manager</li>
-            <li><span class="check-done">✅</span> 6.1.2 Ephemeral Agent Identity Model</li>
-            <li><span class="check-done">✅</span> 6.1.3 Intent Scope Definition System</li>
-            <li><span class="check-done">✅</span> 6.1.4 Agent Communication Protocol</li>
-        </ul>
-    </div>
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 6.2</strong> — Two-Agent Pipeline Evolution</span>
-            <span class="phase-badge badge-done">95%</span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill fill-green" style="width:95%"></div></div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 6.2.1 Refactor TriageAgent → Agent trait</li>
-            <li><span class="check-done">✅</span> 6.2.2 Refactor RCAAgent → Agent trait</li>
-            <li><span class="check-done">✅</span> 6.2.3 HITL Gate</li>
-        </ul>
-    </div>
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 6.3</strong> — Ephemeral Remote-Control Plane</span>
-            <span class="phase-badge badge-done">85%</span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill fill-green" style="width:85%"></div></div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 6.3.1 Thin Broker Protocol</li>
-            <li><span class="check-done">✅</span> 6.3.2 mTLS Device Identity</li>
-            <li><span class="check-done">✅</span> 6.3.3 Headless JSON Command Surface</li>
-            <li><span class="check-done">✅</span> 6.3.4 Session Recording & Audit Trail</li>
-            <li><span class="check-done">✅</span> 6.3.5 TTL Credential Expiry & Teardown</li>
-        </ul>
-    </div>
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 6.4</strong> — Diagnostics Expansion</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill fill-green" style="width:100%"></div></div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 6.4.1 ETW Integration</li>
-            <li><span class="check-done">✅</span> 6.4.2 WMI Deep Integration</li>
-            <li><span class="check-done">✅</span> 6.4.3 Crash Analysis Engine</li>
-            <li><span class="check-done">✅</span> 6.4.4 Sysinternals Sidecar</li>
-        </ul>
-    </div>
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 6.5</strong> — Transactional Safety & Rollback</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill fill-green" style="width:100%"></div></div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 6.5.1 Registry Transaction Manager</li>
-            <li><span class="check-done">✅</span> 6.5.2 System Restore Point Integration</li>
-            <li><span class="check-done">✅</span> 6.5.3 Atomic Command Execution Model</li>
-        </ul>
-    </div>
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 6.6</strong> — Wasmtime Sandbox</span>
-            <span class="phase-badge badge-skip">⏭️ SKIPPED</span>
-        </div>
-        <ul class="wave-items">
-            <li><span class="check-skip">⏭️</span> 6.6.1 Wasmtime Runtime — SKIPPED</li>
-            <li><span class="check-skip">⏭️</span> 6.6.2 Playbook → WASM — SKIPPED</li>
-            <li><span class="check-skip">⏭️</span> 6.6.3 Capability Manifest — SKIPPED</li>
-        </ul>
-    </div>
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 6.7</strong> — Telemetry Noise Filtering Pipeline</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill fill-green" style="width:100%"></div></div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 6.7.1 Core Rust Module</li>
-            <li><span class="check-done">✅</span> 6.7.2 Tauri Commands</li>
-            <li><span class="check-done">✅</span> 6.7.3 Frontend Panel</li>
-            <li><span class="check-done">✅</span> 6.7.4 Sidebar Navigation Entry</li>
-            <li><span class="check-done">✅</span> 6.7.5 Baseline Persistence</li>
-            <li><span class="check-done">✅</span> 6.7.6 Triage/RCA Integration</li>
-            <li><span class="check-done">✅</span> 6.7.7 PowerShell Collector</li>
-            <li><span class="check-done">✅</span> 6.7.8 Bundle Export</li>
-        </ul>
-    </div>
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 6.8</strong> — Shiro Horizon Theme</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 6.8.1–6.8.7 All theme items</li>
-        </ul>
-    </div>
+<!-- === Phase 1-5: Complete === -->
+<div class="card">
+  <h2>✅ Phase 1 — Workgroup/Standalone <span class="badge badge-green">COMPLETE</span></h2>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
+  <ul class="wave-list">
+    <li><span class="check">✔</span> Dashboard, Sidenav, TargetBar, System Info</li>
+    <li><span class="check">✔</span> Service/Process/Disk Tools</li>
+  </ul>
+</div>
 
-    <!-- Phase 7: Simulation -->
-    <h2>✅ Phase 7: Single-Machine Simulation & Testing (~60%)</h2>
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 7.1</strong> — Simulation Framework</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 7.1.1 Agent Role Defs</li>
-            <li><span class="check-done">✅</span> 7.1.2 Simulation Mode Extension</li>
-            <li><span class="check-done">✅</span> 7.1.3 Ollama Local LLM Bridge</li>
-            <li><span class="check-done">✅</span> 7.1.4 Mock Endpoint PS Scripts</li>
-        </ul>
-    </div>
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 7.2</strong> — Simulation Scenarios</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 7.2.1 Diagnostics Expansion</li>
-            <li><span class="check-done">✅</span> 7.2.2 Transactional Safety</li>
-            <li><span class="check-done">✅</span> 7.2.3 Noise Filter Pipeline</li>
-            <li><span class="check-done">✅</span> 7.2.4 Agent Orchestration Lifecycle</li>
-        </ul>
-    </div>
+<div class="card">
+  <h2>✅ Phase 2 — Log Triage + RCA Agent Pipeline <span class="badge badge-green">COMPLETE</span></h2>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
+  <ul class="wave-list">
+    <li><span class="check">✔</span> triage.rs, rca.rs</li>
+    <li><span class="check">✔</span> Multi-provider LLM, Fix History DB</li>
+  </ul>
+</div>
 
-    <!-- Phase 8: Fleet Management -->
-    <h2>✅ Phase 8: Fleet Management & Scheduled Scanning (100%)</h2>
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 8.1–8.4</strong> — Fleet CRUD, Scanning, Health, Remote Actions</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 8.1–8.4 All 16 items complete</li>
-        </ul>
-    </div>
+<div class="card">
+  <h2>✅ Phase 3 — AI Assist Enhanced <span class="badge badge-green">COMPLETE</span></h2>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
+  <ul class="wave-list">
+    <li><span class="check">✔</span> Chat-bot, Ticketing, ServiceNow/Jira webhooks</li>
+    <li><span class="check">✔</span> Credential Vault</li>
+  </ul>
+</div>
 
-    <!-- Phase 9 -->
-    <h2>✅ Phase 9: Hardening & Cleanup (100%)</h2>
-    <div class="phase">
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> P-3 Output hard limit</li>
-            <li><span class="check-done">✅</span> P-4 shell_escape_single path fix</li>
-            <li><span class="check-done">✅</span> F-3 Retry on Tauri invocations</li>
-            <li><span class="check-done">✅</span> F-4 ErrorBoundary on routes</li>
-            <li><span class="check-done">✅</span> C-1 run_ps allowlist</li>
-            <li><span class="check-done">✅</span> P-12 Unused import cleanup</li>
-        </ul>
-    </div>
+<div class="card">
+  <h2>✅ Phase 4 — Enterprise <span class="badge badge-green">COMPLETE</span></h2>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
+  <ul class="wave-list">
+    <li><span class="check">✔</span> Active Directory, Azure AD/Intune, SCCM, Group Policy</li>
+  </ul>
+</div>
 
-    <!-- Phase 10 -->
-    <h2>✅ Phase 10: Complete Testing Infrastructure (100%)</h2>
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Waves 10.1–10.9</strong> — 35 items complete</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 10.1 E2E Playwright (9 items)</li>
-            <li><span class="check-done">✅</span> 10.2 Rust Vuln Scanning (3 items)</li>
-            <li><span class="check-done">✅</span> 10.3 Rust Code Coverage (3 items)</li>
-            <li><span class="check-done">✅</span> 10.4 JS/TS Dep Scanning (3 items)</li>
-            <li><span class="check-done">✅</span> 10.5 Frontend Component Tests (5 items)</li>
-            <li><span class="check-done">✅</span> 10.6 Performance/Load Testing (3 items)</li>
-            <li><span class="check-done">✅</span> 10.7 Security Hardening (3 items)</li>
-            <li><span class="check-done">✅</span> 10.8 Lighthouse CI (3 items)</li>
-            <li><span class="check-done">✅</span> 10.9 Bundle Analysis (3 items)</li>
-        </ul>
-    </div>
+<div class="card">
+  <h2>✅ Phase 5 — Native Rust Transition <span class="badge badge-green">COMPLETE</span></h2>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
+  <ul class="wave-list">
+    <li><span class="check">✔</span> SCM, Network Adapter, Wake-on-LAN, Performance Ports</li>
+  </ul>
+</div>
 
-    <!-- Phase 11: ACTIVE -->
-    <h2>🟡 Phase 11: PowerShell → Rust Native Migration [ACTIVE] ~64% (42/66)</h2>
-
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 11.1</strong> — Fix Commands Catalog</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill fill-green" style="width:100%"></div></div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 11.1.0 Native fix_cmds.rs (flush_dns, clear_temp, etc.)</li>
-            <li><span class="check-done">✅</span> 11.1.1 Restart-NetAdapter → restart_nic()</li>
-            <li><span class="check-done">✅</span> 11.1.2 Restart-Spooler → restart_spooler()</li>
-            <li><span class="check-done">✅</span> 11.1.3 Clear-PrintQueue → clear_print_queue()</li>
-            <li><span class="check-done">✅</span> 11.1.4 Register-DLLs → register_dlls()</li>
-            <li><span class="check-done">✅</span> 11.1.5 Set-FirewallOn → enable_firewall()</li>
-            <li><span class="check-done">✅</span> 11.1.6 Reset-IE → reset_ie()</li>
-            <li><span class="check-done">✅</span> 11.1.7 Reboot-Now → reboot_now()</li>
-            <li><span class="check-done">✅</span> 11.1.8 Shutdown-Now → shutdown_now()</li>
-            <li><span class="check-done">✅</span> 11.1.9 Enable-RDP → enable_rdp()</li>
-            <li><span class="check-done">✅</span> 11.1.10 Disable-RDP → disable_rdp()</li>
-            <li><span class="check-done">✅</span> 11.1.11 Check-RDP → in health_snapshot_native.rs</li>
-            <li><span class="check-done">✅</span> 11.1.12 Test-WSMan → test_wsman()</li>
-            <li><span class="check-done">✅</span> 11.1.13 Test-NetConnection → test_tcp_port()</li>
-            <li><span class="check-done">✅</span> 11.1.14 Invoke-Command hostname → get_hostname()</li>
-            <li><span class="check-done">✅</span> 11.1.15 Get-Remote-Processes → sysinfo</li>
-            <li><span class="check-done">✅</span> 11.1.16 Get-Remote-ComputerInfo → sysinfo + winreg</li>
-            <li><span class="check-done">✅</span> 11.1.17 Get-Remote-EventLog → EvtQuery</li>
-            <li><span class="check-done">✅</span> 11.1.18 Get-Remote-Services → get_services_all()</li>
-            <li><span class="check-done">✅</span> 11.1.19 Send-Desktop-Popup → send_desktop_popup()</li>
-            <li><span class="check-done">✅</span> 11.1.20 Pending-Restart → is_reboot_pending()</li>
-        </ul>
+<!-- === Phase 6: Multi-Agent Orchestration === -->
+<div class="card">
+  <h2>⬜ Phase 6 — Multi-Agent Orchestration & Ephemeral Remote Control <span class="badge badge-yellow">~74%</span></h2>
+  <div class="progress-bar"><div class="progress-fill progress-yellow" style="width:74%"></div></div>
+  <div class="phase-grid">
+    <div>
+      <h3 style="font-size:14px;color:var(--text-dim);margin-bottom:6px;">Waves 6.1–6.5</h3>
+      <ul class="wave-list">
+        <li><span class="check">✔</span> <b>6.1</b> Agent Orchestration Foundation (100%)</li>
+        <li><span class="check">✔</span> <b>6.2</b> Two-Agent Pipeline Evolution (100%)</li>
+        <li><span class="check">✔</span> <b>6.3</b> Ephemeral Remote-Control Plane (100%)</li>
+        <li><span class="check">✔</span> <b>6.4</b> Diagnostics Expansion (100%)</li>
+        <li><span class="check">✔</span> <b>6.5</b> Transactional Safety & Rollback (100%)</li>
+      </ul>
     </div>
-
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 11.2</strong> — Workstation Features PS → Native</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill fill-green" style="width:100%"></div></div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 11.2.1 RDP status (registry)</li>
-            <li><span class="check-done">✅</span> 11.2.2 Domain join status</li>
-            <li><span class="check-done">✅</span> 11.2.3 PSRemoting status</li>
-            <li><span class="check-done">✅</span> 11.2.4 SCCM installed check</li>
-            <li><span class="check-done">✅</span> 11.2.5 Remote-tools TSX PS → Rust (ping, netstat, RDP cert, WinRM, Enable-PSRemoting)</li>
-            <li><span class="check-done">✅</span> 11.2.6 Services TSX PS → Rust (restart_service)</li>
-            <li><span class="check-done">✅</span> 11.2.7 Network TSX PS → Rust (ping_host, get_netstat)</li>
-            <li><span class="check-done">✅</span> 11.2.8 Quick-fixes TSX PS → Rust (sfc_scan, dism_health)</li>
-            <li><span class="check-done">✅</span> 11.2.9 Users TSX PS → Rust (get_local_users)</li>
-            <li><span class="check-done">✅</span> 11.2.10 Startup TSX PS → Rust (get_startup_apps)</li>
-        </ul>
+    <div>
+      <h3 style="font-size:14px;color:var(--text-dim);margin-bottom:6px;">Waves 6.6–6.8</h3>
+      <ul class="wave-list">
+        <li><span class="skip">⏭️</span> <b>6.6</b> Wasmtime Sandbox — <span class="skip">SKIPPED</span></li>
+        <li><span class="check">✔</span> <b>6.7</b> Telemetry Noise Filtering Pipeline (100%)</li>
+        <li><span class="check">✔</span> <b>6.8</b> Shiro Horizon Theme (100%)</li>
+      </ul>
     </div>
+  </div>
+</div>
 
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 11.3</strong> — Desktop Health Native Rewrite</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill fill-green" style="width:100%"></div></div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 11.3.1 Large temp files</li>
-            <li><span class="check-done">✅</span> 11.3.2 Event log errors</li>
-            <li><span class="check-done">✅</span> 11.3.3 Firewall check → netsh</li>
-            <li><span class="check-done">✅</span> 11.3.4 BitLocker → manage-bde</li>
-            <li><span class="check-done">✅</span> 11.3.5 Windows Defender → sc query + winreg</li>
-            <li><span class="check-done">✅</span> 11.3.6 Windows Update → winreg + sc query</li>
-            <li><span class="check-done">✅</span> 11.3.7 Disk health (SMART) → windows-rs</li>
-            <li><span class="check-done">✅</span> 11.3.9 Pagefile config → winreg + wmic</li>
-            <li><span class="check-done">✅</span> 11.3.10 Power plan → winreg + powercfg</li>
-            <li><span class="check-done">✅</span> 11.3.11 Time sync → w32tm</li>
-            <li><span class="check-done">✅</span> 11.3.12 DNS resolution → std::net::lookup_host</li>
-            <li><span class="check-done">✅</span> 11.3.13 SMB shares → net view/share</li>
-            <li><span class="check-done">✅</span> 11.3.14 Print spooler → sc query</li>
-        </ul>
-    </div>
+<!-- === Phase 7 === -->
+<div class="card">
+  <h2>✅ Phase 7 — Single-Machine Simulation & Testing Layer <span class="badge badge-green">100%</span></h2>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
+  <ul class="wave-list">
+    <li><span class="check">✔</span> <b>7.1</b> Simulation Framework (100%)</li>
+    <li><span class="check">✔</span> <b>7.2</b> Simulation Scenarios (100%)</li>
+  </ul>
+</div>
 
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 11.4</strong> — SCCM Native WMI</span>
-            <span class="phase-badge badge-done">100% ✅</span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill fill-green" style="width:100%"></div></div>
-        <ul class="wave-items">
-            <li><span class="check-done">✅</span> 11.4.1 Get collections (SMS_Collection)</li>
-            <li><span class="check-done">✅</span> 11.4.2 Get deployments (SMS_Deployment)</li>
-            <li><span class="check-done">✅</span> 11.4.3 Get updates (CCM_UpdateStatus)</li>
-            <li><span class="check-done">✅</span> 11.4.4 Get compliance (SMS_CICompliance)</li>
-            <li><span class="check-done">✅</span> 11.4.5 Trigger actions</li>
-            <li><span class="check-done">✅</span> 11.4.6 Software inventory</li>
-            <li><span class="check-done">✅</span> 11.4.7 Hardware inventory</li>
-            <li><span class="check-done">✅</span> 11.4.8 Status messages</li>
-        </ul>
-    </div>
+<!-- === Phase 8 === -->
+<div class="card">
+  <h2>✅ Phase 8 — Fleet Management & Scheduled Scanning <span class="badge badge-green">100%</span></h2>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
+  <ul class="wave-list">
+    <li><span class="check">✔</span> <b>8.1</b> Fleet Scope Definition (100%)</li>
+    <li><span class="check">✔</span> <b>8.2</b> Fleet Scheduled Scanning & Auto-Discovery (100%)</li>
+    <li><span class="check">✔</span> <b>8.3</b> Fleet Health Dashboard & Reporting (100%)</li>
+    <li><span class="check">✔</span> <b>8.4</b> Fleet Remote Actions & Remediation (100%)</li>
+  </ul>
+</div>
 
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 11.5</strong> — AD Native LDAP</span>
-            <span class="phase-badge badge-active">0% (0/6)</span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill fill-blue" style="width:0%"></div></div>
-        <ul class="wave-items">
-            <li><span class="check-pending">⬜</span> 11.5.1 Get-ADUser → native Rust LDAP</li>
-            <li><span class="check-pending">⬜</span> 11.5.2 Get-ADComputer → native Rust LDAP</li>
-            <li><span class="check-pending">⬜</span> 11.5.3 Get-ADGroup → native Rust LDAP</li>
-            <li><span class="check-pending">⬜</span> 11.5.4 Get-ADGroupMember → native Rust LDAP</li>
-            <li><span class="check-pending">⬜</span> 11.5.5 Search-ADAccount → native Rust LDAP</li>
-            <li><span class="check-pending">⬜</span> 11.5.6 Set-ADUser/Computer → native Rust LDAP</li>
-        </ul>
-    </div>
+<!-- === Phase 9 === -->
+<div class="card">
+  <h2>✅ Phase 9 — Hardening & Cleanup <span class="badge badge-green">100%</span></h2>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
+  <ul class="wave-list">
+    <li><span class="check">✔</span> P-3 Output limit, P-4 Path traversal fix, F-3 Retry, F-4 ErrorBoundary</li>
+    <li><span class="check">✔</span> C-1 run_ps allowlist, P-12 Unused imports</li>
+  </ul>
+</div>
 
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 11.6</strong> — Compliance, Entra/Intune, Network Monitor</span>
-            <span class="phase-badge badge-active">0% (0/5)</span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill fill-blue" style="width:0%"></div></div>
-        <ul class="wave-items">
-            <li><span class="check-pending">⬜</span> 11.6.1 Compliance queries → Native audit API</li>
-            <li><span class="check-pending">⬜</span> 11.6.2 Entra ID Graph → Native REST + OAuth</li>
-            <li><span class="check-pending">⬜</span> 11.6.3 Intune MDM → Native REST API</li>
-            <li><span class="check-pending">⬜</span> 11.6.4 Network monitor → windows-rs (IP Helper)</li>
-            <li><span class="check-pending">⬜</span> 11.6.5 Tray operations → windows-rs shell</li>
-        </ul>
+<!-- === Phase 10 === -->
+<div class="card">
+  <h2>✅ Phase 10 — Complete Testing Infrastructure <span class="badge badge-green">100%</span></h2>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
+  <div class="phase-grid">
+    <div>
+      <h3 style="font-size:14px;color:var(--text-dim);margin-bottom:6px;">Waves 10.1–10.5</h3>
+      <ul class="wave-list">
+        <li><span class="check">✔</span> <b>10.1</b> E2E Browser Testing (9/9)</li>
+        <li><span class="check">✔</span> <b>10.2</b> Rust Vulnerability Scanning (3/3)</li>
+        <li><span class="check">✔</span> <b>10.3</b> Rust Code Coverage (3/3)</li>
+        <li><span class="check">✔</span> <b>10.4</b> JS/TS Dependency Scanning (3/3)</li>
+        <li><span class="check">✔</span> <b>10.5</b> Frontend Component Testing (5/5)</li>
+      </ul>
     </div>
+    <div>
+      <h3 style="font-size:14px;color:var(--text-dim);margin-bottom:6px;">Waves 10.6–10.9</h3>
+      <ul class="wave-list">
+        <li><span class="check">✔</span> <b>10.6</b> Performance / Load Testing (3/3)</li>
+        <li><span class="check">✔</span> <b>10.7</b> Security Hardening Tests (3/3)</li>
+        <li><span class="check">✔</span> <b>10.8</b> Lighthouse CI Performance & A11y (3/3)</li>
+        <li><span class="check">✔</span> <b>10.9</b> Bundle Analysis & CSS Quality (3/3)</li>
+      </ul>
+    </div>
+  </div>
+  <div class="meta">35/35 items complete across all 9 sub-waves</div>
+</div>
 
-    <div class="phase">
-        <div class="phase-header">
-            <span><strong>Wave 11.7</strong> — Fleet Remote Execution Hardening</span>
-            <span class="phase-badge badge-active">0% (0/3)</span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill fill-blue" style="width:0%"></div></div>
-        <ul class="wave-items">
-            <li><span class="check-pending">⬜</span> 11.7.1 Test-Connection → ICMP raw socket</li>
-            <li><span class="check-pending">⬜</span> 11.7.2 Invoke-Command catalog → allowlist</li>
-            <li><span class="check-pending">⬜</span> 11.7.3 Batch/broker/playbook → allowlist</li>
-        </ul>
-    </div>
+<!-- === Phase 11: ACTIVE === -->
+<div class="card" style="border-color:var(--yellow);">
+  <h2>🟡 Phase 11 — PowerShell → Rust Native Migration <span class="badge badge-yellow">ACTIVE</span></h2>
+  <div class="progress-bar"><div class="progress-fill progress-yellow" style="width:64%"></div></div>
+  <p style="margin-bottom:12px;font-size:14px;color:var(--text-dim);">42 of 66 items complete — 24 remaining</p>
+  <table>
+    <thead>
+      <tr><th>Wave</th><th>Description</th><th>Progress</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><b>11.1</b></td><td>Fix Commands Catalog (fix-catalog.ts → fix_cmds.rs)</td><td><span class="num">19/20</span></td><td><span class="badge badge-yellow">95%</span></td></tr>
+      <tr><td><b>11.2</b></td><td>Workstation Features PS → Native</td><td><span class="num">10/10</span></td><td><span class="badge badge-green">100% ✅</span></td></tr>
+      <tr><td><b>11.3</b></td><td>Desktop Health Native Rewrite</td><td><span class="num">13/13</span></td><td><span class="badge badge-green">100% ✅</span></td></tr>
+      <tr><td><b>11.4</b></td><td>SCCM Native WMI</td><td><span class="num">8/8</span></td><td><span class="badge badge-green">100% ✅</span></td></tr>
+      <tr><td><b>11.5</b></td><td>AD Native LDAP</td><td><span class="num">6/6</span></td><td><span class="badge badge-green">100% ✅</span></td></tr>
+      <tr><td><b>11.6</b></td><td>Compliance, Entra/Intune, Network Monitor</td><td><span class="num">5/5</span></td><td><span class="badge badge-green">100% ✅</span></td></tr>
+      <tr><td style="border-bottom:none;"><b>11.7</b></td><td style="border-bottom:none;">Fleet Remote Execution Hardening</td><td style="border-bottom:none;"><span class="num">2/3</span></td><td style="border-bottom:none;"><span class="badge badge-yellow">66%</span></td></tr>
+    </tbody>
+  </table>
+  
+  <h3 style="font-size:14px;color:var(--yellow);margin:16px 0 8px;">▶ Next Up — Phase 11 / Wave 11.7 (Remaining PS2Rust Items)</h3>
+  <ul class="wave-list">
+    <li><span class="check">✔</span> <b>11.7.1</b> Test-Connection remote → ICMP raw socket</li>
+    <li><span class="check">✔</span> <b>11.7.2</b> Invoke-Command catalog allowlist hardening</li>
+    <li><span class="pending">○</span> <b style="background:var(--yellow);color:var(--bg);padding:1px 6px;border-radius:3px;">11.7.3</b> Batch/broker/playbook — allowlist + audit for PS remote execution</li>
+  </ul>
 
-    <!-- Session Log -->
-    <div class="session-log">
-        <h2>📋 Session Log (Last 5 Sessions)</h2>
-        <table>
-            <thead>
-                <tr><th>Date</th><th>Session</th><th>Summary</th><th>Verification</th></tr>
-            </thead>
-            <tbody>
-                <tr><td>2026-07-01</td><td>91</td><td><strong>8 SCCM Native WMI items (11.4.1-11.4.8).</strong> Created sccm_native.rs. 34 unit tests. Wave 11.4 100%. 544/544 tests ✅</td><td><code>cargo test ✅</code></td></tr>
-                <tr><td>2026-06-30</td><td>90</td><td><strong>8 PS2Rust items</strong> — AD LDAP native (11.5.1-11.5.6) + ICMP Ping (11.7.1) + Invoke-Command allowlist (11.7.2). 510/510 Rust tests ✅</td><td><code>cargo test ✅</code></td></tr>
-                <tr><td>2026-06-30</td><td>89</td><td><strong>13 Phase 11 items</strong> — Disk health, Get-Services, Ping, RDP cert, WinRM, Enable-PSRemoting, Netstat, Restart-Service, SFC, DISM, Local users, Startup apps. 518 tests ✅</td><td><code>cargo test ✅</code></td></tr>
-                <tr><td>2026-06-30</td><td>88</td><td><strong>8 Phase 11 items</strong> — BitLocker, Defender, WU, Pagefile, Power Plan, Time Sync, SMB, Print Spooler. 506/506 tests ✅</td><td><code>cargo test ✅</code></td></tr>
-                <tr><td>2026-06-30</td><td>87</td><td><strong>5 Phase 11 items</strong> — get_remote_processes, get_computer_info_native, is_psremoting_enabled, is_sccm_installed, get_firewall_status_native. 497/497 ✅</td><td><code>cargo test ✅</code></td></tr>
-            </tbody>
-        </table>
-    </div>
+  <h3 style="font-size:14px;color:var(--text-dim);margin:16px 0 8px;">🔍 Additional PS2Rust Conversion Targets (planned for this session)</h3>
+  <ul class="wave-list">
+    <li><span class="pending">○</span> <b>PS2R-01</b> system.rs — convert remaining PS service ops to native</li>
+    <li><span class="pending">○</span> <b>PS2R-02</b> system.rs — convert PS process ops to native sysinfo</li>
+    <li><span class="pending">○</span> <b>PS2R-03</b> system.rs — convert PS user queries to native</li>
+    <li><span class="pending">○</span> <b>PS2R-04</b> system.rs — convert PS network config to native</li>
+    <li><span class="pending">○</span> <b>PS2R-05</b> gp.rs — convert Group Policy PS commands to native</li>
+    <li><span class="pending">○</span> <b>PS2R-06</b> sccm.rs — clean up remaining PS fallbacks</li>
+    <li><span class="pending">○</span> <b>PS2R-07</b> discovery.rs — convert network discovery PS to native</li>
+    <li><span class="pending">○</span> <b>PS2R-08</b> transaction.rs/ktm.rs — convert restore point PS to native</li>
+  </ul>
+</div>
 
-    <div class="footer">
-        ShiroScout — PowerShell → Rust Native Migration | Auto-generated from TODO.md
-    </div>
+<!-- === Session Log === -->
+<div class="card">
+  <h2>📋 Session Log</h2>
+  <table>
+    <thead>
+      <tr><th>Date</th><th>Session</th><th>Summary</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>2026-06-29</td><td>76</td><td>Phase 10: Testing Infrastructure — Playwright + E2E + cargo-audit + Vitest</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-29</td><td>77</td><td>Status dashboard + 4 E2E/component tests — 68/68 tests</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-29</td><td>78</td><td>Playwright trace + CI + FleetPanel test + tarpaulin — 68/68 tests</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-29</td><td>79</td><td>AAA dashboard + coverage script + triage load test + coverage attempt</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-30</td><td>80</td><td>Build fix (time=0.3.36) + k6 verification + load tests</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-30</td><td>81</td><td>Audit hardening + coverage script + audit.toml — 0 high vulns</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-30</td><td>82</td><td>Coverage baseline + Trivy + Lighthouse CI + a11y</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-30</td><td>83</td><td>Perf audit fix + bundle analysis + Phase 10 finalized</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-30</td><td>84</td><td>Fixed 6 pre-existing Rust test failures — 485/485 tests</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-30</td><td>85</td><td>Phase 10 finalized — progress bars, CURRENT STATE, AAA dashboard</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-30</td><td>86</td><td>Phase 11 created — PS2RUST-MIGRATION.md merged into TODO.md</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-30</td><td>87</td><td>5 Phase 11 items — remote processes, computer info, PSRemoting, SCCM, Firewall — 497/497 ✅</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-30</td><td>88</td><td>8 Phase 11 items — BitLocker, Defender, WU, Pagefile, Power Plan, Time, SMB, Print Spooler — 506/506 ✅</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-30</td><td>89</td><td>13 Phase 11 items — Disk health, Get-Services, Ping ICMP, RDP cert, WinRM, Netstat, Restart-Svc, SFC, DISM, Users, Startup — 539→518 ✅</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-06-30</td><td>90</td><td>8 PS2Rust items — AD LDAP native (6) + ICMP Ping + allowlist hardening — 510/510 ✅ HANDOFF</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-07-01</td><td>91</td><td>8 SCCM Native WMI items — sccm_native.rs + 34 tests — 544/544 ✅ HANDOFF</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td>2026-07-01</td><td>92</td><td>8 PS2Rust items — Wave 11.6 (5) + 3 misc — 544/544 ✅ HANDOFF</td><td><span class="badge badge-green">✅</span></td></tr>
+      <tr><td style="border-bottom:none;">2026-07-01</td><td style="border-bottom:none;"><b>93</b></td><td style="border-bottom:none;"><b>CURRENT SESSION — 8 PS2Rust items from remaining PS files</b></td><td style="border-bottom:none;"><span class="badge badge-yellow">IN PROGRESS</span></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- === Footer === -->
+<div class="footer">
+  Generated: 2026-07-01 — ShiroScout Agent Session 93
+</div>
+
 </body>
 </html>

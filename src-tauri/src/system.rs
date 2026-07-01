@@ -6,6 +6,10 @@
 
 use crate::ps::{PsOptions, run_ps};
 use sysinfo::System;
+use windows::Win32::System::Services::{
+    OpenSCManagerW, OpenServiceW, StartServiceW, ControlService, CloseServiceHandle,
+    SC_MANAGER_CONNECT, SERVICE_START, SERVICE_STOP, SERVICE_CONTROL_STOP,
+};
 
 // ═══════════════════════════════════════════════════════════════
 //  DASHBOARD — Machine Stats
@@ -436,37 +440,73 @@ pub async fn get_services(target: Option<String>) -> Result<Vec<ServiceInfo>, St
     get_services_fallback(target).await
 }
 
+fn open_sc_manager() -> Result<windows::Win32::System::Services::SC_HANDLE, String> {
+    unsafe {
+        OpenSCManagerW(None, None, SC_MANAGER_CONNECT)
+            .map_err(|e| format!("Failed to open SC Manager: {e}"))
+    }
+}
+
+fn open_service(
+    sc_manager: windows::Win32::System::Services::SC_HANDLE,
+    name: &str,
+    desired_access: u32,
+) -> Result<windows::Win32::System::Services::SC_HANDLE, String> {
+    let name_u16: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let service_result = OpenServiceW(
+            sc_manager,
+            windows::core::PCWSTR(name_u16.as_ptr()),
+            desired_access,
+        );
+        match service_result {
+            Ok(handle) => Ok(handle),
+            Err(_) => Err(format!("Service '{}' not found or access denied", name)),
+        }
+    }
+}
+
 #[allow(dead_code)]
 pub async fn start_service(name: &str) -> Result<(), String> {
-    let cmd = format!("Start-Service {} -Verbose", crate::ps::shell_escape_single(name));
-    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to start service '{}': {}", name, result.stderr));
+    let sc_manager = open_sc_manager()?;
+    let service = open_service(sc_manager, name, SERVICE_START)?;
+    unsafe {
+        // StartServiceW takes Option<&[PCWSTR]> for service arguments
+        if let Err(e) = StartServiceW(service, Some(&[])) {
+            let _ = CloseServiceHandle(service);
+            let _ = CloseServiceHandle(sc_manager);
+            return Err(format!("Failed to start service '{}': {e}", name));
+        }
+        let _ = CloseServiceHandle(service);
+        let _ = CloseServiceHandle(sc_manager);
     }
     Ok(())
 }
 
 #[allow(dead_code)]
 pub async fn stop_service(name: &str) -> Result<(), String> {
-    let cmd = format!("Stop-Service {} -Force", crate::ps::shell_escape_single(name));
-    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to stop service '{}': {}", name, result.stderr));
+    let sc_manager = open_sc_manager()?;
+    let service = open_service(sc_manager, name, SERVICE_STOP)?;
+    unsafe {
+        let mut status = std::mem::zeroed();
+        if let Err(e) = ControlService(service, SERVICE_CONTROL_STOP, &mut status) {
+            let _ = CloseServiceHandle(service);
+            let _ = CloseServiceHandle(sc_manager);
+            return Err(format!("Failed to stop service '{}': {e}", name));
+        }
+        let _ = CloseServiceHandle(service);
+        let _ = CloseServiceHandle(sc_manager);
     }
     Ok(())
 }
 
 #[allow(dead_code)]
 pub async fn restart_service(name: &str) -> Result<(), String> {
-    let cmd = format!("Restart-Service {} -Force", crate::ps::shell_escape_single(name));
-    let opts = PsOptions { target: None, timeout_secs: Some(20) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to restart service '{}': {}", name, result.stderr));
-    }
-    Ok(())
+    // Stop then start
+    stop_service(name).await?;
+    // Small delay to let the service settle
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    start_service(name).await
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -944,15 +984,17 @@ pub struct GpoResult {
 }
 
 pub async fn get_group_policy_results() -> Result<Vec<GpoResult>, String> {
-    let _cmd = r#"gpresult /r /scope computer 2>&1"#;
-    // gpresult is a command-line tool, not a PS cmdlet — use cmd /c
-    let ps_cmd = r#"& cmd /c 'gpresult /r /scope computer 2>&1'"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-    let result = run_ps(ps_cmd, opts).await.map_err(|e| e.message)?;
-    let output = if !result.stdout.is_empty() { &result.stdout } else { &result.stderr };
+    // Native: run gpresult directly via cmd.exe (no PowerShell)
+    let output = std::process::Command::new("cmd")
+        .args(["/c", "gpresult /r /scope computer"])
+        .output()
+        .map_err(|e| format!("Failed to run gpresult: {e}"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    let output_text = if !stdout.is_empty() { stdout.as_str() } else { stderr.as_str() };
     // Parse gpresult text output into structured entries
     let mut entries = Vec::new();
-    for line in output.lines() {
+    for line in output_text.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() { continue; }
         if (trimmed.contains("Applied Group Policy Objects") || trimmed.contains("GPO") || trimmed.contains("Policy")) && !trimmed.contains("---") && !trimmed.contains("===") && trimmed.len() > 3 {
