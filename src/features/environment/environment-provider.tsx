@@ -2,6 +2,10 @@
 //
 // Environment detection provider — now uses real Tauri commands.
 // Replaces all simulation stubs with actual invoke() calls.
+//
+// v2 — Merged with TargetContext fields so there is ONE source of
+// truth for the connected hostname, discovery, scan result, and
+// credential state. TargetContext.tsx is now obsolete.
 
 import {
   createContext,
@@ -20,10 +24,12 @@ import {
 } from "@/features/shell/theme";
 import {
   detectEnvironment,
+  type DiscoveryResult,
   type EnvironmentResult,
   getLocalHostname,
   loadConfig,
   type NetworkInfo,
+  type ScanResult,
   pingHost,
 } from "@/lib/tauri-commands";
 
@@ -45,6 +51,20 @@ export interface EnvironmentContextValue {
   pcName: string;
   recheck: () => void;
   setPcName: (name: string) => void;
+  // ── Target (discovery / scan) state ──────────────────────────
+  targetDiscovery: DiscoveryResult | null;
+  targetScanResult: ScanResult | null;
+  targetCredsUsername: string;
+  targetHasCreds: boolean;
+  targetLoading: boolean;
+  targetError: string | null;
+  setTargetDiscovery: (d: DiscoveryResult | null) => void;
+  setTargetScanResult: (r: ScanResult | null) => void;
+  setTargetCredsUsername: (u: string) => void;
+  setTargetHasCreds: (h: boolean) => void;
+  setTargetLoading: (l: boolean) => void;
+  setTargetError: (e: string | null) => void;
+  resetTarget: () => void;
 }
 
 export const EnvironmentContext = createContext<EnvironmentContextValue | null>(
@@ -89,8 +109,44 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
     useState<NetworkInfo>(defaultNetworkInfo);
   const [checking, setChecking] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  // ── Target (discovery / scan) state ──────────────────────────
+  const [targetDiscovery, setTargetDiscoveryState] = useState<DiscoveryResult | null>(null);
+  const [targetScanResult, setTargetScanResultState] = useState<ScanResult | null>(null);
+  const [targetCredsUsername, setTargetCredsUsernameState] = useState("");
+  const [targetHasCreds, setTargetHasCredsState] = useState(false);
+  const [targetLoading, setTargetLoadingState] = useState(false);
+  const [targetError, setTargetErrorState] = useState<string | null>(null);
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const initDoneRef = useRef(false);
+
+  // ── Target setter callbacks ──────────────────────────────────
+  const setTargetDiscovery = useCallback((d: DiscoveryResult | null) => {
+    setTargetDiscoveryState(d);
+    setTargetErrorState(null);
+  }, []);
+  const setTargetScanResult = useCallback((r: ScanResult | null) => {
+    setTargetScanResultState(r);
+  }, []);
+  const setTargetCredsUsername = useCallback((u: string) => {
+    setTargetCredsUsernameState(u);
+  }, []);
+  const setTargetHasCreds = useCallback((h: boolean) => {
+    setTargetHasCredsState(h);
+  }, []);
+  const setTargetLoading = useCallback((l: boolean) => {
+    setTargetLoadingState(l);
+  }, []);
+  const setTargetError = useCallback((e: string | null) => {
+    setTargetErrorState(e);
+  }, []);
+  const resetTarget = useCallback(() => {
+    setTargetDiscoveryState(null);
+    setTargetScanResultState(null);
+    setTargetCredsUsernameState("");
+    setTargetHasCredsState(false);
+    setTargetLoadingState(false);
+    setTargetErrorState(null);
+  }, []);
 
   const addLog = useCallback((cls: LogEntry["cls"], msg: string) => {
     setLogs((prev) => [{ ts: timestamp(), cls, msg }, ...prev].slice(0, 200));
@@ -282,6 +338,20 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
         addLog,
         recheck,
         checking,
+        // ── Target (discovery / scan) state ───────────────────
+        targetDiscovery,
+        targetScanResult,
+        targetCredsUsername,
+        targetHasCreds,
+        targetLoading,
+        targetError,
+        setTargetDiscovery,
+        setTargetScanResult,
+        setTargetCredsUsername,
+        setTargetHasCreds,
+        setTargetLoading,
+        setTargetError,
+        resetTarget,
       }}
     >
       {children}

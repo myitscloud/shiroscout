@@ -50,4 +50,6 @@ export const routeTitles: Record<string, string> = {
   "/tools/kpi": "KPI Dashboard",
   "/tools/etw-monitor": "ETW Event Monitor",
   "/tools/telemetry-noise-filter": "Telemetry Noise Filter",
+  "/tools/system-monitor": "System Monitor",
+  "/logs/log-viewer": "Log Viewer",
 };

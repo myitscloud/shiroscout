@@ -1,6 +1,9 @@
 // src/app/sidenav-config.tsx
 //
 // Declarative navigation config for ShiroSidenav.
+// v2 — Restructured with CONNECTED HOST, AI ASSISTANT, DOMAIN & FLEET,
+// LOCAL SYSTEM, and CONFIGURATION sections.
+//
 // Icons are imported from sidenav-icons.tsx — no inline SVG boilerplate here.
 
 import type React from "react";
@@ -18,7 +21,6 @@ import {
   FixHistoryIcon,
   FleetIcon,
   GroupPolicyIcon,
-  InstalledSoftwareIcon,
   IntegrationsIcon,
   KpiIcon,
   NetworkIcon,
@@ -28,19 +30,14 @@ import {
   PlaybookIcon,
   PsConsoleIcon,
   QuickFixesIcon,
-  RdmIcon,
   RemoteToolsIcon,
   SccmActionsIcon,
   SccmUpdatesIcon,
   ScheduledTasksIcon,
-  SecurityLogsIcon,
-  ServicesIcon,
   SettingsIcon,
   SoftwareCenterIcon,
-  StartupIcon,
   TelemetryNoiseFilterIcon,
   TicketsIcon,
-  UsersIcon,
   WebhooksIcon,
 } from "./sidenav-icons";
 
@@ -56,8 +53,22 @@ export interface NavItemDef {
 }
 
 export interface NavSectionDef {
+  /** Items in this section */
   items: NavItemDef[];
+  /** Section heading text */
   title: string;
+  /**
+   * If true, this section only becomes active when a hostname is connected.
+   * When pcName is empty the whole section is dimmed with a
+   * "Connect to a host first" tooltip.
+   */
+  hostRequired?: boolean;
+  /**
+   * If true, items in this section always run on the local machine.
+   * When a remote host IS connected, a subtle lock icon is shown to
+   * indicate "this runs locally regardless."
+   */
+  hostLocked?: boolean;
 }
 
 // ─── Helper — build a nav item with an icon component ─────────
@@ -70,98 +81,60 @@ function item(
   return { label, path, icon: <Icon />, ...(badge ? { badge } : {}) };
 }
 
-// ─── Nav config ───────────────────────────────────────────────
+// ─── Nav config — v2 restructured ─────────────────────────────
 export const NAV_SECTIONS: NavSectionDef[] = [
   {
-    title: "Overview",
+    title: "CONNECTED HOST",
+    hostRequired: true,
     items: [
       item("Dashboard", "/dashboard", DashboardIcon),
-      item("Fleet View", "/tools/fleet", FleetIcon, {
-        text: "New",
-        variant: "new",
-      }),
       item("Desktop Health", "/fix/desktop-health", QuickFixesIcon),
-    ],
-  },
-  {
-    title: "Run",
-    items: [
-      item("Fix Library", "/fix/quick-fixes", QuickFixesIcon),
       item("Disk", "/fix/disk", DiskIcon),
       item("Network", "/fix/network", NetworkIcon),
-      item("PS Console", "/tools/terminal-console", PsConsoleIcon, {
+      item("System Monitor", "/tools/system-monitor", PerformanceIcon, {
         text: "New",
         variant: "new",
       }),
+      item("Windows Update", "/logs/windows-update", ScheduledTasksIcon),
+      item("Log Viewer", "/logs/log-viewer", EventViewerIcon, {
+        text: "New",
+        variant: "new",
+      }),
+      item("Device Manager", "/tools/device-manager", QuickFixesIcon),
+      item("Registry", "/tools/registry-browser", FileExplorerIcon),
+      item("Performance Monitor", "/tools/perf-monitor", PerformanceIcon),
+      item("File Explorer", "/tools/file-explorer", FileExplorerIcon, {
+        text: "New",
+        variant: "new",
+      }),
+      item("Scheduled Tasks", "/tools/scheduled-tasks", ScheduledTasksIcon),
+      item("Remote Tools", "/tools/remote", RemoteToolsIcon),
+      item("PS Console", "/tools/terminal-console", PsConsoleIcon),
+      item("Fix Library", "/fix/quick-fixes", QuickFixesIcon),
+      item("Playbook Engine", "/tools/playbooks", PlaybookIcon),
     ],
   },
   {
-    title: "AI Assistant",
+    title: "AI ASSISTANT",
     items: [
       item("AI Diagnostics", "/ai/diagnostics", AiDiagnosticsIcon, {
         text: "LLM",
         variant: "ai",
       }),
       item("Fix History", "/ai/fix-history", FixHistoryIcon),
-    ],
-  },
-  {
-    title: "Tools",
-    items: [
-      item("Playbooks", "/tools/playbooks", PlaybookIcon),
-      item("Session Playback", "/tools/session-playback", PlaybackIcon, {
-        text: "New",
-        variant: "new",
-      }),
-      item("Remote Tools", "/tools/remote", RemoteToolsIcon),
-      item("RDM", "/tools/rdm", RdmIcon, { text: "New", variant: "new" }),
-      item("File Explorer", "/tools/file-explorer", FileExplorerIcon, {
-        text: "New",
-        variant: "new",
-      }),
-      item("Batch Ops", "/tools/batchops", BatchOpsIcon, {
-        text: "New",
-        variant: "new",
-      }),
-      item("Network Monitor", "/tools/network-monitor", NetMonIcon, {
-        text: "New",
-        variant: "new",
-      }),
-      item("Agent Orchestrator", "/tools/agents", AgentIcon, {
-        text: "New",
-        variant: "new",
-      }),
       item("Triage Board", "/tools/escalation", EscalationIcon, {
         text: "New",
         variant: "new",
       }),
-      item("Telemetry Noise Filter", "/tools/telemetry-noise-filter", TelemetryNoiseFilterIcon, {
-        text: "New",
-        variant: "new",
-      }),
     ],
   },
   {
-    title: "System",
+    title: "DOMAIN & FLEET",
     items: [
-      item("KPI Dashboard", "/tools/kpi", KpiIcon, {
-        text: "New",
+      item("Fleet View", "/tools/fleet", FleetIcon, {
+        text: "Active",
         variant: "new",
       }),
-      item("Users", "/fix/users", UsersIcon),
-      item("Services", "/fix/services", ServicesIcon, {
-        text: "1",
-        variant: "err",
-      }),
-      item("Processes", "/tools/processes", PerformanceIcon),
-      item("Software", "/tools/software", InstalledSoftwareIcon),
-      item("Startup", "/tools/startup", StartupIcon),
-      item("Windows Update", "/logs/windows-update", ScheduledTasksIcon),
-    ],
-  },
-  {
-    title: "DOMAIN TOOLS",
-    items: [
       item("Group Policy", "/tools/gp", GroupPolicyIcon, {
         text: "AD",
         variant: "ad",
@@ -178,32 +151,51 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         text: "!",
         variant: "warn",
       }),
-      item("Action Items", "/sccm/actions", SccmActionsIcon),
+      item("SCCM Actions", "/sccm/actions", SccmActionsIcon),
       item("Software Center", "/sccm/software-center", SoftwareCenterIcon),
     ],
   },
   {
-    title: "Logs",
+    title: "LOCAL SYSTEM",
+    hostLocked: true,
     items: [
-      item("Event Viewer", "/logs/event-logs", EventViewerIcon),
-      item("Security", "/logs/security", SecurityLogsIcon, {
-        text: "2",
-        variant: "err",
+      item("KPI Dashboard", "/tools/kpi", KpiIcon, {
+        text: "New",
+        variant: "new",
       }),
-      item("Application", "/logs/application", InstalledSoftwareIcon),
-      item("Network Logs", "/logs/network", NetworkIcon),
+      item("Batch Ops", "/tools/batchops", BatchOpsIcon, {
+        text: "New",
+        variant: "new",
+      }),
+      item("Agent Orchestrator", "/tools/agents", AgentIcon, {
+        text: "New",
+        variant: "new",
+      }),
+      item("Telemetry Filter", "/tools/telemetry-noise-filter", TelemetryNoiseFilterIcon, {
+        text: "New",
+        variant: "new",
+      }),
+      item("ETW Monitor", "/tools/etw-monitor", NetMonIcon, {
+        text: "New",
+        variant: "new",
+      }),
+      item("Session Playback", "/tools/session-playback", PlaybackIcon, {
+        text: "New",
+        variant: "new",
+      }),
+      item("Network Monitor", "/tools/network-monitor", NetMonIcon, {
+        text: "New",
+        variant: "new",
+      }),
     ],
   },
   {
-    title: "Integrations",
+    title: "CONFIGURATION",
     items: [
       item("Integrations", "/integrations", IntegrationsIcon),
       item("Custom Webhooks", "/integrations/custom-webhooks", WebhooksIcon),
       item("Tickets", "/integrations/tickets", TicketsIcon),
+      item("Settings", "/settings", SettingsIcon),
     ],
-  },
-  {
-    title: "Settings",
-    items: [item("Settings", "/settings", SettingsIcon)],
   },
 ];

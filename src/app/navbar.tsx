@@ -14,6 +14,7 @@ import { useEnvironment } from "@/features/environment/use-environment";
 import { useSs } from "@/features/shell/theme";
 import {
   checkWorkstationFeatures,
+  discoverTarget,
   launchRdp,
   loadConfig,
   type WorkstationFeatures,
@@ -26,8 +27,10 @@ import type { LedColor } from "./navbar-types";
 // ─── Main navbar ──────────────────────────────────────────────
 export function ShiroNavbar() {
   const ss = useSs();
-  const { env, pcName, setPcName, recheck, checking, addLog, networkInfo } =
-    useEnvironment();
+  const {
+    env, pcName, setPcName, recheck, checking, addLog, networkInfo,
+    setTargetDiscovery, setTargetLoading, setTargetError,
+  } = useEnvironment();
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const [localPcName, setLocalPcName] = useState(pcName);
@@ -155,6 +158,20 @@ export function ShiroNavbar() {
       setPcName(trimmed);
       addLog("log-info", `[TARGET] Switching to: ${trimmed}`);
       recheck();
+      // Also trigger workstation discovery (feeds TargetBar + dashboard)
+      setTargetLoading(true);
+      discoverTarget(trimmed)
+        .then((result) => {
+          setTargetDiscovery(result);
+          if (result.RequiresCreds) {
+            addLog("log-info", `[TARGET] Credentials required for ${trimmed}`);
+          }
+        })
+        .catch((err) => {
+          setTargetError(String(err));
+          addLog("log-err", `[TARGET] Discovery failed: ${String(err)}`);
+        })
+        .finally(() => setTargetLoading(false));
       setShowNetPopover(false);
     }
     if (e.key === "Escape") {

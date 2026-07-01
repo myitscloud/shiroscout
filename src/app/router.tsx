@@ -176,6 +176,12 @@ const EtwMonitorRoute = React.lazy(() =>
 const TelemetryNoiseFilterRoute = React.lazy(() =>
   import("@/app/routes/telemetry-noise-filter").then((m) => ({ default: m.Component }))
 );
+const SystemMonitorRoute = React.lazy(() =>
+  import("@/app/routes/system-monitor").then((m) => ({ default: m.Component }))
+);
+const LogViewerRoute = React.lazy(() =>
+  import("@/app/routes/log-viewer").then((m) => ({ default: m.Component }))
+);
 
 function ShiroLoadingScreen() {
   return (
@@ -459,6 +465,12 @@ const createAppRouter = () =>
         route("/tools/kpi", KpiRoute),
         route("/tools/etw-monitor", EtwMonitorRoute),
         route("/tools/telemetry-noise-filter", TelemetryNoiseFilterRoute),
+
+        // ── Tabbed Page Redirects ─────────────────────────────
+        // /tools/system-monitor redirects to its first tab (Services)
+        route("/tools/system-monitor", SystemMonitorRoute),
+        // /logs/log-viewer redirects to its first tab (Event Viewer)
+        route("/logs/log-viewer", LogViewerRoute),
 
         // ── Settings ──────────────────────────────────────
         route("/settings", SettingsRoute),

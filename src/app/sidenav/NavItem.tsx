@@ -16,15 +16,16 @@ import { NavBadge } from "./NavBadge";
 interface NavItemProps {
   active: boolean;
   collapsed: boolean;
+  disabled?: boolean;
   item: NavItemDef;
   onClick: () => void;
 }
 
-export function NavItem({ item, active, onClick, collapsed }: NavItemProps) {
+export function NavItem({ item, active, onClick, collapsed, disabled }: NavItemProps) {
   const ss = useSs();
   const [hovered, setHovered] = useState(false);
 
-  const bg = active ? ss.bgActive : hovered ? ss.bgHover : "transparent";
+  const bg = active ? ss.bgActive : hovered ? (disabled ? "transparent" : ss.bgHover) : "transparent";
 
   const color = active
     ? ss.accentBlue
