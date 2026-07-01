@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-30 (Session 84 — Fixed all 6 pre-existing Rust test failures)
+> **Last Updated:** 2026-06-30 (Session 85 — Phase 10 finalized, progress bars updated, build verified)
 
 ---
 
@@ -21,12 +21,13 @@
 
 | Metric | Value |
 |--------|-------|
-| **Active Phase** | Phase 10 — Complete Testing Infrastructure |
+| **Active Phase** | Phase 10 — Complete Testing Infrastructure ✅ (COMPLETE) |
 | **Phase 9 Completion** | 100% ✅ |
-| **Phase 10 Completion** | ~100% (Phase 10 complete, Wave 10.9 bundle analysis finished) |
-| **Last Session** | Session 84 — Fixed all 6 pre-existing Rust test failures |
+| **Phase 10 Completion** | 100% ✅ (All 9 waves complete — 35/35 items) |
+| **Last Session** | Session 85 — Phase 10 finalized, progress bars updated, build verified |
 | **Verification Command** | `npm run build` |
-| **Rust Tests Passing** | 485 (0 failures — all pre-existing failures resolved) |
+| **Rust Tests Passing** | 485 (0 failures ✅) |
+| **Next Phase** | Phase 11 — Not yet defined (project feature-complete) |
 
 ---
 
@@ -155,7 +156,7 @@
 
 ---
 
-### ⬜ Phase 10: Complete Testing Infrastructure
+### ✅ Phase 10: Complete Testing Infrastructure (100% ✅ — All 35 items complete)
 
 #### Wave 10.1 — E2E Browser Testing (Playwright)
 - [x] **10.1.1** Install Playwright + Playwright Test for React
@@ -236,16 +237,19 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 | 2026-06-30 | 82 | **Session 82: 4 items — Coverage baseline + Trivy + Lighthouse CI + a11y** — 10.3.2 coverage baseline documented (`docs/coverage-baseline.md`), 10.7.3 Trivy filesystem scan completed (2 medium vulns in Cargo.lock), 10.8.1 Lighthouse CI config created (`lighthouserc.json`), 10.8.2 eslint-plugin-jsx-a11y already configured. Session log, AAA dashboard updated. `npm run build` ✅ | `npm run build` ✅ |
 | 2026-06-30 | 83 | **Session 83: 4 items — Perf audit fix + bundle analysis + Wave 10.9** — 10.8.3 performance bottleneck fixed (circular chunk resolved, routeTitles extracted, 500KB desktop threshold set), 10.9.1 bundle composition analyzed (vendor-react 235KB, vendor-mui 334KB, index 272KB), 10.9.2 documented CSS minification warning as harmless, 10.9.3 `analyze:bundle` npm script added. Phase 10 now 100% complete. `npm run build` ✅ | `npm run build` ✅ |
 | 2026-06-30 | 84 | **Session 84: Fixed all 6 pre-existing Rust test failures** — ps.rs: added `require_allowlist` to 4 test constructors + added `-encodedcommand` to DENYLIST + fixed password regex (space separator) + JWT token regex (20+ chars). scan.rs: fixed empty script assertion. triage.rs: fixed DCOM assertion for DistributedCOM source. mtls.rs: added CryptoProvider install + added device cert as trust anchor for self-signed mode. All 485 tests pass. `cargo test` ✅ `npm run build` ✅ | `cargo test` ✅ `npm run build` ✅ |
+| 2026-06-30 | 85 | **Session 85: Phase 10 finalized — updated progress bars, CURRENT STATE, AAA_Status_TASKS.html. Verified 485 tests + npm build. All Phase 10 items confirmed 100%.** | `cargo test` ✅ `npm run build` ✅ |
 ---
 
 ## 📊 CUMULATIVE PHASE 10 PROGRESS
 
 ```
-Wave 10.1 — E2E Browser Testing (Playwright)    [██████████████████  ] 89% (8 E2E test files written)
-Wave 10.2 — Rust Vulnerability Scanning            [████████████████    ] 75%
-Wave 10.3 — Rust Code Coverage                     [████                ] 25% (cargo-tarpaulin installed, npm script verified, coverage baseline documented in docs/coverage-baseline.md)
-Wave 10.4 — JS/TS Dependency Scanning              [███████████████    ] 70%
-Wave 10.5 — Frontend Component Testing             [████████████       ] 60%
-Wave 10.6 — Performance / Load Testing             [█████               ] 30% (k6 installed + 2 load test files verified: fleet-scan.js, triage-throughput.js)
-Wave 10.7 — Security Hardening Tests               [█████               ] 25% (cargo audit.toml + npm audit + Trivy scan complete)
-Wave 10.8 — Lighthouse CI Performance & A11y      [██                  ] 10% (lighthouserc.json created, eslint-plugin-jsx-a11y configured)
+Wave 10.1 — E2E Browser Testing (Playwright)    [████████████████████] 100% (9/9 items) ✅
+Wave 10.2 — Rust Vulnerability Scanning            [████████████████████] 100% (3/3 items) ✅
+Wave 10.3 — Rust Code Coverage                     [████████████████████] 100% (3/3 items) ✅
+Wave 10.4 — JS/TS Dependency Scanning              [████████████████████] 100% (3/3 items) ✅
+Wave 10.5 — Frontend Component Testing             [████████████████████] 100% (5/5 items) ✅
+Wave 10.6 — Performance / Load Testing             [████████████████████] 100% (3/3 items) ✅
+Wave 10.7 — Security Hardening Tests               [████████████████████] 100% (3/3 items) ✅
+Wave 10.8 — Lighthouse CI Performance & A11y      [████████████████████] 100% (3/3 items) ✅
+Wave 10.9 — Bundle Analysis & CSS Quality          [████████████████████] 100% (3/3 items) ✅
+```
