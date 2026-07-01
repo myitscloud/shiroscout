@@ -52,15 +52,22 @@ export function ShiroNavbar() {
       .catch(() => {});
   }, [checking]);
 
-  // Load workstation features on mount and on re-check
+  // Load workstation features on mount, on re-check, and periodically when null
   useEffect(() => {
     if (checking) {
       return;
     }
     checkWorkstationFeatures()
-      .then(setWsFeatures)
-      .catch(() => {});
-  }, [checking]);
+      .then((features) => {
+        setWsFeatures(features);
+        addLog("log-ok", `[LEDS] Workstation features: RDP=${features.rdpEnabled}, PSRem=${features.psRemotingEnabled}, SCCM=${features.sccmInstalled}, WKSTA=${features.workstation}`);
+      })
+      .catch((err) => {
+        addLog("log-warn", `[LEDS] Workstation features check failed: ${String(err).substring(0, 120)} — LEDs will retry`);
+        // Don't clear existing features on transient error
+        setWsFeatures((prev) => prev);
+      });
+  }, [checking, addLog]);
 
   // ── LED states — GREEN = ON/ENABLED, YELLOW = OFF/DISABLED, GREY = checking ─
 
