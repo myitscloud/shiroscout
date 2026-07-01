@@ -262,12 +262,13 @@ impl CommandRelay {
         let script = catalog_cmd.script.to_string();
         let timeout = catalog_cmd.timeout_secs;
 
+        // Wave 11.7.2 — Enforce allowlist for remote Invoke-Command execution
         let start = std::time::Instant::now();
         let result = tokio::task::spawn_blocking(move || {
             let opts = crate::ps::PsOptions {
                 target: Some(target),
                 timeout_secs: Some(timeout),
-             require_allowlist: false};
+             require_allowlist: true};
             let rt = tokio::runtime::Runtime::new().unwrap();
             rt.block_on(async {
                 crate::ps::run_ps(&script, opts).await
