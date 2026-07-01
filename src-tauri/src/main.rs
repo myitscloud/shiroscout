@@ -70,6 +70,7 @@ mod mtls;
 mod ttl_watcher;
 mod crash_analysis;
 mod sysinternals;
+mod fix_cmds;
 mod noise_filter;
 
 use auth_commands::{auth_login, auth_logout, auth_status, auth_check};

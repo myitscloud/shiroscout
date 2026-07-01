@@ -1263,6 +1263,27 @@ if ($all.Count -eq 0) { '[]' } else { $all | ConvertTo-Json -Compress }
 /// Execute a named system fix. The fix_id maps to a known-safe PowerShell command.
 /// This replaces the raw PS strings in quick-fixes.tsx.
 pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
+    // Priority Project PS→Rust Migration (Phase 1, Wave 1.1):
+    // Try native Rust implementation first, fall back to PS on failure.
+    let native_result = match fix_id {
+        "flush_dns" => Some(crate::fix_cmds::flush_dns()),
+        "clear_temp" => Some(crate::fix_cmds::clear_temp()),
+        "empty_recycle_bin" => Some(crate::fix_cmds::empty_recycle_bin()),
+        "clear_prefetch" => Some(crate::fix_cmds::clear_prefetch()),
+        "flush_arp" => Some(crate::fix_cmds::flush_arp()),
+        "release_renew_ip" => Some(crate::fix_cmds::release_renew_ip()),
+        // ── Health snapshot fixes (keep PS for now) ────────────
+        _ => None,
+    };
+
+    if let Some(result) = native_result {
+        if result.is_ok() {
+            return result;
+        }
+        // Native failed — fall through to PS fallback
+    }
+
+    // ── PowerShell fallback ───────────────────────────────────
     let cmd = match fix_id {
         "flush_dns" => "Clear-DnsClientCache; ipconfig /flushdns",
         "clear_temp" => "Remove-Item $env:TEMP\\* -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item $env:WINDIR\\Temp\\* -Recurse -Force -ErrorAction SilentlyContinue",
