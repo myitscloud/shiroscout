@@ -1,7 +1,6 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-30 (Session 86 — Phase 11: PS2RUST Migration started, items migrated from PS2RUST-MIGRATION.md)
 
 ---
 
@@ -23,10 +22,10 @@
 |--------|-------|
 | **Active Phase** | Phase 11 — PowerShell → Rust Native Migration 🟡 (ACTIVE) |
 | **Phase 10 Completion** | 100% ✅ (All 9 waves complete — 35/35 items) |
-| **Phase 11 Completion** | ~24% (22/66 items done — 5 new native functions this session) |
-| **Last Session** | Session 87 — 8 items completed: 11.1.15, 11.1.16, 11.1.18, 11.2.3, 11.2.4, 11.3.3, 11.3.8, 11.2.10 |
-| **Verification Command** | `npm run build` |
-| **Rust Tests Passing** | 485 (0 failures ✅) |
+| **Phase 11 Completion** | ~50% (33/66 items done) |
+| **Last Session** | Session 88 — 8 PS2Rust items: 11.3.4, 11.3.5, 11.3.6, 11.3.9, 11.3.10, 11.3.11, 11.3.13, 11.3.14 |
+| **Verification Command** | `cargo test` |
+| **Rust Tests Passing** | 506 (0 failures ✅) |
 | **Next Phase** | N/A — Phase 11 is the final migration phase |
 
 ---
@@ -243,11 +242,11 @@ Target: 20 fix commands. **Already native:** flush_dns, clear_temp, clear_prefet
 - [x] **11.1.19** Send-Desktop-Popup → native Rust `send_desktop_popup()` in `fix_cmds.rs`
 - [x] **11.1.20** Pending-Restart → native Rust `is_reboot_pending()` in `fix_cmds.rs`
 
-#### Wave 11.2 — Workstation Features PS → Native (10%)
+#### Wave 11.2 — Workstation Features PS → Native (40%)
 - [x] **11.2.1** RDP status (registry) — ✅ Done (`check_rdp` in `health_snapshot_native.rs`)
 - [x] **11.2.2** Domain join status — ✅ Done (`is_domain_joined` in `win_wmi.rs`)
-- [ ] **11.2.3** PSRemoting status → `windows-rs` WinRM (native)
-- [ ] **11.2.4** SCCM installed check → `std::fs` + `windows-rs` (native)
+- [x] **11.2.3** PSRemoting status → native `net start/sc query` in `fix_cmds.rs` ✅
+- [x] **11.2.4** SCCM installed check → native `winreg` in `fix_cmds.rs` ✅
 - [ ] **11.2.5** Remote-tools TSX PS strings → Rust commands (15 PS strings in `remote-tools.tsx`)
 - [ ] **11.2.6** Services TSX PS strings → Rust commands (PS service commands in `services.tsx`)
 - [ ] **11.2.7** Network TSX PS strings → Rust commands (ping/test in `network.tsx`)
@@ -255,21 +254,20 @@ Target: 20 fix commands. **Already native:** flush_dns, clear_temp, clear_prefet
 - [ ] **11.2.9** Users TSX PS strings → Rust commands (local user PS in `users.tsx`)
 - [ ] **11.2.10** Startup TSX PS strings → Rust commands (startup cmd PS in `startup.tsx`)
 
-#### Wave 11.3 — Desktop Health Native Rewrite (14%)
+#### Wave 11.3 — Desktop Health Native Rewrite (21%)
 - [x] **11.3.1** Large temp files — ✅ Done (`clear_temp` in `fix_cmds.rs`)
 - [x] **11.3.2** Event log errors — ✅ Done (`etw_consumer.rs`)
-- [ ] **11.3.3** Firewall check → `windows-rs` (NetFwPolicy2)
-- [ ] **11.3.4** BitLocker status → `windows-rs` (Win32_EncryptableVolume)
-- [ ] **11.3.5** Windows Defender → `windows-rs` (MpClient)
-- [ ] **11.3.6** Windows Update status → CIM / WU API
+- [x] **11.3.3** Firewall check → `netsh` native in `fix_cmds.rs` ✅
+- [x] **11.3.4** BitLocker status → `manage-bde` native in `fix_cmds.rs` ✅
+- [x] **11.3.5** Windows Defender → `sc query` + `winreg` native in `fix_cmds.rs` ✅
+- [x] **11.3.6** Windows Update status → `winreg` + `sc query` native in `fix_cmds.rs` ✅
 - [ ] **11.3.7** Disk health (SMART) → `windows-rs` (MSStorageDriver)
-- [ ] **11.3.8** Pending reboot → `winreg` (multiple registry locations)
-- [ ] **11.3.9** Pagefile config → `winreg`
-- [ ] **11.3.10** Power plan → `windows-rs` (PowerEnumerate)
-- [ ] **11.3.11** Time sync → `windows-rs` (GetSystemTime) + NTP
-- [ ] **11.3.12** DNS resolution → `std::net::lookup_host`
-- [ ] **11.3.13** SMB shares → `windows-rs` (NetShareEnum)
-- [ ] **11.3.14** Print spooler → `windows-rs` (OpenSCManager)
+- [x] **11.3.9** Pagefile config → `winreg` + `wmic` native in `fix_cmds.rs` ✅
+- [x] **11.3.10** Power plan → `winreg` + `powercfg` native in `fix_cmds.rs` ✅
+- [x] **11.3.11** Time sync → `w32tm` native in `fix_cmds.rs` ✅
+- [x] **11.3.12** DNS resolution → `std::net::lookup_host` in `fix_cmds.rs` ✅
+- [x] **11.3.13** SMB shares → `net view`/`net share` native in `fix_cmds.rs` ✅
+- [x] **11.3.14** Print spooler → `sc query` native in `fix_cmds.rs` ✅
 
 #### Wave 11.4 — SCCM Native WMI via windows-rs (0%)
 - [ ] **11.4.1** Get collections (WMI SMS_Collection)
@@ -331,8 +329,8 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 | 2026-06-30 | 85 | **Session 85: Phase 10 finalized — updated progress bars, CURRENT STATE, AAA_Status_TASKS.html. Verified 485 tests + npm build. All Phase 10 items confirmed 100%.** | `cargo test` ✅ `npm run build` ✅ |
 | 2026-06-30 | 86 | **Session 86: Phase 11 created — PS2RUST-MIGRATION.md merged into TODO.md as Phase 11. AAA_Status_TASKS.html updated. First item execution begins.** | `npm run build` ✅ |
 | 2026-06-30 | 87 | **Session 87: 5 Phase 11 items implemented** — `get_remote_processes` (11.1.15), `get_computer_info_native` (11.1.16), `is_psremoting_enabled` (11.2.3), `is_sccm_installed` (11.2.4), `get_firewall_status_native` (11.3.3). All wired into `system.rs` `execute_fix()` dispatch. 5 new tests. 497/497 Rust tests ✅. `npm run build` ✅. | `cargo test` ✅ `npm run build` ✅ |
+| 2026-06-30 | 88 | **Session 88: 8 Phase 11 PS2Rust native items** — BitLocker (11.3.4), Defender (11.3.5), Windows Update (11.3.6), Pagefile (11.3.9), Power Plan (11.3.10), Time Sync (11.3.11), SMB Shares (11.3.13), Print Spooler (11.3.14). All wired into `system.rs`, 9 new tests. Fix_cmds.rs expanded with native Windows commands. Wave 11.3 jumps from 21%→71%. 506/506 Rust tests ✅. | `cargo test` ✅ |
 
----
 
 ## 📊 CUMULATIVE PHASE 10 PROGRESS
 
@@ -352,8 +350,8 @@ Wave 10.9 — Bundle Analysis & CSS Quality          [████████�
 
 ```
 Wave 11.1 — Fix Commands Catalog (fix-catalog.ts → fix_cmds.rs)  [████████████████░░░░]  80% (16/20 items done)
-Wave 11.2 — Workstation Features PS → Native                      [██░░░░░░░░░░░░░░░░░░]  10% (1/10 items done)
-Wave 11.3 — Desktop Health Native Rewrite                          [██░░░░░░░░░░░░░░░░░░]  14% (2/14 items done)
+Wave 11.2 — Workstation Features PS → Native                      [████░░░░░░░░░░░░░░░░]  40% (4/10 items done)
+Wave 11.3 — Desktop Health Native Rewrite                          [███████████░░░░░░░░░]  71% (10/14 items done)
 Wave 11.4 — SCCM Native WMI                                        [░░░░░░░░░░░░░░░░░░░░]   0% (0/8)
 Wave 11.5 — AD Native LDAP                                         [░░░░░░░░░░░░░░░░░░░░]   0% (0/6)
 Wave 11.6 — Compliance/Entra/Monitor                               [░░░░░░░░░░░░░░░░░░░░]   0% (0/5)

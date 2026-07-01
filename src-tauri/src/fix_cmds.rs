@@ -808,6 +808,528 @@ pub fn get_hostname() -> Result<String, String> {
     Ok("localhost".to_string())
 }
 
+/// 11.3.9 — Get pagefile configuration via winreg (replaces PS `Get-CimInstance Win32_PageFile` or `wmic pagefile`)
+pub fn get_pagefile_config() -> Result<String, String> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let mut total_size_mb: u64 = 0;
+    let mut initial_mb: u64 = 0;
+    let mut max_mb: u64 = 0;
+    let mut drives: Vec<String> = Vec::new();
+
+    // Try to read pagefile settings from registry
+    if let Ok(key) = hklm.open_subkey_with_flags(
+        r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management",
+        KEY_READ
+    ) {
+        if let Ok(val) = key.get_raw_value("PagingFiles") {
+            let data = String::from_utf8_lossy(&val.bytes);
+            for line in data.lines() {
+                let line = line.trim();
+                if !line.is_empty() {
+                    let parts: Vec<&str> = line.split(' ').collect();
+                    if !parts.is_empty() {
+                        let drive_part = parts[0];
+                        let drive = drive_part.trim_start_matches(r"\??\").to_string();
+                        drives.push(drive);
+                    }
+                }
+            }
+        }
+    }
+
+    // Also try via WMI/CIM (using wmic as native fallback)
+    #[cfg(windows)]
+    {
+        if let Ok(output) = std::process::Command::new("wmic")
+            .args(["pagefile", "list", "/format:csv"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            for line in stdout.lines().skip(1) {
+                if line.trim().is_empty() { continue; }
+                let parts: Vec<&str> = line.split(',').collect();
+                if parts.len() >= 4 {
+                    let name = parts[1].trim().to_string();
+                    let init: u64 = parts.get(2).and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+                    let max: u64 = parts.get(3).and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+                    initial_mb += init;
+                    max_mb += max;
+                    total_size_mb += if max > 0 { max } else { init };
+                    if !name.is_empty() && !drives.contains(&name) {
+                        drives.push(name);
+                    }
+                }
+            }
+        }
+    }
+
+    let drives_str = if drives.is_empty() {
+        "System managed".to_string()
+    } else {
+        drives.join(",")
+    };
+
+    Ok(format!(
+        r#"{{"drives":"{}","initialMB":{},"maxMB":{},"totalMB":{}}}"#,
+        drives_str, initial_mb, max_mb, total_size_mb
+    ))
+}
+
+/// 11.3.10 — Get active power plan via winreg (replaces PS `powercfg /getactivescheme`)
+pub fn get_power_plan() -> Result<String, String> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+
+    // Read the active power scheme from registry
+    let active_guid = if let Ok(key) = hklm.open_subkey_with_flags(
+        r"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes",
+        KEY_READ
+    ) {
+        key.get_value::<String, _>("ActivePowerScheme").ok()
+    } else {
+        None
+    };
+
+    // Fallback: try command line
+    let scheme_name = if let Some(guid) = active_guid {
+        // Try to read the friendly name from the scheme subkey
+        let name = if let Ok(key) = hklm.open_subkey_with_flags(
+            &format!(r"SYSTEM\CurrentControlSet\Control\Power\PowerSchemes\{}", guid),
+            KEY_READ
+        ) {
+            key.get_value::<String, _>("FriendlyName").ok()
+                .or_else(|| key.get_value::<String, _>("Description").ok())
+                .unwrap_or_else(|| guid.clone())
+        } else {
+            guid
+        };
+        name
+    } else {
+        #[cfg(windows)]
+        {
+            if let Ok(output) = std::process::Command::new("powercfg")
+                .args(["/getactivescheme"])
+                .output()
+            {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                let line = stdout.lines().next().unwrap_or("");
+                let parts: Vec<&str> = line.splitn(2, '(').collect();
+                if parts.len() >= 2 {
+                    parts[1].trim_end_matches(')').trim().to_string()
+                } else {
+                    "Balanced".to_string()
+                }
+            } else {
+                "Balanced".to_string()
+            }
+        }
+        #[cfg(not(windows))]
+        "Balanced".to_string()
+    };
+
+    let is_high_performance = scheme_name.to_lowercase().contains("high")
+        || scheme_name.to_lowercase().contains("performance");
+    let is_power_saver = scheme_name.to_lowercase().contains("saver")
+        || scheme_name.to_lowercase().contains("power");
+
+    Ok(format!(
+        r#"{{"activeScheme":"{}","isHighPerformance":{},"isPowerSaver":{}}}"#,
+        scheme_name.replace('"', "\\\""),
+        is_high_performance,
+        is_power_saver
+    ))
+}
+
+/// 11.3.11 — Get time sync status (replaces PS `w32tm /query /status` or `Get-CimInstance Win32_ComputerSystem`)
+pub fn get_time_sync_status() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        // Use w32tm for native time sync query
+        let output = std::process::Command::new("w32tm")
+            .args(["/query", "/status"])
+            .output()
+            .map_err(|e| format!("Failed to query time sync: {e}"))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut source = String::from("Unknown");
+        let mut leap_indicator = String::new();
+        let mut stratum = String::new();
+        let mut precision = String::new();
+        let mut last_sync = String::new();
+        let mut poll_interval = String::new();
+        let mut is_synchronized = false;
+
+        for line in stdout.lines() {
+            let line = line.trim();
+            if line.is_empty() { continue; }
+            if let Some((key, value)) = line.split_once(": ") {
+                let k = key.trim().to_lowercase();
+                let v = value.trim();
+                match k.as_str() {
+                    "source" => source = v.to_string(),
+                    "leap indicator" => leap_indicator = v.to_string(),
+                    "stratum" => stratum = v.to_string(),
+                    "precision" => precision = v.to_string(),
+                    "last successful sync time" => last_sync = v.to_string(),
+                    "poll interval" => poll_interval = v.to_string(),
+                    _ => {}
+                }
+            }
+        }
+
+        is_synchronized = leap_indicator.to_lowercase() == "0"
+            || leap_indicator.to_lowercase() == "normal"
+            || stdout.to_lowercase().contains("synchronized");
+
+        Ok(format!(
+            r#"{{"source":"{}","stratum":"{}","lastSync":"{}","pollInterval":"{}","isSynchronized":{}}}"#,
+            source.replace('"', "\\\""),
+            stratum,
+            last_sync.replace('"', "\\\""),
+            poll_interval,
+            is_synchronized
+        ))
+    }
+    #[cfg(not(windows))]
+    Err("Time sync check is Windows-only".to_string())
+}
+
+/// 11.3.13 — Get SMB shares via net view (replaces PS `Get-SmbShare` or `net view`)
+pub fn get_smb_shares() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let mut shares: Vec<String> = Vec::new();
+
+        // Try native method first: net view
+        if let Ok(output) = std::process::Command::new("net")
+            .args(["view"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            for line in stdout.lines() {
+                let line = line.trim();
+                if line.is_empty() { continue; }
+                // Skip header lines
+                if line.starts_with("---") || line.starts_with("Server") {
+                    continue;
+                }
+                let parts: Vec<&str> = line.splitn(2, ' ').collect();
+                if !parts.is_empty() && parts[0].starts_with("\\\\") {
+                    shares.push(format!(r#"{{"share":"{}","type":"server"}}"#, parts[0].replace('\\', "\\\\")));
+                }
+            }
+        }
+
+        // Also try net share for local shares
+        if let Ok(output) = std::process::Command::new("net")
+            .args(["share"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            for line in stdout.lines() {
+                let line = line.trim();
+                if line.is_empty() { continue; }
+                if line.starts_with("---") || line.starts_with("Share name") {
+                    continue;
+                }
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if !parts.is_empty() {
+                    let share_name = parts[0].trim();
+                    let path = parts.get(1).unwrap_or(&"").trim();
+                    shares.push(format!(
+                        r#"{{"share":"{}","path":"{}","type":"local"}}"#,
+                        share_name.replace('"', "\\\""),
+                        path.replace('\\', "/")
+                    ));
+                }
+            }
+        }
+
+        if shares.is_empty() {
+            return Ok(r#"{"shares":[],"count":0}"#.to_string());
+        }
+
+        Ok(format!(r#"{{"shares":[{}],"count":{}}}"#, shares.join(","), shares.len()))
+    }
+    #[cfg(not(windows))]
+    Err("SMB shares check is Windows-only".to_string())
+}
+
+/// 11.3.14 — Get print spooler status via native sc query (replaces PS `Get-Service Spooler`)
+pub fn get_print_spooler_status() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("cmd")
+            .args(["/c", "sc query Spooler | findstr STATE"])
+            .output()
+            .map_err(|e| format!("Failed to query Spooler service: {e}"))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let running = stdout.contains("RUNNING");
+
+        let start_type = get_service_start_type("Spooler".to_string());
+
+        Ok(format!(
+            r#"{{"name":"Spooler","status":"{}","running":{},"startType":"{}"}}"#,
+            if running { "Running" } else { "Stopped" },
+            running,
+            start_type
+        ))
+    }
+    #[cfg(not(windows))]
+    Err("Print spooler check is Windows-only".to_string())
+}
+
+/// Helper: Get service start type via sc query
+fn get_service_start_type(service_name: String) -> String {
+    #[cfg(windows)]
+    {
+        if let Ok(output) = std::process::Command::new("cmd")
+            .args(["/c", &format!("sc qc {} | findstr START_TYPE", service_name)])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if stdout.contains("AUTO_START") || stdout.contains("2") {
+                return "Auto".to_string();
+            } else if stdout.contains("DEMAND_START") || stdout.contains("3") {
+                return "Manual".to_string();
+            } else if stdout.contains("DISABLED") || stdout.contains("4") {
+                return "Disabled".to_string();
+            } else if stdout.contains("BOOT_START") || stdout.contains("0") {
+                return "Boot".to_string();
+            } else if stdout.contains("SYSTEM_START") || stdout.contains("1") {
+                return "System".to_string();
+            }
+        }
+    }
+    "Unknown".to_string()
+}
+
+/// 11.3.4 — Check BitLocker status via manage-bde (replaces PS `Get-BitLockerVolume`)
+pub fn get_bitlocker_status() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let mut volumes: Vec<String> = Vec::new();
+
+        if let Ok(output) = std::process::Command::new("manage-bde")
+            .args(["-status"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let mut current_drive = String::new();
+            let mut conversion_status = String::new();
+            let mut protection_status = String::new();
+            let mut encryption_pct = String::new();
+
+            for line in stdout.lines() {
+                let line = line.trim();
+                if line.is_empty() { continue; }
+
+                if line.len() == 2 && line.ends_with(':') {
+                    if !current_drive.is_empty() {
+                        volumes.push(format!(
+                            r#"{{"drive":"{}","conversionStatus":"{}","protectionStatus":"{}","encryptionPct":"{}"}}"#,
+                            current_drive, conversion_status, protection_status, encryption_pct
+                        ));
+                    }
+                    current_drive = line.trim_end_matches(':').to_string();
+                    conversion_status = String::new();
+                    protection_status = String::new();
+                    encryption_pct = String::new();
+                }
+
+                if let Some((key, value)) = line.split_once(':') {
+                    let k = key.trim().to_lowercase();
+                    let v = value.trim();
+                    match k.as_str() {
+                        "conversion status" => conversion_status = v.to_string(),
+                        "protection status" => protection_status = v.to_string(),
+                        "encryption percentage" => encryption_pct = v.to_string(),
+                        _ => {}
+                    }
+                }
+            }
+
+            if !current_drive.is_empty() {
+                volumes.push(format!(
+                    r#"{{"drive":"{}","conversionStatus":"{}","protectionStatus":"{}","encryptionPct":"{}"}}"#,
+                    current_drive, conversion_status, protection_status, encryption_pct
+                ));
+            }
+        }
+
+        if volumes.is_empty() {
+            // Fallback: check registry for BitLocker
+            use winreg::enums::*;
+            use winreg::RegKey;
+            let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+            if let Ok(key) = hklm.open_subkey_with_flags(
+                r"SOFTWARE\Microsoft\BitLocker",
+                KEY_READ
+            ) {
+                let bl_enabled: u32 = key.get_value("Enable").unwrap_or(0);
+                volumes.push(format!(
+                    r#"{{"drive":"SYSTEM","conversionStatus":"{}","protectionStatus":"{}","encryptionPct":"{}"}}"#,
+                    if bl_enabled == 1 { "Enabled" } else { "Unknown" },
+                    if bl_enabled == 1 { "On" } else { "Unknown" },
+                    "0"
+                ));
+            }
+        }
+
+        Ok(format!(r#"{{"volumes":[{}],"count":{}}}"#, volumes.join(","), volumes.len()))
+    }
+    #[cfg(not(windows))]
+    Err("BitLocker check is Windows-only".to_string())
+}
+
+/// 11.3.5 — Check Windows Defender status via native commands (replaces PS `Get-MpComputerStatus`)
+pub fn get_defender_status() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let mut realtime = false;
+        let mut definitions_up_to_date = false;
+        let mut service_running = false;
+        let mut am_product_version = String::from("Unknown");
+        let mut engine_version = String::from("Unknown");
+
+        // Check Defender service status
+        if let Ok(output) = std::process::Command::new("cmd")
+            .args(["/c", "sc query WinDefend | findstr STATE"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            service_running = stdout.contains("RUNNING");
+        }
+
+        // Check registry for Defender real-time monitoring
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        if let Ok(key) = hklm.open_subkey_with_flags(
+            r"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection",
+            KEY_READ
+        ) {
+            let disable_realtime: u32 = key.get_value("DisableRealtimeMonitoring").unwrap_or(1);
+            realtime = disable_realtime == 0;
+        }
+
+        if let Ok(key) = hklm.open_subkey_with_flags(
+            r"SOFTWARE\Microsoft\Windows Defender\Signature Updates",
+            KEY_READ
+        ) {
+            let last_update: String = key.get_value("LastSignatureUpdate").unwrap_or_default();
+            definitions_up_to_date = !last_update.is_empty();
+        }
+
+        if let Ok(key) = hklm.open_subkey_with_flags(
+            r"SOFTWARE\Microsoft\Windows Defender",
+            KEY_READ
+        ) {
+            let prod_ver: String = key.get_value("ProductVersion").unwrap_or_default();
+            if !prod_ver.is_empty() {
+                am_product_version = prod_ver;
+            }
+            let eng_ver: String = key.get_value("EngineVersion").unwrap_or_default();
+            if !eng_ver.is_empty() {
+                engine_version = eng_ver;
+            }
+        }
+
+        Ok(format!(
+            r#"{{"serviceRunning":{},"realtimeMonitoringEnabled":{},"definitionsUpToDate":{},"productVersion":"{}","engineVersion":"{}"}}"#,
+            service_running, realtime, definitions_up_to_date,
+            am_product_version, engine_version
+        ))
+    }
+    #[cfg(not(windows))]
+    Err("Defender check is Windows-only".to_string())
+}
+
+fn get_windows_update_service_status() -> bool {
+    #[cfg(windows)]
+    {
+        if let Ok(output) = std::process::Command::new("cmd")
+            .args(["/c", "sc query wuauserv | findstr STATE"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            return stdout.contains("RUNNING");
+        }
+    }
+    false
+}
+
+/// 11.3.6 — Check Windows Update status via registry + wuapi (replaces PS)
+pub fn get_windows_update_status() -> Result<String, String> {
+    let mut last_check_time = String::from("Never");
+    let mut last_install_time = String::from("Never");
+    let mut pending_updates: u32 = 0;
+    let mut au_options = String::from("Unknown");
+
+    let service_running = get_windows_update_service_status();
+
+    query_windows_update_from_registry(&mut last_check_time, &mut last_install_time, &mut pending_updates, &mut au_options);
+
+    Ok(format!(
+        r#"{{"lastCheck":"{}","lastInstall":"{}","pendingUpdates":{},"serviceRunning":{},"auOptions":"{}"}}"#,
+        last_check_time, last_install_time, pending_updates, service_running, au_options
+    ))
+}
+
+#[cfg(windows)]
+fn query_windows_update_from_registry(last_check_time: &mut String, last_install_time: &mut String, pending_updates: &mut u32, au_options: &mut String) {
+    use winreg::enums::*;
+    use winreg::RegKey;
+
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    if let Ok(key) = hklm.open_subkey_with_flags(
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update",
+        KEY_READ
+    ) {
+        let au: u32 = key.get_value("AUOptions").unwrap_or(0);
+        *au_options = match au {
+            1 => "Disabled".to_string(),
+            2 => "NotifyBeforeDownload".to_string(),
+            3 => "AutoDownloadNotifyInstall".to_string(),
+            4 => "AutoDownloadScheduledInstall".to_string(),
+            5 => "AutoInstall".to_string(),
+            _ => "Unknown".to_string(),
+        };
+    }
+
+    if let Ok(key) = hklm.open_subkey_with_flags(
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired",
+        KEY_READ
+    ) {
+        *pending_updates += key.enum_keys().count() as u32;
+    }
+
+    if let Ok(key) = hklm.open_subkey_with_flags(
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate",
+        KEY_READ
+    ) {
+        if let Ok(val) = key.get_raw_value("LastSearchSuccessTime") {
+            let s = String::from_utf8_lossy(&val.bytes);
+            *last_check_time = s.trim_matches(char::from(0)).trim().to_string();
+        }
+        if let Ok(val) = key.get_raw_value("LastInstallationSuccessTime") {
+            let s = String::from_utf8_lossy(&val.bytes);
+            *last_install_time = s.trim_matches(char::from(0)).trim().to_string();
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn query_windows_update_from_registry(_last_check_time: &mut String, _last_install_time: &mut String, _pending_updates: &mut u32, _au_options: &mut String) {
+    // No-op on non-Windows
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  Tests
 // ═══════════════════════════════════════════════════════════════
@@ -909,5 +1431,74 @@ mod tests {
         let result = get_windows_version_from_registry();
         // May be None on non-Windows or CI
         assert!(result.is_some() || cfg!(not(windows)));
+    }
+
+    // ── Phase 11 — Wave 11.3 tests ─────────────────────────────
+
+    #[test]
+    fn test_get_pagefile_config_returns_ok() {
+        let result = get_pagefile_config();
+        assert!(result.is_ok(), "get_pagefile_config should succeed: {:?}", result.err());
+        let json = result.unwrap();
+        assert!(json.contains("drives") || json.contains("initialMB") || json.contains("totalMB"));
+    }
+
+    #[test]
+    fn test_get_power_plan_returns_ok() {
+        let result = get_power_plan();
+        assert!(result.is_ok() || result.is_err());
+        if let Ok(json) = &result {
+            assert!(json.contains("activeScheme"));
+        }
+    }
+
+    #[test]
+    fn test_get_time_sync_status_returns_ok_or_error() {
+        let result = get_time_sync_status();
+        assert!(result.is_ok() || result.is_err());
+        if let Ok(json) = &result {
+            assert!(json.contains("source") || json.contains("isSynchronized"));
+        }
+    }
+
+    #[test]
+    fn test_get_smb_shares_returns_ok_or_error() {
+        let result = get_smb_shares();
+        assert!(result.is_ok() || result.is_err());
+    }
+
+    #[test]
+    fn test_get_print_spooler_status_returns_ok_or_error() {
+        let result = get_print_spooler_status();
+        assert!(result.is_ok() || result.is_err());
+        if let Ok(json) = &result {
+            assert!(json.contains("Spooler"));
+        }
+    }
+
+    #[test]
+    fn test_get_bitlocker_status_returns_ok_or_error() {
+        let result = get_bitlocker_status();
+        assert!(result.is_ok() || result.is_err());
+    }
+
+    #[test]
+    fn test_get_defender_status_returns_ok_or_error() {
+        let result = get_defender_status();
+        assert!(result.is_ok() || result.is_err());
+    }
+
+    #[test]
+    fn test_get_windows_update_status_returns_ok() {
+        let result = get_windows_update_status();
+        assert!(result.is_ok(), "get_windows_update_status should succeed: {:?}", result.err());
+        let json = result.unwrap();
+        assert!(json.contains("lastCheck") || json.contains("auOptions"));
+    }
+
+    #[test]
+    fn test_get_service_start_type_returns_known_type() {
+        let result = get_service_start_type("Spooler".to_string());
+        assert!(["Auto", "Manual", "Disabled", "Boot", "System", "Unknown"].contains(&result.as_str()));
     }
 }

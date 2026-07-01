@@ -1300,6 +1300,15 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
         "is_sccm_installed" => Some(crate::fix_cmds::is_sccm_installed()),
         "get_firewall_status" => Some(crate::fix_cmds::get_firewall_status_native()),
         "dns_lookup" | "resolve_dns" => Some(crate::fix_cmds::dns_lookup("localhost")),
+        // ── Wave 11.3 — Desktop Health Native Rewrite ─────────────
+        "get_pagefile_config" => Some(crate::fix_cmds::get_pagefile_config()),
+        "get_power_plan" => Some(crate::fix_cmds::get_power_plan()),
+        "get_time_sync_status" => Some(crate::fix_cmds::get_time_sync_status()),
+        "get_smb_shares" => Some(crate::fix_cmds::get_smb_shares()),
+        "get_print_spooler_status" => Some(crate::fix_cmds::get_print_spooler_status()),
+        "get_bitlocker_status" => Some(crate::fix_cmds::get_bitlocker_status()),
+        "get_defender_status" => Some(crate::fix_cmds::get_defender_status()),
+        "get_windows_update_status" => Some(crate::fix_cmds::get_windows_update_status()),
         // ── Health snapshot fixes (keep PS for now) ────────────
         _ => None,
     };
