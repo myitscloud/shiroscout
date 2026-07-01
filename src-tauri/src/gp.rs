@@ -4,8 +4,9 @@
 // domain trust diagnostics, and GPO analysis.
 // All commands use the PowerShell bridge (ps.rs) for execution.
 
-use crate::ps::{self, shell_escape_single, PsOptions};
 use tauri::Manager;
+use std::process::Command;
+use crate::ps::{self, PsOptions};
 
 // Helper to check if Lab Simulation Mode is enabled in config
 async fn is_sim_mode(app: &tauri::AppHandle) -> bool {
@@ -63,24 +64,27 @@ pub async fn gp_run_update(
     if is_sim_mode(&app).await {
         return Ok("Updating policy for User and Computer...\nComputer Policy update has completed successfully.\nUser Policy update has completed successfully.".to_string());
     }
-    let mut cmd = String::from("gpupdate");
+    let mut cmd = Command::new("gpupdate");
+    cmd.arg("/force");
     if let Some(t) = target {
         let t_lower = t.to_lowercase();
         if t_lower == "computer" || t_lower == "user" {
-            cmd.push_str(&format!(" /target:{}", t_lower));
+            cmd.arg(&format!("/target:{}", t_lower));
         }
     }
     if boot.unwrap_or(false) {
-        cmd.push_str(" /force /boot");
-    } else {
-        cmd.push_str(" /force");
+        cmd.arg("/boot");
     }
 
-    let result = ps::run_ps(&cmd, PsOptions::default()).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
+    let output = cmd.output().map_err(|e| format!("Failed to execute gpupdate: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+
+    if output.status.success() {
+        Ok(if stdout.is_empty() { "gpupdate completed successfully".to_string() } else { stdout })
     } else {
-        Err(result.stderr.trim().to_string())
+        Err(if stderr.is_empty() { format!("gpupdate failed with exit code: {}", output.status.code().unwrap_or(-1)) } else { stderr })
     }
 }
 
@@ -103,82 +107,120 @@ pub async fn gp_get_result(app: tauri::AppHandle) -> Result<GpResultSummary, Str
             last_gp_update: "The computer and user policies were successfully updated at 6/23/2026 11:30:15 PM".to_string(),
         });
     }
-    let ps = r#"
-$raw = gpresult /r 2>$null
-if (-not $raw) { Write-Output "ERROR: gpresult returned no output"; exit 1 }
 
-$lines = $raw -split "`r?`n"
-$computerName = ""
-$domain = ""
-$site = ""
-$applied = @()
-$denied = @()
-$section = "header"
-$lastUpdate = ""
+    // Execute gpresult /r natively
+    let output = Command::new("gpresult")
+        .arg("/r")
+        .output()
+        .map_err(|e| format!("Failed to execute gpresult: {e}"))?;
 
-foreach ($line in $lines) {
-    $t = $line.Trim()
-    if ($t -eq "") { continue }
-
-    if ($t -match "^OS Name:\s+(.+)$") { $computerName = $matches[1]; continue }
-    if ($t -match "^Computer Name:\s+(.+)$") { $computerName = $matches[1]; continue }
-    if ($t -match "^User Name:\s+(.+)$") { continue }
-    if ($t -match "^DC Name:\s+(.+)$") { continue }
-
-    if ($t -match "^The (computer|user) was successfully updated") {
-        $lastUpdate = $t
-        continue
-    }
-
-    if ($t -eq "The following GPOs were applied:") { $section = "applied"; continue }
-    if ($t -eq "The following GPOs were not applied because they were filtered out:") { $section = "denied"; continue }
-    if ($t -match "^The (user|computer) is a part of the following security groups") { $section = "groups"; continue }
-
-    if ($section -eq "header") {
-        if ($t -match "^RSOP data for (.+?) on (.+?):") {
-            $computerName = $matches[2]
-            continue
-        }
-        if ($t -match "^Site Name:\s+(.+)$") { $site = $matches[1]; continue }
-        continue
-    }
-
-    if ($section -eq "applied" -and $t -match "^\s{2,}(.+)$") {
-        $applied += @{ name = $matches[1].Trim(); applied = $true; details = "Applied" }
-        continue
-    }
-
-    if ($section -eq "denied" -and $t -match "^\s{2,}(.+)$") {
-        $denied += @{ name = $matches[1].Trim(); applied = $false; details = "Filtered out" }
-        continue
-    }
-}
-
-# Extract domain from computer name or environment
-$domain = (Get-CimInstance Win32_ComputerSystem).Domain
-
-[PSCustomObject]@{
-    computerName = $computerName
-    domain = $domain
-    site = $site
-    appliedGpos = $applied
-    deniedGpos = $denied
-    lastGpUpdate = $lastUpdate
-} | ConvertTo-Json -Depth 5 -Compress
-"#;
-
-    let result = ps::run_ps(ps, PsOptions::default()).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(result.stderr.trim().to_string());
-    }
-
-    let stdout = result.stdout.trim();
-    if stdout.is_empty() || stdout == "null" {
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    if !output.status.success() || stdout.trim().is_empty() {
         return Err("gpresult returned no data".to_string());
     }
 
-    serde_json::from_str::<GpResultSummary>(stdout)
-        .map_err(|e| format!("Failed to parse gpresult output: {}", e))
+    // Parse gpresult /r output in native Rust
+    let mut computer_name = String::new();
+    let mut domain = String::new();
+    let mut site = String::new();
+    let mut applied = Vec::new();
+    let mut denied = Vec::new();
+    let mut last_update = String::new();
+    let mut section = "";
+
+    for line in stdout.lines() {
+        let t = line.trim();
+        if t.is_empty() { continue; }
+
+        // Header fields
+        if t.starts_with("OS Name:") {
+            computer_name = t.trim_start_matches("OS Name:").trim().to_string();
+            continue;
+        }
+        if t.starts_with("Computer Name:") {
+            computer_name = t.trim_start_matches("Computer Name:").trim().to_string();
+            continue;
+        }
+        if t.starts_with("Site Name:") {
+            site = t.trim_start_matches("Site Name:").trim().to_string();
+            continue;
+        }
+
+        // Last GP update line
+        if t.contains("was successfully updated") {
+            last_update = t.to_string();
+            continue;
+        }
+
+        // Section markers
+        if t == "The following GPOs were applied:" {
+            section = "applied";
+            continue;
+        }
+        if t == "The following GPOs were not applied because they were filtered out:" {
+            section = "denied";
+            continue;
+        }
+        if t.starts_with("The ") && t.contains("is a part of the following security groups") {
+            section = "";
+            continue;
+        }
+
+        // RSOP header
+        if let Some(pos) = t.find("RSOP data for ") {
+            if let Some(on_pos) = t[pos..].find(" on ") {
+                let after_on = &t[pos + on_pos + 4..];
+                // Strip trailing colon
+                computer_name = after_on.trim_end_matches(':').trim().to_string();
+            }
+            continue;
+        }
+
+        // Extract domain from computer name
+        if t.starts_with("Domain:") || t.starts_with("User Domain:") {
+            domain = t.split(':').nth(1).unwrap_or("").trim().to_string();
+            continue;
+        }
+
+        // Applied/denied GPO entries (indented lines following section headers)
+        if section == "applied" && t.starts_with("  ") {
+            let name = t.trim();
+            if !name.is_empty() && !name.starts_with("---") {
+                applied.push(GpoResult {
+                    name: name.to_string(),
+                    applied: true,
+                    details: "Applied".to_string(),
+                });
+            }
+        }
+        if section == "denied" && t.starts_with("  ") {
+            let name = t.trim();
+            if !name.is_empty() && !name.starts_with("---") {
+                denied.push(GpoResult {
+                    name: name.to_string(),
+                    applied: false,
+                    details: "Filtered out".to_string(),
+                });
+            }
+        }
+
+        // Try to extract domain from full computer name (e.g. SHIRO-LAB-WK01.LAB.SHIROSCOUT.COM)
+        if domain.is_empty() && computer_name.contains('.') {
+            let parts: Vec<&str> = computer_name.splitn(2, '.').collect();
+            if parts.len() == 2 {
+                domain = parts[1].to_string();
+            }
+        }
+    }
+
+    Ok(GpResultSummary {
+        computer_name,
+        domain,
+        site,
+        applied_gpos: applied,
+        denied_gpos: denied,
+        last_gp_update: last_update,
+    })
 }
 
 /// Run gpresult /h to generate an HTML report and return the path.
@@ -194,20 +236,25 @@ pub async fn gp_get_html_report(app: tauri::AppHandle) -> Result<String, String>
         let _ = std::fs::write(&report_path, dummy_html);
         return Ok(report_path.to_string_lossy().to_string());
     }
-    let escaped_path = report_path.to_string_lossy().replace('\\', "\\\\");
 
-    let ps = format!(
-        "gpresult /h {} /f; if (Test-Path '{}') {{ Write-Output '{}' }} else {{ Write-Error 'Report not generated' }}",
-        escaped_path,
-        escaped_path.replace("\\\\", "\\"),
-        report_path.to_string_lossy()
-    );
+    // Ensure the directory exists
+    if let Some(parent) = report_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
 
-    let result = ps::run_ps(&ps, PsOptions::default()).await.map_err(|e| e.message)?;
-    if result.success {
+    // Run gpresult /h natively — this generates an HTML file
+    let output = Command::new("gpresult")
+        .arg("/h")
+        .arg(&report_path.to_string_lossy().to_string())
+        .arg("/f")
+        .output()
+        .map_err(|e| format!("Failed to execute gpresult: {e}"))?;
+
+    if output.status.success() && report_path.exists() {
         Ok(report_path.to_string_lossy().to_string())
     } else {
-        Err(result.stderr.trim().to_string())
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        Err(if stderr.is_empty() { "Failed to generate GPO HTML report".to_string() } else { stderr })
     }
 }
 
@@ -222,47 +269,106 @@ pub async fn gp_test_secure_channel(app: tauri::AppHandle) -> Result<DomainTrust
             trust_type: "On-Prem AD".to_string(),
         });
     }
-    let ps = r#"
-$result = Test-ComputerSecureChannel -Verbose 2>&1
-$ok = $LASTEXITCODE -eq 0
-$domain = (Get-CimInstance Win32_ComputerSystem).Domain
-$dc = ""
-try { $dc = (Get-ADDomainController -Discover -EA Stop).HostName[0] } catch { $dc = "N/A" }
-$trustType = "On-Prem AD"
-if ($domain -match "\.onmicrosoft\.com$") { $trustType = "Azure AD" }
 
-[PSCustomObject]@{
-    secureChannelOk = $ok
-    domainName = $domain
-    dcName = $dc
-    trustType = $trustType
-} | ConvertTo-Json -Compress
-"#;
+    // Use native commands: nltest /sc_query to test secure channel
+    let sc_output = Command::new("nltest")
+        .args(["/sc_query"])
+        .output()
+        .ok();
 
-    let result = ps::run_ps(ps, PsOptions::default()).await.map_err(|e| e.message)?;
-    if !result.success {
-        // Even if Test-ComputerSecureChannel fails, we can still return domain info
-        let fallback = DomainTrustStatus {
-            secure_channel_ok: false,
-            domain_name: "Unknown".to_string(),
-            dc_name: "N/A".to_string(),
-            trust_type: "Unknown".to_string(),
+    let mut domain = String::new();
+    let mut dc_name = String::new();
+    let mut secure_channel_ok = false;
+    let mut trust_type = "Unknown".to_string();
+
+    if let Some(output) = sc_output {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        // Parse nltest output: "DC: \\\\LAB-DC-01.LAB.SHIROSCOUT.COM"
+        // "I_NetLogonControl failed: Status of Netlogon service 0x0"
+        // "The command completed successfully" = good
+        let success_marker = "The command completed successfully";
+        let dc_marker = "DC: \\\\";
+
+        secure_channel_ok = stdout.contains(success_marker);
+
+        // Extract DC name
+        if let Some(dc_pos) = stdout.find(dc_marker) {
+            let after_dc = &stdout[dc_pos + dc_marker.len()..];
+            if let Some(end) = after_dc.find('\n') {
+                dc_name = after_dc[..end].trim().trim_end_matches('\r').to_string();
+            } else {
+                dc_name = after_dc.trim().trim_end_matches('\r').to_string();
+            }
+        }
+
+        // Extract domain from DC name
+        if dc_name.contains('.') {
+            let parts: Vec<&str> = dc_name.splitn(2, '.').collect();
+            if parts.len() == 2 {
+                domain = parts[1].to_string();
+            }
+        }
+    }
+
+    // If nltest didn't give us domain, try net config workstation
+    if domain.is_empty() {
+        if let Ok(output) = Command::new("net").args(["config", "workstation"]).output() {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            for line in stdout.lines() {
+                let t = line.trim();
+                if t.to_lowercase().starts_with("workstation domain") {
+                    if let Some(val) = t.split(':').nth(1) {
+                        let d = val.trim().to_string();
+                        if !d.is_empty() {
+                            domain = d;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if !domain.is_empty() {
+        trust_type = if domain.to_lowercase().contains("onmicrosoft") {
+            "Azure AD".to_string()
+        } else {
+            "On-Prem AD".to_string()
         };
-        return Ok(fallback);
     }
 
-    let stdout = result.stdout.trim();
-    if stdout.is_empty() || stdout == "null" {
-        return Ok(DomainTrustStatus {
-            secure_channel_ok: false,
-            domain_name: "Unknown".to_string(),
-            dc_name: "N/A".to_string(),
-            trust_type: "Unknown".to_string(),
-        });
+    // If we couldn't connect, fallback to unknown
+    if domain.is_empty() {
+        // Try one more time with nltest to just get domain info
+        if let Ok(output) = Command::new("nltest").args(["/dsgetdc:"])
+            .output() {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            secure_channel_ok = stdout.contains("The command completed successfully");
+        }
     }
 
-    serde_json::from_str::<DomainTrustStatus>(stdout)
-        .map_err(|e| format!("Failed to parse domain trust status: {}", e))
+    Ok(DomainTrustStatus {
+        secure_channel_ok,
+        domain_name: if domain.is_empty() { "Unknown".to_string() } else { domain },
+        dc_name: if dc_name.is_empty() { "N/A".to_string() } else { dc_name },
+        trust_type,
+    })
+}
+
+/// Helper to run a native executable and return stdout/stderr.
+async fn run_native(cmd: &str, args: &[&str]) -> Result<String, String> {
+    let output = Command::new(cmd)
+        .args(args)
+        .output()
+        .map_err(|e| format!("Failed to execute {}: {e}", cmd))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+
+    if output.status.success() {
+        Ok(stdout)
+    } else {
+        Err(if stderr.is_empty() { stdout } else { stderr })
+    }
 }
 
 /// Run dcdiag test for a specific DC.
@@ -272,15 +378,7 @@ pub async fn gp_run_dcdiag(app: tauri::AppHandle, dc_name: Option<String>) -> Re
         return Ok("Domain Controller Diagnosis\n\nPerforming initial setup:\n   Done gathering physical information.\n   * Identifying AD Forest...\n   Done gathering AD Forest information.\n   * Identifying AD Domain...\n   Done gathering AD Domain information.\n\nDoing primary tests\n\n   Testing server: Default-First-Site-Name\\LAB-DC-01\n      Starting test: Connectivity\n         Connectivity test passed!\n      Starting test: NetLogons\n         NetLogons test passed!\n         [LAB-DC-01] share NETLOGON is accessible.\n\n   Passed all primary tests for LAB-DC-01.".to_string());
     }
     let dc = dc_name.unwrap_or_else(|| "localhost".to_string());
-    let escaped_dc = shell_escape_single(&dc);
-    let ps = format!("dcdiag /test:netlogons /s:{} 2>&1", escaped_dc);
-
-    let result = ps::run_ps(&ps, PsOptions::default()).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
-    } else {
-        Err(result.stderr.trim().to_string())
-    }
+    run_native("dcdiag", &["/test:netlogons", &format!("/s:{}", dc)]).await
 }
 
 /// Run nltest to list domain controllers.
@@ -290,17 +388,10 @@ pub async fn gp_list_domain_controllers(app: tauri::AppHandle, domain_name: Opti
         return Ok("List of DCs in domain LAB.SHIROSCOUT.COM:\nLAB-DC-01.LAB.SHIROSCOUT.COM [PDC, GC, LDAP, DS, KDC] (10.0.0.10)\nLAB-DC-02.LAB.SHIROSCOUT.COM [GC, LDAP, DS, KDC] (10.0.0.11)\nThe command completed successfully.".to_string());
     }
     let domain = domain_name.unwrap_or_default();
-    let ps = if domain.is_empty() {
-        "nltest /dclist:$(Get-CimInstance Win32_ComputerSystem).Domain 2>&1".to_string()
+    if domain.is_empty() {
+        run_native("nltest", &["/dclist:"]).await
     } else {
-        format!("nltest /dclist:{} 2>&1", shell_escape_single(&domain))
-    };
-
-    let result = ps::run_ps(&ps, PsOptions::default()).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
-    } else {
-        Err(result.stderr.trim().to_string())
+        run_native("nltest", &[&format!("/dclist:{}", domain)]).await
     }
 }
 
@@ -310,13 +401,7 @@ pub async fn gp_sync_time(app: tauri::AppHandle) -> Result<String, String> {
     if is_sim_mode(&app).await {
         return Ok("Sending resync command to local computer...\nThe command completed successfully.\nTime synced with LAB-DC-01.LAB.SHIROSCOUT.COM (stratums: 2).".to_string());
     }
-    let ps = "w32tm /resync /force 2>&1".to_string();
-    let result = ps::run_ps(&ps, PsOptions::default()).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
-    } else {
-        Err(result.stderr.trim().to_string())
-    }
+    run_native("w32tm", &["/resync", "/force"]).await
 }
 
 /// Run klist to show Kerberos tickets.
@@ -325,13 +410,7 @@ pub async fn gp_list_kerberos_tickets(app: tauri::AppHandle) -> Result<String, S
     if is_sim_mode(&app).await {
         return Ok("Cached Tickets: (3)\n\n#0> Client: Administrator @ LAB.SHIROSCOUT.COM\n    Server: krbtgt/LAB.SHIROSCOUT.COM @ LAB.SHIROSCOUT.COM\n    KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96\n    Ticket Flags 0x40e10000 -> forwardable renewable pre-authent\n    Start Time: 6/23/2026 23:00:00 (Local)\n    End Time:   6/24/2026 09:00:00 (Local)\n    Renew Time: 6/30/2026 23:00:00 (Local)\n\n#1> Client: Administrator @ LAB.SHIROSCOUT.COM\n    Server: LDAP/LAB-DC-01.LAB.SHIROSCOUT.COM @ LAB.SHIROSCOUT.COM\n    KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96\n    Ticket Flags 0x40a10000 -> forwardable pre-authent\n    Start Time: 6/23/2026 23:05:00 (Local)\n    End Time:   6/24/2026 09:00:00 (Local)\n    Renew Time: 6/30/2026 23:00:00 (Local)".to_string());
     }
-    let ps = "klist 2>&1".to_string();
-    let result = ps::run_ps(&ps, PsOptions::default()).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
-    } else {
-        Err(result.stderr.trim().to_string())
-    }
+    run_native("klist", &[]).await
 }
 
 /// Run dsregcmd /status for Azure AD / Entra ID status.
@@ -340,13 +419,7 @@ pub async fn gp_dsregcmd_status(app: tauri::AppHandle) -> Result<String, String>
     if is_sim_mode(&app).await {
         return Ok("+----------------------------------------------------------------------+\n| Device State                                                         |\n+----------------------------------------------------------------------+\n\n             AzureAdJoined : YES\n          EnterpriseJoined : NO\n              DomainJoined : YES\n                DomainName : LAB.SHIROSCOUT.COM\n               Device Name : SHIRO-LAB-WK01".to_string());
     }
-    let ps = "dsregcmd /status 2>&1".to_string();
-    let result = ps::run_ps(&ps, PsOptions::default()).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
-    } else {
-        Err(result.stderr.trim().to_string())
-    }
+    run_native("dsregcmd", &["/status"]).await
 }
 
 /// Run whoami /groups to list group memberships.
@@ -355,13 +428,7 @@ pub async fn gp_whoami_groups(app: tauri::AppHandle) -> Result<String, String> {
     if is_sim_mode(&app).await {
         return Ok("GROUP INFORMATION\n-----------------\n\nGroup Name: Everyone\nType: Well-known group\nSID: S-1-1-0\nAttributes: Mandatory group, Enabled by default, Enabled group\n\nGroup Name: BUILTIN\\Administrators\nType: Alias\nSID: S-1-5-32-544\nAttributes: Mandatory group, Enabled by default, Enabled group, Owner\n\nGroup Name: LAB\\Domain Users\nType: Group\nSID: S-1-5-21-12345678-12345678-12345678-513\nAttributes: Mandatory group, Enabled by default, Enabled group\n\nGroup Name: LAB\\Workstation Admins\nType: Group\nSID: S-1-5-21-12345678-12345678-12345678-1102\nAttributes: Mandatory group, Enabled by default, Enabled group".to_string());
     }
-    let ps = "whoami /groups /fo list 2>&1".to_string();
-    let result = ps::run_ps(&ps, PsOptions::default()).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
-    } else {
-        Err(result.stderr.trim().to_string())
-    }
+    run_native("whoami", &["/groups", "/fo", "list"]).await
 }
 
 /// Run net config workstation for domain info.
@@ -370,13 +437,7 @@ pub async fn gp_net_config_workstation(app: tauri::AppHandle) -> Result<String, 
     if is_sim_mode(&app).await {
         return Ok("Computer name                        \\\\SHIRO-LAB-WK01\nFull Computer name                   SHIRO-LAB-WK01.LAB.SHIROSCOUT.COM\nUser name                            Administrator\n\nWorkstation active on\n      NetbiosSmb (000000000000)\n\nSoftware version                     Windows 11 Enterprise\nWorkstation domain                   LAB.SHIROSCOUT.COM\nLogon domain                         LAB\n\nCOM timeout (sec)                    3600\nSend count                           16\nSend window (sec)                    250\nThe command completed successfully.".to_string());
     }
-    let ps = "net config workstation 2>&1".to_string();
-    let result = ps::run_ps(&ps, PsOptions::default()).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
-    } else {
-        Err(result.stderr.trim().to_string())
-    }
+    run_native("net", &["config", "workstation"]).await
 }
 
 /// Check GPO operational logs for errors.

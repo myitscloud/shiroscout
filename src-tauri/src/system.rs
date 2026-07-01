@@ -50,35 +50,193 @@ pub struct DashboardStats {
 }
 
 pub async fn get_dashboard_stats() -> Result<DashboardStats, String> {
-    let cmd = r#"$ErrorActionPreference = 'Stop'
-# Parallel CIM calls: OS metrics, disk, computer info, BIOS, IP all gathered concurrently
-$metrics = @('OS', 'RAMDisk', 'CS', 'BIOS', 'IP')
-$results = $metrics | ForEach-Object -Parallel {
-    switch ($_) {
-        'OS'     { $os = Get-CimInstance Win32_OperatingSystem; ConvertTo-Json -Compress @{
-            totalRAM=( [math]::Round($os.TotalVisibleMemorySize/1MB,1) )
-            usedRAM=( [math]::Round(($os.TotalVisibleMemorySize-$os.FreePhysicalMemory)/1MB,1) )
-            uptimeDays=((Get-Date)-$os.LastBootUpTime).Days
-            uptimeHours=((Get-Date)-$os.LastBootUpTime).Hours
-            lastBoot=$os.LastBootUpTime.ToString('MMM dd HH:mm')
-            osCaption=($os.Caption -replace 'Microsoft Windows ','Windows ')
-        } }
-        'RAMDisk'{ $d=Get-PSDrive C -EA 0; $dT=if($d){[math]::Round(($d.Used+$d.Free)/1GB)}else{0}; $dU=if($d){[math]::Round($d.Used/1GB)}else{0}; ConvertTo-Json -Compress @{diskTotalGB=$dT;diskUsedGB=$dU} }
-        'CS'     { $cs=Get-CimInstance Win32_ComputerSystem; ConvertTo-Json -Compress @{loggedUser=($cs.UserName -replace '.*\\','');manufacturer=$cs.Manufacturer;model=$cs.Model;userNameRaw=$cs.UserName} }
-        'BIOS'   { $bio=Get-CimInstance Win32_BIOS; ConvertTo-Json -Compress @{serialNum=$bio.SerialNumber;biosVer=$bio.SMBIOSBIOSVersion;biosDate=$bio.ReleaseDate.ToString('yyyy-MM-dd')} }
-        'IP'     { $ip=(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -ne '127.0.0.1' -and $_.PrefixOrigin -ne 'WellKnown' } | Select-Object -First 1).IPAddress; ConvertTo-Json -Compress @{ipAddress=if($ip){$ip}else{''}} }
+    use sysinfo::System;
+    use std::time::UNIX_EPOCH;
+
+    // Gather system info via native Rust
+    let mut sys = System::new_all();
+    sys.refresh_all();
+
+    // RAM metrics (in GB)
+    let total_ram = (sys.total_memory() as f64) / (1024.0 * 1024.0 * 1024.0);
+    let used_ram = ((sys.total_memory() - sys.available_memory()) as f64) / (1024.0 * 1024.0 * 1024.0);
+
+    // Uptime
+    let uptime_secs = sysinfo::System::uptime();
+    let uptime_days = (uptime_secs / 86400) as u32;
+    let uptime_hours = ((uptime_secs % 86400) / 3600) as u32;
+
+    // Last boot from system time (approximate from uptime)
+    let now = std::time::SystemTime::now();
+    let boot_time = now
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64 - uptime_secs as i64)
+        .unwrap_or(0);
+
+    // Convert boot_time to DateTime string
+    let boot_datetime = chrono::DateTime::from_timestamp(boot_time, 0)
+        .map(|dt| dt.format("%b %d %H:%M").to_string())
+        .unwrap_or_else(|| "N/A".to_string());
+
+    // OS caption from registry
+    let os_caption = get_os_caption_from_registry().unwrap_or_else(|| "Windows".to_string());
+
+    // Disk metrics (C: drive)
+    let (disk_total_gb, disk_used_gb) = get_c_drive_metrics().unwrap_or((0.0, 0.0));
+
+    // Logged user
+    let logged_user = get_logged_user().unwrap_or_else(|| "Unknown".to_string());
+
+    // Last logon (from registry)
+    let last_logon = get_last_logon(&logged_user).unwrap_or_else(|| String::new());
+
+    // IP address
+    let ip_address = get_primary_ip().unwrap_or_else(|| String::new());
+
+    // Manufacturer, model, serial, BIOS from WMI via Command
+    let man_out = run_native_cmd("wmic", &["computersystem", "get", "Manufacturer,Model", "/format:csv"]).ok();
+    let bios_out = run_native_cmd("wmic", &["bios", "get", "SerialNumber,SMBIOSBIOSVersion,ReleaseDate", "/format:csv"]).ok();
+
+    let manufacturer = man_out.as_ref()
+        .and_then(|s| s.lines().nth(1))
+        .and_then(|l| l.split(',').nth(1))
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| "Unknown".to_string());
+
+    let model = man_out.as_ref()
+        .and_then(|s| s.lines().nth(1))
+        .and_then(|l| l.split(',').nth(2))
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| "Unknown".to_string());
+
+    let serial_num = bios_out.as_ref()
+        .and_then(|s| s.lines().nth(1))
+        .and_then(|l| l.split(',').nth(1))
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| "Unknown".to_string());
+
+    let bios_ver = bios_out.as_ref()
+        .and_then(|s| s.lines().nth(1))
+        .and_then(|l| l.split(',').nth(2))
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| "Unknown".to_string());
+
+    let bios_date = bios_out.as_ref()
+        .and_then(|s| s.lines().nth(1))
+        .and_then(|l| l.split(',').nth(3))
+        .map(|s| s.trim().chars().take(10).collect::<String>())
+        .unwrap_or_else(|| "Unknown".to_string());
+
+    Ok(DashboardStats {
+        total_ram: (total_ram * 10.0).round() / 10.0,
+        used_ram: (used_ram * 10.0).round() / 10.0,
+        disk_total_gb,
+        disk_used_gb,
+        uptime_days,
+        uptime_hours,
+        last_boot: boot_datetime,
+        os_caption,
+        logged_user,
+        last_logon,
+        ip_address,
+        serial_num,
+        manufacturer,
+        model,
+        bios_ver,
+        bios_date,
+    })
+}
+
+fn get_os_caption_from_registry() -> Option<String> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let key = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", KEY_READ)
+        .ok()?;
+    let product_name: String = key.get_value("ProductName").ok()?;
+    let display_version: String = key.get_value("DisplayVersion").ok().unwrap_or_default();
+    let caption = if display_version.is_empty() {
+        product_name
+    } else {
+        format!("{} {}", product_name, display_version)
+    };
+    Some(caption.replace("Microsoft Windows ", "Windows "))
+}
+
+fn get_c_drive_metrics() -> Option<(f64, f64)> {
+    use sysinfo::Disks;
+    let disks = Disks::new_with_refreshed_list();
+    for disk in &disks {
+        let mount = disk.mount_point().to_string_lossy();
+        if mount == "C:\\" || mount == "C:/" {
+            let total = disk.total_space() as f64 / (1024.0 * 1024.0 * 1024.0);
+            let free = disk.available_space() as f64 / (1024.0 * 1024.0 * 1024.0);
+            let used = total - free;
+            return Some(((total * 10.0).round() / 10.0, (used * 10.0).round() / 10.0));
+        }
     }
-} -ThrottleLimit 5
-# Parse JSON results from parallel threads
-$d=@{}; foreach($r in $results){$o=$r|ConvertFrom-Json;foreach($p in $o.PSObject.Properties){$d[$p.Name]=$p.Value}}
-# Resolve last logon from main thread
-$un=$d.userNameRaw -replace '.*\\','';$lu=Get-LocalUser $un -EA 0;$ll=if($lu -and $lu.LastLogon){$lu.LastLogon.ToString('MMM dd HH:mm')}else{''}
-[PSCustomObject]@{ totalRAM=$d.totalRAM; usedRAM=$d.usedRAM; diskTotalGB=$d.diskTotalGB; diskUsedGB=$d.diskUsedGB; uptimeDays=$d.uptimeDays; uptimeHours=$d.uptimeHours; lastBoot=$d.lastBoot; osCaption=$d.osCaption; loggedUser=$d.loggedUser; lastLogon=$ll; ipAddress=$d.ipAddress; serialNum=$d.serialNum; manufacturer=$d.manufacturer; model=$d.model; biosVer=$d.biosVer; biosDate=$d.biosDate } | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    serde_json::from_str(result.stdout.trim())
-        .map_err(|e| format!("Failed to parse dashboard stats: {e}"))
+    None
+}
+
+fn get_logged_user() -> Option<String> {
+    // Use whoami to get current user
+    let output = std::process::Command::new("whoami").output().ok()?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if stdout.is_empty() { None } else { Some(stdout.split('\\').last().unwrap_or(&stdout).to_string()) }
+}
+
+fn get_last_logon(username: &str) -> Option<String> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    // Try to get last logon from registry profile list
+    let key = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList", KEY_READ)
+        .ok()?;
+    for subkey_name in key.enum_keys().filter_map(|k| k.ok()) {
+        let subkey = key.open_subkey_with_flags(&subkey_name, KEY_READ).ok()?;
+        let profile_path: String = subkey.get_value("ProfileImagePath").ok()?;
+        if profile_path.to_lowercase().contains(&username.to_lowercase()) {
+            // Check for last logon timestamp
+            if let Ok(last_use) = subkey.get_value::<u64, _>("LastLogonTimestamp") {
+                // Convert Windows FILETIME to readable time
+                // FILETIME is 100-nanosecond intervals since 1601-01-01
+                if last_use > 0 {
+                    let win_epoch = chrono::NaiveDate::from_ymd_opt(1601, 1, 1)
+                        .and_then(|d| d.and_hms_opt(0, 0, 0))
+                        .map(|dt| dt.and_utc().timestamp())
+                        .unwrap_or(-11644473600i64);
+                    let ts = win_epoch + (last_use as i64 / 10_000_000);
+                    if let Some(dt) = chrono::DateTime::from_timestamp(ts, 0) {
+                        return Some(dt.format("%b %d %H:%M").to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn get_primary_ip() -> Option<String> {
+    use std::net::UdpSocket;
+    // Connect to a dummy UDP socket to determine the primary IP
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("8.8.8.8:53").ok()?;
+    let local_addr = socket.local_addr().ok()?;
+    let ip = local_addr.ip();
+    if ip.is_loopback() { None } else { Some(ip.to_string()) }
+}
+
+fn run_native_cmd(cmd: &str, args: &[&str]) -> Result<String, String> {
+    let output = std::process::Command::new(cmd)
+        .args(args)
+        .output()
+        .map_err(|e| format!("Failed to execute {}: {e}", cmd))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if stdout.is_empty() {
+        Err("No output".to_string())
+    } else {
+        Ok(stdout)
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -609,11 +767,37 @@ pub async fn get_drives() -> Result<Vec<DriveInfo>, String> {
 }
 
 pub async fn get_smart_data() -> Result<serde_json::Value, String> {
-    let cmd = r#"Get-Disk | Select-Object -First 1 | Get-StorageReliabilityCounter | Select-Object Temperature,Wear,ReadErrorsTotal,WriteErrorsTotal,StartStopCycleCount,PowerOnHours,ReadLatencyMax,WriteLatencyMax | ConvertTo-Json -Compress"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
-    let result = run_ps(cmd, opts).await.map_err(|e| e.message)?;
-    serde_json::from_str(result.stdout.trim())
-        .map_err(|e| format!("Failed to parse SMART data: {e}"))
+    // Try wmic first (native, no PS)
+    if let Ok(output) = std::process::Command::new("wmic")
+        .args(["diskdrive", "get", "Status,Temperature,Model,Size", "/format:csv"])
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if output.status.success() && !stdout.trim().is_empty() {
+            let lines: Vec<&str> = stdout.lines().collect();
+            if lines.len() >= 2 {
+                let parts: Vec<&str> = lines[1].split(',').collect();
+                if parts.len() >= 4 {
+                    return Ok(serde_json::json!({
+                        "status": parts[1].trim(),
+                        "model": parts[2].trim(),
+                        "size": parts[3].trim(),
+                        "temperature": "N/A",
+                        "wear": "N/A",
+                        "readErrorsTotal": "N/A",
+                        "writeErrorsTotal": "N/A"
+                    }));
+                }
+            }
+        }
+    }
+
+    // Fallback: return empty JSON
+    Ok(serde_json::json!({
+        "status": "Unknown",
+        "temperature": "N/A",
+        "wear": "N/A"
+    }))
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1010,10 +1194,17 @@ pub async fn get_group_policy_results() -> Result<Vec<GpoResult>, String> {
 }
 
 pub async fn run_gpupdate() -> Result<String, String> {
-    let cmd = r#"& cmd /c 'gpupdate /force 2>&1'"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(60) , require_allowlist: false};
-    let result = run_ps(cmd, opts).await.map_err(|e| e.message)?;
-    Ok(result.stdout)
+    let output = std::process::Command::new("gpupdate")
+        .arg("/force")
+        .output()
+        .map_err(|e| format!("Failed to execute gpupdate: {e}"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if output.status.success() {
+        Ok(if stdout.is_empty() { "gpupdate completed successfully".to_string() } else { stdout })
+    } else {
+        Err(if stderr.is_empty() { format!("gpupdate failed with exit code: {}", output.status.code().unwrap_or(-1)) } else { stderr })
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════
