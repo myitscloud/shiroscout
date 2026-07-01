@@ -292,7 +292,11 @@ export default function Dashboard() {
             Dashboard
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            {pcName ? `${pcName}` : "No target selected"}
+            {pcName
+              ? `Connected to: ${pcName}`
+              : target.hostname
+                ? `Remote target: ${target.hostname}`
+                : "No target selected"}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
