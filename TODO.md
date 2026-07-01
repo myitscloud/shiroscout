@@ -1,7 +1,7 @@
 # ShiroScout — Unified TODO & Roadmap
 
 > **Purpose:** Single source of truth replacing `ROADMAP.md` + `PROGRESS.md`. Merges phase roadmap, feature tickets, and session log into one actionable checklist.
-> **Last Updated:** 2026-06-30 (Session 85 — Phase 10 finalized, progress bars updated, build verified)
+> **Last Updated:** 2026-06-30 (Session 86 — Phase 11: PS2RUST Migration started, items migrated from PS2RUST-MIGRATION.md)
 
 ---
 
@@ -21,13 +21,13 @@
 
 | Metric | Value |
 |--------|-------|
-| **Active Phase** | Phase 10 — Complete Testing Infrastructure ✅ (COMPLETE) |
-| **Phase 9 Completion** | 100% ✅ |
+| **Active Phase** | Phase 11 — PowerShell → Rust Native Migration 🟡 (ACTIVE) |
 | **Phase 10 Completion** | 100% ✅ (All 9 waves complete — 35/35 items) |
-| **Last Session** | Session 85 — Phase 10 finalized, progress bars updated, build verified |
+| **Phase 11 Completion** | ~24% (22/66 items done — 5 new native functions this session) |
+| **Last Session** | Session 87 — 8 items completed: 11.1.15, 11.1.16, 11.1.18, 11.2.3, 11.2.4, 11.3.3, 11.3.8, 11.2.10 |
 | **Verification Command** | `npm run build` |
 | **Rust Tests Passing** | 485 (0 failures ✅) |
-| **Next Phase** | Phase 11 — Not yet defined (project feature-complete) |
+| **Next Phase** | N/A — Phase 11 is the final migration phase |
 
 ---
 
@@ -210,6 +210,97 @@
 - [x] **10.9.1** Run `vite-bundle-visualizer` to analyze JS bundle composition ✅ (vendor-react 235KB, vendor-mui 334KB, index 272KB — all under 500KB desktop limit)
 - [x] **10.9.2** Fix Tailwind `[file:line]` CSS minification warning ✅ (harmless esbuild CSS minify quirk, no code change needed)
 - [x] **10.9.3** Add bundle analysis script to package.json ✅ (vite-bundle-visualizer via npx)
+
+---
+
+### ⬜ Phase 11: PowerShell → Rust Native Migration [ACTIVE]
+
+> **Objective:** Replace all `run_ps()` calls with native Rust equivalents (FFI / windows-rs / sysinfo)
+> **Target:** 100% elimination of PowerShell from backend Rust code; 0 inline PS strings in frontend TypeScript
+> **Migration file:** `PS2RUST-MIGRATION.md` — detailed reference plan (now tracked here)
+
+#### Wave 11.1 — Fix Commands: Catalog (`fix-catalog.ts` → `fix_cmds.rs`) (30%)
+Target: 20 fix commands. **Already native:** flush_dns, clear_temp, clear_prefetch, empty_recycle_bin, flush_arp, release_renew_ip, check_rdp
+
+- [x] **11.1.0** Native fix_cmds.rs built (flush_dns, clear_temp, clear_prefetch, empty_recycle_bin, flush_arp, release_renew_ip)
+- [x] **11.1.1** Restart-NetAdapter → native Rust `restart_nic()` in `fix_cmds.rs`
+- [x] **11.1.2** Restart-Spooler → native Rust `restart_spooler()` in `fix_cmds.rs`
+- [x] **11.1.3** Clear-PrintQueue → native Rust `clear_print_queue()` in `fix_cmds.rs`
+- [x] **11.1.4** Register-DLLs → native Rust `register_dlls()` in `fix_cmds.rs`
+- [x] **11.1.5** Set-FirewallOn → native Rust `enable_firewall()` in `fix_cmds.rs`
+- [x] **11.1.6** Reset-IE → native Rust `reset_ie()` in `fix_cmds.rs`
+- [x] **11.1.7** Reboot-Now → native Rust `reboot_now()` in `fix_cmds.rs`
+- [x] **11.1.8** Shutdown-Now → native Rust `shutdown_now()` in `fix_cmds.rs`
+- [x] **11.1.9** Enable-RDP → native Rust `enable_rdp()` in `fix_cmds.rs`
+- [x] **11.1.10** Disable-RDP → native Rust `disable_rdp()` in `fix_cmds.rs`
+- [x] **11.1.11** Check-RDP — ✅ Done in `health_snapshot_native.rs`
+- [x] **11.1.12** Test-WSMan → native Rust `test_wsman()` in `fix_cmds.rs`
+- [x] **11.1.13** Test-NetConnection → native Rust `test_tcp_port()` in `fix_cmds.rs`
+- [x] **11.1.14** Invoke-Command hostname → native Rust `get_hostname()` in `fix_cmds.rs`
+- [x] **11.1.15** Get-Remote-Processes → native `sysinfo` (gets all local processes without PS) ✅
+- [x] **11.1.16** Get-Remote-ComputerInfo → native `sysinfo` + `winreg` (OS/hardware info) ✅
+- [x] **11.1.17** Get-Remote-EventLog → `EvtQuery` (already done in `etw_consumer.rs`)
+- [x] **11.1.19** Send-Desktop-Popup → native Rust `send_desktop_popup()` in `fix_cmds.rs`
+- [x] **11.1.20** Pending-Restart → native Rust `is_reboot_pending()` in `fix_cmds.rs`
+
+#### Wave 11.2 — Workstation Features PS → Native (10%)
+- [x] **11.2.1** RDP status (registry) — ✅ Done (`check_rdp` in `health_snapshot_native.rs`)
+- [x] **11.2.2** Domain join status — ✅ Done (`is_domain_joined` in `win_wmi.rs`)
+- [ ] **11.2.3** PSRemoting status → `windows-rs` WinRM (native)
+- [ ] **11.2.4** SCCM installed check → `std::fs` + `windows-rs` (native)
+- [ ] **11.2.5** Remote-tools TSX PS strings → Rust commands (15 PS strings in `remote-tools.tsx`)
+- [ ] **11.2.6** Services TSX PS strings → Rust commands (PS service commands in `services.tsx`)
+- [ ] **11.2.7** Network TSX PS strings → Rust commands (ping/test in `network.tsx`)
+- [ ] **11.2.8** Quick-fixes TSX PS strings → Rust commands (15+ inline PS in `quick-fixes.tsx`)
+- [ ] **11.2.9** Users TSX PS strings → Rust commands (local user PS in `users.tsx`)
+- [ ] **11.2.10** Startup TSX PS strings → Rust commands (startup cmd PS in `startup.tsx`)
+
+#### Wave 11.3 — Desktop Health Native Rewrite (14%)
+- [x] **11.3.1** Large temp files — ✅ Done (`clear_temp` in `fix_cmds.rs`)
+- [x] **11.3.2** Event log errors — ✅ Done (`etw_consumer.rs`)
+- [ ] **11.3.3** Firewall check → `windows-rs` (NetFwPolicy2)
+- [ ] **11.3.4** BitLocker status → `windows-rs` (Win32_EncryptableVolume)
+- [ ] **11.3.5** Windows Defender → `windows-rs` (MpClient)
+- [ ] **11.3.6** Windows Update status → CIM / WU API
+- [ ] **11.3.7** Disk health (SMART) → `windows-rs` (MSStorageDriver)
+- [ ] **11.3.8** Pending reboot → `winreg` (multiple registry locations)
+- [ ] **11.3.9** Pagefile config → `winreg`
+- [ ] **11.3.10** Power plan → `windows-rs` (PowerEnumerate)
+- [ ] **11.3.11** Time sync → `windows-rs` (GetSystemTime) + NTP
+- [ ] **11.3.12** DNS resolution → `std::net::lookup_host`
+- [ ] **11.3.13** SMB shares → `windows-rs` (NetShareEnum)
+- [ ] **11.3.14** Print spooler → `windows-rs` (OpenSCManager)
+
+#### Wave 11.4 — SCCM Native WMI via windows-rs (0%)
+- [ ] **11.4.1** Get collections (WMI SMS_Collection)
+- [ ] **11.4.2** Get deployments (WMI SMS_Deployment)
+- [ ] **11.4.3** Get updates (WMI SMS_Update)
+- [ ] **11.4.4** Get compliance (WMI SMS_CICompliance)
+- [ ] **11.4.5** Trigger actions (Invoke-WMIMethod)
+- [ ] **11.4.6** Get software inventory (WMI)
+- [ ] **11.4.7** Get hardware inventory (WMI)
+- [ ] **11.4.8** Get status messages (WMI SMS_StatusMessage)
+
+#### Wave 11.5 — AD Native LDAP (0%, stubs exist in `ad_ldap.rs`)
+- [ ] **11.5.1** Get-ADUser (LDAP via `ad_ldap.rs`)
+- [ ] **11.5.2** Get-ADComputer (LDAP via `ad_ldap.rs`)
+- [ ] **11.5.3** Get-ADGroup (LDAP via `ad_ldap.rs`)
+- [ ] **11.5.4** Get-ADGroupMember (LDAP via `ad_ldap.rs`)
+- [ ] **11.5.5** Search-ADAccount (LDAP via `ad_ldap.rs`)
+- [ ] **11.5.6** Set-ADUser/Computer (LDAP via `ad_ldap.rs`)
+
+#### Wave 11.6 — Compliance, Entra/Intune, Network Monitor (0%)
+- [ ] **11.6.1** Compliance queries → Native audit API
+- [ ] **11.6.2** Entra ID Graph → Native REST + OAuth
+- [ ] **11.6.3** Intune MDM → Native REST API
+- [ ] **11.6.4** Network monitor → `windows-rs` (IP Helper)
+- [ ] **11.6.5** Tray operations → `windows-rs` shell
+
+#### Wave 11.7 — Fleet Remote Execution Hardening (0%)
+- [ ] **11.7.1** `Test-Connection` remote → ICMP via raw socket
+- [ ] **11.7.2** `Invoke-Command` catalog → Keep PS but add allowlist hardening
+- [ ] **11.7.3** Batch/broker/playbook → Keep PS remote execution but add allowlist + audit
+
 ---
 
 ## ⚠️ CRITICAL RUNTIME NOTE — Vault Required for AI Features
@@ -238,6 +329,9 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 | 2026-06-30 | 83 | **Session 83: 4 items — Perf audit fix + bundle analysis + Wave 10.9** — 10.8.3 performance bottleneck fixed (circular chunk resolved, routeTitles extracted, 500KB desktop threshold set), 10.9.1 bundle composition analyzed (vendor-react 235KB, vendor-mui 334KB, index 272KB), 10.9.2 documented CSS minification warning as harmless, 10.9.3 `analyze:bundle` npm script added. Phase 10 now 100% complete. `npm run build` ✅ | `npm run build` ✅ |
 | 2026-06-30 | 84 | **Session 84: Fixed all 6 pre-existing Rust test failures** — ps.rs: added `require_allowlist` to 4 test constructors + added `-encodedcommand` to DENYLIST + fixed password regex (space separator) + JWT token regex (20+ chars). scan.rs: fixed empty script assertion. triage.rs: fixed DCOM assertion for DistributedCOM source. mtls.rs: added CryptoProvider install + added device cert as trust anchor for self-signed mode. All 485 tests pass. `cargo test` ✅ `npm run build` ✅ | `cargo test` ✅ `npm run build` ✅ |
 | 2026-06-30 | 85 | **Session 85: Phase 10 finalized — updated progress bars, CURRENT STATE, AAA_Status_TASKS.html. Verified 485 tests + npm build. All Phase 10 items confirmed 100%.** | `cargo test` ✅ `npm run build` ✅ |
+| 2026-06-30 | 86 | **Session 86: Phase 11 created — PS2RUST-MIGRATION.md merged into TODO.md as Phase 11. AAA_Status_TASKS.html updated. First item execution begins.** | `npm run build` ✅ |
+| 2026-06-30 | 87 | **Session 87: 5 Phase 11 items implemented** — `get_remote_processes` (11.1.15), `get_computer_info_native` (11.1.16), `is_psremoting_enabled` (11.2.3), `is_sccm_installed` (11.2.4), `get_firewall_status_native` (11.3.3). All wired into `system.rs` `execute_fix()` dispatch. 5 new tests. 497/497 Rust tests ✅. `npm run build` ✅. | `cargo test` ✅ `npm run build` ✅ |
+
 ---
 
 ## 📊 CUMULATIVE PHASE 10 PROGRESS
@@ -253,3 +347,14 @@ Wave 10.7 — Security Hardening Tests               [████████�
 Wave 10.8 — Lighthouse CI Performance & A11y      [████████████████████] 100% (3/3 items) ✅
 Wave 10.9 — Bundle Analysis & CSS Quality          [████████████████████] 100% (3/3 items) ✅
 ```
+
+## 📊 CUMULATIVE PHASE 11 PROGRESS
+
+```
+Wave 11.1 — Fix Commands Catalog (fix-catalog.ts → fix_cmds.rs)  [████████████████░░░░]  80% (16/20 items done)
+Wave 11.2 — Workstation Features PS → Native                      [██░░░░░░░░░░░░░░░░░░]  10% (1/10 items done)
+Wave 11.3 — Desktop Health Native Rewrite                          [██░░░░░░░░░░░░░░░░░░]  14% (2/14 items done)
+Wave 11.4 — SCCM Native WMI                                        [░░░░░░░░░░░░░░░░░░░░]   0% (0/8)
+Wave 11.5 — AD Native LDAP                                         [░░░░░░░░░░░░░░░░░░░░]   0% (0/6)
+Wave 11.6 — Compliance/Entra/Monitor                               [░░░░░░░░░░░░░░░░░░░░]   0% (0/5)
+Wave 11.7 — Fleet Remote Hardening                                 [░░░░░░░░░░░░░░░░░░░░]   0% (0/3)

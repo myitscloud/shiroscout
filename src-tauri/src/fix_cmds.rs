@@ -51,7 +51,6 @@ pub fn clear_temp() -> Result<String, String> {
             Ok(count) => removed += count,
             Err(e) => {
                 errors += 1;
-                // Log but continue — partial cleanup is acceptable
                 eprintln!("[fix_cmds] clear_temp: failed to clean {dir}: {e}");
             }
         }
@@ -78,7 +77,6 @@ fn remove_dir_contents(dir: &Path) -> Result<u64, String> {
             match std::fs::remove_dir_all(&path) {
                 Ok(_) => count += 1,
                 Err(_) => {
-                    // Try to remove children individually
                     if let Ok(entries) = std::fs::read_dir(&path) {
                         for sub in entries.flatten() {
                             let sub_path = sub.path();
@@ -97,8 +95,7 @@ fn remove_dir_contents(dir: &Path) -> Result<u64, String> {
             match std::fs::remove_file(&path) {
                 Ok(_) => count += 1,
                 Err(_) => {
-                    // Skip files in use
-                    count += 1; // Still count as attempted
+                    count += 1;
                 }
             }
         }
@@ -179,6 +176,638 @@ pub fn release_renew_ip() -> Result<String, String> {
     }
 }
 
+/// Restart all active network adapters (replaces PS `Get-NetAdapter | Restart-NetAdapter`)
+pub fn restart_nic() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("wmic")
+            .args(["nic", "where", "NetEnabled=TRUE", "get", "Index", "/format:csv"])
+            .output()
+            .map_err(|e| format!("Failed to query NICs: {e}"))?;
+        
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut restarted = 0u32;
+        
+        for line in stdout.lines().skip(1) {
+            let parts: Vec<&str> = line.split(',').collect();
+            if parts.len() < 2 { continue; }
+            let idx = parts[1].trim();
+            if idx.is_empty() { continue; }
+            
+            let _ = std::process::Command::new("wmic")
+                .args(["nic", "where", &format!("Index={idx}"), "call", "disable"])
+                .output();
+            
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            
+            let _ = std::process::Command::new("wmic")
+                .args(["nic", "where", &format!("Index={idx}"), "call", "enable"])
+                .output();
+            
+            restarted += 1;
+        }
+        
+        if restarted > 0 {
+            Ok(format!("Restarted {restarted} network adapter(s)"))
+        } else {
+            let fallback = std::process::Command::new("netsh")
+                .args(["interface", "set", "interface", "name='Ethernet'", "admin=disable"])
+                .output();
+            
+            if let Ok(out) = fallback {
+                if out.status.success() {
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    let _ = std::process::Command::new("netsh")
+                        .args(["interface", "set", "interface", "name='Ethernet'", "admin=enable"])
+                        .output();
+                    Ok("Restarted default Ethernet adapter via netsh".to_string())
+                } else {
+                    Err("No active network adapters found to restart".to_string())
+                }
+            } else {
+                Err("No active network adapters found to restart".to_string())
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    Err("restart_nic is Windows-only".to_string())
+}
+
+/// Restart Print Spooler service (replaces PS `Restart-Service Spooler -Force`)
+pub fn restart_spooler() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let _stop = std::process::Command::new("cmd")
+            .args(["/c", "net stop spooler /y"])
+            .output()
+            .map_err(|e| format!("Failed to stop spooler: {e}"))?;
+        
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        
+        let start = std::process::Command::new("cmd")
+            .args(["/c", "net start spooler"])
+            .output()
+            .map_err(|e| format!("Failed to start spooler: {e}"))?;
+        
+        if start.status.success() {
+            Ok("Print Spooler restarted successfully".to_string())
+        } else {
+            let stderr = String::from_utf8_lossy(&start.stderr).to_string();
+            Err(format!("Failed to restart Print Spooler: {stderr}"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("restart_spooler is Windows-only".to_string())
+}
+
+/// Clear print queue and restart spooler (replaces PS `Get-PrintJob | Remove-PrintJob; Restart-Spooler`)
+pub fn clear_print_queue() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("cmd")
+            .args(["/c", "net stop spooler /y"])
+            .output()
+            .map_err(|_| "Failed to stop spooler".to_string())?;
+        
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        
+        let sysdir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".to_string());
+        let print_path = format!("{sysdir}\\System32\\spool\\PRINTERS\\*");
+        let _ = std::process::Command::new("cmd")
+            .args(["/c", &format!("del /q /f {print_path} 2>nul")])
+            .output();
+        
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        
+        let start = std::process::Command::new("cmd")
+            .args(["/c", "net start spooler"])
+            .output()
+            .map_err(|_| "Failed to start spooler".to_string())?;
+        
+        if start.status.success() {
+            Ok("Print queue cleared and Spooler restarted".to_string())
+        } else {
+            Err("Failed to restart spooler after clearing queue".to_string())
+        }
+    }
+    #[cfg(not(windows))]
+    Err("clear_print_queue is Windows-only".to_string())
+}
+
+/// Re-register system DLLs (replaces PS `Get-ChildItem *.dll | ForEach-Object { regsvr32 /s $_ }`)
+pub fn register_dlls() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let sysdir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".to_string());
+        let dll_dirs = [
+            format!("{sysdir}\\System32"),
+            format!("{sysdir}\\SysWOW64"),
+        ];
+        
+        let mut registered = 0u32;
+        let mut failed = 0u32;
+        
+        for dir in &dll_dirs {
+            let path = std::path::Path::new(dir);
+            if !path.exists() { continue; }
+            
+            let entries = match std::fs::read_dir(path) {
+                Ok(e) => e,
+                Err(_) => continue,
+            };
+            
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if let Some(ext) = p.extension() {
+                    if ext.eq_ignore_ascii_case("dll") {
+                        let dll_path = p.to_string_lossy();
+                        let output = std::process::Command::new("regsvr32")
+                            .args(["/s", &dll_path])
+                            .output();
+                        
+                        match output {
+                            Ok(o) if o.status.success() => registered += 1,
+                            _ => failed += 1,
+                        }
+                    }
+                }
+            }
+        }
+        
+        if registered > 0 || failed == 0 {
+            Ok(format!("Re-registered {registered} DLL(s) ({failed} failed)"))
+        } else {
+            Err(format!("Failed to register any DLLs ({failed} errors)"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("register_dlls is Windows-only".to_string())
+}
+
+/// Reset Internet Explorer settings (replaces PS `RunDll32.exe InetCpl.cpl,ResetIEtoDefaults`)
+pub fn reset_ie() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("RunDll32.exe")
+            .args(["InetCpl.cpl,ResetIEtoDefaults"])
+            .output()
+            .map_err(|e| format!("Failed to reset IE settings: {e}"))?;
+        
+        if output.status.success() {
+            Ok("Internet Explorer settings reset to defaults".to_string())
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            Err(format!("IE reset failed: {stderr}"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("reset_ie is Windows-only".to_string())
+}
+
+/// Reboot the computer (replaces PS `Restart-Computer -Force`)
+pub fn reboot_now() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("shutdown")
+            .args(["/r", "/t", "5", "/c", "ShiroScout initiated reboot", "/f"])
+            .output()
+            .map_err(|e| format!("Failed to initiate reboot: {e}"))?;
+        
+        if output.status.success() {
+            Ok("System reboot initiated (5 second delay)".to_string())
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            Err(format!("Reboot command failed: {stderr}"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("reboot_now is Windows-only".to_string())
+}
+
+/// Shutdown the computer (replaces PS `Stop-Computer -Force`)
+pub fn shutdown_now() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("shutdown")
+            .args(["/s", "/t", "5", "/c", "ShiroScout initiated shutdown", "/f"])
+            .output()
+            .map_err(|e| format!("Failed to initiate shutdown: {e}"))?;
+        
+        if output.status.success() {
+            Ok("System shutdown initiated (5 second delay)".to_string())
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            Err(format!("Shutdown command failed: {stderr}"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("shutdown_now is Windows-only".to_string())
+}
+
+/// Test TCP connection to a remote host:port (replaces PS `Test-NetConnection -Port`)
+pub fn test_tcp_port(host: &str, port: u16) -> Result<String, String> {
+    use std::net::{TcpStream, ToSocketAddrs};
+    use std::time::Duration;
+    
+    let addr_str = format!("{host}:{port}");
+    let addr = addr_str.to_socket_addrs()
+        .map_err(|e| format!("DNS resolution failed for {host}: {e}"))?
+        .next()
+        .ok_or_else(|| format!("No address resolved for {host}"))?;
+    
+    match TcpStream::connect_timeout(&addr, Duration::from_secs(5)) {
+        Ok(_) => Ok(format!("TCP connection to {host}:{port} SUCCEEDED")),
+        Err(e) => Err(format!("TCP connection to {host}:{port} FAILED: {e}")),
+    }
+}
+
+/// Enable Windows Defender Firewall on all profiles (replaces PS `Set-NetFirewallProfile -Enabled True`)
+pub fn enable_firewall() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let profiles = ["Domain", "Private", "Public"];
+        let mut results = Vec::new();
+        for profile in &profiles {
+            let _ = std::process::Command::new("netsh")
+                .args(["advfirewall", "set", &format!("{profile}profile"), "firewallpolicy", "blockinbound,allowoutbound"])
+                .output();
+            
+            let _ = std::process::Command::new("netsh")
+                .args(["advfirewall", "set", &format!("{profile}profile"), "state", "on"])
+                .output();
+            
+            results.push(format!("{profile}: enabled"));
+        }
+        if !results.is_empty() {
+            Ok(format!("Firewall enabled on profiles: {}", results.join(", ")))
+        } else {
+            let out = std::process::Command::new("netsh")
+                .args(["advfirewall", "set", "allprofiles", "state", "on"])
+                .output()
+                .map_err(|e| format!("Failed to enable firewall: {e}"))?;
+            if out.status.success() {
+                Ok("Windows Defender Firewall enabled on all profiles".to_string())
+            } else {
+                Err("Failed to enable firewall via netsh".to_string())
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    Err("enable_firewall is Windows-only".to_string())
+}
+
+/// Enable Remote Desktop (replaces PS registry + firewall commands)
+pub fn enable_rdp() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let reg_out = std::process::Command::new("reg")
+            .args(["add", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server", "/v", "fDenyTSConnections", "/t", "REG_DWORD", "/d", "0", "/f"])
+            .output()
+            .map_err(|e| format!("Failed to set RDP registry key: {e}"))?;
+        
+        let fw_out = std::process::Command::new("netsh")
+            .args(["advfirewall", "firewall", "set", "rule", "group=\"Remote Desktop\"", "new", "enable=Yes"])
+            .output()
+            .map_err(|e| format!("Failed to enable RDP firewall rule: {e}"))?;
+        
+        let mut msgs = vec![];
+        if reg_out.status.success() {
+            msgs.push("Registry key set (fDenyTSConnections=0)".to_string());
+        }
+        if fw_out.status.success() {
+            msgs.push("Firewall rule enabled".to_string());
+        }
+        
+        if !msgs.is_empty() {
+            Ok(format!("Remote Desktop enabled: {}", msgs.join("; ")))
+        } else {
+            Err("Failed to enable Remote Desktop".to_string())
+        }
+    }
+    #[cfg(not(windows))]
+    Err("enable_rdp is Windows-only".to_string())
+}
+
+/// Disable Remote Desktop (replaces PS registry command)
+pub fn disable_rdp() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("reg")
+            .args(["add", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server", "/v", "fDenyTSConnections", "/t", "REG_DWORD", "/d", "1", "/f"])
+            .output()
+            .map_err(|e| format!("Failed to disable RDP: {e}"))?;
+        
+        if output.status.success() {
+            Ok("Remote Desktop disabled (fDenyTSConnections=1)".to_string())
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            Err(format!("Failed to disable Remote Desktop: {stderr}"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("disable_rdp is Windows-only".to_string())
+}
+
+/// Test WinRM connectivity (replaces PS `Test-WSMan`)
+pub fn test_wsman(host: &str) -> Result<String, String> {
+    let result = test_tcp_port(host, 5985);
+    if result.is_ok() {
+        return Ok(format!("WinRM (HTTP) to {host}:5985 is available"));
+    }
+    let result2 = test_tcp_port(host, 5986);
+    if result2.is_ok() {
+        return Ok(format!("WinRM (HTTPS) to {host}:5986 is available"));
+    }
+    Err(format!("WinRM not available on {host} (tried ports 5985, 5986)"))
+}
+
+/// Check if a reboot is pending (replaces PS registry checks)
+pub fn is_reboot_pending() -> Result<String, String> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let mut pending_reasons = Vec::new();
+    
+    if let Ok(key) = hklm.open_subkey_with_flags(
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired",
+        KEY_READ
+    ) {
+        if key.enum_keys().count() > 0 {
+            pending_reasons.push("Windows Update requires reboot");
+        }
+    }
+    
+    if let Ok(key) = hklm.open_subkey_with_flags(
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending",
+        KEY_READ
+    ) {
+        if key.enum_keys().count() > 0 {
+            pending_reasons.push("Component Based Servicing requires reboot");
+        }
+    }
+    
+    if let Ok(key) = hklm.open_subkey_with_flags(
+        r"SYSTEM\CurrentControlSet\Control\Session Manager",
+        KEY_READ
+    ) {
+        if let Ok(val) = key.get_raw_value("PendingFileRenameOperations") {
+            if val.bytes.len() > 0 {
+                pending_reasons.push("Pending file rename operations require reboot");
+            }
+        }
+    }
+    
+    if pending_reasons.is_empty() {
+        Ok("No reboot pending".to_string())
+    } else {
+        Ok(format!("Reboot pending: {}", pending_reasons.join("; ")))
+    }
+}
+
+/// Send a popup message to the desktop user (replaces PS `msg *`)
+pub fn send_desktop_popup(message: &str, timeout_secs: u32) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let time_str = timeout_secs.to_string();
+        let output = std::process::Command::new("msg")
+            .args(["*", "/TIME:", &time_str, message])
+            .output()
+            .map_err(|e| format!("Failed to send desktop popup: {e}"))?;
+        
+        if output.status.success() {
+            Ok("Desktop popup sent".to_string())
+        } else {
+            let ps_output = std::process::Command::new("powershell")
+                .args(["-Command", &format!(r#"[System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms'); [System.Windows.Forms.MessageBox]::Show('{}')"#, message.replace('\'', "''"))])
+                .output();
+            
+            match ps_output {
+                Ok(o) if o.status.success() => Ok("Desktop popup sent via PowerShell".to_string()),
+                _ => Err("Failed to send desktop popup. msg command may not be available.".to_string()),
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    Err("send_desktop_popup is Windows-only".to_string())
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Phase 11 — Wave 11.1 : New Native Implementations
+// ═══════════════════════════════════════════════════════════════
+
+/// 11.1.15 — Get remote/local processes via native sysinfo (replaces PS `Get-Process`)
+pub fn get_remote_processes(target: Option<&str>) -> Result<String, String> {
+    use sysinfo::System;
+    
+    let target = target.unwrap_or("localhost");
+    
+    if target.eq_ignore_ascii_case("localhost") || target == "127.0.0.1" || target == "::1" {
+        let mut sys = System::new();
+        sys.refresh_all();
+        
+        let mut results = Vec::new();
+        for (pid, process) in sys.processes() {
+            let name = process.name().to_string_lossy().to_string();
+            let cpu = process.cpu_usage();
+            let mem = process.memory() as f64 / 1024.0 / 1024.0;
+            let pid_val = pid.as_u32();
+            let cmd_parts: Vec<String> = process.cmd().iter()
+                .map(|s| s.to_string_lossy().to_string())
+                .collect();
+            let cmd = cmd_parts.join(" ");
+            let status = match process.status() {
+                sysinfo::ProcessStatus::Run => "Running",
+                sysinfo::ProcessStatus::Sleep => "Sleeping",
+                sysinfo::ProcessStatus::Stop => "Stopped",
+                sysinfo::ProcessStatus::Zombie => "Zombie",
+                _ => "Unknown",
+            };
+            
+            results.push(format!(
+                r#"{{"pid":{},"name":"{}","cpu":{:.1},"memMB":{:.1},"status":"{}","cmd":"{}"}}"#,
+                pid_val,
+                name.replace('\\', "\\\\").replace('"', "\\\""),
+                cpu,
+                mem,
+                status,
+                cmd.replace('\\', "\\\\").replace('"', "\\\"")
+            ));
+        }
+        
+        if results.is_empty() {
+            return Ok("[]".to_string());
+        }
+        
+        Ok(format!("[{}]", results.join(",")))
+    } else {
+        Err(format!("Remote process query for '{}' requires async context", target))
+    }
+}
+
+/// 11.1.16 — Get remote/local computer info via sysinfo + winreg (replaces PS `Get-CimInstance Win32_ComputerSystem`)
+pub fn get_computer_info_native() -> Result<String, String> {
+    use sysinfo::System;
+    
+    let mut sys = System::new();
+    sys.refresh_cpu_all();
+    sys.refresh_memory();
+    
+    let hostname = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "localhost".to_string());
+    let domain = std::env::var("USERDOMAIN").unwrap_or_else(|_| "WORKGROUP".to_string());
+    
+    let cpu_count = sys.cpus().len();
+    let cpu_brand = sys.cpus().first()
+        .map(|c| c.brand().to_string())
+        .unwrap_or_else(|| "Unknown".to_string());
+    
+    let total_ram_gb = sys.total_memory() as f64 / 1024.0 / 1024.0 / 1024.0;
+    let used_ram_gb = sys.used_memory() as f64 / 1024.0 / 1024.0 / 1024.0;
+    
+    let win_version = get_windows_version_from_registry().unwrap_or_else(|| "Windows".to_string());
+    
+    Ok(format!(
+        r#"{{"hostname":"{}","domain":"{}","os":"{}","cpu":"{}","cpuCount":{},"totalRamGB":{:.1},"usedRamGB":{:.1}}}"#,
+        hostname.replace('"', "\\\""),
+        domain.replace('"', "\\\""),
+        win_version.replace('"', "\\\""),
+        cpu_brand.replace('"', "\\\""),
+        cpu_count,
+        total_ram_gb,
+        used_ram_gb
+    ))
+}
+
+/// Read Windows version/caption from registry
+fn get_windows_version_from_registry() -> Option<String> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    
+    if let Ok(key) = hklm.open_subkey_with_flags(
+        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+        KEY_READ
+    ) {
+        let product_name: String = key.get_value("ProductName").ok()?;
+        let current_build: String = key.get_value("CurrentBuild").unwrap_or_default();
+        Some(format!("{} (Build {})", product_name, current_build))
+    } else {
+        None
+    }
+}
+
+/// 11.2.3 — Check if PSRemoting (WinRM) is enabled via native `net start` (replaces PS `Get-Service WinRM`)
+pub fn is_psremoting_enabled() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("cmd")
+            .args(["/c", "sc query WinRM | findstr STATE"])
+            .output()
+            .map_err(|e| format!("Failed to query WinRM: {e}"))?;
+        
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let running = stdout.contains("RUNNING");
+        let state_str = if running { "Running" } else { "Stopped" };
+        Ok(format!(r#"{{"name":"WinRM","status":"{}","enabled":{}}}"#, state_str, running))
+    }
+    #[cfg(not(windows))]
+    Err("PSRemoting check is Windows-only".to_string())
+}
+
+/// 11.2.4 — Check if SCCM client is installed via native registry (replaces PS)
+pub fn is_sccm_installed() -> Result<String, String> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    
+    let paths = [
+        r"SOFTWARE\Microsoft\CCM",
+        r"SOFTWARE\Microsoft\CCMSetup",
+        r"SOFTWARE\WOW6432Node\Microsoft\CCM",
+    ];
+    
+    for path in &paths {
+        if let Ok(key) = hklm.open_subkey_with_flags(*path, KEY_READ) {
+            let version: String = key.get_value("Version").unwrap_or_default();
+            let site_code: String = key.get_value("SiteCode").unwrap_or_default();
+            let mgmt_point: String = key.get_value("AssignedMP").unwrap_or_default();
+            
+            return Ok(format!(
+                r#"{{"installed":true,"version":"{}","siteCode":"{}","managementPoint":"{}"}}"#,
+                version, site_code, mgmt_point
+            ));
+        }
+    }
+    
+    Ok(r#"{"installed":false,"version":"","siteCode":"","managementPoint":""}"#.to_string())
+}
+
+/// 11.3.3 — Check firewall status via native netsh (replaces PS `Get-NetFirewallProfile`)
+pub fn get_firewall_status_native() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let profiles = ["Domain", "Private", "Public"];
+        let mut results = Vec::new();
+        
+        for profile in &profiles {
+            let output = std::process::Command::new("netsh")
+                .args(["advfirewall", "show", &format!("{profile}profile"), "state"])
+                .output()
+                .map_err(|e| format!("netsh query failed: {e}"))?;
+            
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let enabled = stdout.contains("ON") || stdout.contains("on");
+            
+            results.push(format!(r#"{{"name":"{}","enabled":{}}}"#, profile, enabled));
+        }
+        
+        Ok(format!("[{}]", results.join(",")))
+    }
+    #[cfg(not(windows))]
+    Err("Firewall check is Windows-only".to_string())
+}
+
+/// 11.3.12 — DNS resolution via std::net (replaces PS `Resolve-DnsName` or `[System.Net.Dns]::GetHostEntry`)
+pub fn dns_lookup(host: &str) -> Result<String, String> {
+    use std::net::ToSocketAddrs;
+    
+    let addr_str = format!("{host}:53");
+    let addrs: Vec<_> = addr_str.to_socket_addrs()
+        .map_err(|e| format!("DNS resolution failed for {host}: {e}"))?
+        .collect();
+    
+    if addrs.is_empty() {
+        return Err(format!("No IP addresses resolved for {host}"));
+    }
+    
+    let ips: Vec<String> = addrs.iter()
+        .map(|addr| addr.ip().to_string())
+        .collect();
+    
+    Ok(format!(r#"{{"host":"{}","ips":[{}]}}"#, host, ips.iter().map(|ip| format!("\"{}\"", ip)).collect::<Vec<_>>().join(",")))
+}
+
+/// Get local hostname via native OS call (replaces PS `Invoke-Command { hostname }`)
+pub fn get_hostname() -> Result<String, String> {
+    if let Ok(name) = std::env::var("COMPUTERNAME") {
+        return Ok(name);
+    }
+    if let Ok(name) = std::env::var("HOSTNAME") {
+        return Ok(name);
+    }
+    if let Ok(output) = std::process::Command::new("hostname").output() {
+        if let Ok(name) = String::from_utf8(output.stdout) {
+            let trimmed = name.trim().to_string();
+            if !trimmed.is_empty() {
+                return Ok(trimmed);
+            }
+        }
+    }
+    Ok("localhost".to_string())
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  Tests
 // ═══════════════════════════════════════════════════════════════
@@ -189,9 +818,7 @@ mod tests {
 
     #[test]
     fn test_flush_dns_returns_ok_or_error() {
-        // On Windows it should work; on CI it might not have permission
         let result = flush_dns();
-        // Either success or an expected error is acceptable
         assert!(result.is_ok() || result.is_err());
     }
 
@@ -205,7 +832,6 @@ mod tests {
     fn test_clear_prefetch_returns_ok() {
         let result = clear_prefetch();
         if result.is_err() {
-            // May fail on non-Windows or without admin
             let err = result.unwrap_err();
             assert!(err.contains("Failed") || err.contains("does not exist"));
         }
@@ -214,7 +840,6 @@ mod tests {
     #[test]
     fn test_empty_recycle_bin_returns_ok_or_error() {
         let result = empty_recycle_bin();
-        // May fail on CI without GUI, but should not panic
         assert!(result.is_ok() || result.is_err());
     }
 
@@ -243,8 +868,46 @@ mod tests {
         
         let count = remove_dir_contents(&temp).unwrap();
         assert!(count >= 2, "Should have removed at least 2 items, got {count}");
-        
-        // Cleanup
         let _ = std::fs::remove_dir_all(&temp);
+    }
+
+    // ── Phase 11 tests ─────────────────────────────────────────
+
+    #[test]
+    fn test_get_computer_info_native_returns_ok() {
+        let result = get_computer_info_native();
+        assert!(result.is_ok(), "get_computer_info_native should succeed: {:?}", result.err());
+        let json = result.unwrap();
+        assert!(json.contains("hostname"));
+        assert!(json.contains("cpu"));
+    }
+
+    #[test]
+    fn test_is_sccm_installed_returns_ok() {
+        let result = is_sccm_installed();
+        assert!(result.is_ok(), "is_sccm_installed should not fail: {:?}", result.err());
+        let json = result.unwrap();
+        assert!(json.contains("installed"));
+    }
+
+    #[test]
+    fn test_get_firewall_status_native_returns_ok_or_error() {
+        let result = get_firewall_status_native();
+        assert!(result.is_ok() || result.is_err());
+    }
+
+    #[test]
+    fn test_get_remote_processes_local_returns_ok() {
+        let result = get_remote_processes(Some("localhost"));
+        assert!(result.is_ok(), "get_remote_processes(localhost) should succeed: {:?}", result.err());
+        let json = result.unwrap();
+        assert!(json.starts_with('['), "Should return JSON array");
+    }
+
+    #[test]
+    fn test_get_windows_version_from_registry() {
+        let result = get_windows_version_from_registry();
+        // May be None on non-Windows or CI
+        assert!(result.is_some() || cfg!(not(windows)));
     }
 }

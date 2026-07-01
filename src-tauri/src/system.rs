@@ -1272,6 +1272,34 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
         "clear_prefetch" => Some(crate::fix_cmds::clear_prefetch()),
         "flush_arp" => Some(crate::fix_cmds::flush_arp()),
         "release_renew_ip" => Some(crate::fix_cmds::release_renew_ip()),
+        // ── Wave 11.1 new native implementations ─────────────────
+        "restart_nic" => Some(crate::fix_cmds::restart_nic()),
+        "restart_spooler" => Some(crate::fix_cmds::restart_spooler()),
+        "clear_print_queue" => Some(crate::fix_cmds::clear_print_queue()),
+        "register_dlls" => Some(crate::fix_cmds::register_dlls()),
+        "reset_ie" => Some(crate::fix_cmds::reset_ie()),
+        "reboot" | "reboot_now" => Some(crate::fix_cmds::reboot_now()),
+        "shutdown" | "shutdown_now" => Some(crate::fix_cmds::shutdown_now()),
+        // ── TCP port test and hostname (parameterized) ───────────
+        "test_tcp_port" => {
+            // Uses default host google.com port 80 for quick diagnostic
+            Some(crate::fix_cmds::test_tcp_port("google.com", 80))
+        },
+        "get_hostname" => Some(crate::fix_cmds::get_hostname()),
+        // ── Wave 11.1 remaining native implementations ───────────
+        "enable_firewall" => Some(crate::fix_cmds::enable_firewall()),
+        "enable_rdp" => Some(crate::fix_cmds::enable_rdp()),
+        "disable_rdp" => Some(crate::fix_cmds::disable_rdp()),
+        "test_wsman" => Some(crate::fix_cmds::test_wsman("localhost")),
+        "is_reboot_pending" | "pending_restart" => Some(crate::fix_cmds::is_reboot_pending()),
+        "send_desktop_popup" => Some(crate::fix_cmds::send_desktop_popup("ShiroScout notification", 30)),
+        // ── Phase 11 — Wave 11.1 New Native Commands ─────────────
+        "get_remote_processes" => Some(crate::fix_cmds::get_remote_processes(None)),
+        "get_computer_info" => Some(crate::fix_cmds::get_computer_info_native()),
+        "is_psremoting_enabled" => Some(crate::fix_cmds::is_psremoting_enabled()),
+        "is_sccm_installed" => Some(crate::fix_cmds::is_sccm_installed()),
+        "get_firewall_status" => Some(crate::fix_cmds::get_firewall_status_native()),
+        "dns_lookup" | "resolve_dns" => Some(crate::fix_cmds::dns_lookup("localhost")),
         // ── Health snapshot fixes (keep PS for now) ────────────
         _ => None,
     };
