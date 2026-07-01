@@ -20,6 +20,7 @@ mod commands;
 mod simulation_runner;
 mod system;
 mod sccm;
+mod sccm_native;
 mod audit;
 mod rate_limiter;
 mod cmd_catalog;
@@ -125,7 +126,6 @@ pub(crate) struct AppState {
 }
 
 
-// Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â
 //  POWERSHELL COMMANDS
 // Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â
 
@@ -3177,6 +3177,48 @@ fn noise_filter_version() -> Result<serde_json::Value, String> {
         "schema": "1.0",
         "pipeline": "normalize -> signature -> baseline diff -> fold -> score -> token budget"
     }))
+}
+
+// â”€â”€ SCCM Native WMI Tauri Commands (Wave 11.4 â€” Phase 11) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+#[tauri::command]
+fn sccm_native_get_collections() -> Result<Vec<sccm_native::SccmCollection>, String> {
+    sccm_native::get_collections()
+}
+
+#[tauri::command]
+fn sccm_native_get_deployments() -> Result<Vec<sccm_native::SccmDeployment>, String> {
+    sccm_native::get_deployments()
+}
+
+#[tauri::command]
+fn sccm_native_get_updates() -> Result<Vec<sccm_native::SccmUpdateNative>, String> {
+    sccm_native::get_updates_native()
+}
+
+#[tauri::command]
+fn sccm_native_get_compliance() -> Result<Vec<sccm_native::SccmComplianceResult>, String> {
+    sccm_native::get_compliance()
+}
+
+#[tauri::command]
+fn sccm_native_trigger_action(action_name: String) -> Result<sccm_native::SccmTriggerResult, String> {
+    sccm_native::trigger_sccm_action(&action_name)
+}
+
+#[tauri::command]
+fn sccm_native_get_software_inventory() -> Result<Vec<sccm_native::SccmSoftwareInventory>, String> {
+    sccm_native::get_software_inventory()
+}
+
+#[tauri::command]
+fn sccm_native_get_hardware_inventory() -> Result<Vec<sccm_native::SccmHardwareInventory>, String> {
+    sccm_native::get_hardware_inventory()
+}
+
+#[tauri::command]
+fn sccm_native_get_status_messages(limit: Option<u32>) -> Result<Vec<sccm_native::SccmStatusMessage>, String> {
+    sccm_native::get_status_messages(limit.unwrap_or(50))
 }
 
 // â”€â”€ Playbook Engine Tauri Commands â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
