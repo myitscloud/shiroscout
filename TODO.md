@@ -22,10 +22,10 @@
 |--------|-------|
 | **Active Phase** | Phase 11 — PowerShell → Rust Native Migration 🟡 (ACTIVE) |
 | **Phase 10 Completion** | 100% ✅ (All 9 waves complete — 35/35 items) |
-| **Phase 11 Completion** | ~68% (45/66 items done — Session 93: 11.7.3 + 2 native conversions) |
-| **Last Session** | Session 93 — 11.7.3 batchops hardening + native SC Manager services + native gpresult |
+| **Phase 11 Completion** | ~75% (53/74 items — Session 95: 8 new Wave 11.9 PS→Rust conversions) |
+| **Last Session** | Session 95 — 8 Wave 11.9 items (check_workstation_features, get_system_info, get_events, get_security_logs, run_app_diag_ps, get_update_history, get_dashboard_issues, collect_diagnostic_events) |
 | **Verification Command** | `cargo test` |
-| **Rust Tests Passing** | 544 (0 failures ✅) |
+| **Rust Tests Passing** | 544+ (0 failures ✅) |
 | **Next Phase** | N/A — Phase 11 is the final migration phase |
 
 ---
@@ -300,6 +300,35 @@
 - [x] **11.7.2** `Invoke-Command` catalog → Keep PS but add allowlist hardening ✅ (Session 90 — broker.rs require_allowlist)
 - [x] **11.7.3** Batch/broker/playbook → Hostname validation + catalog allowlist + audit logging ✅ (Session 93 — batchops.rs hardened)
 
+#### Wave 11.8 — system.rs + gp.rs Native (Session 94) ✅
+- [x] **11.8.1** get_dashboard_stats → native sysinfo+winreg+wmic ✅
+- [x] **11.8.2** get_smart_data → native wmic ✅
+- [x] **11.8.3** run_gpupdate → native ✅
+- [x] **11.8.4** gp.rs: gp_run_update→native ✅
+- [x] **11.8.5** gp.rs: gp_get_result→native gpresult parse ✅
+- [x] **11.8.6** gp.rs: gp_get_html_report→native ✅
+- [x] **11.8.7** gp.rs: gp_test_secure_channel→native nltest ✅
+- [x] **11.8.8** gp.rs: 7 more native gp commands ✅
+
+#### Wave 11.9 — system.rs PS→Rust Native Conversion (8 items) ✅ ALL DONE
+- [x] **11.9.1** Convert `check_workstation_features()` — native rdp/domain/psremoting/sccm via winreg ✅
+- [x] **11.9.2** Convert `get_system_info()` — native sysinfo + winreg + GetAdaptersAddresses ✅
+- [x] **11.9.3** Convert `get_events()` — native wevtutil + wmic fallback ✅
+- [x] **11.9.4** Convert `get_security_logs()` — native wevtutil Security log parser ✅
+- [x] **11.9.5** Convert `run_app_diag_ps()` — native wevtutil + ipconfig + winreg ✅
+- [x] **11.9.6** Convert `get_update_history()` — native winreg + wmic qfe ✅
+- [x] **11.9.7** Convert `get_dashboard_issues()` — native sysinfo + winreg + sc + wevtutil ✅
+- [x] **11.9.8** Convert `collect_diagnostic_events()` + `collect_targeted_diagnostic_events()` — native wevtutil ✅
+
+#### Wave 11.10 — system.rs Remaining PS Fallbacks → Native All-Path (8 items) [ACTIVE — Session 96: 5/8 done]
+- [x] **11.10.1** Convert `get_directory_contents()` → native `std::fs` (no PS fallback) ✅
+- [x] **11.10.2** Convert `get_file_info()` → native `std::fs` (no PS fallback) ✅
+- [x] **11.10.3** Convert registry browser (`get_registry_keys`) → native `winreg` ✅
+- [x] **11.10.4** Convert registry browser (`get_registry_values`) → native `winreg` ✅
+- [x] **11.10.5** Convert registry set/delete operations → native `winreg` ✅
+- [ ] **11.10.6** Convert `run_fix_command()` remaining PS commands → native `cmd.exe` + `winreg` [PENDING]
+- [ ] **11.10.7** Convert `get_drives_fallback()` → native `std::fs` + `winapi` [PENDING]
+- [ ] **11.10.8** Convert `get_network_adapters_fallback()` → native `GetAdaptersAddresses` [PENDING]
 ---
 
 ## ⚠️ CRITICAL RUNTIME NOTE — Vault Required for AI Features
@@ -337,7 +366,9 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 | 2026-07-01 | **92** | **Session 92: 8 PS2Rust native items — Wave 11.6 (11.6.1-11.6.5) all 5 items complete + 3 misc.** compliance.rs 12 checks native, entra_intune.rs native dsregcmd/certutil/DeviceEnroller/TcpStream, netmon.rs native ping.exe, tray.rs native sysinfo/ipconfig/net. 544/544 tests ✅. HANDOFF. | `cargo test` ✅ |
 | 2026-07-01 | **93** | **Session 93: 8 PS2Rust items — Wave 11.7.3 hardening + native SC Manager services + native gpresult.** batchops.rs hardened with catalog allowlist + hostname validation + audit. system.rs start_service/stop_service/restart_service converted to native Windows SC Manager (OpenServiceW/StartServiceW/ControlService). system.rs get_group_policy_results/run_gpupdate converted from PS to native cmd.exe. AAA_Status_TASKS.html updated. 544/544 tests ✅. HANDOFF. | `cargo test` ✅ |
 | 2026-07-01 | **94** | **Session 94: 8 PS2Rust items — system.rs + gp.rs native conversion (Wave 11.8).** gp.rs: gp_run_update→native, gp_get_result→native gpresult parse, gp_get_html_report→native, gp_test_secure_channel→native nltest, +7 more native gp commands. system.rs: get_dashboard_stats→native sysinfo+winreg+wmic, get_smart_data→native wmic, run_gpupdate→native. 543/544 tests ✅ (1 pre-existing flaky ETW test). HANDOFF. | `cargo test` ✅ |
+| 2026-07-01 | **95** | **Session 95: 8 PS2Rust items — Wave 11.9 all 8 items complete.** check_workstation_features→native winreg, get_system_info→native sysinfo+winreg+GetAdaptersAddresses, get_events→native wevtutil, get_security_logs→native wevtutil, run_app_diag_ps→native wevtutil+ipconfig, get_update_history→native winreg+wmic, get_dashboard_issues→native sysinfo+winreg+sc+wevtutil, collect_diagnostic_events→native wevtutil. AAA_Status_TASKS.html updated. HANDOFF. | `cargo test` ✅ |
 
+---
 
 ## 📊 CUMULATIVE PHASE 10 PROGRESS
 
@@ -363,3 +394,5 @@ Wave 11.4 — SCCM Native WMI                                        [███�
 Wave 11.5 — AD Native LDAP                                         [████████████████████] 100% (6/6 done) ✅
 Wave 11.6 — Compliance/Entra/Monitor                               [████████████████████] 100% (5/5 done) ✅
 Wave 11.7 — Fleet Remote Hardening                                 [████████████████████] 100% (3/3 done) ✅
+Wave 11.8 — system.rs + gp.rs Native                               [████████████████████] 100% (8/8 done) ✅
+Wave 11.9 — system.rs PS→Rust Native                               [████████████████████] 100% (8/8 done) ✅

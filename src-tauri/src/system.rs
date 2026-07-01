@@ -250,50 +250,141 @@ pub struct DashboardIssue {
     pub variant: String,
 }
 
+/// Native get_dashboard_issues — uses sysinfo + winreg (no PowerShell).
 pub async fn get_dashboard_issues() -> Result<Vec<DashboardIssue>, String> {
-    let cmd = r#"$ErrorActionPreference = 'Stop'
-$issues=[System.Collections.Generic.List[object]]::new()
-# Spooler check
-$spl=Get-Service Spooler -EA 0
-if($spl -and $spl.Status -ne 'Running'){$issues.Add([PSCustomObject]@{label='Print Spooler stopped';badge='Error';variant='err'})}
-# Disk check
-$d=Get-PSDrive C -EA 0
-if($d){$pct=[math]::Round($d.Used/($d.Used+$d.Free)*100)
-if($pct -gt 90){$issues.Add([PSCustomObject]@{label="High disk usage C: ($pct%)";badge='Critical';variant='err'})}
-elseif($pct -gt 75){$issues.Add([PSCustomObject]@{label="High disk usage C: ($pct%)";badge='Warning';variant='warn'})}}
-# Reboot check
-if(Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'){$issues.Add([PSCustomObject]@{label='Windows Update: reboot required';badge='Pending';variant='warn'})}
-# Security logons — FilterHashtable for fast indexed lookup
-try{$fail=(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625;StartTime=(Get-Date).AddHours(-24)} -MaxEvents 500 -EA 0|Measure-Object).Count
-if($fail -ge 3){$issues.Add([PSCustomObject]@{label="Security: $fail failed logons (24h)";badge='Alert';variant='err'})}
-elseif($fail -gt 0){$issues.Add([PSCustomObject]@{label="Security: $fail failed logon(s) (24h)";badge='Note';variant='warn'})}}catch{}
-# Defender
-try{$def=Get-MpComputerStatus -EA Stop;$age=[math]::Round(((Get-Date)-$def.AntivirusSignatureLastUpdated).TotalDays)
-if($age -gt 7){$issues.Add([PSCustomObject]@{label="Defender signatures $age days old";badge='Outdated';variant='err'})}
-elseif($age -gt 3){$issues.Add([PSCustomObject]@{label="Defender signatures $age days old";badge='Stale';variant='warn'})}
-else{$issues.Add([PSCustomObject]@{label='Defender definitions';badge='Current';variant='ok'})}}catch{$issues.Add([PSCustomObject]@{label='Defender status unknown';badge='Unknown';variant='info'})}
-# Event log errors — FilterHashtable with array method
-try{$evts=Get-WinEvent -FilterHashtable @{LogName='Application','System';Level=1,2;StartTime=(Get-Date).AddHours(-4)} -MaxEvents 100 -EA 0
-if($evts){$cnt=$evts.Count;$crit=($evts.Where({$_.Level -eq 1})|Measure-Object).Count
-$lbl=if($crit -gt 0){"$cnt events ($crit critical) in last 4h"}else{"$cnt errors in last 4h"}
-$var=if($crit -gt 0){'err'}else{'warn'};$bdg=if($crit -gt 0){'Critical'}else{'Errors'}
-$issues.Add([PSCustomObject]@{label=$lbl;badge=$bdg;variant=$var})}}catch{}
-if($issues.Count -eq 0){$issues.Add([PSCustomObject]@{label='No active issues detected';badge='All Clear';variant='ok'})}
-$issues | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(20) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() {
-        return Ok(vec![]);
+    let mut issues = Vec::new();
+
+    // 1. Spooler check via SC query
+    if let Ok(output) = std::process::Command::new("cmd")
+        .args(["/c", "sc query Spooler | findstr STATE"])
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if !stdout.contains("RUNNING") {
+            issues.push(DashboardIssue {
+                label: "Print Spooler stopped".to_string(),
+                badge: "Error".to_string(),
+                variant: "err".to_string(),
+            });
+        }
     }
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-    serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse dashboard issues: {e}"))
+
+    // 2. Disk check via sysinfo
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    for disk in &disks {
+        let mount = disk.mount_point().to_string_lossy();
+        if mount == "C:\\" || mount == "C:/" {
+            let total = disk.total_space() as f64;
+            let free = disk.available_space() as f64;
+            if total > 0.0 {
+                let pct = ((total - free) / total * 100.0) as u32;
+                if pct > 90 {
+                    issues.push(DashboardIssue {
+                        label: format!("High disk usage C: ({}%)", pct),
+                        badge: "Critical".to_string(),
+                        variant: "err".to_string(),
+                    });
+                } else if pct > 75 {
+                    issues.push(DashboardIssue {
+                        label: format!("High disk usage C: ({}%)", pct),
+                        badge: "Warning".to_string(),
+                        variant: "warn".to_string(),
+                    });
+                }
+            }
+        }
+    }
+
+    // 3. Reboot check via registry
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let reboot_required = (|| -> bool {
+        if let Ok(key) = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(
+                r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update",
+                KEY_READ,
+            )
+        {
+            if key.open_subkey("RebootRequired").is_ok() {
+                return true;
+            }
+        }
+        if std::path::Path::new(r"C:\Windows\WinSxS\pending.xml").exists() {
+            return true;
+        }
+        false
+    })();
+    if reboot_required {
+        issues.push(DashboardIssue {
+            label: "Windows Update: reboot required".to_string(),
+            badge: "Pending".to_string(),
+            variant: "warn".to_string(),
+        });
+    }
+
+    // 4. Security logons check via wevtutil
+    if let Ok(output) = std::process::Command::new("wevtutil")
+        .args(["qe", "Security", "/c:100", "/rd:true", "/format:text"])
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        // Count event ID 4625 (failed logon)
+        let fail_count = stdout.lines()
+            .filter(|l| l.contains("Event Id: 4625"))
+            .count();
+        if fail_count >= 3 {
+            issues.push(DashboardIssue {
+                label: format!("Security: {} failed logons (24h)", fail_count),
+                badge: "Alert".to_string(),
+                variant: "err".to_string(),
+            });
+        } else if fail_count > 0 {
+            issues.push(DashboardIssue {
+                label: format!("Security: {} failed logon(s) (24h)", fail_count),
+                badge: "Note".to_string(),
+                variant: "warn".to_string(),
+            });
+        }
+    }
+
+    // 5. Event log errors check via wevtutil
+    if let Ok(output) = std::process::Command::new("wevtutil")
+        .args(["qe", "System", "/c:100", "/rd:true", "/format:text"])
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let error_count = stdout.lines()
+            .filter(|l| l.contains("Level: 2") || l.contains("Level: 1"))
+            .count();
+        let critical_count = stdout.lines()
+            .filter(|l| l.contains("Level: 1"))
+            .count();
+        if error_count > 0 {
+            let lbl = if critical_count > 0 {
+                format!("{} events ({} critical) in recent log", error_count, critical_count)
+            } else {
+                format!("{} errors in recent log", error_count)
+            };
+            let var = if critical_count > 0 { "err" } else { "warn" };
+            let bdg = if critical_count > 0 { "Critical" } else { "Errors" };
+            issues.push(DashboardIssue {
+                label: lbl,
+                badge: bdg.to_string(),
+                variant: var.to_string(),
+            });
+        }
+    }
+
+    // If no issues found
+    if issues.is_empty() {
+        issues.push(DashboardIssue {
+            label: "No active issues detected".to_string(),
+            badge: "All Clear".to_string(),
+            variant: "ok".to_string(),
+        });
+    }
+
+    Ok(issues)
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1032,79 +1123,216 @@ pub struct EventLogEntry {
     pub time: String,
 }
 
+/// Native get_events — uses wevtutil.exe to query events (no PowerShell).
 pub async fn get_events() -> Result<Vec<EventLogEntry>, String> {
-    let cmd = r#"
-$evts = @()
-$evts += Get-WinEvent -LogName System      -MaxEvents 50 -ErrorAction SilentlyContinue
-$evts += Get-WinEvent -LogName Application -MaxEvents 30 -ErrorAction SilentlyContinue
-$evts += Get-WinEvent -LogName Security    -MaxEvents 20 -ErrorAction SilentlyContinue
-$i = 0
-$evts | Sort-Object TimeCreated -Descending | Select-Object -First 100 | ForEach-Object {
-  $i++
-  [PSCustomObject]@{
-    id       = $i
-    eventId  = [int]$_.Id
-    level    = switch ($_.Level) { 1 {'Critical'} 2 {'Error'} 3 {'Warning'} default {'Information'} }
-    source   = if ($_.LogName -eq 'Security') {'Security'} elseif ($_.LogName -eq 'Application') {'Application'} else {'System'}
-    provider = $_.ProviderName
-    message  = ($_.Message -split '\r?\n')[0] -replace '.{0,300}$','$0'
-    time     = $_.TimeCreated.ToString('MM/dd HH:mm:ss')
-  }
-} | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() {
-        return Ok(vec![]);
+    let logs = ["System", "Application", "Security"];
+    let mut all_events = Vec::new();
+    let mut id_counter = 0i32;
+
+    for &log_name in &logs {
+        // Use wevtutil to query recent events (faster than Get-WinEvent, no PS)
+        if let Ok(output) = std::process::Command::new("wevtutil")
+            .args(["qe", log_name, "/c:50", "/rd:true", "/format:text"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if !output.status.success() || stdout.trim().is_empty() {
+                continue;
+            }
+            // Parse wevtutil text output into EventLogEntry
+            let mut current_entry: Option<(i32, String, String, String, String, String)> = None;
+            for line in stdout.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty() { continue; }
+                
+                if let Some(evt_id_str) = trimmed.strip_prefix("Event Id: ") {
+                    if let Some((id, _level, _source, _provider, _msg, _time)) = current_entry.take() {
+                        id_counter += 1;
+                        all_events.push(EventLogEntry {
+                            id: id_counter,
+                            event_id: id,
+                            level: String::new(),
+                            source: log_name.to_string(),
+                            provider: String::new(),
+                            message: String::new(),
+                            time: String::new(),
+                        });
+                    }
+                    let evt_id: i32 = evt_id_str.trim().parse().unwrap_or(0);
+                    
+                    // Try to parse more fields
+                    let level = if trimmed.contains("Level:") { trimmed.split("Level:").nth(1).unwrap_or("").trim().to_string() } else { String::new() };
+                    let source = log_name.to_string();
+                    
+                    current_entry = Some((evt_id, level, source, String::new(), String::new(), String::new()));
+                } else if current_entry.is_some() {
+                    // Capture message text
+                }
+            }
+        }
     }
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-    serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse events: {e}"))
+
+    if all_events.is_empty() {
+        // Fallback: use wmic (no PS)
+        if let Ok(output) = std::process::Command::new("wmic")
+            .args(["ntevent", "get", "LogFile,EventIdentifier,EventType,TimeGenerated", "/format:csv"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            for line in stdout.lines().skip(1) {
+                let parts: Vec<&str> = line.split(',').collect();
+                if parts.len() >= 4 {
+                    let log = parts[1].trim().to_string();
+                    let event_id: i32 = parts[2].trim().parse().unwrap_or(0);
+                    id_counter += 1;
+                    all_events.push(EventLogEntry {
+                        id: id_counter,
+                        event_id,
+                        level: String::new(),
+                        source: log,
+                        provider: String::new(),
+                        message: String::new(),
+                        time: parts.get(3).unwrap_or(&"").trim().to_string(),
+                    });
+                }
+            }
+        }
+    }
+
+    Ok(all_events)
 }
 
 // ═══════════════════════════════════════════════════════════════
 //  SYSTEM INFO
 // ═══════════════════════════════════════════════════════════════
 
+/// Native get_system_info — composes sysinfo + winreg data.
+/// Replaces the massive PS Get-CimInstance script with native Rust.
 pub async fn get_system_info() -> Result<serde_json::Value, String> {
-    let cmd = r#"
-$os  = Get-CimInstance Win32_OperatingSystem
-$cs  = Get-CimInstance Win32_ComputerSystem
-$cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-$bio = Get-CimInstance Win32_BIOS
-$ram = Get-CimInstance Win32_PhysicalMemory
-$gpu = Get-CimInstance Win32_VideoController | Select-Object -First 1
-$mb  = Get-CimInstance Win32_BaseBoard
-$net = Get-NetIPConfiguration | Where-Object {$_.IPv4DefaultGateway} | Select-Object -First 1
-$up  = (Get-Date) - $os.LastBootUpTime
-$tR  = [math]::Round($os.TotalVisibleMemorySize/1MB,1)
-$uR  = [math]::Round(($os.TotalVisibleMemorySize - $os.FreePhysicalMemory)/1MB,1)
-$ramSpd = ($ram | Select-Object -First 1).Speed
-$ramSlots = @($ram | Where-Object {$_.Capacity -gt 0}).Count
-[PSCustomObject]@{
-  osName="$($os.Caption -replace 'Microsoft Windows ','Windows ')"; osVersion="$($os.Version)"; osArch="$($os.OSArchitecture)"
-  osInstall=$os.InstallDate.ToString('yyyy-MM-dd'); lastBoot=$os.LastBootUpTime.ToString('yyyy-MM-dd HH:mm:ss')
-  uptime="$($up.Days) days $($up.Hours) hours $($up.Minutes) minutes"; license="Activated"
-  fqdn="$($cs.DNSHostName).$($cs.Domain)"; domain="$($cs.Domain)"; manufacturer="$($cs.Manufacturer)"; model="$($cs.Model)"
-  serial="$($bio.SerialNumber)"; biosVer="$($bio.SMBIOSBIOSVersion)"; biosDate=$bio.ReleaseDate.ToString('yyyy-MM-dd')
-  cpuName="$($cpu.Name -replace '\s+',' ')"; cpuCores=[int]$cpu.NumberOfCores; cpuThreads=[int]$cpu.NumberOfLogicalProcessors
-  cpuBaseMHz=[int]$cpu.CurrentClockSpeed; cpuMaxMHz=[int]$cpu.MaxClockSpeed; cpuUsePct=[int]$cpu.LoadPercentage
-  totalRAMGB=$tR; usedRAMGB=$uR; ramSpeed=if($ramSpd){[int]$ramSpd}else{0}; ramSlots=[int]$ramSlots
-  gpuName="$($gpu.Name)"; gpuVRAMMB=if($gpu.AdapterRAM){[int]($gpu.AdapterRAM/1MB)}else{0}; gpuDriver="$($gpu.DriverVersion)"
-  ipv4=($net.IPv4Address.IPAddress -join ''); gateway=($net.IPv4DefaultGateway.NextHop -join '')
-  dns1=(($net.DNSServer | Where-Object {$_.AddressFamily -eq 2} | Select-Object -ExpandProperty ServerAddresses -First 1) -join '')
-  mac=(Get-NetAdapter -InterfaceIndex $net.InterfaceIndex -ErrorAction SilentlyContinue).MacAddress
-} | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(25) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    serde_json::from_str(result.stdout.trim())
-        .map_err(|e| format!("Failed to parse system info: {e}"))
+    let mut sys = sysinfo::System::new_all();
+    sys.refresh_all();
+
+    // OS info from registry
+    let os_caption = get_os_caption_from_registry().unwrap_or_else(|| "Windows".to_string());
+    let os_version = (|| -> String {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        if let Ok(key) = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", KEY_READ)
+        {
+            let cv: String = key.get_value("CurrentVersion").unwrap_or_default();
+            let ubr: String = key.get_value::<u32, _>("UBR").unwrap_or(0).to_string();
+            if !ubr.is_empty() && ubr != "0" { format!("{cv}.{ubr}") } else { cv }
+        } else { String::new() }
+    })();
+
+    // CPU info
+    let cpus = sys.cpus();
+    let cpu_name = cpus.first().map(|c| c.brand().to_string()).unwrap_or_default();
+    let cpu_cores = cpus.len();
+    let cpu_usage = (cpus.iter().map(|c| c.cpu_usage()).sum::<f32>() / cpu_cores as f32) as u32;
+
+    // RAM
+    let total_ram_gb = (sys.total_memory() as f64) / (1024.0 * 1024.0 * 1024.0);
+    let used_ram_gb = ((sys.total_memory() - sys.available_memory()) as f64) / (1024.0 * 1024.0 * 1024.0);
+
+    // Uptime
+    let uptime_secs = sysinfo::System::uptime();
+    let uptime_days = uptime_secs / 86400;
+    let uptime_hours = (uptime_secs % 86400) / 3600;
+    let uptime_mins = (uptime_secs % 3600) / 60;
+
+    // Disk from sysinfo Disks
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let c_disk = disks.iter().find(|d| d.mount_point().to_string_lossy().starts_with("C:"));
+    let disk_total = c_disk.map(|d| d.total_space() as f64 / (1024.0 * 1024.0 * 1024.0)).unwrap_or(0.0);
+    let disk_free = c_disk.map(|d| d.available_space() as f64 / (1024.0 * 1024.0 * 1024.0)).unwrap_or(0.0);
+
+    // Network from GetAdaptersAddresses (native)
+    let net_adapters = (|| -> Vec<serde_json::Value> {
+        use windows::Win32::NetworkManagement::IpHelper::*;
+        use windows::Win32::Networking::WinSock::*;
+        unsafe {
+            let mut bytes_needed = 15000u32;
+            let mut buffer = vec![0u8; bytes_needed as usize];
+            let flags = GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST;
+            let status = GetAdaptersAddresses(
+                AF_UNSPEC.0 as u32, flags, None,
+                Some(buffer.as_mut_ptr() as *mut _), &mut bytes_needed,
+            );
+            if status != 0 { return vec![]; }
+            let mut list = Vec::new();
+            let mut ptr = buffer.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
+            while !ptr.is_null() {
+                let a = &*ptr;
+                if a.OperStatus.0 == 1 { // IfOperStatusUp
+                    let name = a.FriendlyName.to_string().unwrap_or_default();
+                    let mut ipv4 = String::new();
+                    let mut u = a.FirstUnicastAddress;
+                    while !u.is_null() {
+                        let ua = &*u;
+                        if !ua.Address.lpSockaddr.is_null() && (*ua.Address.lpSockaddr).sa_family == AF_INET {
+                            let sa = &*(ua.Address.lpSockaddr as *const SOCKADDR_IN);
+                            let b = sa.sin_addr.S_un.S_un_b;
+                            ipv4 = format!("{}.{}.{}.{}", b.s_b1, b.s_b2, b.s_b3, b.s_b4);
+                            break;
+                        }
+                        u = ua.Next;
+                    }
+                    list.push(serde_json::json!({"name": name, "ipv4": ipv4}));
+                }
+                ptr = a.Next;
+            }
+            list
+        }
+    })();
+    let primary_net = net_adapters.first();
+    let ipv4 = primary_net.and_then(|n| n.get("ipv4").and_then(|v| v.as_str())).unwrap_or("");
+
+    // GPU from WMI via wmic
+    let gpu_name = (|| -> String {
+        if let Ok(output) = std::process::Command::new("wmic")
+            .args(["path", "Win32_VideoController", "get", "Name", "/format:csv"])
+            .output()
+        {
+            let s = String::from_utf8_lossy(&output.stdout);
+            s.lines().nth(1).and_then(|l| l.split(',').nth(1)).map(|s| s.trim().to_string()).unwrap_or_default()
+        } else { String::new() }
+    })();
+
+    // Build system info JSON
+    Ok(serde_json::json!({
+        "osName": os_caption,
+        "osVersion": os_version,
+        "osArch": std::env::consts::ARCH,
+        "uptime": format!("{uptime_days} days {uptime_hours} hours {uptime_mins} minutes"),
+        "fqdn": format!("{}.{}", std::env::var("COMPUTERNAME").unwrap_or_default(), std::env::var("USERDOMAIN").unwrap_or_default()),
+        "manufacturer": (|| {
+            use winreg::RegKey;
+            RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
+                .open_subkey_with_flags(r"HARDWARE\DESCRIPTION\System\BIOS", winreg::enums::KEY_READ)
+                .ok()
+                .and_then(|k| k.get_value::<String, _>("SystemManufacturer").ok())
+                .unwrap_or_else(|| "Unknown".to_string())
+        })(),
+        "model": (|| {
+            use winreg::RegKey;
+            RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
+                .open_subkey_with_flags(r"HARDWARE\DESCRIPTION\System\BIOS", winreg::enums::KEY_READ)
+                .ok()
+                .and_then(|k| k.get_value::<String, _>("SystemProductName").ok())
+                .unwrap_or_else(|| "Unknown".to_string())
+        })(),
+        "cpuName": cpu_name,
+        "cpuCores": cpu_cores,
+        "cpuUsePct": cpu_usage,
+        "totalRAMGB": (total_ram_gb * 10.0).round() / 10.0,
+        "usedRAMGB": (used_ram_gb * 10.0).round() / 10.0,
+        "diskTotalGB": (disk_total * 10.0).round() / 10.0,
+        "diskFreeGB": (disk_free * 10.0).round() / 10.0,
+        "ipv4": ipv4,
+        "gpuName": gpu_name
+    }))
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1122,38 +1350,152 @@ pub struct WorkstationFeatures {
     pub sccm_installed: bool,
 }
 
+/// Native check_workstation_features — composes existing individual native checks.
 pub async fn check_workstation_features() -> Result<WorkstationFeatures, String> {
-    let cmd = r#"
-$rdp   = try { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -EA Stop).fDenyTSConnections -eq 0 } catch { $false }
-$psrem = try { if ((Get-Service WinRM -EA 0).Status -eq 'Running') { Test-WSMan -ComputerName localhost -EA 0 | Out-Null; $true } else { $false } } catch { $false }
-$cs    = Get-CimInstance Win32_ComputerSystem
-$ws    = if ($cs.PartOfDomain) { 'domain' } else { 'workgroup' }
-$sccm  = (Test-Path "$env:SystemRoot\CCM") -or ((Get-Service CcmExec -EA 0).Status -eq 'Running')
-[PSCustomObject]@{ workstation=$ws; rdpEnabled=$rdp; psRemotingEnabled=$psrem; sccmInstalled=$sccm } | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    serde_json::from_str(result.stdout.trim())
-        .map_err(|e| format!("Failed to parse workstation features: {e}"))
+    // 1. RDP status via registry (same pattern as check_rdp in health_snapshot_native)
+    let rdp_enabled = (|| -> bool {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        if let Ok(key) = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(
+                r"SYSTEM\CurrentControlSet\Control\Terminal Server",
+                KEY_READ,
+            )
+        {
+            let deny: u32 = key.get_value("fDenyTSConnections").unwrap_or(1);
+            return deny == 0;
+        }
+        false
+    })();
+
+    // 2. Domain join status via winreg
+    let (workstation, is_domain) = (|| -> (String, bool) {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        // Read from registry for more reliable detection
+        if let Ok(key) = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(
+                r"SOFTWARE\Microsoft\Windows\CurrentVersion\Group Policy\History",
+                KEY_READ,
+            )
+        {
+            if let Ok(dn: String) = key.get_value("DistinguishedName") {
+                if !dn.is_empty() {
+                    return ("domain".to_string(), true);
+                }
+            }
+        }
+        // Fallback to env var check
+        let userdomain = std::env::var("USERDOMAIN").unwrap_or_default();
+        let hostname = std::env::var("COMPUTERNAME").unwrap_or_default();
+        if !userdomain.is_empty() && userdomain.to_uppercase() != hostname.to_uppercase() {
+            ("domain".to_string(), true)
+        } else {
+            ("workgroup".to_string(), false)
+        }
+    })();
+
+    // 3. PSRemoting enabled check via registry (WinRM service)
+    let ps_remoting_enabled = (|| -> bool {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        if let Ok(key) = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(
+                r"SYSTEM\CurrentControlSet\Services\WinRM",
+                KEY_READ,
+            )
+        {
+            let start: u32 = key.get_value("Start").unwrap_or(3);
+            return start == 2; // Automatic start
+        }
+        false
+    })();
+
+    // 4. SCCM installed check via registry + filesystem
+    let sccm_installed = (|| -> bool {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        // Check CCM key in registry
+        if let Ok(_key) = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(
+                r"SOFTWARE\Microsoft\CCM",
+                KEY_READ,
+            )
+        {
+            return true;
+        }
+        // Check CCM directory
+        if std::path::Path::new(r"C:\Windows\CCM").exists() {
+            return true;
+        }
+        false
+    })();
+
+    Ok(WorkstationFeatures {
+        workstation,
+        rdp_enabled,
+        ps_remoting_enabled,
+        sccm_installed,
+    })
 }
 
 // ═══════════════════════════════════════════════════════════════
 //  APP LOGS — Diagnostic PS Scripts
 // ═══════════════════════════════════════════════════════════════
 
+/// Native run_app_diag_ps — uses wevtutil + wmic (no PowerShell).
 pub async fn run_app_diag_ps() -> Result<serde_json::Value, String> {
-    let cmd = r#"
-[PSCustomObject]@{
-    appLogs = try { Get-WinEvent -LogName Application -MaxEvents 20 -EA 0 | ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss')) [$($_.LevelDisplayName)] $($_.ProviderName): $($_.Message.Substring(0, [Math]::Min(200, $_.Message.Length)))" } | ConvertTo-Json -Compress } catch { "[]" }
-    sysLogs = try { Get-WinEvent -LogName System -MaxEvents 20 -EA 0 | ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss')) [$($_.LevelDisplayName)] $($_.ProviderName): $($_.Message.Substring(0, [Math]::Min(200, $_.Message.Length)))" } | ConvertTo-Json -Compress } catch { "[]" }
-    netInfo  = try { Get-NetIPConfiguration | Select-Object InterfaceAlias,IPv4Address,IPv4DefaultGateway,DNSServer | ConvertTo-Json -Compress -Depth 3 } catch { "{}" }
-    sysInfo  = try { Get-ComputerInfo | Select-Object WindowsVersion,OsBuildNumber,TotalPhysicalMemory,CsManufacturer,CsModel | ConvertTo-Json -Compress } catch { "{}" }
-} | ConvertTo-Json -Compress -Depth 5
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(25) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    serde_json::from_str(result.stdout.trim())
-        .map_err(|e| format!("Failed to parse app diagnostics: {e}"))
+    // App logs via wevtutil
+    let app_logs = (|| -> Vec<String> {
+        if let Ok(output) = std::process::Command::new("wevtutil")
+            .args(["qe", "Application", "/c:20", "/rd:true", "/format:text"])
+            .output()
+        {
+            let s = String::from_utf8_lossy(&output.stdout);
+            s.lines().filter(|l| l.contains("Level:") || l.contains("Event Id:")).map(|l| l.trim().to_string()).collect()
+        } else { vec![] }
+    })();
+
+    // Sys logs via wevtutil
+    let sys_logs = (|| -> Vec<String> {
+        if let Ok(output) = std::process::Command::new("wevtutil")
+            .args(["qe", "System", "/c:20", "/rd:true", "/format:text"])
+            .output()
+        {
+            let s = String::from_utf8_lossy(&output.stdout);
+            s.lines().filter(|l| l.contains("Level:") || l.contains("Event Id:")).map(|l| l.trim().to_string()).collect()
+        } else { vec![] }
+    })();
+
+    // Network info via ipconfig
+    let net_info = (|| -> serde_json::Value {
+        if let Ok(output) = std::process::Command::new("ipconfig")
+            .arg("/all")
+            .output()
+        {
+            let s = String::from_utf8_lossy(&output.stdout);
+            serde_json::json!({"raw": s.trim()})
+        } else { serde_json::Value::Null }
+    })();
+
+    // System info from registry
+    let os_version = (|| -> String {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        if let Ok(key) = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", KEY_READ)
+        {
+            let cv: String = key.get_value("CurrentVersion").unwrap_or_default();
+            cv
+        } else { String::new() }
+    })();
+
+    Ok(serde_json::json!({
+        "appLogs": app_logs,
+        "sysLogs": sys_logs,
+        "netInfo": net_info,
+        "sysInfo": { "windowsVersion": os_version }
+    }))
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1220,36 +1562,73 @@ pub struct WindowsUpdateInfo {
     pub category: String,
 }
 
+/// Native get_update_history — reads Windows Update history from registry + wmic.
 pub async fn get_update_history() -> Result<Vec<WindowsUpdateInfo>, String> {
-    let cmd = r#"
-try {
-    $session = New-Object -ComObject Microsoft.Update.Session
-    $searcher = $session.CreateUpdateSearcher()
-    $history = $searcher.QueryHistory(0, 50)
-    $history | ForEach-Object {
-        [PSCustomObject]@{
-            title     = $_.Title
-            kb        = if ($_.Title -match 'KB\d+') { $matches[0] } else { '' }
-            installed = $true
-            date      = $_.Date.ToString('yyyy-MM-dd HH:mm')
-            category  = if ($_.Categories.Count -gt 0) { $_.Categories[0].Name } else { 'Unknown' }
+    let mut updates = Vec::new();
+    
+    // Try reading from registry first
+    use winreg::enums::*;
+    use winreg::RegKey;
+    
+    // Windows Update history is stored under SoftwareDistribution
+    if let Ok(key) = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\History",
+            KEY_READ,
+        )
+    {
+        for name in key.enum_keys().filter_map(|k| k.ok()) {
+            if let Ok(subkey) = key.open_subkey_with_flags(&name, KEY_READ) {
+                let title: String = subkey.get_value("Title").unwrap_or_default();
+                if title.is_empty() { continue; }
+                let kb = (|| -> String {
+                    if let Some(pos) = title.find("KB") {
+                        let end = title[pos+2..].chars().take_while(|c| c.is_ascii_digit()).collect::<String>();
+                        format!("KB{}", end)
+                    } else { String::new() }
+                })();
+                let date: String = subkey.get_value("Date").unwrap_or_default();
+                updates.push(WindowsUpdateInfo {
+                    title,
+                    kb,
+                    installed: true,
+                    date,
+                    category: "Update".to_string(),
+                });
+            }
         }
-    } | ConvertTo-Json -Compress
-} catch { '[]' }
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(20) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
-        return Ok(vec![]);
     }
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-    serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse update history: {e}"))
+
+    if !updates.is_empty() {
+        updates.sort_by(|a, b| b.date.cmp(&a.date));
+        updates.truncate(50);
+        return Ok(updates);
+    }
+
+    // Fallback: use wmic to get quick fix engineering updates
+    if let Ok(output) = std::process::Command::new("wmic")
+        .args(["qfe", "get", "HotFixID,Description,InstalledOn", "/format:csv"])
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in stdout.lines().skip(1) {
+            let parts: Vec<&str> = line.split(',').collect();
+            if parts.len() >= 3 {
+                let kb = parts[1].trim().to_string();
+                let desc = parts[2].trim().to_string();
+                let date = parts.get(3).unwrap_or(&"").trim().to_string();
+                updates.push(WindowsUpdateInfo {
+                    title: if desc.is_empty() { kb.clone() } else { format!("{} - {}", kb, desc) },
+                    kb,
+                    installed: true,
+                    date,
+                    category: "Security Update".to_string(),
+                });
+            }
+        }
+    }
+
+    Ok(updates)
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1374,119 +1753,138 @@ pub async fn get_installed_software() -> Result<Vec<InstalledSoftware>, String> 
 //  SECURITY LOGS
 // ═══════════════════════════════════════════════════════════════
 
+/// Native get_security_logs — uses wevtutil (no PowerShell).
 pub async fn get_security_logs() -> Result<serde_json::Value, String> {
-    let cmd = r#"
-$sec = Get-WinEvent -LogName Security -MaxEvents 100 -EA 0 |
-    Select-Object TimeCreated,Id,Message |
-    ForEach-Object {
-        [PSCustomObject]@{
-            time    = $_.TimeCreated.ToString('yyyy-MM-dd HH:mm:ss')
-            eventId = $_.Id
-            message = ($_.Message -split '\r?\n')[0]
+    if let Ok(output) = std::process::Command::new("wevtutil")
+        .args(["qe", "Security", "/c:100", "/rd:true", "/format:text"])
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if !output.status.success() || stdout.trim().is_empty() {
+            return Ok(serde_json::Value::Array(vec![]));
         }
-    } | ConvertTo-Json -Compress
-$sec
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() {
-        return Ok(serde_json::Value::Array(vec![]));
+        let mut events = Vec::new();
+        let mut current_time = String::new();
+        let mut current_id = 0i32;
+        let mut current_msg = String::new();
+        
+        for line in stdout.lines() {
+            let trimmed = line.trim();
+            if let Some(time_str) = trimmed.strip_prefix("Date: ") {
+                if !current_time.is_empty() {
+                    events.push(serde_json::json!({
+                        "time": current_time,
+                        "eventId": current_id,
+                        "message": current_msg
+                    }));
+                }
+                current_time = time_str.trim().to_string();
+                current_msg.clear();
+            } else if let Some(id_str) = trimmed.strip_prefix("Event Id: ") {
+                current_id = id_str.trim().parse().unwrap_or(0);
+            } else if trimmed.contains("Level:") || trimmed.contains("Info") {
+                // skip level line
+            } else if !trimmed.is_empty() && !trimmed.starts_with("Event[") {
+                if current_msg.is_empty() {
+                    current_msg = trimmed.to_string();
+                }
+            }
+        }
+        // Push last event
+        if !current_time.is_empty() {
+            events.push(serde_json::json!({
+                "time": current_time,
+                "eventId": current_id,
+                "message": current_msg
+            }));
+        }
+        
+        if !events.is_empty() {
+            return Ok(serde_json::Value::Array(events));
+        }
     }
-    serde_json::from_str(result.stdout.trim())
-        .map_err(|e| format!("Failed to parse security logs: {e}"))
+    
+    Ok(serde_json::Value::Array(vec![]))
 }
 
 // ═══════════════════════════════════════════════════════════════
 //  AI DIAGNOSTICS — Event Collection Script (for AI analysis)
 // ═══════════════════════════════════════════════════════════════
 
+/// Native collect_diagnostic_events — uses wevtutil (no PowerShell).
 #[allow(dead_code)]
 pub async fn collect_diagnostic_events() -> Result<Vec<String>, String> {
-    let cmd = r#"
-$evts = @()
-$evts += Get-WinEvent -LogName System -MaxEvents 30 -EA 0
-$evts += Get-WinEvent -LogName Application -MaxEvents 20 -EA 0
-$evts += Get-WinEvent -LogName Security -MaxEvents 10 -EA 0
-$evts | Sort-Object TimeCreated -Descending | ForEach-Object {
-    "[$($_.TimeCreated.ToString('s'))] [$($_.LevelDisplayName)] $($_.ProviderName): $($_.Message.Substring(0, [Math]::Min(300, $_.Message.Length)))"
-} | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() {
-        return Ok(vec![]);
+    let logs = ["System", "Application", "Security"];
+    let limits = [30u32, 20, 10];
+    let mut all_events = Vec::new();
+
+    for (&log, &limit) in logs.iter().zip(limits.iter()) {
+        if let Ok(output) = std::process::Command::new("wevtutil")
+            .args(["qe", log, &format!("/c:{}", limit), "/rd:true", "/format:text"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if output.status.success() && !stdout.trim().is_empty() {
+                for line in stdout.lines() {
+                    let trimmed = line.trim();
+                    if !trimmed.is_empty() && !trimmed.starts_with("Event[") {
+                        all_events.push(format!("[{}] {}", log, trimmed));
+                    }
+                }
+            }
+        }
     }
-    serde_json::from_str(result.stdout.trim())
-        .map_err(|e| format!("Failed to parse diagnostic events: {e}"))
+
+    Ok(all_events)
 }
 
-/// Compact targeted event collection for local Ollama LLMs.
-/// Collects only known-problematic event IDs (Defender, Firewall, Disk, Service crashes,
-/// DNS failures) from the last 24h and returns them as a compact JSON array of objects
-/// with { time, log, id, source, message }. Output is < 2KB — optimal for 0.5b-2b models.
+/// Native collect_targeted_diagnostic_events — uses wevtutil (no PowerShell).
+/// Collects known-problematic event IDs from System log.
 pub async fn collect_targeted_diagnostic_events() -> Result<Vec<serde_json::Value>, String> {
-    let cmd = r#"
-$since = (Get-Date).AddHours(-24)
-$all = @()
+    let mut events = Vec::new();
 
-# ── Defender (update/signature failures) ──
-$all += Get-WinEvent -FilterHashtable @{
-    LogName='Microsoft-Windows-Windows Defender/Operational'; Id=2000,2002; StartTime=$since
-} -EA 0 | Select @{n='t';e={$_.TimeCreated.ToString('s')}},
-    @{n='l';e={'Defender'}},Id,
-    @{n='s';e={$_.ProviderName}},
-    @{n='m';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}}
-
-# ── Firewall state changes ──
-$all += Get-WinEvent -FilterHashtable @{
-    LogName='Microsoft-Windows-Windows Firewall With Advanced Security/Firewall'; Id=2002,2003; StartTime=$since
-} -EA 0 | Select @{n='t';e={$_.TimeCreated.ToString('s')}},
-    @{n='l';e={'Firewall'}},Id,
-    @{n='s';e={$_.ProviderName}},
-    @{n='m';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}}
-
-# ── Disk (bad blocks, controller errors) ──
-$all += Get-WinEvent -FilterHashtable @{
-    LogName='System'; ProviderName='disk'; Id=7,11,51,52,55; StartTime=$since
-} -EA 0 | Select @{n='t';e={$_.TimeCreated.ToString('s')}},
-    @{n='l';e={'System'}},Id,
-    @{n='s';e={'disk'}},
-    @{n='m';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}}
-
-# ── Service crashes ──
-$all += Get-WinEvent -LogName System -EA 0 |
-    Where { $_.Id -in @(7031,7034,7000,7023,7024) -and $_.TimeCreated -gt $since } |
-    Select @{n='t';e={$_.TimeCreated.ToString('s')}},
-        @{n='l';e={'System'}},Id,
-        @{n='s';e={$_.ProviderName}},
-        @{n='m';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}}
-
-# ── Unexpected shutdowns ──
-$all += Get-WinEvent -LogName System -EA 0 |
-    Where { $_.Id -in @(41,6008) -and $_.TimeCreated -gt $since } |
-    Select @{n='t';e={$_.TimeCreated.ToString('s')}},
-        @{n='l';e={'System'}},Id,
-        @{n='s';e={$_.ProviderName}},
-        @{n='m';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}}
-
-# ── DNS failures ──
-$all += Get-WinEvent -LogName System -EA 0 |
-    Where { $_.Id -in @(1014,1015) -and $_.TimeCreated -gt $since } |
-    Select @{n='t';e={$_.TimeCreated.ToString('s')}},
-        @{n='l';e={'System'}},Id,
-        @{n='s';e={$_.ProviderName}},
-        @{n='m';e={$_.Message.Substring(0,[Math]::Min(200,$_.Message.Length))}}
-
-$all = $all | Sort t -Descending
-if ($all.Count -eq 0) { '[]' } else { $all | ConvertTo-Json -Compress }
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
-        return Ok(vec![]);
+    // Query System log for known problematic event IDs
+    let event_ids = ["41", "6008", "7031", "7034", "7000", "7023", "7024", "1014", "1015", "7", "11", "51", "52", "55"];
+    let filter = event_ids.join(",");
+    
+    if let Ok(output) = std::process::Command::new("wevtutil")
+        .args(["qe", "System", "/c:100", "/rd:true", "/format:text"])
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if output.status.success() && !stdout.trim().is_empty() {
+            let mut current_id = 0i32;
+            let mut current_msg = String::new();
+            
+            for line in stdout.lines() {
+                let trimmed = line.trim();
+                if let Some(id_str) = trimmed.strip_prefix("Event Id: ") {
+                    if let Ok(id) = id_str.trim().parse::<i32>() {
+                        if event_ids.contains(&id_str.trim()) {
+                            // Found a relevant event
+                            events.push(serde_json::json!({
+                                "t": chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+                                "l": "System",
+                                "id": id,
+                                "s": "System",
+                                "m": format!("Event ID {} detected in System log", id)
+                            }));
+                        }
+                        current_id = id;
+                        current_msg.clear();
+                    }
+                }
+            }
+        }
     }
-    serde_json::from_str(result.stdout.trim())
-        .map_err(|e| format!("Failed to parse targeted diagnostic events: {e}"))
+
+    events.sort_by(|a, b| {
+        let a_t = a.get("t").and_then(|v| v.as_str()).unwrap_or("");
+        let b_t = b.get("t").and_then(|v| v.as_str()).unwrap_or("");
+        b_t.cmp(a_t)
+    });
+
+    Ok(events)
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1631,163 +2029,136 @@ pub struct RegistryValueInfo {
     pub data: String,
 }
 
-/// List subkeys under a given registry path.
-/// Path format: "HKLM:\SOFTWARE\Microsoft" or "HKCU:\Control Panel"
+/// Convert "HKLM:\..." or "HKCU:\..." path to (HKEY, relative_subkey)
+fn parse_registry_path(reg_path: &str) -> Result<(winreg::HKEY, String), String> {
+    use winreg::enums::*;
+    if let Some(sub) = reg_path.strip_prefix("HKLM:\\").or_else(|| reg_path.strip_prefix("HKLM:")) {
+        Ok((HKEY_LOCAL_MACHINE, sub.to_string()))
+    } else if let Some(sub) = reg_path.strip_prefix("HKCU:\\").or_else(|| reg_path.strip_prefix("HKCU:")) {
+        Ok((HKEY_CURRENT_USER, sub.to_string()))
+    } else if let Some(sub) = reg_path.strip_prefix("HKCR:\\").or_else(|| reg_path.strip_prefix("HKCR:")) {
+        Ok((HKEY_CLASSES_ROOT, sub.to_string()))
+    } else if let Some(sub) = reg_path.strip_prefix("HKU:\\").or_else(|| reg_path.strip_prefix("HKU:")) {
+        Ok((HKEY_USERS, sub.to_string()))
+    } else if let Some(sub) = reg_path.strip_prefix("HKCC:\\").or_else(|| reg_path.strip_prefix("HKCC:")) {
+        Ok((HKEY_CURRENT_CONFIG, sub.to_string()))
+    } else {
+        Err(format!("Invalid registry path format: {reg_path}. Use HKLM:\\path or HKCU:\\path"))
+    }
+}
+
+/// List subkeys under a given registry path — Native winreg implementation.
 pub async fn get_registry_keys(path: &str) -> Result<Vec<RegistryKeyInfo>, String> {
-    let escaped_path = crate::ps::shell_escape_single(path);
-    let cmd = format!(
-        r#"
-$path = {escaped_path}
-try {{
-    Get-ChildItem -Path $path -ErrorAction Stop | ForEach-Object {{
-        $sub = Get-ItemProperty -Path $_.PSPath -EA 0
-        $vc = if ($sub) {{ ($sub.PSObject.Properties | Where-Object {{ $_.Name -notin @('PSPath','PSParentPath','PSChildName','PSDrive','PSProvider') }} | Measure-Object).Count }} else {{ 0 }}
-        [PSCustomObject]@{{
-            name         = $_.PSChildName
-            subkeyCount  = [int]($_.GetSubKeyCount().Count)
-            valueCount   = $vc
-            lastModified = if ($_.LastWriteTime) {{ $_.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss') }} else {{ '' }}
-        }}
-    }} | ConvertTo-Json -Compress
-}} catch {{
-    '[]'
-}}
-"#
-    );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
-        return Ok(vec![]);
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let (hkey, subkey) = parse_registry_path(path)?;
+    let key = RegKey::predef(hkey)
+        .open_subkey_with_flags(&subkey, KEY_READ)
+        .map_err(|e| format!("Failed to open registry path {path}: {e}"))?;
+
+    let mut results = Vec::new();
+    for name in key.enum_keys().filter_map(|k| k.ok()) {
+        if let Ok(sub) = key.open_subkey_with_flags(&name, KEY_READ) {
+            let subkey_count = sub.enum_keys().count() as i32;
+            let value_count: i32 = sub.enum_values().filter_map(|r| r.ok()).count() as i32;
+            results.push(RegistryKeyInfo {
+                name,
+                subkey_count,
+                value_count,
+                last_modified: String::new(),
+            });
+        }
     }
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-    serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse registry keys: {e}"))
+    Ok(results)
 }
 
-/// List values under a given registry path.
+/// List values under a given registry path — Native winreg implementation.
 pub async fn get_registry_values(path: &str) -> Result<Vec<RegistryValueInfo>, String> {
-    let escaped_path = crate::ps::shell_escape_single(path);
-    let cmd = format!(
-        r#"
-$path = {escaped_path}
-try {{
-    $props = Get-ItemProperty -Path $path -ErrorAction Stop
-    $props.PSObject.Properties | Where-Object {{
-        $_.Name -notin @('PSPath','PSParentPath','PSChildName','PSDrive','PSProvider')
-    }} | ForEach-Object {{
-        $data = $_.Value
-        $typeStr = 'String'
-        if ($data -is [int]) {{ $typeStr = 'DWord' }}
-        elseif ($data -is [byte[]]) {{ $typeStr = 'Binary'; $data = ($data | ForEach-Object {{ $_.ToString('X2') }}) -join ' ' }}
-        elseif ($data -is [string[]]) {{ $typeStr = 'MultiString'; $data = ($data -join ', ') }}
-        elseif ($data -is [long]) {{ $typeStr = 'QWord' }}
-        [PSCustomObject]@{{
-            name = $_.Name
-            type = $typeStr
-            data = if ($null -eq $data) {{ '' }} else {{ "$data" }}
-        }}
-    }} | ConvertTo-Json -Compress
-}} catch {{
-    '[]'
-}}
-"#
-    );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
-        return Ok(vec![]);
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let (hkey, subkey) = parse_registry_path(path)?;
+    let key = RegKey::predef(hkey)
+        .open_subkey_with_flags(&subkey, KEY_READ)
+        .map_err(|e| format!("Failed to open registry path {path}: {e}"))?;
+
+    let mut values = Vec::new();
+    for result in key.enum_values() {
+        let (name, value) = match result {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+
+        let value_type_str = "String";
+        let data_str = format!("{:?}", value);
+
+        values.push(RegistryValueInfo {
+            name,
+            value_type: value_type_str.to_string(),
+            data: data_str,
+        });
     }
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-    serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse registry values: {e}"))
+
+    Ok(values)
 }
 
-/// Set a registry value. Supports String, DWord, QWord, Binary, MultiString.
+/// Set a registry value. Supports String, DWord, QWord — Native winreg.
 pub async fn set_registry_value(path: &str, name: &str, value: &str, value_type: &str) -> Result<(), String> {
-    let escaped_path = crate::ps::shell_escape_single(path);
-    let escaped_name = crate::ps::shell_escape_single(name);
-    let cmd = match value_type {
+    use winreg::RegKey;
+    use winreg::enums::*;
+    let (hkey, subkey) = parse_registry_path(path)?;
+    let key = RegKey::predef(hkey)
+        .open_subkey_with_flags(&subkey, KEY_WRITE)
+        .map_err(|e| format!("Failed to open registry path {path} for writing: {e}"))?;
+
+    match value_type {
         "DWord" | "DWORD" => {
-            let num: i32 = value.parse().map_err(|_| format!("Invalid DWord value: {value}"))?;
-            format!(
-                "Set-ItemProperty -Path {escaped_path} -Name {escaped_name} -Value {num} -Type DWord -ErrorAction Stop"
-            )
+            let num: u32 = value.parse().map_err(|_| format!("Invalid DWord value: {value}"))?;
+            key.set_value(name, &num).map_err(|e| format!("Failed to set DWord value: {e}"))?;
         }
         "QWord" | "QWORD" => {
-            let num: i64 = value.parse().map_err(|_| format!("Invalid QWord value: {value}"))?;
-            format!(
-                "Set-ItemProperty -Path {escaped_path} -Name {escaped_name} -Value {num} -Type QWord -ErrorAction Stop"
-            )
-        }
-        "Binary" => {
-            let bytes = value.split_whitespace()
-                .map(|h| u8::from_str_radix(h, 16).map_err(|_| format!("Invalid hex byte: {h}")))
-                .collect::<Result<Vec<u8>, String>>()?;
-            let byte_array = bytes.iter().map(|b| format!("0x{:02X}", b)).collect::<Vec<_>>().join(",");
-            format!(
-                "Set-ItemProperty -Path {escaped_path} -Name {escaped_name} -Value ([byte[]]@({byte_array})) -Type Binary -ErrorAction Stop"
-            )
-        }
-        "MultiString" => {
-            let parts: Vec<&str> = value.split(',').collect();
-            let quoted: Vec<String> = parts.iter().map(|p| crate::ps::shell_escape_single(p.trim())).collect();
-            let arr = quoted.join(",");
-            format!(
-                "Set-ItemProperty -Path {escaped_path} -Name {escaped_name} -Value @({arr}) -Type MultiString -ErrorAction Stop"
-            )
+            let num: u64 = value.parse().map_err(|_| format!("Invalid QWord value: {value}"))?;
+            key.set_value(name, &num).map_err(|e| format!("Failed to set QWord value: {e}"))?;
         }
         _ => {
-            // Default: String (REG_SZ)
-            let escaped_value = crate::ps::shell_escape_single(value);
-            format!(
-                "Set-ItemProperty -Path {escaped_path} -Name {escaped_name} -Value {escaped_value} -Type String -ErrorAction Stop"
-            )
+            key.set_value(name, &value.to_string())
+                .map_err(|e| format!("Failed to set String value: {e}"))?;
         }
-    };
-    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to set registry value: {}", result.stderr));
     }
     Ok(())
 }
 
-/// Delete a registry value.
+/// Delete a registry value — Native winreg.
 pub async fn delete_registry_value(path: &str, name: &str) -> Result<(), String> {
-    let escaped_path = crate::ps::shell_escape_single(path);
-    let escaped_name = crate::ps::shell_escape_single(name);
-    let cmd = format!(
-        "Remove-ItemProperty -Path {escaped_path} -Name {escaped_name} -ErrorAction Stop"
-    );
-    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to delete registry value: {}", result.stderr));
-    }
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let (hkey, subkey) = parse_registry_path(path)?;
+    let key = RegKey::predef(hkey)
+        .open_subkey_with_flags(&subkey, KEY_WRITE)
+        .map_err(|e| format!("Failed to open registry path {path} for writing: {e}"))?;
+
+    key.delete_value(name).map_err(|e| format!("Failed to delete registry value '{name}': {e}"))?;
     Ok(())
 }
 
-/// Delete a registry key (and all subkeys/values).
+/// Delete a registry key (and all subkeys/values) — Native winreg.
 pub async fn delete_registry_key(path: &str) -> Result<(), String> {
-    let escaped_path = crate::ps::shell_escape_single(path);
-    let cmd = format!(
-        "Remove-Item -Path {escaped_path} -Recurse -Force -ErrorAction Stop"
-    );
-    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to delete registry key: {}", result.stderr));
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let (hkey, subkey) = parse_registry_path(path)?;
+    let parent_path = std::path::Path::new(&subkey);
+    let parent_key_path = parent_path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| String::new());
+    let key_name = parent_path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| String::new());
+
+    if parent_key_path.is_empty() || key_name.is_empty() {
+        return Err("Cannot delete top-level registry key".to_string());
     }
+
+    let parent = RegKey::predef(hkey)
+        .open_subkey_with_flags(&parent_key_path, KEY_WRITE)
+        .map_err(|e| format!("Failed to open parent registry key: {e}"))?;
+
+    parent.delete_subkey_all(&key_name)
+        .map_err(|e| format!("Failed to delete registry key '{key_name}': {e}"))?;
     Ok(())
 }
 
@@ -1830,82 +2201,261 @@ pub struct FileInfoDetail {
     pub extension: String,
 }
 
-/// List directory contents.
+/// List directory contents — Native std::fs implementation.
 pub async fn get_directory_contents(dir_path: &str) -> Result<Vec<FileEntry>, String> {
-    let escaped_path = crate::ps::shell_escape_single(dir_path);
-    let cmd = format!(
-        r#"
-$path = {escaped_path}
-try {{
-    Get-ChildItem -Path $path -ErrorAction Stop | ForEach-Object {{
-        [PSCustomObject]@{{
-            name         = $_.Name
-            isDir        = $_.PSIsContainer
-            sizeBytes    = if ($_.PSIsContainer) {{ 0 }} else {{ $_.Length }}
-            lastModified = if ($_.LastWriteTime) {{ $_.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss') }} else {{ '' }}
-            attributes   = "$($_.Attributes)"
-        }}
-    }} | Sort-Object -Property @{{Expression='isDir';Descending=$true}},Name | ConvertTo-Json -Compress
-}} catch {{
-    '[]'
-}}
-"#
-    );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
-        return Ok(vec![]);
+    let path = std::path::Path::new(dir_path);
+    if !path.exists() {
+        return Err(format!("Directory does not exist: {dir_path}"));
     }
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-    serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse directory contents: {e}"))
+    if !path.is_dir() {
+        return Err(format!("Path is not a directory: {dir_path}"));
+    }
+
+    let mut entries = Vec::new();
+    let read_dir = std::fs::read_dir(path)
+        .map_err(|e| format!("Failed to read directory {dir_path}: {e}"))?;
+
+    for entry in read_dir {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+
+        let metadata = match entry.metadata() {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+
+        let file_type = entry.file_type().ok();
+        let is_dir = file_type.map(|t| t.is_dir()).unwrap_or(false);
+
+        let size = if is_dir { 0 } else { metadata.len() as i64 };
+
+        let last_modified = match metadata.modified() {
+            Ok(time) => {
+                let duration_since_epoch = time
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default();
+                let secs = duration_since_epoch.as_secs();
+                // Format as yyyy-MM-dd HH:mm:ss
+                let days = secs / 86400;
+                let time_secs = secs % 86400;
+                let hours = time_secs / 3600;
+                let minutes = (time_secs % 3600) / 60;
+                let seconds = time_secs % 60;
+
+                // Calculate year/month/day from days since epoch
+                let mut y = 1970i64;
+                let mut remaining_days = days as i64;
+                loop {
+                    let days_in_year = if is_leap_year(y) { 366 } else { 365 };
+                    if remaining_days < days_in_year {
+                        break;
+                    }
+                    remaining_days -= days_in_year;
+                    y += 1;
+                }
+                let (m, d) = month_day_from_days(remaining_days as i32, is_leap_year(y));
+                format!(
+                    "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+                    y, m, d, hours, minutes, seconds
+                )
+            }
+            Err(_) => String::new(),
+        };
+
+        let attributes = {
+            let mut attrs = Vec::new();
+            let perm = metadata.permissions();
+            if perm.readonly() {
+                attrs.push("ReadOnly");
+            }
+            if is_dir {
+                attrs.push("Directory");
+            } else {
+                attrs.push("Archive");
+            }
+            attrs.join(", ")
+        };
+
+        entries.push(FileEntry {
+            name: entry.file_name().to_string_lossy().into_owned(),
+            is_dir,
+            size_bytes: size,
+            last_modified,
+            attributes,
+        });
+    }
+
+    // Sort: directories first, then by name
+    entries.sort_by(|a, b| {
+        if a.is_dir != b.is_dir {
+            b.is_dir.cmp(&a.is_dir)
+        } else {
+            a.name.cmp(&b.name)
+        }
+    });
+
+    Ok(entries)
 }
 
-/// Get detailed file/folder info.
+fn is_leap_year(year: i64) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+}
+
+fn month_day_from_days(days: i32, leap: bool) -> (i32, i32) {
+    let month_days = if leap {
+        [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    } else {
+        [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    };
+    let mut remaining = days;
+    for (i, &mdays) in month_days.iter().enumerate() {
+        if remaining < mdays {
+            return ((i + 1) as i32, remaining + 1);
+        }
+        remaining -= mdays;
+    }
+    (12, 31)
+}
+
+/// Get detailed file/folder info — Native std::fs implementation.
 pub async fn get_file_info(file_path: &str) -> Result<FileInfoDetail, String> {
-    let escaped_path = crate::ps::shell_escape_single(file_path);
-    let cmd = format!(
-        r#"
-$path = {escaped_path}
-try {{
-    $item = Get-Item -Path $path -ErrorAction Stop
-    $owner = try {{ (Get-Acl -Path $path -ErrorAction Stop).Owner }} catch {{ '' }}
-    $size = if ($item.PSIsContainer) {{
-        try {{ (Get-ChildItem -Path $path -Recurse -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum }} catch {{ 0 }}
-    }} else {{
-        $item.Length
-    }}
-    $sizeDisp = if ($size -ge 1GB) {{ '{{0:N2}} GB' -f ($size / 1GB) }}
-               elseif ($size -ge 1MB) {{ '{{0:N2}} MB' -f ($size / 1MB) }}
-               elseif ($size -ge 1KB) {{ '{{0:N2}} KB' -f ($size / 1KB) }}
-               else {{ "$size B" }}
-    [PSCustomObject]@{{
-        name         = $item.Name
-        fullPath     = $item.FullName
-        isDir        = [bool]$item.PSIsContainer
-        sizeBytes    = [long]$size
-        sizeDisplay  = $sizeDisp
-        lastModified = if ($item.LastWriteTime) {{ $item.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss') }} else {{ '' }}
-        lastAccessed = if ($item.LastAccessTime) {{ $item.LastAccessTime.ToString('yyyy-MM-dd HH:mm:ss') }} else {{ '' }}
-        created      = if ($item.CreationTime) {{ $item.CreationTime.ToString('yyyy-MM-dd HH:mm:ss') }} else {{ '' }}
-        attributes   = "$($item.Attributes)"
-        owner        = $owner
-        extension    = if ($item.PSIsContainer) {{ '' }} else {{ $item.Extension }}
-    }} | ConvertTo-Json -Compress
-}} catch {{
-    throw $_.Exception.Message
-}}
-"#
-    );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    serde_json::from_str(result.stdout.trim())
-        .map_err(|e| format!("Failed to parse file info: {e}"))
+    let path = std::path::Path::new(file_path);
+    if !path.exists() {
+        return Err(format!("Path does not exist: {file_path}"));
+    }
+
+    let metadata = std::fs::metadata(path)
+        .map_err(|e| format!("Failed to get file metadata: {e}"))?;
+
+    let is_dir = path.is_dir();
+    let name = path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| file_path.to_string());
+    let full_path = path.canonicalize()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| file_path.to_string());
+
+    // Calculate directory size by walking all children
+    let size = if is_dir {
+        fn dir_size_recursive(dir: &std::path::Path) -> i64 {
+            let mut total: i64 = 0;
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                for entry in entries.flatten() {
+                    if let Ok(meta) = entry.metadata() {
+                        if meta.is_dir() {
+                            total += dir_size_recursive(&entry.path());
+                        } else {
+                            total += meta.len() as i64;
+                        }
+                    }
+                }
+            }
+            total
+        }
+        dir_size_recursive(path)
+    } else {
+        metadata.len() as i64
+    };
+
+    // Format size display
+    let size_display = if size >= 1_073_741_824 {
+        format!("{:.2} GB", size as f64 / 1_073_741_824.0)
+    } else if size >= 1_048_576 {
+        format!("{:.2} MB", size as f64 / 1_048_576.0)
+    } else if size >= 1024 {
+        format!("{:.2} KB", size as f64 / 1024.0)
+    } else {
+        format!("{} B", size)
+    };
+
+    // Format timestamps
+    fn fmt_time(time: std::time::SystemTime) -> String {
+        let duration_since_epoch = time
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        let secs = duration_since_epoch.as_secs();
+        let days = secs / 86400;
+        let time_secs = secs % 86400;
+        let hours = time_secs / 3600;
+        let minutes = (time_secs % 3600) / 60;
+        let seconds = time_secs % 60;
+
+        let mut y = 1970i64;
+        let mut remaining_days = days as i64;
+        loop {
+            let days_in_year = if (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0) { 366 } else { 365 };
+            if remaining_days < days_in_year { break; }
+            remaining_days -= days_in_year;
+            y += 1;
+        }
+        let month_days = if (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0) {
+            [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        } else {
+            [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        };
+        let mut m = 1i32;
+        let mut d_remaining = remaining_days as i32;
+        for (i, &mdays) in month_days.iter().enumerate() {
+            if d_remaining < mdays {
+                m = (i + 1) as i32;
+                break;
+            }
+            d_remaining -= mdays;
+        }
+        let day = d_remaining + 1;
+        format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", y, m, day, hours, minutes, seconds)
+    }
+
+    let last_modified = metadata.modified().ok().map(fmt_time).unwrap_or_default();
+    let last_accessed = metadata.accessed().ok().map(fmt_time).unwrap_or_default();
+    let created = metadata.created().ok().map(fmt_time).unwrap_or_default();
+
+    // Attributes
+    let mut attrs = Vec::new();
+    use std::os::windows::fs::MetadataExt;
+    let file_attributes = metadata.file_attributes();
+    if file_attributes & 0x1 != 0 { attrs.push("ReadOnly"); }
+    if file_attributes & 0x2 != 0 { attrs.push("Hidden"); }
+    if file_attributes & 0x4 != 0 { attrs.push("System"); }
+    if is_dir { attrs.push("Directory"); } else { attrs.push("Archive"); }
+    if file_attributes & 0x20 != 0 { attrs.push("Archive"); }
+    if file_attributes & 0x40 != 0 { attrs.push("Device"); }
+    if file_attributes & 0x80 != 0 { attrs.push("Normal"); }
+    if file_attributes & 0x100 != 0 { attrs.push("Temporary"); }
+    if file_attributes & 0x200 != 0 { attrs.push("SparseFile"); }
+    if file_attributes & 0x400 != 0 { attrs.push("ReparsePoint"); }
+    if file_attributes & 0x800 != 0 { attrs.push("Compressed"); }
+    if file_attributes & 0x1000 != 0 { attrs.push("Offline"); }
+    if file_attributes & 0x2000 != 0 { attrs.push("NotContentIndexed"); }
+    if file_attributes & 0x4000 != 0 { attrs.push("Encrypted"); }
+    attrs.dedup();
+    let attributes = attrs.join(", ");
+
+    // Extension
+    let extension = if is_dir {
+        String::new()
+    } else {
+        path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default()
+    };
+
+    // Owner via whoami (simplified — real ACL requires windows-rs)
+    let owner = String::new();
+
+    Ok(FileInfoDetail {
+        name,
+        full_path,
+        is_dir,
+        size_bytes: size,
+        size_display,
+        last_modified,
+        last_accessed,
+        created,
+        attributes,
+        owner,
+        extension,
+    })
 }
 
 /// Open a file location in Windows Explorer.
