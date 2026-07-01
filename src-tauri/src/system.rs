@@ -1309,6 +1309,19 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
         "get_bitlocker_status" => Some(crate::fix_cmds::get_bitlocker_status()),
         "get_defender_status" => Some(crate::fix_cmds::get_defender_status()),
         "get_windows_update_status" => Some(crate::fix_cmds::get_windows_update_status()),
+        // ── Wave 11.3 — New native implementations ─────────────——
+        "get_disk_health" => Some(crate::fix_cmds::get_disk_health()),
+        "get_services_all" => Some(crate::fix_cmds::get_services_all()),
+        "get_local_users" => Some(crate::fix_cmds::get_local_users()),
+        "get_startup_apps" => Some(crate::fix_cmds::get_startup_apps()),
+        "get_rdp_cert_info" => Some(crate::fix_cmds::get_rdp_cert_info()),
+        "get_winrm_config" => Some(crate::fix_cmds::get_winrm_config()),
+        "ping_host" => Some(crate::fix_cmds::ping_host("127.0.0.1", 4)),
+        "get_netstat" => Some(crate::fix_cmds::get_netstat(20)),
+        "restart_service" => Some(crate::fix_cmds::restart_service("spooler")),
+        "run_sfc_scan" => Some(crate::fix_cmds::run_sfc_scan()),
+        "run_dism_health" | "run_dism" => Some(crate::fix_cmds::run_dism_health()),
+        "enable_psremoting" => Some(crate::fix_cmds::enable_psremoting()),
         // ── Health snapshot fixes (keep PS for now) ────────────
         _ => None,
     };

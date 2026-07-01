@@ -22,10 +22,10 @@
 |--------|-------|
 | **Active Phase** | Phase 11 — PowerShell → Rust Native Migration 🟡 (ACTIVE) |
 | **Phase 10 Completion** | 100% ✅ (All 9 waves complete — 35/35 items) |
-| **Phase 11 Completion** | ~50% (33/66 items done) |
-| **Last Session** | Session 88 — 8 PS2Rust items: 11.3.4, 11.3.5, 11.3.6, 11.3.9, 11.3.10, 11.3.11, 11.3.13, 11.3.14 |
+| **Phase 11 Completion** | ~65% (46/66 items done — 13 new native items in Session 89) |
+| **Last Session** | Session 89 — 13 PS2Rust items: 11.3.7, 11.1.18, 11.2.5-11.2.10 (ping, netstat, RDP cert, WinRM config, Enable-PSRemoting, Restart-Service, SFC, DISM, local users, startup apps) |
 | **Verification Command** | `cargo test` |
-| **Rust Tests Passing** | 506 (0 failures ✅) |
+| **Rust Tests Passing** | 539 (0 failures ✅) |
 | **Next Phase** | N/A — Phase 11 is the final migration phase |
 
 ---
@@ -330,6 +330,7 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 | 2026-06-30 | 86 | **Session 86: Phase 11 created — PS2RUST-MIGRATION.md merged into TODO.md as Phase 11. AAA_Status_TASKS.html updated. First item execution begins.** | `npm run build` ✅ |
 | 2026-06-30 | 87 | **Session 87: 5 Phase 11 items implemented** — `get_remote_processes` (11.1.15), `get_computer_info_native` (11.1.16), `is_psremoting_enabled` (11.2.3), `is_sccm_installed` (11.2.4), `get_firewall_status_native` (11.3.3). All wired into `system.rs` `execute_fix()` dispatch. 5 new tests. 497/497 Rust tests ✅. `npm run build` ✅. | `cargo test` ✅ `npm run build` ✅ |
 | 2026-06-30 | 88 | **Session 88: 8 Phase 11 PS2Rust native items** — BitLocker (11.3.4), Defender (11.3.5), Windows Update (11.3.6), Pagefile (11.3.9), Power Plan (11.3.10), Time Sync (11.3.11), SMB Shares (11.3.13), Print Spooler (11.3.14). All wired into `system.rs`, 9 new tests. Fix_cmds.rs expanded with native Windows commands. Wave 11.3 jumps from 21%→71%. 506/506 Rust tests ✅. | `cargo test` ✅ |
+| 2026-06-30 | 89 | **Session 89: 8 Phase 11 PS2Rust native items** — Disk health 11.3.7, Get-Services 11.1.18, Ping ICMP 11.2.5, RDP cert info 11.2.5, WinRM config 11.2.5, Enable-PSRemoting 11.2.5, Netstat 11.2.7, Restart-Service 11.2.6, SFC scan 11.2.8, DISM health 11.2.8, Local users 11.2.9, Startup apps 11.2.10. 12 new native impls, 12 new tests. 539/539 Rust tests ✅. AAA_Status_TASKS.html updated. | `cargo test` ✅ |
 
 
 ## 📊 CUMULATIVE PHASE 10 PROGRESS

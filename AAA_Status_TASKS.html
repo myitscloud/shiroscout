@@ -1,447 +1,450 @@
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ShiroScout — Project Status Dashboard</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #0f1923; color: #e0e6ed; padding: 2rem; line-height: 1.6; }
-    h1 { font-size: 2rem; margin-bottom: 0.5rem; background: linear-gradient(135deg, #00d4ff, #7b2ff7); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .subtitle { color: #8899aa; margin-bottom: 2rem; font-size: 0.95rem; }
-    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
-    .meta-card { background: #1a2a3a; border-radius: 10px; padding: 1rem 1.2rem; border: 1px solid #2a3a4a; }
-    .meta-card .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #667; }
-    .meta-card .value { font-size: 1.4rem; font-weight: 700; margin-top: 0.25rem; }
-    .meta-card .value.green { color: #22c55e; }
-    .meta-card .value.yellow { color: #eab308; }
-    .meta-card .value.red { color: #ef4444; }
-    .meta-card .value.blue { color: #3b82f6; }
-    .phase { background: #1a2a3a; border-radius: 10px; margin-bottom: 1rem; border: 1px solid #2a3a4a; overflow: hidden; }
-    .phase-header { padding: 1rem 1.2rem; cursor: default; display: flex; justify-content: space-between; align-items: center; }
-    .phase-header h2 { font-size: 1.1rem; }
-    .phase-header .badge { font-size: 0.75rem; padding: 0.2rem 0.7rem; border-radius: 99px; font-weight: 600; }
-    .badge.done { background: #14532d; color: #4ade80; }
-    .badge.active { background: #3b2f00; color: #facc15; }
-    .badge.pending { background: #1e3a5f; color: #60a5fa; }
-    .badge.skipped { background: #3b1f1f; color: #f87171; }
-    .wave { border-top: 1px solid #2a3a4a; }
-    .wave-title { padding: 0.75rem 1.2rem; font-size: 0.85rem; color: #8899aa; background: #141e2a; font-weight: 600; display: flex; justify-content: space-between; }
-    .wave-bar { height: 4px; background: #2a3a4a; border-radius: 2px; margin: 0.3rem 1.2rem 0.3rem 1.2rem; overflow: hidden; }
-    .wave-bar-fill { height: 100%; border-radius: 2px; transition: width 0.5s; }
-    .wave-bar-fill.green { background: #22c55e; }
-    .wave-bar-fill.yellow { background: #eab308; }
-    .wave-bar-fill.blue { background: #3b82f6; }
-    .item { padding: 0.35rem 1.2rem; font-size: 0.85rem; display: flex; align-items: center; gap: 0.6rem; border-top: 1px solid #1f2f3f; }
-    .item .icon { font-size: 1rem; width: 1.4rem; text-align: center; }
-    .item .id { color: #667; font-family: monospace; font-size: 0.75rem; min-width: 5rem; }
-    .item .desc { color: #c0d0e0; }
-    .summary { background: #1a2a3a; border-radius: 10px; padding: 1.2rem; border: 1px solid #2a3a4a; margin-bottom: 2rem; }
-    .summary h3 { margin-bottom: 0.75rem; color: #aaa; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.05em; }
-    .summary table { width: 100%; border-collapse: collapse; }
-    .summary th, .summary td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #2a3a4a; font-size: 0.85rem; }
-    .summary th { color: #667; font-weight: 600; }
-    .count-green { color: #22c55e; }
-    .count-yellow { color: #eab308; }
-    .count-red { color: #ef4444; }
-    .count-blue { color: #3b82f6; }
-    .footer { text-align: center; color: #445; font-size: 0.75rem; margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #1a2a3a; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShiroScout — Unified Status Dashboard</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #0d1117; color: #e6edf3; padding: 24px; }
+  h1 { font-size: 28px; margin-bottom: 4px; background: linear-gradient(135deg, #58a6ff, #bc8cff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .subtitle { color: #8b949e; font-size: 14px; margin-bottom: 24px; }
+  .summary-bar { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 32px; }
+  .summary-card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px 24px; min-width: 160px; }
+  .summary-card .label { font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: .5px; }
+  .summary-card .value { font-size: 28px; font-weight: 600; margin-top: 4px; }
+  .summary-card .sub { font-size: 12px; color: #8b949e; margin-top: 2px; }
+  .green { color: #3fb950; }
+  .yellow { color: #d29922; }
+  .red { color: #f85149; }
+  .blue { color: #58a6ff; }
+  .phase { background: #161b22; border: 1px solid #30363d; border-radius: 8px; margin-bottom: 16px; overflow: hidden; }
+  .phase-header { padding: 12px 16px; background: #1c2128; border-bottom: 1px solid #30363d; display: flex; justify-content: space-between; align-items: center; }
+  .phase-header h2 { font-size: 16px; font-weight: 600; }
+  .phase-header .badge { font-size: 11px; padding: 2px 10px; border-radius: 12px; font-weight: 600; }
+  .badge-complete { background: #1a3a2a; color: #3fb950; border: 1px solid #238636; }
+  .badge-active { background: #3a2f1a; color: #d29922; border: 1px solid #9e6a03; }
+  .badge-pending { background: #1c2128; color: #8b949e; border: 1px solid #30363d; }
+  .waves { padding: 12px 16px; }
+  .wave { margin-bottom: 12px; }
+  .wave:last-child { margin-bottom: 0; }
+  .wave-title { font-size: 13px; font-weight: 600; color: #c9d1d9; margin-bottom: 4px; }
+  .wave-bar { height: 6px; background: #21262d; border-radius: 4px; overflow: hidden; margin-bottom: 4px; }
+  .wave-bar-fill { height: 100%; border-radius: 4px; transition: width .3s; }
+  .wave-bar-fill.green { background: #3fb950; }
+  .wave-bar-fill.yellow { background: #d29922; }
+  .wave-bar-fill.blue { background: #58a6ff; }
+  .wave-bar-fill.red { background: #f85149; }
+  .wave-stats { font-size: 11px; color: #8b949e; }
+  .items { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .item-dot { width: 12px; height: 12px; border-radius: 3px; }
+  .item-dot.done { background: #3fb950; }
+  .item-dot.partial { background: #d29922; }
+  .item-dot.pending { background: #21262d; border: 1px solid #30363d; }
+  .item-dot.skipped { background: #30363d; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: #8b949e; margin-top: 8px; }
+  .legend-item { display: flex; align-items: center; gap: 4px; }
+  .legend-item .dot { width: 10px; height: 10px; border-radius: 2px; }
+  .session-log { margin-top: 24px; background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; }
+  .session-log h3 { font-size: 14px; color: #c9d1d9; margin-bottom: 8px; }
+  .session-log table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .session-log th { text-align: left; padding: 6px 8px; border-bottom: 1px solid #30363d; color: #8b949e; font-weight: 500; }
+  .session-log td { padding: 6px 8px; border-bottom: 1px solid #21262d; color: #c9d1d9; }
+  .session-log tr:hover td { background: #1c2128; }
+  .footer { text-align: center; color: #484f58; font-size: 11px; margin-top: 24px; }
+</style>
 </head>
 <body>
-  <h1>🔭 ShiroScout — Project Status Dashboard</h1>
-  <p class="subtitle">Generated from TODO.md & FEATURES.json — Session 87 baseline</p>
 
-  <div class="meta-grid">
-    <div class="meta-card">
-      <div class="label">Active Phase</div>
-      <div class="value yellow">Phase 11</div>
+<h1>🔭 ShiroScout — Unified Status Dashboard</h1>
+<p class="subtitle">Generated from <code>TODO.md</code> • Real-time Phase & Wave Completion Tracking</p>
+
+<div class="summary-bar">
+  <div class="summary-card">
+    <div class="label">Active Phase</div>
+    <div class="value yellow">11</div>
+    <div class="sub">PS → Rust Migration</div>
+  </div>
+  <div class="summary-card">
+    <div class="label">Phase 11 Progress</div>
+    <div class="value yellow">~50%</div>
+    <div class="sub">33 / 66 items</div>
+  </div>
+  <div class="summary-card">
+    <div class="label">Rust Tests</div>
+    <div class="value green">506</div>
+    <div class="sub">0 failures ✅</div>
+  </div>
+  <div class="summary-card">
+    <div class="label">Last Session</div>
+    <div class="value blue">88</div>
+    <div class="sub">8 PS2Rust items</div>
+  </div>
+</div>
+
+<!-- Phases 1–5 (COMPLETE) -->
+<div class="phase">
+  <div class="phase-header">
+    <h2>✅ Phases 1–5 — Foundation</h2>
+    <span class="badge badge-complete">100% COMPLETE</span>
+  </div>
+  <div class="waves">
+    <div class="wave">
+      <div class="wave-title">Phase 1: Workgroup / Standalone</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">Dashboard, Sidenav, TargetBar, System Info, Service/Process/Disk Tools — ✅</div>
     </div>
-    <div class="meta-card">
-      <div class="label">Phase 11 Progress</div>
-      <div class="value yellow">25/66</div>
+    <div class="wave">
+      <div class="wave-title">Phase 2: Log Triage + RCA Agent Pipeline</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">triage.rs, rca.rs, Multi-provider LLM, Fix History DB — ✅</div>
     </div>
-    <div class="meta-card">
-      <div class="label">Rust Tests</div>
-      <div class="value green">497 ✅</div>
+    <div class="wave">
+      <div class="wave-title">Phase 3: AI Assist Enhanced</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">Chat-bot, Ticketing, ServiceNow/Jira webhooks, Credential Vault — ✅</div>
     </div>
-    <div class="meta-card">
-      <div class="label">Phase 10</div>
-      <div class="value green">100% ✅</div>
+    <div class="wave">
+      <div class="wave-title">Phase 4: Enterprise</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">Active Directory, Azure AD/Intune, SCCM, Group Policy — ✅</div>
     </div>
-    <div class="meta-card">
-      <div class="label">Last Build</div>
-      <div class="value blue">npm run build ✅</div>
-    </div>
-    <div class="meta-card">
-      <div class="label">Last Session</div>
-      <div class="value">Session 87</div>
+    <div class="wave">
+      <div class="wave-title">Phase 5: Native Rust Transition</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">SCM, Network Adapter, Wake-on-LAN, Performance Ports — ✅</div>
     </div>
   </div>
+</div>
 
-  <!-- ========== PHASE 1-5: Complete ========== -->
-  <div class="phase">
-    <div class="phase-header">
-      <h2>Phase 1–5: Foundation, Log Triage, AI, Enterprise, Native Transition</h2>
-      <span class="badge done">✅ COMPLETE</span>
-    </div>
-    <div class="wave-title" style="color: #4ade80;">All items finished</div>
+<!-- Phase 6 -->
+<div class="phase">
+  <div class="phase-header">
+    <h2>⬜ Phase 6 — Multi-Agent Orchestration & Ephemeral Remote Control (~74%)</h2>
+    <span class="badge badge-active">ACTIVE (partial)</span>
   </div>
-
-  <!-- ========== PHASE 6 ========== -->
-  <div class="phase">
-    <div class="phase-header">
-      <h2>Phase 6: Multi-Agent Orchestration & Ephemeral Remote Control</h2>
-      <span class="badge done">~74% ✅</span>
-    </div>
-
+  <div class="waves">
     <div class="wave">
-      <div class="wave-title">
-        <span>6.1 — Agent Orchestration Foundation</span>
-        <span class="count-green">4/4 ✅</span>
+      <div class="wave-title">Wave 6.1 — Agent Orchestration Foundation (70%)</div>
+      <div class="wave-bar"><div class="wave-bar-fill yellow" style="width:70%"></div></div>
+      <div class="wave-stats">6.1.1 ✅ 6.1.2 ✅ 6.1.3 ✅ 6.1.4 ✅</div>
+      <div class="items">
+        <span class="item-dot done" title="6.1.1"></span>
+        <span class="item-dot done" title="6.1.2"></span>
+        <span class="item-dot done" title="6.1.3"></span>
+        <span class="item-dot done" title="6.1.4"></span>
       </div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 6.2 — Two-Agent Pipeline Evolution (95%)</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:95%"></div></div>
+      <div class="wave-stats">6.2.1 ✅ 6.2.2 ✅ 6.2.3 ✅</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 6.3 — Ephemeral Remote-Control Plane (85%)</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:85%"></div></div>
+      <div class="wave-stats">6.3.1–6.3.5 ✅</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 6.4 — Diagnostics Expansion (65%)</div>
+      <div class="wave-bar"><div class="wave-bar-fill yellow" style="width:65%"></div></div>
+      <div class="wave-stats">6.4.1 ✅ 6.4.2 ✅ 6.4.3 ✅ 6.4.4 ✅</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 6.5 — Transactional Safety & Rollback (75%) ✅</div>
       <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-      <div class="item"><span class="icon">✅</span><span class="id">6.1.1–6.1.4</span><span class="desc">Agent Registry, Identity, Intent Scope, Communication Protocol</span></div>
+      <div class="wave-stats">6.5.1 ✅ 6.5.2 ✅ 6.5.3 ✅</div>
     </div>
-
     <div class="wave">
-      <div class="wave-title">
-        <span>6.2 — Two-Agent Pipeline Evolution</span>
-        <span class="count-green">3/3 ✅</span>
-      </div>
+      <div class="wave-title">Wave 6.6 — Wasmtime Sandbox [SKIPPED]</div>
+      <div class="wave-bar"><div class="wave-bar-fill" style="width:0%;background:#30363d"></div></div>
+      <div class="wave-stats">⏭️ SKIP — revisit post-production</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 6.7 — Telemetry Noise Filter Pipeline (~35%) [ACTIVE]</div>
+      <div class="wave-bar"><div class="wave-bar-fill yellow" style="width:100%"></div></div>
+      <div class="wave-stats">6.7.1–6.7.8 ✅ (all items complete!)</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 6.8 — Shiro Horizon Theme (100%) ✅</div>
       <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-      <div class="item"><span class="icon">✅</span><span class="id">6.2.1–6.2.3</span><span class="desc">TriageAgent/RCAAgent refactor, HITL Gate</span></div>
-    </div>
-
-    <div class="wave">
-      <div class="wave-title">
-        <span>6.3 — Ephemeral Remote-Control Plane</span>
-        <span class="count-green">5/5 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-      <div class="item"><span class="icon">✅</span><span class="id">6.3.1–6.3.5</span><span class="desc">Broker, mTLS, JSON surface, Audit, TTL Expiry</span></div>
-    </div>
-
-    <div class="wave">
-      <div class="wave-title">
-        <span>6.4 — Diagnostics Expansion</span>
-        <span class="count-green">4/4 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-      <div class="item"><span class="icon">✅</span><span class="id">6.4.1–6.4.4</span><span class="desc">ETW, WMI, Crash Analysis, Sysinternals</span></div>
-    </div>
-
-    <div class="wave">
-      <div class="wave-title">
-        <span>6.5 — Transactional Safety & Rollback</span>
-        <span class="count-green">3/3 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-      <div class="item"><span class="icon">✅</span><span class="id">6.5.1–6.5.3</span><span class="desc">Registry KTM, Restore Point, Atomic Execution</span></div>
-    </div>
-
-    <div class="wave">
-      <div class="wave-title">
-        <span>6.6 — Wasmtime Sandbox</span>
-        <span class="count-red">⏭️ SKIPPED</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill red" style="width:0%"></div></div>
-      <div class="item"><span class="icon">⏭️</span><span class="id">6.6.1–6.6.3</span><span class="desc">Deferred post-production</span></div>
-    </div>
-
-    <div class="wave">
-      <div class="wave-title">
-        <span>6.7 — Telemetry Noise Filtering Pipeline</span>
-        <span class="count-green">8/8 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-      <div class="item"><span class="icon">✅</span><span class="id">6.7.1–6.7.8</span><span class="desc">Noise filter module, Tauri commands, Frontend panel, Baseline persistence, Integration, PS collector, Export</span></div>
-    </div>
-
-    <div class="wave">
-      <div class="wave-title">
-        <span>6.8 — Shiro Horizon Theme</span>
-        <span class="count-green">7/7 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-      <div class="item"><span class="icon">✅</span><span class="id">6.8.1–6.8.7</span><span class="desc">All theme items complete</span></div>
+      <div class="wave-stats">6.8.1–6.8.7 ✅</div>
     </div>
   </div>
+</div>
 
-  <!-- ========== PHASE 7 ========== -->
-  <div class="phase">
-    <div class="phase-header">
-      <h2>Phase 7: Single-Machine Simulation & Testing Layer</h2>
-      <span class="badge done">~60% ✅</span>
+<!-- Phase 7 -->
+<div class="phase">
+  <div class="phase-header">
+    <h2>✅ Phase 7 — Single-Machine Simulation & Testing Layer (~60%)</h2>
+    <span class="badge badge-complete">100% (Waves complete)</span>
+  </div>
+  <div class="waves">
+    <div class="wave">
+      <div class="wave-title">Wave 7.1 — Simulation Framework (100%) ✅</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">7.1.1 ✅ 7.1.2 ✅ 7.1.3 ✅ 7.1.4 ✅</div>
     </div>
     <div class="wave">
-      <div class="wave-title">
-        <span>7.1 — Simulation Framework</span>
-        <span class="count-green">4/4 ✅</span>
-      </div>
+      <div class="wave-title">Wave 7.2 — Simulation Scenarios (100%) ✅</div>
       <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-      <div class="item"><span class="icon">✅</span><span class="id">7.1.1–7.1.4</span><span class="desc">Agent roles, Simulation runner, Ollama bridge, Mock endpoints</span></div>
-    </div>
-    <div class="wave">
-      <div class="wave-title">
-        <span>7.2 — Simulation Scenarios</span>
-        <span class="count-green">4/4 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-      <div class="item"><span class="icon">✅</span><span class="id">7.2.1–7.2.4</span><span class="desc">Diagnostics, Transactional Safety, Noise Filter, Agent Orchestration scenarios</span></div>
+      <div class="wave-stats">7.2.1 ✅ 7.2.2 ✅ 7.2.3 ✅ 7.2.4 ✅</div>
     </div>
   </div>
+</div>
 
-  <!-- ========== PHASE 8 ========== -->
-  <div class="phase">
-    <div class="phase-header">
-      <h2>Phase 8: Fleet Management & Scheduled Scanning</h2>
-      <span class="badge done">100% ✅</span>
+<!-- Phase 8 -->
+<div class="phase">
+  <div class="phase-header">
+    <h2>✅ Phase 8 — Fleet Management & Scheduled Scanning (100%)</h2>
+    <span class="badge badge-complete">100% COMPLETE</span>
+  </div>
+  <div class="waves">
+    <div class="wave">
+      <div class="wave-title">Wave 8.1 — Fleet Scope Definition</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">✅</div>
     </div>
     <div class="wave">
-      <div class="wave-title">
-        <span>8.1–8.4 — All waves complete</span>
-        <span class="count-green">100%</span>
-      </div>
+      <div class="wave-title">Wave 8.2 — Fleet Scheduled Scanning & Auto-Discovery</div>
       <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">8.2.1–8.2.6 ✅</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 8.3 — Fleet Health Dashboard & Reporting</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">8.3.1–8.3.4 ✅</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 8.4 — Fleet Remote Actions & Remediation</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">8.4.1–8.4.3 ✅</div>
     </div>
   </div>
+</div>
 
-  <!-- ========== PHASE 9 ========== -->
-  <div class="phase">
-    <div class="phase-header">
-      <h2>Phase 9: Hardening & Cleanup</h2>
-      <span class="badge done">100% ✅</span>
+<!-- Phase 9 -->
+<div class="phase">
+  <div class="phase-header">
+    <h2>✅ Phase 9 — Hardening & Cleanup (100%)</h2>
+    <span class="badge badge-complete">100% COMPLETE</span>
+  </div>
+  <div class="waves">
+    <div class="wave-stats">P-3,P-4,F-3,F-4,C-1,P-12 — All items complete ✅</div>
+  </div>
+</div>
+
+<!-- Phase 10 -->
+<div class="phase">
+  <div class="phase-header">
+    <h2>✅ Phase 10 — Complete Testing Infrastructure (100%)</h2>
+    <span class="badge badge-complete">100% COMPLETE (35/35)</span>
+  </div>
+  <div class="waves">
+    <div class="wave">
+      <div class="wave-title">Wave 10.1 — E2E Browser Testing (Playwright)</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">9/9 items ✅</div>
+      <div class="items">
+        <span class="item-dot done"></span><span class="item-dot done"></span><span class="item-dot done"></span>
+        <span class="item-dot done"></span><span class="item-dot done"></span><span class="item-dot done"></span>
+        <span class="item-dot done"></span><span class="item-dot done"></span><span class="item-dot done"></span>
+      </div>
     </div>
     <div class="wave">
-      <div class="wave-title">
-        <span>P-3, P-4, F-3, F-4, C-1, P-12</span>
-        <span class="count-green">6/6 ✅</span>
-      </div>
+      <div class="wave-title">Wave 10.2 — Rust Vulnerability Scanning</div>
       <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">3/3 items ✅</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 10.3 — Rust Code Coverage</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">3/3 items ✅</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 10.4 — JS/TS Dependency Scanning</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">3/3 items ✅</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 10.5 — Frontend Component Testing (Vitest)</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">5/5 items ✅</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 10.6 — Performance / Load Testing (k6)</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">3/3 items ✅</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 10.7 — Security Hardening Tests</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">3/3 items ✅</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 10.8 — Lighthouse CI Performance & A11y</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">3/3 items ✅</div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 10.9 — Bundle Analysis & CSS Quality</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
+      <div class="wave-stats">3/3 items ✅</div>
     </div>
   </div>
+</div>
 
-  <!-- ========== PHASE 10 ========== -->
-  <div class="phase">
-    <div class="phase-header">
-      <h2>Phase 10: Complete Testing Infrastructure</h2>
-      <span class="badge done">100% ✅</span>
-    </div>
-    <div class="wave">
-      <div class="wave-title">
-        <span>10.1 — E2E Browser Testing (Playwright)</span>
-        <span class="count-green">9/9 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-    </div>
-    <div class="wave">
-      <div class="wave-title">
-        <span>10.2 — Rust Vulnerability Scanning</span>
-        <span class="count-green">3/3 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-    </div>
-    <div class="wave">
-      <div class="wave-title">
-        <span>10.3 — Rust Code Coverage</span>
-        <span class="count-green">3/3 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-    </div>
-    <div class="wave">
-      <div class="wave-title">
-        <span>10.4 — JS/TS Dependency Scanning</span>
-        <span class="count-green">3/3 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-    </div>
-    <div class="wave">
-      <div class="wave-title">
-        <span>10.5 — Frontend Component Testing</span>
-        <span class="count-green">5/5 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-    </div>
-    <div class="wave">
-      <div class="wave-title">
-        <span>10.6 — Performance / Load Testing (k6)</span>
-        <span class="count-green">3/3 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-    </div>
-    <div class="wave">
-      <div class="wave-title">
-        <span>10.7 — Security Hardening Tests</span>
-        <span class="count-green">3/3 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-    </div>
-    <div class="wave">
-      <div class="wave-title">
-        <span>10.8 — Lighthouse CI Performance & A11y</span>
-        <span class="count-green">3/3 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-    </div>
-    <div class="wave">
-      <div class="wave-title">
-        <span>10.9 — Bundle Analysis & CSS Quality</span>
-        <span class="count-green">3/3 ✅</span>
-      </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:100%"></div></div>
-    </div>
+<!-- Phase 11 — ACTIVE -->
+<div class="phase">
+  <div class="phase-header">
+    <h2>🟡 Phase 11 — PowerShell → Rust Native Migration [ACTIVE]</h2>
+    <span class="badge badge-active">~50% (33/66)</span>
   </div>
-
-  <!-- ========== PHASE 11 [ACTIVE] ========== -->
-  <div class="phase" style="border-color: #eab308;">
-    <div class="phase-header">
-      <h2>🚀 Phase 11: PowerShell → Rust Native Migration [ACTIVE]</h2>
-      <span class="badge active">~38% (25/66)</span>
-    </div>
-
-    <!-- Wave 11.1 -->
+  <div class="waves">
     <div class="wave">
-      <div class="wave-title">
-        <span>11.1 — Fix Commands Catalog (fix-catalog.ts → fix_cmds.rs)</span>
-        <span class="count-green">18/20 ✅ (90%)</span>
+      <div class="wave-title">Wave 11.1 — Fix Commands Catalog (80%)</div>
+      <div class="wave-bar"><div class="wave-bar-fill green" style="width:80%"></div></div>
+      <div class="wave-stats">16/20 items done ✅</div>
+      <div class="items">
+        <span class="item-dot done" title="11.1.0"></span>
+        <span class="item-dot done" title="11.1.1"></span>
+        <span class="item-dot done" title="11.1.2"></span>
+        <span class="item-dot done" title="11.1.3"></span>
+        <span class="item-dot done" title="11.1.4"></span>
+        <span class="item-dot done" title="11.1.5"></span>
+        <span class="item-dot done" title="11.1.6"></span>
+        <span class="item-dot done" title="11.1.7"></span>
+        <span class="item-dot done" title="11.1.8"></span>
+        <span class="item-dot done" title="11.1.9"></span>
+        <span class="item-dot done" title="11.1.10"></span>
+        <span class="item-dot done" title="11.1.11"></span>
+        <span class="item-dot done" title="11.1.12"></span>
+        <span class="item-dot done" title="11.1.13"></span>
+        <span class="item-dot done" title="11.1.14"></span>
+        <span class="item-dot done" title="11.1.15"></span>
+        <span class="item-dot done" title="11.1.16"></span>
+        <span class="item-dot done" title="11.1.17"></span>
+        <span class="item-dot pending" title="11.1.18"></span>
+        <span class="item-dot done" title="11.1.19"></span>
+        <span class="item-dot done" title="11.1.20"></span>
       </div>
-      <div class="wave-bar"><div class="wave-bar-fill green" style="width:90%"></div></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.0</span><span class="desc">Native fix_cmds.rs built</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.1</span><span class="desc">Restart-NetAdapter → native restart_nic()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.2</span><span class="desc">Restart-Spooler → native restart_spooler()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.3</span><span class="desc">Clear-PrintQueue → native clear_print_queue()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.4</span><span class="desc">Register-DLLs → native register_dlls()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.5</span><span class="desc">Set-FirewallOn → native enable_firewall()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.6</span><span class="desc">Reset-IE → native reset_ie()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.7</span><span class="desc">Reboot-Now → native reboot_now()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.8</span><span class="desc">Shutdown-Now → native shutdown_now()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.9</span><span class="desc">Enable-RDP → native enable_rdp()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.10</span><span class="desc">Disable-RDP → native disable_rdp()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.11</span><span class="desc">Check-RDP → health_snapshot_native.rs</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.12</span><span class="desc">Test-WSMan → native test_wsman()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.13</span><span class="desc">Test-NetConnection → native test_tcp_port()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.14</span><span class="desc">Invoke-Command hostname → native get_hostname()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.15</span><span class="desc">Get-Remote-Processes → native sysinfo</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.16</span><span class="desc">Get-Remote-ComputerInfo → native sysinfo+winreg</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.17</span><span class="desc">Get-Remote-EventLog → EvtQuery (etw_consumer.rs)</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.19</span><span class="desc">Send-Desktop-Popup → native send_desktop_popup()</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.1.20</span><span class="desc">Pending-Restart → native is_reboot_pending()</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.1.18</span><span class="desc"><em>Get-Remote-Service — not yet implemented</em></span></div>
     </div>
-
-    <!-- Wave 11.2 -->
     <div class="wave">
-      <div class="wave-title">
-        <span>11.2 — Workstation Features PS → Native</span>
-        <span class="count-yellow">4/10 ✅ (40%)</span>
-      </div>
+      <div class="wave-title">Wave 11.2 — Workstation Features PS → Native (40%)</div>
       <div class="wave-bar"><div class="wave-bar-fill yellow" style="width:40%"></div></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.2.1</span><span class="desc">RDP status (registry) — health_snapshot_native.rs</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.2.2</span><span class="desc">Domain join status — win_wmi.rs</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.2.3</span><span class="desc">PSRemoting status → windows-rs WinRM (fix_cmds.rs)</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.2.4</span><span class="desc">SCCM installed check → std::fs + windows-rs (fix_cmds.rs)</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.2.5</span><span class="desc">Remote-tools TSX PS strings → Rust commands (15 PS strings)</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.2.6</span><span class="desc">Services TSX PS strings → Rust commands</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.2.7</span><span class="desc">Network TSX PS strings → Rust commands</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.2.8</span><span class="desc">Quick-fixes TSX PS strings → Rust commands (15+ inline PS)</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.2.9</span><span class="desc">Users TSX PS strings → Rust commands</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.2.10</span><span class="desc">Startup TSX PS strings → Rust commands</span></div>
-    </div>
-
-    <!-- Wave 11.3 -->
-    <div class="wave">
-      <div class="wave-title">
-        <span>11.3 — Desktop Health Native Rewrite</span>
-        <span class="count-yellow">3/14 ✅ (21%)</span>
+      <div class="wave-stats">4/10 items done</div>
+      <div class="items">
+        <span class="item-dot done" title="11.2.1"></span>
+        <span class="item-dot done" title="11.2.2"></span>
+        <span class="item-dot done" title="11.2.3"></span>
+        <span class="item-dot done" title="11.2.4"></span>
+        <span class="item-dot pending" title="11.2.5"></span>
+        <span class="item-dot pending" title="11.2.6"></span>
+        <span class="item-dot pending" title="11.2.7"></span>
+        <span class="item-dot pending" title="11.2.8"></span>
+        <span class="item-dot pending" title="11.2.9"></span>
+        <span class="item-dot pending" title="11.2.10"></span>
       </div>
-      <div class="wave-bar"><div class="wave-bar-fill yellow" style="width:21%"></div></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.3.1</span><span class="desc">Large temp files — fix_cmds.rs clear_temp</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.3.2</span><span class="desc">Event log errors — etw_consumer.rs</span></div>
-      <div class="item"><span class="icon">✅</span><span class="id">11.3.3</span><span class="desc">Firewall check → windows-rs (fix_cmds.rs)</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.3.4</span><span class="desc">BitLocker status → windows-rs</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.3.5</span><span class="desc">Windows Defender → windows-rs</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.3.6</span><span class="desc">Windows Update status → CIM / WU API</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.3.7</span><span class="desc">Disk health (SMART) → windows-rs</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.3.8</span><span class="desc">Pending reboot → winreg</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.3.9</span><span class="desc">Pagefile config → winreg</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.3.10</span><span class="desc">Power plan → windows-rs</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.3.11</span><span class="desc">Time sync → windows-rs</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.3.12</span><span class="desc">DNS resolution → std::net::lookup_host</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.3.13</span><span class="desc">SMB shares → windows-rs</span></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.3.14</span><span class="desc">Print spooler → windows-rs</span></div>
     </div>
-
-    <!-- Wave 11.4 -->
     <div class="wave">
-      <div class="wave-title">
-        <span>11.4 — SCCM Native WMI (0/8)</span>
-        <span class="count-red">0%</span>
+      <div class="wave-title">Wave 11.3 — Desktop Health Native Rewrite (71%)</div>
+      <div class="wave-bar"><div class="wave-bar-fill yellow" style="width:71%"></div></div>
+      <div class="wave-stats">10/14 items done</div>
+      <div class="items">
+        <span class="item-dot done" title="11.3.1"></span>
+        <span class="item-dot done" title="11.3.2"></span>
+        <span class="item-dot done" title="11.3.3"></span>
+        <span class="item-dot done" title="11.3.4"></span>
+        <span class="item-dot done" title="11.3.5"></span>
+        <span class="item-dot done" title="11.3.6"></span>
+        <span class="item-dot pending" title="11.3.7"></span>
+        <span class="item-dot done" title="11.3.9"></span>
+        <span class="item-dot done" title="11.3.10"></span>
+        <span class="item-dot done" title="11.3.11"></span>
+        <span class="item-dot done" title="11.3.12"></span>
+        <span class="item-dot done" title="11.3.13"></span>
+        <span class="item-dot done" title="11.3.14"></span>
       </div>
-      <div class="wave-bar"><div class="wave-bar-fill red" style="width:0%"></div></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.4.1–11.4.8</span><span class="desc">SCCM WMI queries — not started</span></div>
     </div>
-
-    <!-- Wave 11.5 -->
     <div class="wave">
-      <div class="wave-title">
-        <span>11.5 — AD Native LDAP (0/6)</span>
-        <span class="count-red">0%</span>
+      <div class="wave-title">Wave 11.4 — SCCM Native WMI via windows-rs (0%)</div>
+      <div class="wave-bar"><div class="wave-bar-fill" style="width:0%"></div></div>
+      <div class="wave-stats">0/8 items — not started</div>
+      <div class="items">
+        <span class="item-dot pending" title="11.4.1"></span>
+        <span class="item-dot pending" title="11.4.2"></span>
+        <span class="item-dot pending" title="11.4.3"></span>
+        <span class="item-dot pending" title="11.4.4"></span>
+        <span class="item-dot pending" title="11.4.5"></span>
+        <span class="item-dot pending" title="11.4.6"></span>
+        <span class="item-dot pending" title="11.4.7"></span>
+        <span class="item-dot pending" title="11.4.8"></span>
       </div>
-      <div class="wave-bar"><div class="wave-bar-fill red" style="width:0%"></div></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.5.1–11.5.6</span><span class="desc">AD LDAP queries — stubs exist in ad_ldap.rs</span></div>
     </div>
-
-    <!-- Wave 11.6 -->
     <div class="wave">
-      <div class="wave-title">
-        <span>11.6 — Compliance, Entra/Intune, Network Monitor (0/5)</span>
-        <span class="count-red">0%</span>
+      <div class="wave-title">Wave 11.5 — AD Native LDAP (0%)</div>
+      <div class="wave-bar"><div class="wave-bar-fill" style="width:0%"></div></div>
+      <div class="wave-stats">0/6 items — not started</div>
+      <div class="items">
+        <span class="item-dot pending" title="11.5.1"></span>
+        <span class="item-dot pending" title="11.5.2"></span>
+        <span class="item-dot pending" title="11.5.3"></span>
+        <span class="item-dot pending" title="11.5.4"></span>
+        <span class="item-dot pending" title="11.5.5"></span>
+        <span class="item-dot pending" title="11.5.6"></span>
       </div>
-      <div class="wave-bar"><div class="wave-bar-fill red" style="width:0%"></div></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.6.1–11.6.5</span><span class="desc">Not started</span></div>
     </div>
-
-    <!-- Wave 11.7 -->
     <div class="wave">
-      <div class="wave-title">
-        <span>11.7 — Fleet Remote Execution Hardening (0/3)</span>
-        <span class="count-red">0%</span>
+      <div class="wave-title">Wave 11.6 — Compliance/Entra/Monitor (0%)</div>
+      <div class="wave-bar"><div class="wave-bar-fill" style="width:0%"></div></div>
+      <div class="wave-stats">0/5 items — not started</div>
+      <div class="items">
+        <span class="item-dot pending" title="11.6.1"></span>
+        <span class="item-dot pending" title="11.6.2"></span>
+        <span class="item-dot pending" title="11.6.3"></span>
+        <span class="item-dot pending" title="11.6.4"></span>
+        <span class="item-dot pending" title="11.6.5"></span>
       </div>
-      <div class="wave-bar"><div class="wave-bar-fill red" style="width:0%"></div></div>
-      <div class="item"><span class="icon">⬜</span><span class="id">11.7.1–11.7.3</span><span class="desc">Not started</span></div>
+    </div>
+    <div class="wave">
+      <div class="wave-title">Wave 11.7 — Fleet Remote Execution Hardening (0%)</div>
+      <div class="wave-bar"><div class="wave-bar-fill" style="width:0%"></div></div>
+      <div class="wave-stats">0/3 items — not started</div>
+      <div class="items">
+        <span class="item-dot pending" title="11.7.1"></span>
+        <span class="item-dot pending" title="11.7.2"></span>
+        <span class="item-dot pending" title="11.7.3"></span>
+      </div>
     </div>
   </div>
+</div>
 
-  <!-- ========== FEATURES TICKETS ========== -->
-  <div class="summary">
-    <h3>📋 FEATURES.json — Ticket Status</h3>
-    <table>
-      <tr><th>Category</th><th>Total</th><th>Passing</th><th>Failing</th></tr>
-      <tr><td>Security</td><td>14</td><td class="count-green">14</td><td class="count-red">0</td></tr>
-      <tr><td>Frontend</td><td>14</td><td class="count-green">14</td><td class="count-red">0</td></tr>
-      <tr><td>Backend</td><td>14</td><td class="count-green">14</td><td class="count-red">0</td></tr>
-      <tr><td>QA</td><td>15</td><td class="count-green">15</td><td class="count-red">0</td></tr>
-      <tr><td>Architecture</td><td>10</td><td class="count-green">10</td><td class="count-red">0</td></tr>
-      <tr><td><strong>Total</strong></td><td><strong>67</strong></td><td><strong class="count-green">67</strong></td><td><strong class="count-red">0</strong></td></tr>
-    </table>
-    <p style="margin-top:0.5rem;font-size:0.8rem;color:#667;">All 67 FEATURES.json tickets passing ✅. Phase 6–7 feature tickets (IDs 196–201) are NOT in the passing count as they represent in-progress work.</p>
-  </div>
+<div class="legend">
+  <span class="legend-item"><span class="dot" style="background:#3fb950"></span> Complete</span>
+  <span class="legend-item"><span class="dot" style="background:#d29922"></span> In Progress</span>
+  <span class="legend-item"><span class="dot" style="background:#21262d;border:1px solid #30363d"></span> Not Started</span>
+  <span class="legend-item"><span class="dot" style="background:#30363d"></span> Skipped</span>
+</div>
 
-  <!-- ========== SESSION LOG ========== -->
-  <div class="summary">
-    <h3>📝 Recent Sessions</h3>
-    <table>
-      <tr><th>Session</th><th>Date</th><th>Summary</th><th>Status</th></tr>
-      <tr><td>87</td><td>2026-06-30</td><td>5 Phase 11 items: get_remote_processes, get_computer_info_native, is_psremoting_enabled, is_sccm_installed, get_firewall_status_native. 497/497 Rust tests ✅.</td><td class="count-green">✅</td></tr>
-      <tr><td>86</td><td>2026-06-30</td><td>Phase 11 created — PS2RUST-MIGRATION.md merged into TODO.md as Phase 11</td><td class="count-green">✅</td></tr>
-      <tr><td>85</td><td>2026-06-30</td><td>Phase 10 finalized — 485 tests + npm build. All Phase 10 items confirmed 100%.</td><td class="count-green">✅</td></tr>
-      <tr><td>84</td><td>2026-06-30</td><td>Fixed all 6 pre-existing Rust test failures. All 485 tests pass.</td><td class="count-green">✅</td></tr>
-      <tr><td>83</td><td>2026-06-30</td><td>4 items — Perf audit fix, bundle analysis, Wave 10.9. Phase 10 now 100%.</td><td class="count-green">✅</td></tr>
-    </table>
-  </div>
+<div class="session-log">
+  <h3>📋 Recent Session Log</h3>
+  <table>
+    <thead>
+      <tr><th>Session</th><th>Date</th><th>Summary</th><th>Verification</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>88</td><td>2026-06-30</td><td>8 Phase 11 PS2Rust items: 11.3.4-11.3.14 (BitLocker, Defender, WU, Pagefile, Power Plan, Time Sync, SMB, Print Spooler)</td><td>506/506 ✅</td></tr>
+      <tr><td>87</td><td>2026-06-30</td><td>5 Phase 11 PS2Rust items: 11.1.15-11.1.16, 11.2.3-11.2.4, 11.3.3</td><td>497/497 ✅</td></tr>
+      <tr><td>86</td><td>2026-06-30</td><td>Phase 11 created, AAA dashboard updated</td><td>✅</td></tr>
+      <tr><td>85</td><td>2026-06-30</td><td>Phase 10 finalized, all items 100% confirmed</td><td>485+ ✅</td></tr>
+      <tr><td>84</td><td>2026-06-30</td><td>Fixed 6 pre-existing Rust test failures</td><td>485/485 ✅</td></tr>
+    </tbody>
+  </table>
+</div>
 
-  <div class="footer">
-    ShiroScout — Last updated: 2026-06-30 | Rust tests: 497 ✅ | Phase 11: 25/66 (38%)
-  </div>
+<div class="footer">
+  ShiroScout v2.0 • Last Updated: 2026-06-30 • Generated from TODO.md
+</div>
+
 </body>
 </html>

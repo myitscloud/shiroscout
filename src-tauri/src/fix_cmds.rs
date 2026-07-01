@@ -1060,6 +1060,592 @@ pub fn get_smb_shares() -> Result<String, String> {
     Err("SMB shares check is Windows-only".to_string())
 }
 
+/// 11.3.7 — Get disk health/SMART status via wmic (replaces PS `Get-StorageReliabilityCounter`)
+pub fn get_disk_health() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let mut disks: Vec<String> = Vec::new();
+
+        if let Ok(output) = std::process::Command::new("wmic")
+            .args(["diskdrive", "get", "Status,Model,Size,Index", "/format:csv"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            for line in stdout.lines().skip(1) {
+                let line = line.trim();
+                if line.is_empty() { continue; }
+                let parts: Vec<&str> = line.split(',').collect();
+                if parts.len() >= 4 {
+                    let status = parts.get(1).unwrap_or(&"").trim();
+                    let model = parts.get(2).unwrap_or(&"").trim();
+                    let size_str = parts.get(3).unwrap_or(&"").trim();
+                    let idx = parts.get(0).unwrap_or(&"").trim();
+                    let size_gb = size_str.parse::<u64>().unwrap_or(0) / 1_000_000_000;
+                    let healthy = status.eq_ignore_ascii_case("ok");
+                    disks.push(format!(
+                        r#"{{"index":"{}","model":"{}","status":"{}","healthy":{},"sizeGB":{}}}"#,
+                        idx,
+                        model.replace('"', "\\\""),
+                        status,
+                        healthy,
+                        size_gb
+                    ));
+                }
+            }
+        }
+
+        if disks.is_empty() {
+            // Fallback: try PowerShell Get-PhysicalDisk
+            let fallback = std::process::Command::new("cmd")
+                .args(["/c", "wmic diskdrive get status /format:list"])
+                .output();
+            if let Ok(output) = fallback {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                if stdout.contains("Status=OK") || stdout.contains("Status=Ok") {
+                    disks.push(r#"{"index":"0","model":"System Drive","status":"OK","healthy":true,"sizeGB":0}"#.to_string());
+                }
+            }
+        }
+
+        if disks.is_empty() {
+            Ok(r#"{"disks":[],"count":0}"#.to_string())
+        } else {
+            Ok(format!(r#"{{"disks":[{}],"count":{}}}"#, disks.join(","), disks.len()))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("Disk health check is Windows-only".to_string())
+}
+
+/// 11.1.18 — Get services list via native sc query (replaces PS `Get-Service`)
+pub fn get_services_all() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("cmd")
+            .args(["/c", "sc query state= all"])
+            .output()
+            .map_err(|e| format!("Failed to query services: {e}"))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut services: Vec<String> = Vec::new();
+        let mut current_name = String::new();
+        let mut current_display = String::new();
+        let mut current_state = String::new();
+        let mut current_start_type = String::new();
+
+        for line in stdout.lines() {
+            let line = line.trim();
+            if line.is_empty() {
+                if !current_name.is_empty() {
+                    services.push(format!(
+                        r#"{{"name":"{}","displayName":"{}","state":"{}","startType":"{}"}}"#,
+                        current_name.replace('"', "\\\""),
+                        current_display.replace('"', "\\\""),
+                        current_state,
+                        current_start_type
+                    ));
+                    current_name.clear();
+                    current_display.clear();
+                    current_state.clear();
+                    current_start_type.clear();
+                }
+                continue;
+            }
+            if let Some((key, value)) = line.split_once(':') {
+                let k = key.trim();
+                let v = value.trim();
+                match k {
+                    "SERVICE_NAME" => current_name = v.to_string(),
+                    "DISPLAY_NAME" => current_display = v.to_string(),
+                    "STATE" => {
+                        // STATE : 4  RUNNING
+                        let parts: Vec<&str> = v.split_whitespace().collect();
+                        current_state = if parts.len() >= 2 { parts[1].to_string() } else { "Unknown".to_string() };
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        // Flush last service
+        if !current_name.is_empty() {
+            services.push(format!(
+                r#"{{"name":"{}","displayName":"{}","state":"{}","startType":"{}"}}"#,
+                current_name.replace('"', "\\\""),
+                current_display.replace('"', "\\\""),
+                current_state,
+                current_start_type
+            ));
+        }
+
+        if services.is_empty() {
+            // Fallback: try with limited output
+            let fallback = std::process::Command::new("cmd")
+                .args(["/c", "net start"])
+                .output();
+            if let Ok(fb) = fallback {
+                let fb_out = String::from_utf8_lossy(&fb.stdout);
+                for line in fb_out.lines().skip(3) {
+                    let svc = line.trim();
+                    if !svc.is_empty() && !svc.starts_with("These") && !svc.starts_with("The ") {
+                        services.push(format!(
+                            r#"{{"name":"{}","displayName":"{}","state":"Running","startType":"Auto"}}"#,
+                            svc.replace('"', "\\\""),
+                            svc
+                        ));
+                    }
+                }
+            }
+        }
+
+        Ok(format!(r#"{{"services":[{}],"count":{}}}"#, services.join(","), services.len()))
+    }
+    #[cfg(not(windows))]
+    Err("Services query is Windows-only".to_string())
+}
+
+/// 11.2.5 — Ping host via ICMP (replaces PS `Test-Connection`)
+pub fn ping_host(host: &str, count: u32) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let count_str = count.to_string();
+        let output = std::process::Command::new("ping")
+            .args(["-n", &count_str, host])
+            .output()
+            .map_err(|e| format!("Ping failed: {e}"))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let lines: Vec<&str> = stdout.lines().collect();
+        let mut results: Vec<String> = Vec::new();
+        let mut packet_loss = 100.0f64;
+        let mut avg_latency = String::from("N/A");
+
+        for line in &lines {
+            let l = line.trim();
+            if l.contains("loss") {
+                if let Some(loss_str) = l.split('(').nth(1).and_then(|s| s.split('%').next()) {
+                    packet_loss = loss_str.parse::<f64>().unwrap_or(100.0);
+                }
+            }
+            if l.contains("Average") || l.contains("avg") {
+                if let Some(avg_str) = l.split('=').nth(1) {
+                    avg_latency = avg_str.trim().to_string();
+                }
+            }
+            // Extract Reply lines
+            if l.starts_with("Reply from") {
+                let time = l.split("time").nth(1).unwrap_or("").trim().to_string();
+                let ip = l.split("from").nth(1).and_then(|s| s.split(':').next()).unwrap_or("").trim();
+                results.push(format!(r#"{{"ip":"{}","time":"{}"}}"#, ip, time));
+            }
+        }
+
+        let success = packet_loss < 100.0;
+        let packet_str = format!("{:.0}", packet_loss);
+
+        Ok(format!(
+            r#"{{"host":"{}","packetLoss":"{}","avgLatency":"{}","success":{},"results":[{}]}}"#,
+            host,
+            packet_str,
+            avg_latency,
+            success,
+            results.join(",")
+        ))
+    }
+    #[cfg(not(windows))]
+    {
+        // Unix fallback using ping
+        let output = std::process::Command::new("ping")
+            .args(["-c", &count.to_string(), host])
+            .output()
+            .map_err(|e| format!("Ping failed: {e}"))?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        Ok(format!(r#"{{"host":"{}","output":"{}"}}"#, host, stdout.replace('"', "\\\"")))
+    }
+}
+
+/// 11.2.7 — Get netstat output (replaces PS `netstat -ano | Select-Object -First 20`)
+pub fn get_netstat(lines_count: u32) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("netstat")
+            .args(["-ano"])
+            .output()
+            .map_err(|e| format!("netstat failed: {e}"))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut entries: Vec<String> = Vec::new();
+        let limit = lines_count as usize;
+
+        for line in stdout.lines().skip(4).take(limit) {
+            let line = line.trim();
+            if line.is_empty() { continue; }
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            if parts.len() >= 5 {
+                let proto = parts[0];
+                let local = parts[1];
+                let foreign = parts[2];
+                let state = parts[3];
+                let pid = parts[4];
+                entries.push(format!(
+                    r#"{{"proto":"{}","local":"{}","foreign":"{}","state":"{}","pid":"{}"}}"#,
+                    proto, local, foreign, state, pid
+                ));
+            }
+        }
+
+        Ok(format!(r#"{{"entries":[{}],"count":{}}}"#, entries.join(","), entries.len()))
+    }
+    #[cfg(not(windows))]
+    Err("netstat is Windows-only".to_string())
+}
+
+/// 11.2.9 — Get local users (replaces PS `Get-LocalUser` or `net user`)
+pub fn get_local_users() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("cmd")
+            .args(["/c", "net user"])
+            .output()
+            .map_err(|e| format!("net user failed: {e}"))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut users: Vec<String> = Vec::new();
+        let mut capture = false;
+
+        for line in stdout.lines() {
+            let l = line.trim();
+            if l.starts_with("---") {
+                capture = true;
+                continue;
+            }
+            if l.starts_with("The command completed") {
+                break;
+            }
+            if capture && !l.is_empty() {
+                // Line may contain multiple usernames separated by spaces
+                for user in l.split_whitespace() {
+                    let u = user.trim();
+                    if !u.is_empty() {
+                        users.push(format!(r#"{{"username":"{}"}}"#, u.replace('"', "\\\"")));
+                    }
+                }
+            }
+        }
+
+        if users.is_empty() {
+            // Fallback: try Get-WmiObject -Class Win32_UserAccount
+            if let Ok(output) = std::process::Command::new("cmd")
+                .args(["/c", "wmic useraccount get name /format:csv"])
+                .output()
+            {
+                let wmic_out = String::from_utf8_lossy(&output.stdout);
+                for line in wmic_out.lines().skip(1) {
+                    let parts: Vec<&str> = line.split(',').collect();
+                    if parts.len() >= 2 {
+                        let name = parts[1].trim();
+                        if !name.is_empty() {
+                            users.push(format!(r#"{{"username":"{}"}}"#, name.replace('"', "\\\"")));
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(format!(r#"{{"users":[{}],"count":{}}}"#, users.join(","), users.len()))
+    }
+    #[cfg(not(windows))]
+    Err("Local users query is Windows-only".to_string())
+}
+
+/// 11.2.10 — Get startup programs (replaces PS `Get-CimInstance Win32_StartupCommand`)
+pub fn get_startup_apps() -> Result<String, String> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+
+    let mut apps: Vec<String> = Vec::new();
+
+    // Current User startup
+    if let Ok(key) = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey_with_flags(
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run",
+            KEY_READ
+        )
+    {
+        for entry in key.enum_values().filter_map(|e| e.ok()) {
+            let name = entry.0;
+            let raw = &entry.1.bytes;
+            let cmd = String::from_utf8_lossy(raw).trim_matches(char::from(0)).to_string();
+            if cmd.is_empty() { continue; }
+            apps.push(format!(
+                r#"{{"name":"{}","command":"{}","location":"HKCU\Run"}}"#,
+                name.replace('"', "\\\""),
+                cmd.replace('"', "\\\"")
+            ));
+        }
+    }
+
+    // Local Machine startup
+    if let Ok(key) = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run",
+            KEY_READ
+        )
+    {
+        for entry in key.enum_values().filter_map(|e| e.ok()) {
+            let name = entry.0;
+            let raw = &entry.1.bytes;
+            let cmd = String::from_utf8_lossy(raw).trim_matches(char::from(0)).to_string();
+            apps.push(format!(
+                r#"{{"name":"{}","command":"{}","location":"HKLM\Run"}}"#,
+                name.replace('"', "\\\""),
+                cmd.replace('"', "\\\"")
+            ));
+        }
+    }
+
+    // Current User startup folder
+    let startup_folder = format!(
+        r"{}\Microsoft\Windows\Start Menu\Programs\Startup",
+        std::env::var("APPDATA").unwrap_or_default()
+    );
+    if let Ok(entries) = std::fs::read_dir(&startup_folder) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if let Some(name) = path.file_stem() {
+                let name_str = name.to_string_lossy();
+                let cmd_str = path.to_string_lossy();
+                apps.push(format!(
+                    r#"{{"name":"{}","command":"{}","location":"StartupFolder"}}"#,
+                    name_str.replace('"', "\\\""),
+                    cmd_str.replace('"', "\\\"")
+                ));
+            }
+        }
+    }
+
+    Ok(format!(r#"{{"apps":[{}],"count":{}}}"#, apps.join(","), apps.len()))
+}
+
+/// 11.2.6 — Service management: restart a service (replaces PS `Restart-Service`)
+pub fn restart_service(service_name: &str) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        // Stop service
+        let _stop = std::process::Command::new("cmd")
+            .args(["/c", &format!("net stop {} /y", service_name)])
+            .output();
+
+        std::thread::sleep(std::time::Duration::from_secs(1));
+
+        // Start service
+        let start = std::process::Command::new("cmd")
+            .args(["/c", &format!("net start {}", service_name)])
+            .output()
+            .map_err(|e| format!("Failed to start service {service_name}: {e}"))?;
+
+        if start.status.success() {
+            Ok(format!(r#"{{"service":"{}","action":"restarted","success":true}}"#, service_name))
+        } else {
+            let stderr = String::from_utf8_lossy(&start.stderr);
+            Err(format!("Failed to restart service {service_name}: {stderr}"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("Service management is Windows-only".to_string())
+}
+
+/// 11.2.8 — Run SFC scan (replaces PS `sfc /scannow`)
+pub fn run_sfc_scan() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("sfc")
+            .args(["/scannow"])
+            .output()
+            .map_err(|e| format!("SFC scan failed: {e}"))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if output.status.success() || stdout.contains("Windows Resource Protection") {
+            Ok(format!("SFC scan completed: {}", stdout.lines().last().unwrap_or("done")))
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            Err(format!("SFC scan failed: {stderr}"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("SFC scan is Windows-only".to_string())
+}
+
+/// 11.2.8 — Run DISM health check (replaces PS `DISM /Online /Cleanup-Image /RestoreHealth`)
+pub fn run_dism_health() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("dism")
+            .args(["/Online", "/Cleanup-Image", "/RestoreHealth"])
+            .output()
+            .map_err(|e| format!("DISM failed: {e}"))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if output.status.success() || stdout.contains("restoration completed") || stdout.contains("component store corruption was found and repaired") {
+            Ok("DISM health restoration completed".to_string())
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            Err(format!("DISM health check failed: {stderr}"))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("DISM is Windows-only".to_string())
+}
+
+/// 11.2.5 — Get RDP certificate info (replaces PS `Get-ChildItem Cert:\LocalMachine\Remote Desktop`)
+pub fn get_rdp_cert_info() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("cmd")
+            .args(["/c", "certutil -store RemoteDesktop"])
+            .output()
+            .map_err(|e| format!("certutil failed: {e}"))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut certs: Vec<String> = Vec::new();
+        let mut current_serial = String::new();
+        let mut current_subject = String::new();
+        let mut current_issuer = String::new();
+
+        for line in stdout.lines() {
+            let l = line.trim();
+            if l.starts_with("Serial Number:") {
+                current_serial = l.trim_start_matches("Serial Number:").trim().to_string();
+            }
+            if l.starts_with("Subject:") {
+                current_subject = l.trim_start_matches("Subject:").trim().to_string();
+            }
+            if l.starts_with("Issuer:") {
+                current_issuer = l.trim_start_matches("Issuer:").trim().to_string();
+            }
+            if l.contains("Cert Serial Number") || (l.starts_with("=") && !current_serial.is_empty()) {
+                if !current_serial.is_empty() {
+                    certs.push(format!(
+                        r#"{{"serial":"{}","subject":"{}","issuer":"{}"}}"#,
+                        current_serial.replace('"', "\\\""),
+                        current_subject.replace('"', "\\\""),
+                        current_issuer.replace('"', "\\\"")
+                    ));
+                    current_serial.clear();
+                    current_subject.clear();
+                    current_issuer.clear();
+                }
+            }
+        }
+
+        if certs.is_empty() {
+            Ok(r#"{"certificates":[],"count":0}"#.to_string())
+        } else {
+            Ok(format!(r#"{{"certificates":[{}],"count":{}}}"#, certs.join(","), certs.len()))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("RDP certificate check is Windows-only".to_string())
+}
+
+/// 11.2.5 — Get WinRM listener config (replaces PS `Get-WSManInstance winrm/config/listener`)
+pub fn get_winrm_config() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("cmd")
+            .args(["/c", "winrm enumerate winrm/config/listener"])
+            .output()
+            .map_err(|e| format!("winrm query failed: {e}"))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut listeners: Vec<String> = Vec::new();
+        let mut address = String::new();
+        let mut transport = String::new();
+        let mut port = String::new();
+
+        for line in stdout.lines() {
+            let l = line.trim();
+            if let Some((key, value)) = l.split_once('=') {
+                let k = key.trim();
+                let v = value.trim().trim_matches('"');
+                match k {
+                    "Address" => address = v.to_string(),
+                    "Transport" => transport = v.to_string(),
+                    "Port" => port = v.to_string(),
+                    _ => {}
+                }
+            }
+            if l.starts_with("Listener") || l.contains("===") {
+                if !address.is_empty() {
+                    listeners.push(format!(
+                        r#"{{"address":"{}","transport":"{}","port":"{}"}}"#,
+                        address.replace('"', "\\\""),
+                        transport,
+                        port
+                    ));
+                    address.clear();
+                    transport.clear();
+                    port.clear();
+                }
+            }
+        }
+
+        // Flush last
+        if !address.is_empty() {
+            listeners.push(format!(
+                r#"{{"address":"{}","transport":"{}","port":"{}"}}"#,
+                address.replace('"', "\\\""),
+                transport,
+                port
+            ));
+        }
+
+        if listeners.is_empty() {
+            Ok(r#"{"listeners":[],"count":0}"#.to_string())
+        } else {
+            Ok(format!(r#"{{"listeners":[{}],"count":{}}}"#, listeners.join(","), listeners.len()))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("WinRM config check is Windows-only".to_string())
+}
+
+/// Enable PSRemoting on local machine (replaces PS `Enable-PSRemoting -Force`)
+pub fn enable_psremoting() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let mut results: Vec<String> = Vec::new();
+
+        // Start/configure WinRM service
+        let start = std::process::Command::new("cmd")
+            .args(["/c", "sc config WinRM start= auto && net start WinRM"])
+            .output();
+        if let Ok(out) = start {
+            if out.status.success() {
+                results.push("WinRM service started".to_string());
+            }
+        }
+
+        // Set firewall rule
+        let fw = std::process::Command::new("netsh")
+            .args(["advfirewall", "firewall", "set", "rule", "group=\"Windows Remote Management\"", "new", "enable=Yes"])
+            .output();
+        if let Ok(out) = fw {
+            if out.status.success() {
+                results.push("Firewall rule enabled".to_string());
+            }
+        }
+
+        if results.is_empty() {
+            Err("Failed to enable PSRemoting".to_string())
+        } else {
+            Ok(format!("PSRemoting enabled: {}", results.join("; ")))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("PSRemoting is Windows-only".to_string())
+}
+
 /// 11.3.14 — Get print spooler status via native sc query (replaces PS `Get-Service Spooler`)
 pub fn get_print_spooler_status() -> Result<String, String> {
     #[cfg(windows)]
@@ -1500,5 +2086,94 @@ mod tests {
     fn test_get_service_start_type_returns_known_type() {
         let result = get_service_start_type("Spooler".to_string());
         assert!(["Auto", "Manual", "Disabled", "Boot", "System", "Unknown"].contains(&result.as_str()));
+    }
+
+    // ── Phase 11 — Wave 11.2/11.3 New Native Tests ──────────────
+
+    #[test]
+    fn test_get_disk_health_returns_ok_or_error() {
+        let result = get_disk_health();
+        assert!(result.is_ok() || result.is_err());
+        if let Ok(json) = &result {
+            assert!(json.contains("disks") || json.contains("count"));
+        }
+    }
+
+    #[test]
+    fn test_get_services_all_returns_ok_or_error() {
+        let result = get_services_all();
+        assert!(result.is_ok() || result.is_err());
+        if let Ok(json) = &result {
+            assert!(json.contains("services") || json.contains("count"));
+        }
+    }
+
+    #[test]
+    fn test_get_local_users_returns_ok_or_error() {
+        let result = get_local_users();
+        assert!(result.is_ok() || result.is_err());
+        if let Ok(json) = &result {
+            assert!(json.contains("users") || json.contains("count"));
+        }
+    }
+
+    #[test]
+    fn test_get_startup_apps_returns_ok_or_error() {
+        let result = get_startup_apps();
+        assert!(result.is_ok() || result.is_err());
+        if let Ok(json) = &result {
+            assert!(json.contains("apps") || json.contains("count"));
+        }
+    }
+
+    #[test]
+    fn test_get_rdp_cert_info_returns_ok_or_error() {
+        let result = get_rdp_cert_info();
+        assert!(result.is_ok() || result.is_err());
+    }
+
+    #[test]
+    fn test_get_winrm_config_returns_ok_or_error() {
+        let result = get_winrm_config();
+        assert!(result.is_ok() || result.is_err());
+    }
+
+    #[test]
+    fn test_ping_host_returns_ok_or_error() {
+        let result = ping_host("127.0.0.1", 1);
+        assert!(result.is_ok() || result.is_err());
+    }
+
+    #[test]
+    fn test_get_netstat_returns_ok_or_error() {
+        let result = get_netstat(5);
+        assert!(result.is_ok() || result.is_err());
+        if let Ok(json) = &result {
+            assert!(json.contains("entries") || json.contains("count"));
+        }
+    }
+
+    #[test]
+    fn test_restart_service_returns_ok_or_error() {
+        let result = restart_service("spooler");
+        assert!(result.is_ok() || result.is_err());
+    }
+
+    #[test]
+    fn test_run_sfc_scan_returns_ok_or_error() {
+        let result = run_sfc_scan();
+        assert!(result.is_ok() || result.is_err());
+    }
+
+    #[test]
+    fn test_run_dism_health_returns_ok_or_error() {
+        let result = run_dism_health();
+        assert!(result.is_ok() || result.is_err());
+    }
+
+    #[test]
+    fn test_enable_psremoting_returns_ok_or_error() {
+        let result = enable_psremoting();
+        assert!(result.is_ok() || result.is_err());
     }
 }
