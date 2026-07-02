@@ -393,41 +393,39 @@ Get-LocalUser | ForEach-Object {
         .map_err(|e| format!("Failed to parse user list: {e}\nRaw output: {}", result.stdout))
 }
 
-/// Disable a local user account by name.
+/// Disable a local user account by name using native `net user`.
 #[tauri::command]
 async fn disable_local_user(state: tauri::State<'_, AppState>, username: String) -> Result<(), String> {
     check_authorized(&state)?;
     validate_username(&username)?;
-    let cmd = format!(
-        "Disable-LocalUser -Name {} -ErrorAction Stop",
-        ps::shell_escape_single(&username)
-    );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
+    let output = std::process::Command::new("net")
+        .args(["user", &username, "/ACTIVE:NO"])
+        .output()
+        .map_err(|e| format!("Failed to execute net user: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(format!(
             "Failed to disable user '{}': {}",
-            username, result.stderr
+            username, stderr
         ));
     }
     Ok(())
 }
 
-/// Enable a local user account by name.
+/// Enable a local user account by name using native `net user`.
 #[tauri::command]
 async fn enable_local_user(state: tauri::State<'_, AppState>, username: String) -> Result<(), String> {
     check_authorized(&state)?;
     validate_username(&username)?;
-    let cmd = format!(
-        "Enable-LocalUser -Name {} -ErrorAction Stop",
-        ps::shell_escape_single(&username)
-    );
-    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
+    let output = std::process::Command::new("net")
+        .args(["user", &username, "/ACTIVE:YES"])
+        .output()
+        .map_err(|e| format!("Failed to execute net user: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(format!(
             "Failed to enable user '{}': {}",
-            username, result.stderr
+            username, stderr
         ));
     }
     Ok(())
@@ -451,31 +449,32 @@ async fn reset_local_user_password(
         return Err("Password must not be empty".to_string());
     }
 
-    let escaped_user = ps::shell_escape_single(&username);
-    let escaped_pw = ps::shell_escape_single(&new_password);
-
-    // must_change is a Rust bool Ã¢â‚¬â€ safe to interpolate directly (no user input).
-    let must_change_cmd = if must_change {
-        format!(
-            "; Set-LocalUser -Name {escaped_user} -PasswordNeverExpires $false -ErrorAction Stop"
-        )
-    } else {
-        String::new()
-    };
-
-    let cmd = format!(
-        "$pw = ConvertTo-SecureString -String {escaped_pw} -AsPlainText -Force; \
-         Set-LocalUser -Name {escaped_user} -Password $pw -ErrorAction Stop\
-         {must_change_cmd}"
-    );
-
-    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
+    // Use native `net user` to set password
+    let output = std::process::Command::new("net")
+        .args(["user", &username, &new_password])
+        .output()
+        .map_err(|e| format!("Failed to execute net user: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(format!(
             "Failed to reset password for '{}': {}",
-            username, result.stderr
+            username, stderr
         ));
+    }
+
+    if must_change {
+        // Use `net user` with /logonpasswordchg:yes to force password change at next logon
+        let output2 = std::process::Command::new("net")
+            .args(["user", &username, "/logonpasswordchg:yes"])
+            .output()
+            .map_err(|e| format!("Failed to set must_change flag: {e}"))?;
+        if !output2.status.success() {
+            let stderr = String::from_utf8_lossy(&output2.stderr).trim().to_string();
+            return Err(format!(
+                "Failed to set password change flag for '{}': {}",
+                username, stderr
+            ));
+        }
     }
     Ok(())
 }
@@ -508,19 +507,22 @@ async fn get_services(target: Option<String>) -> Result<Vec<ServiceInfo>, String
     system::get_services(target).await
 }
 
-/// Start a service on local or remote PC.
+/// Start a service on local or remote PC using native `sc start`.
 #[tauri::command]
 async fn start_service(state: tauri::State<'_, AppState>, name: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped = ps::shell_escape_single(&name);
-    let cmd = format!(
-        "Start-Service -Name {} -ErrorAction Stop",
-        escaped
-    );
-    let opts = PsOptions { target, timeout_secs: Some(30) , require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to start service '{}': {}", name, result.stderr));
+    let (exe, args) = if let Some(ref t) = target {
+        ("sc", vec![format!(r"\\{}", t), "start".to_string(), name.clone()])
+    } else {
+        ("sc", vec!["start".to_string(), name.clone()])
+    };
+    let output = std::process::Command::new(exe)
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Failed to execute sc start: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(format!("Failed to start service '{}': {}", name, stderr));
     }
     Ok(())
 }
