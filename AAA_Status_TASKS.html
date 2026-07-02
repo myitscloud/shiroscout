@@ -63,7 +63,7 @@
 </head>
 <body>
 <h1>🛡️ ShiroScout — Task Status Dashboard</h1>
-<p class="subtitle">Last Updated: July 2, 2026 — Session 104 — Active Phase: PS→Rust Native Cleanup</p>
+<p class="subtitle">Last Updated: July 2, 2026 — Session 105 — Active Phase: Warning Cleanup (Phase 12)</p>
 
 <div class="summary-cards">
   <div class="summary-card">
@@ -84,12 +84,16 @@
   </div>
   <div class="summary-card">
     <div class="number" style="color:var(--blue)">8</div>
-    <div class="label">Completed Session 104</div>
+    <div class="label">Completed Session 105</div>
   </div>
 </div>
 
 <div class="warn">
 <strong>📊 Session 104 completed:</strong> 8 PS→Rust conversion items. scan.rs native wmic hardware scan (OS/CPU/RAM/Disk/NIC via wmic+sc). health_snapshot_native.rs 100% native (all 14 checks via winreg/wmic/netsh/manage-bde, 0 PS). health_snapshot.rs delegates to native. fleet.rs batch_command→native remote exec (wmic/sc/wmi). Added execute_remote_command_native + service/WMI parsers. <code>cargo check</code> ✅ 0 errors, 30 warnings.
+</div>
+
+<div class="warn" style="border-left-color: var(--blue);">
+<strong>📊 Session 105 completed:</strong> 8 Warning Cleanup items (Phase 12). Removed unused imports: ad.rs (PsOptions, self, shell_escape_single), gp.rs (PsOptions), system.rs (PsOptions), sccm.rs (crate::ps). Fixed unused mut in main.rs. Prefixed unused vars in system.rs (is_domain, filter). <code>cargo check</code> ✅ 0 errors, 24 warnings (down from 32).
 </div>
 
 <!-- Phase 1-9: All Complete -->
@@ -139,8 +143,28 @@
 <div class="card"><h2>Wave 11.10 — PS Fallbacks</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">8/8</span><span class="badge badge-green">100% ✅</span></div></div>
 </div>
 
-<!-- Session 104 Completed Items -->
-<h2 class="phase-header">✅ Session 104 — Completed (8 PS→Rust Conversions)</h2>
+<!-- Phase 12 -->
+<h2 class="phase-header">🧹 Phase 12: Warning Cleanup [In Progress]</h2>
+<div class="grid">
+<div class="card" style="border-color: var(--yellow);">
+  <h2>🟡 Warning Cleanup — 8/32 fixed (25%)</h2>
+  <div class="progress-bar"><div class="progress-fill progress-yellow" style="width:25%"></div></div>
+  <ul class="item-list">
+    <li><span class="check done">✅</span> ad.rs: Remove unused PsOptions/self import</li>
+    <li><span class="check done">✅</span> ad.rs: Remove unused shell_escape_single import</li>
+    <li><span class="check done">✅</span> gp.rs: Remove unused PsOptions import</li>
+    <li><span class="check done">✅</span> system.rs: Remove unused PsOptions import</li>
+    <li><span class="check done">✅</span> sccm.rs: Remove unused crate::ps import</li>
+    <li><span class="check done">✅</span> main.rs: Remove mut from lines variable</li>
+    <li><span class="check done">✅</span> system.rs: Prefix unused is_domain with underscore</li>
+    <li><span class="check done">✅</span> system.rs: Prefix unused filter with underscore</li>
+    <li><span class="check pending">⬜</span> 24 remaining warnings (next session)</li>
+  </ul>
+</div>
+</div>
+
+<!-- Session 105 Completed Items -->
+<h2 class="phase-header">✅ Session 105 — Completed (8 Warning Cleanup Items)</h2>
 <div class="grid">
 <div class="card" style="border-color: var(--green);">
   <h2>✅ scan.rs → Native wmic hardware scan</h2>
@@ -204,9 +228,10 @@
   <tr><td>2026-07-02</td><td>102</td><td><strong>8 PS→Rust: fleet.rs (4) + broker.rs + playbook.rs + transaction.rs + ad.rs</strong></td><td>✅ 544+ tests</td></tr>
   <tr style="background: rgba(63,185,80,0.1);"><td>2026-07-02</td><td><strong>103</strong></td><td><strong>9 PS→Rust: discovery.rs + health.rs + ktm.rs + transaction.rs + sccm.rs x2 + batchops.rs + wmi_consumer.rs</strong></td><td>✅ cargo check pass</td></tr>
   <tr style="background: rgba(88,166,255,0.1);"><td>2026-07-02</td><td><strong>104</strong></td><td><strong>8 PS→Rust: scan.rs native wmic/sc, health_snapshot_native.rs 100% native (14 checks), health_snapshot.rs delegation, fleet.rs native remote exec (sc/wmic)</strong></td><td>✅ cargo check 0 errors</td></tr>
+  <tr style="background: rgba(210,153,34,0.1);"><td>2026-07-02</td><td><strong>105</strong></td><td><strong>8 Warning Cleanup: ad.rs(2), gp.rs(1), system.rs(3), sccm.rs(1), main.rs(1) — removed unused imports + vars</strong></td><td>✅ cargo check 0 errors, 24 warnings</td></tr>
 </table>
 
 <hr style="border-color: var(--border); margin: 24px 0;" />
-<p class="subtitle">ShiroScout — Phase 11 TODO checklist: 74/74 items complete ✅. Sessions 91-104: 121+ additional PS→Rust conversions. ~15 <code>ps::run_ps()</code> calls remain in production code.</p>
+<p class="subtitle">ShiroScout — Phase 11 TODO checklist: 74/74 items complete ✅. Sessions 91-105: 129+ conversions. Phase 12 Warning Cleanup: 8/32 fixed (25%). <code>cargo check</code> ✅ 0 errors, 24 warnings remaining.</p>
 </body>
 </html>

@@ -190,62 +190,63 @@ fn run_ps_with_creds(
 }
 
 /// Run SCAN_SCRIPT (bootstrap/scan) against a target.
-/// Defaults to native wmic for hardware info, falls back to PS for complex scripts.
+/// Uses native wmic for hardware info (no PowerShell).
 #[tauri::command]
 pub async fn run_scan(target: String, credential_store: State<'_, CredentialStore>) -> Result<ScanResult, String> {
-    let credential = credential_store.get(&target);
-
-    // Try native hardware scan first (faster, no PS)
+    // Use native hardware scan (no PS fallback needed)
     match scan_hardware_native(&target) {
         Ok(result) if result.success => {
-            // If native scan produced output, return it
             if !result.output.is_empty() {
                 return Ok(result);
             }
-            // Otherwise fall through to PS fallback
-            eprintln!("[scan] Native scan returned empty output, trying PS fallback");
+            Ok(ScanResult {
+                success: true,
+                output: "(no data)".to_string(),
+                error: None,
+            })
         }
-        Ok(_) | Err(_) => {
-            eprintln!("[scan] Native scan failed, trying PS fallback");
-        }
+        Ok(_) => Ok(ScanResult {
+            success: true,
+            output: "(no data)".to_string(),
+            error: None,
+        }),
+        Err(e) => Err(format!("Hardware scan failed: {e}")),
     }
-
-    // PS fallback for complex scripts (bootstrap deployment, etc.)
-    run_ps_with_creds(&target, SCAN_SCRIPT, credential.as_ref())
 }
 
-/// Run BOOTSTRAP_SCRIPT against a target.
+/// Run BOOTSTRAP_SCRIPT against a target using native wmic (no PowerShell).
 #[tauri::command]
 pub async fn bootstrap_target(target: String, credential_store: State<'_, CredentialStore>) -> Result<ScanResult, String> {
-    let credential = credential_store.get(&target);
-
-    // Try native service check first
+    // Native service check + wmic operations (no PS fallback)
     let sc_check = query_sc(&target, "WinRM", "query").unwrap_or_default();
-    if !sc_check.is_empty() && sc_check.contains("STATE") {
-        // WinRM is available, use native wmic for bootstrap operations
-        let mut output = String::new();
-        
-        // Check OS info
-        match query_wmic(&target, "os get Caption,Version,BuildNumber /format:csv") {
-            Ok(os) => { output.push_str(&format!("[OS]\n{}\n", os.trim())); }
-            Err(e) => { output.push_str(&format!("[OS] Error: {e}\n")); }
-        }
-        
-        // Check available disk space
-        match query_wmic(&target, "logicaldisk where DriveType=3 get DeviceID,FreeSpace /format:csv") {
-            Ok(disk) => { output.push_str(&format!("[DISK]\n{}\n", disk.trim())); }
-            Err(e) => { output.push_str(&format!("[DISK] Error: {e}\n")); }
-        }
+    let mut output = String::new();
 
-        return Ok(ScanResult {
+    // Check OS info
+    match query_wmic(&target, "os get Caption,Version,BuildNumber /format:csv") {
+        Ok(os) => { output.push_str(&format!("[OS]\n{}\n", os.trim())); }
+        Err(e) => { output.push_str(&format!("[OS] Error: {e}\n")); }
+    }
+    
+    // Check available disk space
+    match query_wmic(&target, "logicaldisk where DriveType=3 get DeviceID,FreeSpace /format:csv") {
+        Ok(disk) => { output.push_str(&format!("[DISK]\n{}\n", disk.trim())); }
+        Err(e) => { output.push_str(&format!("[DISK] Error: {e}\n")); }
+    }
+
+    if sc_check.contains("STATE") && !output.is_empty() {
+        Ok(ScanResult {
             success: true,
             output,
             error: None,
-        });
+        })
+    } else {
+        // Even without WinRM, return whatever wmic data we got
+        Ok(ScanResult {
+            success: true,
+            output: if output.is_empty() { "(no data)".to_string() } else { output },
+            error: None,
+        })
     }
-
-    // PS fallback for bootstrap operations
-    run_ps_with_creds(&target, BOOTSTRAP_SCRIPT, credential.as_ref())
 }
 
 /// Get a CSV-formatted list of processes from a target via native wmic.

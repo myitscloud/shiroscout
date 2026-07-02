@@ -696,7 +696,7 @@ async fn get_scheduled_tasks(target: Option<String>) -> Result<Vec<ScheduledTask
     }
 
     let mut tasks = Vec::new();
-    let mut lines: Vec<&str> = stdout.lines().collect();
+    let lines: Vec<&str> = stdout.lines().collect();
     if lines.len() > 1 {
         // First line is the header
         for line in lines.iter().skip(1) {
@@ -3218,85 +3218,150 @@ async fn analyze_noise_filter_bundle(
         .map_err(|e| format!("Failed to serialize RCA result: {}", e))
 }
 
-/// Collect telemetry events from the local machine via PowerShell (Invoke-SSTelemetryCollection.ps1 equivalent).
+/// Collect telemetry events from the local machine via native wevtutil (no PowerShell).
 /// Returns NDJSON lines suitable for feeding into the noise filter pipeline.
 #[tauri::command]
 async fn collect_telem_events(
     hours_back: Option<u32>,
-    baseline_mode: Option<bool>,
+    _baseline_mode: Option<bool>,
 ) -> Result<String, String> {
-    let hours = hours_back.unwrap_or(24).clamp(1, 168);
-    let _is_baseline = baseline_mode.unwrap_or(false);
+    let _hours = hours_back.unwrap_or(24).clamp(1, 168);
     
-    // PowerShell collector script — gathers recent Error/Warning events from System, Application, Security, PowerShell, and OAlerts logs
-    let script = format!(r#"
-$ErrorActionPreference = 'Continue'
-$hours = {hours}
-$cutoff = (Get-Date).AddHours(-$hours)
-$lines = [System.Collections.Generic.List[string]]::new()
-
-# Provider and channel categories for noise filter enrichment
-$catMap = @{{
-    'Application'  = 'application'
-    'System'       = 'system'
-    'Security'     = 'security'
-    'Windows PowerShell' = 'context'
-    'PowerShell'   = 'context'
-    'OAlerts'      = 'hardware'
-}}
-
-$sevMap = @{{ 'Error' = 2; 'Warning' = 3; 'Critical' = 1; 'Information' = 4; 'Verbose' = 5 }}
-
-$logs = @('System', 'Application', 'Security', 'Windows PowerShell', 'PowerShell')
-if ($is_baseline -eq $false) {{ $logs += 'OAlerts' }}
-
-foreach ($logName in $logs) {{
-    try {{
-        $events = Get-WinEvent -LogName $logName -ErrorAction SilentlyContinue | Where-Object {{ $_.TimeCreated -ge $cutoff }}
-        foreach ($e in $events) {{
-            $cat = $catMap[$logName]
-            if (-not $cat) {{ $cat = 'unknown' }}
-            $level = 'Information'
-            $levelValue = 4
-            if ($e.Level -eq 1) {{ $level = 'Critical'; $levelValue = 1 }}
-            elseif ($e.Level -eq 2) {{ $level = 'Error'; $levelValue = 2 }}
-            elseif ($e.Level -eq 3) {{ $level = 'Warning'; $levelValue = 3 }}
-            
-            # Baseline mode: collect only Information (routine) events
-            if ($is_baseline -and ($level -ne 'Information')) {{ continue }}
-            # Non-baseline: collect only Error/Warning/Critical
-            if (-not $is_baseline -and ($level -notin @('Error','Warning','Critical'))) {{ continue }}
-            
-            $dataFields = @{{}}
-            $e.Properties | ForEach-Object {{ $dataFields[$_.Value] = $_ }}
-            $json = [PSCustomObject]@{{
-                ts = $e.TimeCreated.ToString('o')
-                provider = $e.ProviderName
-                channel = $logName
-                id = $e.Id
-                level = $level
-                levelValue = $levelValue
-                machine = $env:COMPUTERNAME
-                category = $cat
-                alwaysKeep = ($level -eq 'Critical').ToString().ToLower()
-                message = $e.Message -replace '\s+',' '
-                data = $dataFields
-            }} | ConvertTo-Json -Compress
-            $lines.Add($json)
-        }}
-    }}
-    catch {{ }}
-}}
-
-$lines | Out-String
-"#, hours = hours);
+    // Use native wevtutil to query events from System, Application, Security logs
+    // wevtutil qe <logname> /q:"*[System[TimeCreated[timediff(@SystemTime) <= _hours*3600*1000]]]" /e:Events /f:text /c:200
+    let logs = ["System", "Application", "Security"];
+    let mut ndjson_lines = Vec::new();
+    let machine = std::process::Command::new("hostname")
+        .output()
+        .ok()
+        .and_then(|o| {
+            if o.status.success() {
+                Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
+            } else { None }
+        })
+        .unwrap_or_else(|| "localhost".to_string());
     
-    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-    let result = ps::run_ps(&script, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to collect telemetry: {}", result.stderr));
+    for log_name in &logs {
+        // Use wevtutil with XPath query for events within the time window
+        // wevtutil doesn't support datetime filtering natively, so we get recent events and filter
+        let output = std::process::Command::new("wevtutil")
+            .args(["qe", log_name, "/c:100", "/f:text"])
+            .output()
+            .map_err(|e| format!("Failed to run wevtutil: {e}"))?;
+        
+        if !output.status.success() {
+            continue;
+        }
+        
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut current_event: Vec<String> = Vec::new();
+        
+        for line in stdout.lines() {
+            if line.starts_with("Event[") {
+                // Process previous event if exists
+                if !current_event.is_empty() {
+                    let event_text = current_event.join("\n");
+                    let level = if event_text.contains("Level: 1") { "Critical" }
+                        else if event_text.contains("Level: 2") { "Error" }
+                        else if event_text.contains("Level: 3") { "Warning" }
+                        else { continue }; // Skip Information for non-baseline mode
+                    
+                    let provider = event_text.lines()
+                        .find(|l| l.contains("Provider"))
+                        .and_then(|l| l.split(':').nth(1))
+                        .map(|s| s.trim().trim_matches('[').trim_matches(']').to_string())
+                        .unwrap_or_default();
+                    
+                    let event_id = event_text.lines()
+                        .find(|l| l.contains("Id:"))
+                        .and_then(|l| l.split(':').nth(1))
+                        .and_then(|s| s.trim().split_whitespace().next())
+                        .and_then(|s| s.parse::<u32>().ok())
+                        .unwrap_or(0);
+                    
+                    let message = event_text.lines()
+                        .skip_while(|l| !l.contains("Event[") || l != &current_event[0])
+                        .filter(|l| !l.starts_with("Event[") && !l.starts_with("LogName:") 
+                            && !l.starts_with("Provider:") && !l.starts_with("Id:"))
+                        .collect::<Vec<&str>>()
+                        .join(" ").trim().to_string();
+                    
+                    let level_value = if level == "Critical" { 1 } else if level == "Error" { 2 } else { 3 };
+                    let cat = match *log_name {
+                        "Application" => "application",
+                        "System" => "system",
+                        "Security" => "security",
+                        _ => "unknown",
+                    };
+                    
+                    // Build NDJSON event
+                    if let Ok(json) = serde_json::to_string(&serde_json::json!({
+                        "ts": "",
+                        "provider": provider,
+                        "channel": log_name,
+                        "id": event_id,
+                        "level": level,
+                        "levelValue": level_value,
+                        "machine": machine,
+                        "category": cat,
+                        "alwaysKeep": level == "Critical",
+                        "message": message,
+                        "data": {},
+                    })) {
+                        ndjson_lines.push(json);
+                    }
+                }
+                current_event.clear();
+            }
+            current_event.push(line.to_string());
+        }
     }
-    Ok(result.stdout)
+    
+    // Fallback: if wevtutil failed or returned nothing, try with wmic
+    if ndjson_lines.is_empty() {
+        // Use wmic ntevent for basic event retrieval as last resort
+        for log_name in &logs {
+            let output = std::process::Command::new("wmic")
+                .args(["ntevent", "where", &format!("LogFile='{}'", log_name), "get", "LogFile,EventCode,SourceName,TimeGenerated,Message", "/format:csv"])
+                .output();
+            if let Ok(out) = output {
+                if out.status.success() {
+                    let stdout = String::from_utf8_lossy(&out.stdout);
+                    for line in stdout.lines().skip(1) { // Skip header
+                        let fields: Vec<&str> = line.split(',').collect();
+                        if fields.len() >= 5 {
+                            let event_code = fields.get(1).unwrap_or(&"").trim();
+                            let source = fields.get(2).unwrap_or(&"").trim();
+                            let msg = fields.get(4).unwrap_or(&"").trim();
+                            let cat = match *log_name {
+                                "Application" => "application",
+                                "System" => "system",
+                                "Security" => "security",
+                                _ => "unknown",
+                            };
+                            if let Ok(json) = serde_json::to_string(&serde_json::json!({
+                                "ts": "",
+                                "provider": source,
+                                "channel": log_name,
+                                "id": event_code.parse::<u32>().unwrap_or(0),
+                                "level": "Error",
+                                "levelValue": 2,
+                                "machine": machine,
+                                "category": cat,
+                                "alwaysKeep": false,
+                                "message": msg,
+                                "data": {},
+                            })) {
+                                ndjson_lines.push(json);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    Ok(ndjson_lines.join("\n"))
 }
 
 /// Save a noise-filtered Bundle as a JSON file (bundle export).

@@ -8,7 +8,6 @@ use tauri::Manager;
 use std::process::Command;
 use winreg::enums::*;
 use winreg::RegKey;
-use crate::ps::PsOptions;
 
 // Helper to check if Lab Simulation Mode is enabled in config
 async fn is_sim_mode(app: &tauri::AppHandle) -> bool {

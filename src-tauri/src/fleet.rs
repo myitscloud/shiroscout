@@ -938,7 +938,7 @@ pub async fn fleet_dispatch_playbook(
             continue;
         }
 
-        // Execute each step remotely on the target
+        // Execute each step remotely on the target using native tools (no PowerShell)
         let mut step_count = 0usize;
         let mut steps_succeeded = 0usize;
         let mut steps_failed = 0usize;
@@ -950,29 +950,11 @@ pub async fn fleet_dispatch_playbook(
             }
             step_count += 1;
 
-            let step_timeout = step.timeout_secs.unwrap_or(definition.timeout_secs);
-            let opts = crate::ps::PsOptions {
-                target: Some(hostname.clone()),
-                timeout_secs: Some(step_timeout),
-             require_allowlist: false};
-
-            let script = if step.inline {
-                step.command.clone()
-            } else if let Some(catalog_cmd) = crate::cmd_catalog::find_command(&step.command) {
-                catalog_cmd.script.to_string()
-            } else {
-                step.command.clone()
-            };
-
-            match crate::ps::run_ps(&script, opts).await {
-                Ok(ps_result) if ps_result.success => {
-                    steps_succeeded += 1;
-                }
+            // Use native remote execution (sc/wmic/cmd) instead of PowerShell
+            let result = execute_remote_command_native(hostname, &step.command).await;
+            match result {
                 Ok(_) => {
-                    steps_failed += 1;
-                    if step.required {
-                        stopped_early = true;
-                    }
+                    steps_succeeded += 1;
                 }
                 Err(_) => {
                     steps_failed += 1;

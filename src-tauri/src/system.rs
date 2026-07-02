@@ -4,7 +4,6 @@
 // All PowerShell script strings live here — never in the React/TSX layer.
 // Implements #116: Remove PowerShell commands from frontend pages.
 
-use crate::ps::PsOptions;
 use sysinfo::System;
 use windows::Win32::System::Services::{
     OpenSCManagerW, OpenServiceW, StartServiceW, ControlService, CloseServiceHandle,
@@ -1457,7 +1456,7 @@ pub async fn check_workstation_features() -> Result<WorkstationFeatures, String>
     })();
 
     // 2. Domain join status via winreg
-    let (workstation, is_domain) = (|| -> (String, bool) {
+    let (workstation, _is_domain) = (|| -> (String, bool) {
         use winreg::enums::*;
         use winreg::RegKey;
         // Read from registry for more reliable detection
@@ -1938,7 +1937,7 @@ pub async fn collect_targeted_diagnostic_events() -> Result<Vec<serde_json::Valu
 
     // Query System log for known problematic event IDs
     let event_ids = ["41", "6008", "7031", "7034", "7000", "7023", "7024", "1014", "1015", "7", "11", "51", "52", "55"];
-    let filter = event_ids.join(",");
+    let _filter = event_ids.join(",");
     
     if let Ok(output) = std::process::Command::new("wevtutil")
         .args(["qe", "System", "/c:100", "/rd:true", "/format:text"])

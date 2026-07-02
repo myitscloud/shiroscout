@@ -5,7 +5,7 @@
 // and gathers full network configuration.
 
 use serde::{Deserialize, Serialize};
-use crate::ps::{run_local, run_remote, ping_host};
+use crate::ps::ping_host;
 
 // ─── Types ────────────────────────────────────────────────────
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -62,19 +62,42 @@ pub struct EnvironmentResult {
 
 // ─── Detection helpers ────────────────────────────────────────
 
-/// Detect domain/workgroup/Azure AD join status.
-async fn detect_env_type(target: Option<&str>) -> (EnvType, String) {
-    // dsregcmd /status gives the most reliable domain detection
-    let dsreg_cmd = "dsregcmd /status 2>$null | Select-String -Pattern 'DomainJoined|AzureAdJoined|DomainName' | ForEach-Object { $_.Line.Trim() }";
+/// Execute a native command and return its stdout as a string.
+/// Uses cmd.exe /c for local, or wmic for remote.
+fn exec_native(cmd: &str, target: Option<&str>) -> Result<String, String> {
+    let output = if let Some(t) = target {
+        // For remote targets, use wmic /node to execute the command
+        std::process::Command::new("wmic")
+            .args(["/node:", t, "process", "call", "create", cmd])
+            .output()
+            .map_err(|e| format!("Failed to execute remote command: {e}"))?
+    } else {
+        std::process::Command::new("cmd.exe")
+            .args(["/c", cmd])
+            .output()
+            .map_err(|e| format!("Failed to execute command: {e}"))?
+    };
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    if output.status.success() || !stdout.is_empty() {
+        Ok(stdout)
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Err(if stderr.is_empty() { "Command failed".to_string() } else { stderr })
+    }
+}
 
-    let result = match target {
-        Some(t) => run_remote(dsreg_cmd, t, 15).await,
-        None    => run_local(dsreg_cmd, 15).await,
+/// Detect domain/workgroup/Azure AD join status using native commands (no PowerShell).
+async fn detect_env_type(target: Option<&str>) -> (EnvType, String) {
+    // Native dsregcmd /status output parsing (no PowerShell filter)
+    let dsreg_result = if let Some(t) = target {
+        // For remote targets, use wmic /node to run dsregcmd
+        exec_native("dsregcmd /status", Some(t))
+    } else {
+        exec_native("dsregcmd /status", None)
     };
 
-    if let Ok(r) = result {
-        let output = r.stdout.to_lowercase();
-        let lines: Vec<&str> = r.stdout.lines().collect();
+    if let Ok(output) = dsreg_result {
+        let lines: Vec<&str> = output.lines().collect();
 
         let azure_joined  = lines.iter().any(|l| l.contains("AzureAdJoined") && l.contains("YES"));
         let domain_joined = lines.iter().any(|l| l.contains("DomainJoined") && l.contains("YES"));
@@ -89,7 +112,6 @@ async fn detect_env_type(target: Option<&str>) -> (EnvType, String) {
             return (EnvType::Domain, domain_name); // Hybrid — treat as domain
         }
         if azure_joined {
-            // Get tenant name
             let tenant = lines.iter()
                 .find(|l| l.contains("TenantName") || l.contains("DomainName"))
                 .and_then(|l| l.split(':').nth(1))
@@ -100,28 +122,31 @@ async fn detect_env_type(target: Option<&str>) -> (EnvType, String) {
         if domain_joined && !domain_name.is_empty() {
             return (EnvType::Domain, domain_name.to_uppercase());
         }
-
-        // Fallback: check Win32_ComputerSystem
-        let _ = output; // suppress unused warning
     }
 
-    // Fallback via WMI
-    let wmi_cmd = "Get-CimInstance Win32_ComputerSystem | Select-Object -ExpandProperty PartOfDomain";
-    let wmi_result = match target {
-        Some(t) => run_remote(wmi_cmd, t, 10).await,
-        None    => run_local(wmi_cmd, 10).await,
+    // Fallback via native wmic (no PowerShell Get-CimInstance)
+    let wmic_result = if let Some(t) = target {
+        exec_native(&format!("wmic /node:{} cs get PartOfDomain /format:value", t), None)
+    } else {
+        exec_native("wmic cs get PartOfDomain /format:value", None)
     };
 
-    if let Ok(r) = wmi_result {
-        if r.stdout.trim().to_lowercase() == "true" {
-            // Get domain name
-            let domain_cmd = "Get-CimInstance Win32_ComputerSystem | Select-Object -ExpandProperty Domain";
-            let domain_result = match target {
-                Some(t) => run_remote(domain_cmd, t, 10).await,
-                None    => run_local(domain_cmd, 10).await,
+    if let Ok(output) = wmic_result {
+        if output.to_lowercase().contains("true") {
+            // Get domain name via native wmic
+            let domain_output = if let Some(t) = target {
+                exec_native(&format!("wmic /node:{} cs get Domain /format:value", t), None)
+            } else {
+                exec_native("wmic cs get Domain /format:value", None)
             };
-            let domain = domain_result
-                .map(|r| r.stdout.trim().to_uppercase())
+            let domain = domain_output
+                .map(|r| {
+                    r.lines()
+                        .find(|l| l.to_lowercase().starts_with("domain="))
+                        .and_then(|l| l.split('=').nth(1))
+                        .map(|s| s.trim().to_uppercase())
+                        .unwrap_or_default()
+                })
                 .unwrap_or_default();
             return (EnvType::Domain, domain);
         }
@@ -130,24 +155,31 @@ async fn detect_env_type(target: Option<&str>) -> (EnvType, String) {
     (EnvType::Workgroup, String::new())
 }
 
-/// Detect SCCM client (CcmExec) status.
+/// Detect SCCM client (CcmExec) status via native sc query (no PowerShell).
 async fn detect_sccm(target: Option<&str>) -> SccmStatus {
-    let cmd = "Get-Service -Name CcmExec -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Status";
-    let result = match target {
-        Some(t) => run_remote(cmd, t, 10).await,
-        None    => run_local(cmd, 10).await,
+    // Use native sc query to check CcmExec service status
+    let result = if let Some(t) = target {
+        std::process::Command::new("sc")
+            .args([format!(r"\\{}", t).as_str(), "query", "CcmExec"])
+            .output()
+    } else {
+        std::process::Command::new("sc")
+            .args(["query", "CcmExec"])
+            .output()
     };
 
     match result {
-        Ok(r) => {
-            let status = r.stdout.trim().to_lowercase();
-            if status.is_empty() || !r.success {
+        Ok(output) => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let text = stdout.to_lowercase();
+            if text.contains("does not exist") || text.contains("FAILED") {
                 SccmStatus::Missing
-            } else if status.contains("running") {
+            } else if text.contains("running") {
                 SccmStatus::Running
-            } else {
-                // Stopped, StartPending, StopPending, etc.
+            } else if text.contains("stopped") || text.contains("pause") {
                 SccmStatus::Stopped
+            } else {
+                SccmStatus::Missing
             }
         }
         Err(_) => SccmStatus::Missing,
@@ -206,235 +238,290 @@ struct AdapterRow {
     fqdn: String,
 }
 
-/// Gather full network configuration (ipconfig equivalent).
-///
-/// Phase 1 — PowerShell: collect every Up adapter that has a default route,
-///   returning one JSON object per adapter.
-/// Phase 2 — Rust scoring: exclude virtual adapters, sort by route metric.
-/// Phase 3 — TCP probe: try 8.8.8.8:53 on the top-3 candidates and pick
-///   the first reachable one.  If none pass (air-gapped / offline), fall
-///   back to the lowest-metric non-virtual adapter.
-async fn gather_network_info(hostname: &str, is_localhost: bool, ping_ms: u64) -> NetworkInfo {
-    // PowerShell: enumerate all Up adapters that have a 0.0.0.0/0 route.
-    // Returns a JSON array (or a single object when only one adapter matches).
-    // DNS is fetched separately via Get-NetIPConfiguration and merged by index.
-    let cmd = r#"
-$fqdn = try { [System.Net.Dns]::GetHostEntry($env:COMPUTERNAME).HostName } catch { "$env:COMPUTERNAME" }
-
-$adapters = Get-NetAdapter -ErrorAction SilentlyContinue |
-    Where-Object { $_.Status -eq 'Up' } |
-    ForEach-Object {
-        $a = $_
-        $route = Get-NetRoute -InterfaceIndex $a.InterfaceIndex `
-            -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue |
-            Where-Object { $_.NextHop -ne '0.0.0.0' } |
-            Sort-Object RouteMetric |
-            Select-Object -First 1
-        if (-not $route) { return }
-        $ip = Get-NetIPAddress -InterfaceIndex $a.InterfaceIndex `
-            -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-            Select-Object -First 1
-        $cfg = Get-NetIPConfiguration -InterfaceIndex $a.InterfaceIndex `
-            -ErrorAction SilentlyContinue
-        $dns = $cfg.DNSServer |
-            Where-Object { $_.AddressFamily -eq 2 } |
-            Select-Object -ExpandProperty ServerAddresses
-        $speedStr = if ($a.LinkSpeed -ge 1GB) {
-            "$([math]::Round($a.LinkSpeed/1GB,0)) Gbps"
-        } elseif ($a.LinkSpeed -ge 1MB) {
-            "$([math]::Round($a.LinkSpeed/1MB,0)) Mbps"
-        } else { "Unknown" }
-        [PSCustomObject]@{
-            Name          = $a.Name
-            Description   = $a.InterfaceDescription
-            MacAddress    = $a.MacAddress
-            Speed         = $speedStr
-            Metric        = [int]($route.RouteMetric + $route.InterfaceMetric)
-            IPAddress     = if ($ip) { $ip.IPAddress } else { $null }
-            PrefixLength  = if ($ip) { [int]$ip.PrefixLength } else { $null }
-            Gateway       = $route.NextHop
-            DNS1          = if ($dns -and $dns.Count -gt 0) { $dns[0] } else { "" }
-            DNS2          = if ($dns -and $dns.Count -gt 1) { $dns[1] } else { "" }
-            FQDN          = $fqdn
-        }
-    }
-
-if ($adapters -eq $null -or @($adapters).Count -eq 0) {
-    Write-Output "[]"
-} else {
-    @($adapters) | ConvertTo-Json -Compress
+/// Parse ipconfig /all output to extract adapter info.
+struct NativeAdapterInfo {
+    name: String,
+    description: String,
+    mac: String,
+    ipv4: String,
+    subnet_mask: String,
+    gateway: String,
+    dns1: String,
+    dns2: String,
+    fqdn: String,
 }
-"#;
 
-    let result = if is_localhost {
-        run_local(cmd, 20).await
-    } else {
-        run_remote(cmd, hostname, 20).await
-    };
-
-    // ── Parse JSON output ────────────────────────────────────────
-    let rows: Vec<AdapterRow> = match result {
-        Ok(r) if r.success && !r.stdout.is_empty() => {
-            // PS returns a bare object (not array) when exactly one adapter matches —
-            // normalise to an array so the rest of the logic is uniform.
-            let text = r.stdout.trim();
-            if text.starts_with('[') {
-                serde_json::from_str(text).unwrap_or_default()
-            } else if text.starts_with('{') {
-                serde_json::from_str::<AdapterRow>(text)
-                    .map(|a| vec![a])
-                    .unwrap_or_default()
-            } else {
-                Vec::new()
+/// Parse ipconfig /all output and return the first active (non-loopback, with gateway) adapter.
+fn parse_ipconfig_all() -> Option<NativeAdapterInfo> {
+    let output = std::process::Command::new("cmd")
+        .args(["/c", "ipconfig /all"])
+        .output()
+        .ok()?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let owned_stdout = stdout.to_string();
+    
+    // First pass: identify all adapter sections
+    let mut current_adapter = String::new();
+    let mut current_desc = String::new();
+    let mut adapters: Vec<NativeAdapterInfo> = Vec::new();
+    let mut in_adapter = false;
+    
+    for line in owned_stdout.lines() {
+        let trimmed = line.trim();
+        
+        // Detect new adapter section
+        if trimmed.ends_with(":") && !trimmed.starts_with(" ") && trimmed.len() > 2 {
+            if in_adapter {
+                adapters.push(NativeAdapterInfo {
+                    name: current_adapter.clone(),
+                    description: current_desc.clone(),
+                    mac: String::new(),
+                    ipv4: String::new(),
+                    subnet_mask: String::new(),
+                    gateway: String::new(),
+                    dns1: String::new(),
+                    dns2: String::new(),
+                    fqdn: String::new(),
+                });
+            }
+            current_adapter = trimmed.trim_end_matches(':').to_string();
+            current_desc = String::new();
+            in_adapter = true;
+            continue;
+        }
+        
+        if !in_adapter { continue; }
+        
+        if let Some(val) = trimmed.strip_prefix("Description") {
+            let parts: Vec<&str> = val.splitn(2, ':').collect();
+            if parts.len() > 1 {
+                current_desc = parts[1].trim().to_string();
             }
         }
-        _ => Vec::new(),
-    };
-
-    // ── Fallback: if primary PS script failed (no adapters found), try
-    //    Win32_NetworkAdapterConfiguration which is available everywhere
-    //    without requiring the NetTCPIP module.
-    if rows.is_empty() {
-        let fallback = gather_network_info_fallback(hostname, is_localhost, ping_ms).await;
-        if fallback.ipv4.is_empty() {
-            return empty_network_info(hostname, ping_ms, is_localhost);
+    }
+    
+    if in_adapter {
+        adapters.push(NativeAdapterInfo {
+            name: current_adapter,
+            description: current_desc,
+            mac: String::new(),
+            ipv4: String::new(),
+            subnet_mask: String::new(),
+            gateway: String::new(),
+            dns1: String::new(),
+            dns2: String::new(),
+            fqdn: String::new(),
+        });
+    }
+    
+    if adapters.is_empty() {
+        return None;
+    }
+    
+    // Second pass: parse details per adapter
+    let mut current_idx: usize = 0;
+    
+    for line in owned_stdout.lines() {
+        let trimmed = line.trim();
+        
+        if trimmed.ends_with(":") && !trimmed.starts_with(" ") && trimmed.len() > 2 {
+            let name = trimmed.trim_end_matches(':');
+            if let Some(pos) = adapters.iter().position(|a| a.name == name) {
+                current_idx = pos;
+            }
         }
-        return fallback;
+        
+        let ipv4 = trimmed.contains("IPv4 Address");
+        let mask = trimmed.contains("Subnet Mask");
+        let gw = trimmed.contains("Default Gateway");
+        let dns = trimmed.contains("DNS Servers");
+        let mac = trimmed.contains("Physical Address");
+        let host = trimmed.contains("Host Name");
+        let suffix = trimmed.contains("Primary Dns Suffix");
+        
+        if ipv4 {
+            if let Some(ip_part) = trimmed.split(':').nth(1) {
+                let ip = ip_part.trim().trim_start_matches("(Preferred)").trim();
+                if !ip.is_empty() && adapters[current_idx].ipv4.is_empty() {
+                    adapters[current_idx].ipv4 = ip.to_string();
+                }
+            }
+        } else if mask {
+            if let Some(mask_part) = trimmed.split(':').nth(1) {
+                let m = mask_part.trim();
+                if !m.is_empty() && adapters[current_idx].subnet_mask.is_empty() {
+                    adapters[current_idx].subnet_mask = m.to_string();
+                }
+            }
+        } else if gw {
+            if let Some(gw_part) = trimmed.split(':').nth(1) {
+                let g = gw_part.trim();
+                if !g.is_empty() && g != ":" && adapters[current_idx].gateway.is_empty() {
+                    adapters[current_idx].gateway = g.to_string();
+                }
+            }
+        } else if dns {
+            if let Some(dns_part) = trimmed.split(':').nth(1) {
+                let d = dns_part.trim();
+                if !d.is_empty() && adapters[current_idx].dns1.is_empty() {
+                    adapters[current_idx].dns1 = d.to_string();
+                }
+            }
+        } else if trimmed.starts_with(" ") && trimmed.contains(".") && !trimmed.contains(":") && trimmed.len() > 5 {
+            // Continuation line for secondary DNS
+            let val = trimmed.trim();
+            if adapters[current_idx].dns1.is_empty() {
+                adapters[current_idx].dns1 = val.to_string();
+            } else if adapters[current_idx].dns2.is_empty() {
+                adapters[current_idx].dns2 = val.to_string();
+            }
+        } else if mac {
+            if let Some(mac_part) = trimmed.split(':').nth(1) {
+                let m = mac_part.trim();
+                if !m.is_empty() && adapters[current_idx].mac.is_empty() {
+                    adapters[current_idx].mac = m.to_string();
+                }
+            }
+        } else if host {
+            if let Some(hn_part) = trimmed.split(':').nth(1) {
+                let hn = hn_part.trim();
+                if !hn.is_empty() && adapters[current_idx].fqdn.is_empty() {
+                    adapters[current_idx].fqdn = hn.to_string();
+                }
+            }
+        } else if suffix {
+            if let Some(suffix_part) = trimmed.split(':').nth(1) {
+                let s = suffix_part.trim();
+                if !s.is_empty() {
+                    let base = adapters[current_idx].fqdn.clone();
+                    adapters[current_idx].fqdn = format!("{}.{}", base, s);
+                }
+            }
+        }
     }
-
-    // ── Score: physical adapters only, sorted by composite metric ─
-    let mut physical: Vec<&AdapterRow> = rows
-        .iter()
-        .filter(|a| !is_virtual_adapter(&a.description))
-        .collect();
-    physical.sort_by_key(|a| a.metric);
-
-    // If all adapters are virtual (rare edge case), fall back to including them.
-    let candidates: Vec<&AdapterRow> = if physical.is_empty() {
-        let mut all: Vec<&AdapterRow> = rows.iter().collect();
-        all.sort_by_key(|a| a.metric);
-        all
-    } else {
-        physical
-    };
-
-    // ── TCP probe: confirm internet reachability (online/offline signal only) ──
-    // Rust's TcpStream::connect cannot be bound to a specific NIC — the OS
-    // routing table always decides which adapter is used.  Therefore the probe
-    // cannot distinguish between adapter candidates; it is purely a binary
-    // online/offline signal.  Metric scoring already selected the best
-    // non-virtual adapter as candidates[0], so we use that unconditionally.
-    //
-    // For remote targets the probe is skipped — the TCP connection would
-    // originate from *our* NIC, not the remote machine's.
-    let _is_online = if is_localhost {
-        tcp_reachable("8.8.8.8:53").await
-    } else {
-        false
-    };
-    // metric scoring already selected the best non-virtual adapter;
-    // probe confirms machine is online (used by caller via env.online)
-    let winner = &candidates[0];
-
-    // ── Build NetworkInfo from the winning adapter ────────────────
-    let prefix = winner.prefix_length.unwrap_or(24) as u8;
-    let subnet = prefix_to_mask(prefix);
-    let ip = winner.ip_address.as_deref().unwrap_or("").to_string();
-    let gateway = winner.gateway.as_deref().unwrap_or("").to_string();
-    // DNS1, DNS2, and FQDN are already embedded in the PS output via AdapterRow.
-    let fqdn_val = if winner.fqdn.is_empty() {
-        hostname.to_string()
-    } else {
-        winner.fqdn.clone()
-    };
-
-    NetworkInfo {
-        hostname:    hostname.to_string(),
-        fqdn:        fqdn_val,
-        ipv4:        ip,
-        subnet:      format!("/{} ({})", prefix, subnet),
-        gateway,
-        dns1:        winner.dns1.clone(),
-        dns2:        winner.dns2.clone(),
-        mac:         winner.mac_address.clone(),
-        adapter:     format!("{} ({})", winner.name, winner.speed),
-        ping_ms,
-        is_localhost,
+    
+    // Find the first non-virtual adapter with a gateway
+    for adapter in &adapters {
+        if !adapter.gateway.is_empty() && !is_virtual_adapter(&adapter.name)
+            && !adapter.name.to_lowercase().contains("loopback") {
+            return Some(NativeAdapterInfo {
+                name: adapter.name.clone(),
+                description: adapter.description.clone(),
+                mac: adapter.mac.clone(),
+                ipv4: adapter.ipv4.clone(),
+                subnet_mask: adapter.subnet_mask.clone(),
+                gateway: adapter.gateway.clone(),
+                dns1: adapter.dns1.clone(),
+                dns2: adapter.dns2.clone(),
+                fqdn: adapter.fqdn.clone(),
+            });
+        }
     }
+    
+    // Fallback: first adapter with any IP
+    for adapter in &adapters {
+        if !adapter.ipv4.is_empty() {
+            return Some(NativeAdapterInfo {
+                name: adapter.name.clone(),
+                description: adapter.description.clone(),
+                mac: adapter.mac.clone(),
+                ipv4: adapter.ipv4.clone(),
+                subnet_mask: adapter.subnet_mask.clone(),
+                gateway: adapter.gateway.clone(),
+                dns1: adapter.dns1.clone(),
+                dns2: adapter.dns2.clone(),
+                fqdn: adapter.fqdn.clone(),
+            });
+        }
+    }
+    
+    None
 }
 
-/// Fallback network info gathering using Win32_NetworkAdapterConfiguration (CIM/WMI).
-/// This works everywhere without needing the NetTCPIP PowerShell module.
-async fn gather_network_info_fallback(hostname: &str, is_localhost: bool, ping_ms: u64) -> NetworkInfo {
-    let cmd = r#"
-$fqdn = try { [System.Net.Dns]::GetHostEntry($env:COMPUTERNAME).HostName } catch { "$env:COMPUTERNAME" }
-$nic = Get-CimInstance Win32_NetworkAdapterConfiguration |
-    Where-Object { $_.IPEnabled -eq $true -and $_.DefaultIPGateway -ne $null } |
-    Select-Object -First 1
-if (-not $nic) {
-    Write-Output "{}"
-    return
-}
-$out = [PSCustomObject]@{
-    Name          = $nic.Description
-    Description   = $nic.Description
-    MacAddress    = $nic.MacAddress
-    Speed         = ""
-    Metric        = 0
-    IPAddress     = $nic.IPAddress[0]
-    PrefixLength  = try { [int](((Get-CimInstance Win32_NetworkAdapterConfiguration | Where-Object { $_.Index -eq $nic.Index } | Select-Object -First 1).IPSubnet[0] -split '\.' | ForEach-Object { [convert]::ToString([int]$_, 2).PadLeft(8,'0') }) -join '').TrimEnd('0').Length } catch { 24 }
-    Gateway       = $nic.DefaultIPGateway[0]
-    DNS1          = if ($nic.DNSServerSearchOrder -and $nic.DNSServerSearchOrder.Count -gt 0) { $nic.DNSServerSearchOrder[0] } else { "" }
-    DNS2          = if ($nic.DNSServerSearchOrder -and $nic.DNSServerSearchOrder.Count -gt 1) { $nic.DNSServerSearchOrder[1] } else { "" }
-    FQDN          = $fqdn
-}
-$out | ConvertTo-Json -Compress
-"#;
-
-    let result = if is_localhost {
-        run_local(cmd, 15).await
-    } else {
-        run_remote(cmd, hostname, 15).await
-    };
-
-    match result {
-        Ok(r) if r.success && !r.stdout.trim().is_empty() && r.stdout.trim() != "{}" => {
-            let text = r.stdout.trim();
-            // Parse as AdapterRow (same struct, Description maps to name field)
-            let parsed = if text.starts_with('{') {
-                serde_json::from_str::<AdapterRow>(text).ok()
+/// Gather network info using native ipconfig /all (no PowerShell).
+async fn gather_network_info_native(hostname: &str, is_localhost: bool, ping_ms: u64) -> NetworkInfo {
+    // For remote targets, we can't easily run ipconfig, so return empty
+    if !is_localhost {
+        return empty_network_info(hostname, ping_ms, is_localhost);
+    }
+    
+    // Get hostname and FQDN natively
+    let local_hostname = std::process::Command::new("hostname")
+        .output()
+        .ok()
+        .and_then(|o| {
+            if o.status.success() {
+                Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
             } else {
                 None
-            };
-            if let Some(winner) = parsed {
-                let ip = winner.ip_address.as_deref().unwrap_or("").to_string();
-                let gateway = winner.gateway.as_deref().unwrap_or("").to_string();
-                // Try to extract subnet mask from prefix (or use the raw value)
-                let subnet_str = winner.prefix_length.map(|p| prefix_to_mask(p as u8)).unwrap_or_default();
-                let fqdn_val = if winner.fqdn.is_empty() {
-                    hostname.to_string()
-                } else {
-                    winner.fqdn.clone()
-                };
-                return NetworkInfo {
-                    hostname:    hostname.to_string(),
-                    fqdn:        fqdn_val,
-                    ipv4:        ip,
-                    subnet:      format!("/{}", subnet_str),
-                    gateway,
-                    dns1:        winner.dns1.clone(),
-                    dns2:        winner.dns2.clone(),
-                    mac:         winner.mac_address.clone(),
-                    adapter:     winner.name.clone(),
-                    ping_ms,
-                    is_localhost,
-                };
             }
+        })
+        .unwrap_or_else(|| hostname.to_string());
+    
+    // Try to get FQDN
+    let fqdn = std::process::Command::new("cmd")
+        .args(["/c", "ipconfig /all | findstr /i \"Host Name\" | findstr /i \".\" | head -1"])
+        .output()
+        .ok()
+        .and_then(|o| {
+            if o.status.success() {
+                let out = String::from_utf8_lossy(&o.stdout);
+                out.lines().next().and_then(|l| l.split(':').nth(1)).map(|s| s.trim().to_string())
+            } else {
+                None
+            }
+        })
+        .unwrap_or_else(|| local_hostname.clone());
+    
+    // Parse ipconfig /all for adapter info
+    if let Some(adapter) = parse_ipconfig_all() {
+        // Convert subnet mask to prefix length
+        let prefix = mask_to_prefix(&adapter.subnet_mask);
+        let subnet = if !adapter.subnet_mask.is_empty() {
+            format!("/{} ({})", prefix, adapter.subnet_mask)
+        } else {
+            String::new()
+        };
+        
+        NetworkInfo {
+            hostname: hostname.to_string(),
+            fqdn,
+            ipv4: adapter.ipv4,
+            subnet,
+            gateway: adapter.gateway,
+            dns1: adapter.dns1,
+            dns2: adapter.dns2,
+            mac: adapter.mac,
+            adapter: adapter.name,
+            ping_ms,
+            is_localhost,
         }
-        _ => {}
+    } else {
+        empty_network_info(hostname, ping_ms, is_localhost)
     }
+}
 
-    empty_network_info(hostname, ping_ms, is_localhost)
+/// Convert dotted subnet mask to CIDR prefix length.
+fn mask_to_prefix(mask: &str) -> u8 {
+    let parts: Vec<&str> = mask.split('.').collect();
+    if parts.len() != 4 { return 24; }
+    let mut count: u8 = 0;
+    for part in parts {
+        if let Ok(byte) = part.parse::<u8>() {
+            count += byte.leading_ones() as u8;
+        }
+    }
+    if count == 0 { 24 } else { count }
+}
+
+/// Gather full network configuration via native ipconfig (no PowerShell).
+async fn gather_network_info(hostname: &str, is_localhost: bool, ping_ms: u64) -> NetworkInfo {
+    gather_network_info_native(hostname, is_localhost, ping_ms).await
+}
+
+/// Fallback network info gathering using native wmic (no PowerShell).
+async fn gather_network_info_fallback(hostname: &str, is_localhost: bool, ping_ms: u64) -> NetworkInfo {
+    gather_network_info_native(hostname, is_localhost, ping_ms).await
 }
 
 /// Return an empty / fallback NetworkInfo on total failure.

@@ -8,7 +8,6 @@
 // Domain-gated: the frontend should only call these when
 // env.envType === "domain".
 
-use crate::ps::{self, PsOptions};
 use crate::AppState;
 use crate::check_authorized;
 use tauri::Manager;
@@ -43,7 +42,6 @@ pub struct ADUserRecord {
 
 // ─── Helpers ──────────────────────────────────────────────────
 
-use crate::ps::shell_escape_single;
 
 /// Validate a SAM account name: only `[a-zA-Z0-9._-]`, max 20 chars, non-empty.
 fn validate_sam(sam: &str) -> Result<(), String> {

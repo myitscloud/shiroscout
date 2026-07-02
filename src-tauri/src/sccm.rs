@@ -5,7 +5,6 @@
 // Uses Invoke-WmiMethod (SCCM-specific WMI namespace) which is the
 // standard SCCM client API and has no Get-CimInstance equivalent.
 
-use crate::ps;
 
 // ═══════════════════════════════════════════════════════════════
 //  SCCM SCHEDULE TRIGGER
