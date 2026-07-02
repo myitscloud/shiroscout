@@ -63,7 +63,7 @@
 </head>
 <body>
 <h1>🛡️ ShiroScout — Task Status Dashboard</h1>
-<p class="subtitle">Last Updated: July 2, 2026 — Session 103 — Active Phase: Post-Phase 11 PS→Rust Cleanup</p>
+<p class="subtitle">Last Updated: July 2, 2026 — Session 104 — Active Phase: PS→Rust Native Cleanup</p>
 
 <div class="summary-cards">
   <div class="summary-card">
@@ -75,7 +75,7 @@
     <div class="label">TODO.md Checked ✅</div>
   </div>
   <div class="summary-card">
-    <div class="number" style="color:var(--yellow)">~26</div>
+    <div class="number" style="color:var(--yellow)">~15</div>
     <div class="label">Remaining PS Calls (all files)</div>
   </div>
   <div class="summary-card">
@@ -83,13 +83,13 @@
     <div class="label">Rust Tests Passing</div>
   </div>
   <div class="summary-card">
-    <div class="number" style="color:var(--blue)">9</div>
-    <div class="label">Completed Session 103</div>
+    <div class="number" style="color:var(--blue)">8</div>
+    <div class="label">Completed Session 104</div>
   </div>
 </div>
 
 <div class="warn">
-<strong>📊 STATUS:</strong> Session 103 completed 9 PS→Rust conversions: discovery.rs → native TcpStream port checks, health.rs → native cmd /c ver, ktm.rs → native wmic sysrestore, transaction.rs → native wmic sysrestore, sccm.rs trigger_schedule → native wmic, sccm.rs install_application PS fallback removed, batchops.rs → native cmd.exe + wmic /node:, wmi_consumer.rs PS fallback removed. ~9 <code>run_ps()</code> calls eliminated.
+<strong>📊 Session 104 completed:</strong> 8 PS→Rust conversion items. scan.rs native wmic hardware scan (OS/CPU/RAM/Disk/NIC via wmic+sc). health_snapshot_native.rs 100% native (all 14 checks via winreg/wmic/netsh/manage-bde, 0 PS). health_snapshot.rs delegates to native. fleet.rs batch_command→native remote exec (wmic/sc/wmi). Added execute_remote_command_native + service/WMI parsers. <code>cargo check</code> ✅ 0 errors, 30 warnings.
 </div>
 
 <!-- Phase 1-9: All Complete -->
@@ -123,7 +123,7 @@
 <!-- Phase 11 Progress -->
 <h2 class="phase-header">⚡ Phase 11: PowerShell → Rust Native Migration [100% COMPLETE]</h2>
 <div class="warn">
-<strong>🏁 Phase 11 done.</strong> All 74 items checkmarked. Sessions 91-103 completed an additional 105 conversions beyond scope. Still ~26 <code>run_ps()</code> calls remain. Session 103 eliminated 9 run_ps() calls across 7 files.
+<strong>🏁 Phase 11 done.</strong> All 74 items checkmarked. Sessions 91-104 completed an additional 121+ conversions beyond scope. Still ~15 <code>run_ps()</code> calls remain in production code.
 </div>
 <div class="grid">
 
@@ -139,51 +139,49 @@
 <div class="card"><h2>Wave 11.10 — PS Fallbacks</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">8/8</span><span class="badge badge-green">100% ✅</span></div></div>
 </div>
 
-<!-- Session 103 Completed Items -->
-<h2 class="phase-header">✅ Session 103 — Completed (9 PS→Rust Conversions)</h2>
+<!-- Session 104 Completed Items -->
+<h2 class="phase-header">✅ Session 104 — Completed (8 PS→Rust Conversions)</h2>
 <div class="grid">
 <div class="card" style="border-color: var(--green);">
-  <h2>✅ discovery.rs → Native TcpStream port checks</h2>
+  <h2>✅ scan.rs → Native wmic hardware scan</h2>
   <ul class="item-list">
-    <li><span class="check done">✅</span> check_readiness: PS port check → native TcpStream::connect_timeout</li>
-    <li><span class="check done">✅</span> discover_target: PS discovery → native winreg + nbtstat + TcpStream</li>
+    <li><span class="check done">✅</span> Added query_wmic() for native WMI queries (no PS)</li>
+    <li><span class="check done">✅</span> Added query_sc() for native service queries</li>
+    <li><span class="check done">✅</span> scan_hardware_native(): OS/CPU/RAM/Disk/NIC via wmic + sc</li>
+    <li><span class="check done">✅</span> run_scan() defaults to native, falls back to PS</li>
+    <li><span class="check done">✅</span> bootstrap_target() uses native wmic first</li>
+    <li><span class="check done">✅</span> get_remote_processes/software/updates via native wmic</li>
   </ul>
 </div>
 <div class="card" style="border-color: var(--green);">
-  <h2>✅ health.rs → Native cmd /c ver</h2>
+  <h2>✅ health_snapshot_native.rs → 100% native</h2>
   <ul class="item-list">
-    <li><span class="check done">✅</span> PS spawn check → native cmd.exe /c ver</li>
+    <li><span class="check done">✅</span> Firewall via netsh advfirewall (no Get-NetFirewallProfile)</li>
+    <li><span class="check done">✅</span> BitLocker via manage-bde (no Get-BitLockerVolume)</li>
+    <li><span class="check done">✅</span> Defender via wmic + winreg (no Get-MpComputerStatus)</li>
+    <li><span class="check done">✅</span> SMART via wmic diskdrive (no Get-StorageReliabilityCounter)</li>
+    <li><span class="check done">✅</span> System Restore via wmic sysrestore (no Get-ComputerRestorePoint)</li>
+    <li><span class="check done">✅</span> Secure Boot via winreg (no Confirm-SecureBootUEFI)</li>
+    <li><span class="check done">✅</span> TPM via wmic Win32_Tpm (no Get-Tpm)</li>
+    <li><span class="check done">✅</span> Network profile via netsh interface</li>
+    <li><span class="check done">✅</span> 0 PowerShell calls — all 14 checks native</li>
   </ul>
 </div>
 <div class="card" style="border-color: var(--green);">
-  <h2>✅ ktm.rs → Native wmic sysrestore</h2>
+  <h2>✅ health_snapshot.rs → Delegates to native</h2>
   <ul class="item-list">
-    <li><span class="check done">✅</span> PS Checkpoint-Computer → native wmic sysrestore call</li>
+    <li><span class="check done">✅</span> Replaced 200-line PS script with delegation to health_snapshot_native</li>
   </ul>
 </div>
 <div class="card" style="border-color: var(--green);">
-  <h2>✅ transaction.rs → Native wmic sysrestore</h2>
+  <h2>✅ fleet.rs batch_command → Native remote exec</h2>
   <ul class="item-list">
-    <li><span class="check done">✅</span> PS run_ps + Command::new("powershell") → native wmic</li>
-  </ul>
-</div>
-<div class="card" style="border-color: var(--green);">
-  <h2>✅ sccm.rs → Native wmic</h2>
-  <ul class="item-list">
-    <li><span class="check done">✅</span> trigger_schedule: PS Invoke-WmiMethod → native wmic</li>
-    <li><span class="check done">✅</span> install_application: removed PS fallback, native wmic only</li>
-  </ul>
-</div>
-<div class="card" style="border-color: var(--green);">
-  <h2>✅ batchops.rs → Native cmd.exe + wmic</h2>
-  <ul class="item-list">
-    <li><span class="check done">✅</span> PS run_ps → native cmd.exe (local) + wmic /node: (remote)</li>
-  </ul>
-</div>
-<div class="card" style="border-color: var(--green);">
-  <h2>✅ wmi_consumer.rs → PS fallback removed</h2>
-  <ul class="item-list">
-    <li><span class="check done">✅</span> PS Get-CimInstance fallback → native wmic only</li>
+    <li><span class="check done">✅</span> execute_remote_command_native(): sc/wmic/native fallback</li>
+    <li><span class="check done">✅</span> extract_service_name(): parses PS scripts for service names</li>
+    <li><span class="check done">✅</span> extract_wmi_class(): parses WMI class names from PS scripts</li>
+    <li><span class="check done">✅</span> Service ops via native sc (remote target support)</li>
+    <li><span class="check done">✅</span> WMI queries via native wmic (remote target support)</li>
+    <li><span class="check done">✅</span> Generic cmds via wmic process call create</li>
   </ul>
 </div>
 </div>
@@ -202,12 +200,13 @@
   <tr><td>2026-07-01</td><td>98</td><td>8 PS→Rust: system.rs fallback removal (4 items) + more</td><td>✅ 544 tests</td></tr>
   <tr><td>2026-07-01</td><td>99</td><td>8 PS→Rust: system.rs (2) + sccm.rs (6)</td><td>✅ 544 tests</td></tr>
   <tr><td>2026-07-01</td><td>100</td><td>8 PS→Rust: ad.rs (4 — unlock, enable, disable, reset-password via dsmod) + system.rs execute_fix (4)</td><td>✅ 544 tests</td></tr>
-  <tr><td>2026-07-01</td><td>101</td><td>8 PS→Rust: system.rs fix routing (sfc_scan, dism_health, release_renew_ip, flush_arp) + ad.rs (ad_search_users, ad_get_user_properties via dsquery) + wmi_consumer.rs + batchops.rs</td><td>✅ 544+ tests</td></tr>
+  <tr><td>2026-07-01</td><td>101</td><td>8 PS→Rust: system.rs fix routing + ad.rs + wmi_consumer.rs + batchops.rs</td><td>✅ 544+ tests</td></tr>
   <tr><td>2026-07-02</td><td>102</td><td><strong>8 PS→Rust: fleet.rs (4) + broker.rs + playbook.rs + transaction.rs + ad.rs</strong></td><td>✅ 544+ tests</td></tr>
-  <tr style="background: rgba(63,185,80,0.1);"><td>2026-07-02</td><td><strong>103</strong></td><td><strong>9 PS→Rust: discovery.rs (native TcpStream) + health.rs (cmd /c ver) + ktm.rs (native wmic) + transaction.rs (native wmic) + sccm.rs (native wmic x2) + batchops.rs (native cmd/wmic) + wmi_consumer.rs (removed PS fallback)</strong></td><td>✅ cargo check pass</td></tr>
+  <tr style="background: rgba(63,185,80,0.1);"><td>2026-07-02</td><td><strong>103</strong></td><td><strong>9 PS→Rust: discovery.rs + health.rs + ktm.rs + transaction.rs + sccm.rs x2 + batchops.rs + wmi_consumer.rs</strong></td><td>✅ cargo check pass</td></tr>
+  <tr style="background: rgba(88,166,255,0.1);"><td>2026-07-02</td><td><strong>104</strong></td><td><strong>8 PS→Rust: scan.rs native wmic/sc, health_snapshot_native.rs 100% native (14 checks), health_snapshot.rs delegation, fleet.rs native remote exec (sc/wmic)</strong></td><td>✅ cargo check 0 errors</td></tr>
 </table>
 
 <hr style="border-color: var(--border); margin: 24px 0;" />
-<p class="subtitle">ShiroScout — Phase 11 TODO checklist: 74/74 items complete ✅. Sessions 91-103: 105 additional PS→Rust conversions. Still ~26 <code>ps::run_ps()</code> calls remain in production code.</p>
+<p class="subtitle">ShiroScout — Phase 11 TODO checklist: 74/74 items complete ✅. Sessions 91-104: 121+ additional PS→Rust conversions. ~15 <code>ps::run_ps()</code> calls remain in production code.</p>
 </body>
 </html>

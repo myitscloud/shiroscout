@@ -579,36 +579,51 @@ pub async fn ping_host(host: &str) -> Option<u64> {
     if !validate_hostname(host) {
         return None;
     }
-    let cmd = format!(
-        r#"try {{
-    $ping = New-Object System.Net.NetworkInformation.Ping
-    $result = $ping.Send('{host}', 2000)
-    if ($result.Status -eq 'Success') {{
-        $result.RoundtripTime
-    }} else {{
-        $sw = [System.Diagnostics.Stopwatch]::StartNew()
-        $tcp = New-Object System.Net.Sockets.TcpClient
-        try {{
-            $task = $tcp.ConnectAsync('{host}', 445)
-            if ($task.Wait(2000)) {{ [long]$sw.ElapsedMilliseconds }} else {{ -1 }}
-        }} catch {{ -1 }} finally {{ $tcp.Close() }}
-    }}
-}} catch {{ -1 }}"#,
-        host = host
-    );
-    let result = run_local(&cmd, 8).await.ok()?;
-    let out = result.stdout.trim().to_string();
-    match out.parse::<i64>() {
-        Ok(ms) if ms >= 0 => Some(ms.max(1) as u64),
-        _ => None,
+    // Native ping via ping.exe -n 1 -w 2000 (no PowerShell dependency)
+    let ping_output = std::process::Command::new("ping")
+        .args(["-n", "1", "-w", "2000", host])
+        .output()
+        .ok()?;
+    if ping_output.status.success() {
+        let stdout = String::from_utf8_lossy(&ping_output.stdout);
+        // Parse ping time from "Reply from 192.168.1.1: bytes=32 time=1ms TTL=64"
+        if let Some(ms) = stdout.lines().find_map(|line| {
+            let line = line.trim();
+            if line.contains("time=") {
+                if let Some(pos) = line.find("time=") {
+                    let rest = &line[pos + 5..];
+                    let num_str: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+                    return num_str.parse::<u64>().ok().map(|v| v.max(1));
+                }
+            }
+            if line.contains("time<") {
+                return Some(1u64); // <1ms
+            }
+            None
+        }) {
+            return Some(ms);
+        }
+        // Reply without time (e.g. localhost) — return 0
+        if stdout.contains("Reply from") {
+            return Some(0u64);
+        }
     }
+    // Fallback: native TcpStream to port 445 with 2s timeout
+    use std::net::TcpStream;
+    use std::time::Duration;
+    let start = std::time::Instant::now();
+    let addr = format!("{}:445", host);
+    if let Ok(addr_parsed) = addr.parse() {
+        if TcpStream::connect_timeout(&addr_parsed, Duration::from_secs(2)).is_ok() {
+            let ms = start.elapsed().as_millis() as u64;
+            return Some(ms.max(1));
+        }
+    }
+    None
 }
 
 pub async fn get_local_hostname() -> String {
-    match run_local("$env:COMPUTERNAME", 5).await {
-        Ok(r) if r.success && !r.stdout.is_empty() => r.stdout.trim().to_string(),
-        _ => "LOCALHOST".to_string(),
-    }
+    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "LOCALHOST".to_string())
 }
 
 #[cfg(test)]

@@ -194,15 +194,44 @@ impl TransactionManager {
             // Note: Real rollbacks for non-service types return an error to use simulation mode.
             // The error path below catches the error and marks the transaction as Failed.
             let result = if tx.command.contains("service") || tx.command.contains("Service") && *self.sim_mode.lock().unwrap() == false {
-                // Attempt to restart the service as inverse operation
-                let ps_cmd = format!(
-                    "Restart-Service -Name 'CcmExec' -ErrorAction Stop; Write-Output 'ROLLBACK_OK'"
-                );
-                let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-                let rt = tokio::runtime::Handle::try_current();
-                match rt {
-                    Ok(handle) => handle.block_on(async { crate::ps::run_ps(&ps_cmd, opts).await }),
-                    Err(_) => Err(crate::ps::PsError { message: "No async runtime available for rollback".into(), command: format!("Restart-Service -Name 'CcmExec' -ErrorAction Stop") }),
+                // Attempt to restart the service as inverse operation using native sc.exe
+                let output = std::process::Command::new("sc")
+                    .args(["stop", "CcmExec"])
+                    .output()
+                    .ok()
+                    .and_then(|stop| {
+                        if stop.status.success() {
+                            std::process::Command::new("sc")
+                                .args(["start", "CcmExec"])
+                                .output()
+                                .ok()
+                        } else {
+                            Some(stop)
+                        }
+                    });
+                if let Some(out) = output {
+                    let stdout = String::from_utf8_lossy(&out.stdout);
+                    let stderr = String::from_utf8_lossy(&out.stderr);
+                    if out.status.success() || stdout.contains("RUNNING") || stdout.contains("START_PENDING") {
+                        Ok(crate::ps::PsResult {
+                            success: true,
+                            stdout: "ROLLBACK_OK\n".to_string(),
+                            stderr: String::new(),
+                            exit_code: 0,
+                            duration_ms: 0,
+                            command: "sc stop/start CcmExec".to_string(),
+                        })
+                    } else {
+                        Err(crate::ps::PsError {
+                            message: format!("sc.exe rollback failed: {}", stderr.trim()),
+                            command: "sc stop/start CcmExec".to_string(),
+                        })
+                    }
+                } else {
+                    Err(crate::ps::PsError {
+                        message: "Failed to execute sc.exe for rollback".to_string(),
+                        command: "sc stop/start CcmExec".to_string(),
+                    })
                 }
             } else {
                 // Generic rollback not implemented — simulation mode handles this

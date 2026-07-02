@@ -4,7 +4,7 @@
 // All PowerShell script strings live here — never in the React/TSX layer.
 // Implements #116: Remove PowerShell commands from frontend pages.
 
-use crate::ps::{PsOptions, run_ps};
+use crate::ps::PsOptions;
 use sysinfo::System;
 use windows::Win32::System::Services::{
     OpenSCManagerW, OpenServiceW, StartServiceW, ControlService, CloseServiceHandle,
@@ -2073,45 +2073,77 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
         // Native failed — fall through to PS fallback
     }
 
-    // ── PowerShell fallback ───────────────────────────────────
-    let cmd = match fix_id {
-        "flush_dns" => "Clear-DnsClientCache; ipconfig /flushdns",
-        "clear_temp" => "Remove-Item $env:TEMP\\* -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item $env:WINDIR\\Temp\\* -Recurse -Force -ErrorAction SilentlyContinue",
-        "empty_recycle_bin" => "Clear-RecycleBin -Force -ErrorAction SilentlyContinue",
-        "clear_prefetch" => "Remove-Item $env:WINDIR\\Prefetch\\* -Force -ErrorAction SilentlyContinue",
-        "disk_cleanup" => "cleanmgr /d C: /sageset:65535 | Out-Null; cleanmgr /d C: /sagerun:65535",
-        "release_renew_ip" => "ipconfig /release; Start-Sleep -Seconds 2; ipconfig /renew",
-        "flush_arp" => "arp -d *",
-        "restart_nic" => "Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | Restart-NetAdapter -Confirm:$false",
-        "reset_winsock" => "netsh winsock reset catalog",
-        "reset_tcpip" => "netsh int ip reset C:\\TCPReset.log",
-        "sfc_scan" => "sfc /scannow",
-        "dism_health" => "DISM /Online /Cleanup-Image /RestoreHealth",
-        "chkdsk" => "chkdsk C: /f /r",
-        "repair_wmi" => "winmgmt /salvagerepository",
-        "reset_windows_update" => "net stop wuauserv; net stop bits; Remove-Item $env:WINDIR\\SoftwareDistribution\\* -Recurse -Force -ErrorAction SilentlyContinue; net start wuauserv; net start bits",
-        "restart_spooler" => "Restart-Service Spooler -Force",
-        "clear_print_queue" => "Get-PrintJob -PrinterName * | Remove-PrintJob; Restart-Service Spooler -Force",
-        "renew_kerberos" => "klist purge",
-        "register_dlls" => "Get-ChildItem $env:WINDIR\\System32\\*.dll | ForEach-Object { regsvr32 /s $_ }",
-        "reset_ie" => "RunDll32.exe InetCpl.cpl,ResetIEtoDefaults",
-        // ── Health snapshot fixes ──────────────────────────────
-        "enable_firewall" => "Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True",
-        "enable_bitlocker" => "Enable-BitLocker -MountPoint C: -TpmProtector -SkipHardwareTest",
-        "enable_uac" => "Set-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\" -Name EnableLUA -Value 1",
-        "update_defender" => "Update-MpSignature",
-        "run_defender_scan" => "Start-MpScan -ScanType QuickScan",
-        "create_restore_point" => "Checkpoint-Computer -Description \"ShiroScout Pre-Maintenance\" -RestorePointType MODIFY_SETTINGS",
-        "optimize_drives" => "Optimize-Volume -DriveLetter C -ReTrim -Verbose",
-        "check_startup_apps" => "Get-CimInstance Win32_StartupCommand | Select-Object Name, Command, Location, User | Format-Table -AutoSize",
+    // ── Native cmd.exe or winreg fallback ─────────────────────
+    // Many of these commands are native Windows tools (sfc, netsh, ipconfig, arp, regsvr32, etc.)
+    // that do NOT need PowerShell. Routing them through cmd.exe eliminates the PS overhead.
+    let fix_result = match fix_id {
+        // ── Native cmd.exe commands (no PS needed) ──────────
+        "flush_dns" => run_cmd("ipconfig /flushdns"),
+        "clear_temp" => run_cmd(r#"del /f /s /q "%TEMP%\*.*" 2>nul & del /f /s /q "%WINDIR%\Temp\*.*" 2>nul"#),
+        "clear_prefetch" => run_cmd(r#"del /f /s /q "%WINDIR%\Prefetch\*.*" 2>nul"#),
+        "disk_cleanup" => run_cmd("cleanmgr /d C: /sageset:65535 & cleanmgr /d C: /sagerun:65535"),
+        "release_renew_ip" => run_cmd("ipconfig /release & ping -n 3 127.0.0.1 >nul & ipconfig /renew"),
+        "flush_arp" => run_cmd("arp -d *"),
+        "reset_winsock" => run_cmd("netsh winsock reset catalog"),
+        "reset_tcpip" => run_cmd("netsh int ip reset C:\\TCPReset.log"),
+        "sfc_scan" => run_cmd("sfc /scannow"),
+        "dism_health" => run_cmd("DISM /Online /Cleanup-Image /RestoreHealth"),
+        "chkdsk" => run_cmd("chkdsk C: /f /r"),
+        "repair_wmi" => run_cmd("winmgmt /salvagerepository"),
+        "renew_kerberos" => run_cmd("klist purge"),
+        "reset_ie" => run_cmd("RunDll32.exe InetCpl.cpl,ResetIEtoDefaults"),
+        "reset_windows_update" => run_cmd(r#"net stop wuauserv & net stop bits & del /f /s /q "%WINDIR%\SoftwareDistribution\*.*" 2>nul & net start wuauserv & net start bits"#),
+        "register_dlls" => run_cmd(r#"for /r %WINDIR%\System32 %f in (*.dll) do regsvr32 /s "%f" 2>nul"#),
+        "restart_spooler" => run_cmd("sc stop Spooler & sc start Spooler"),
+        // ── Native winreg/defrag/manage-bde ───────────────────
+        "enable_firewall" => run_cmd("netsh advfirewall set allprofiles state on"),
+        "enable_bitlocker" => run_cmd("manage-bde -on C: -rp -skiphardwaretest"),
+        "enable_uac" => run_cmd(r#"reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v EnableLUA /t REG_DWORD /d 1 /f"#),
+        "update_defender" => run_cmd(r#""%ProgramFiles%\Windows Defender\MpCmdRun.exe" -SignatureUpdate"#),
+        "run_defender_scan" => run_cmd(r#""%ProgramFiles%\Windows Defender\MpCmdRun.exe" -Scan -ScanType 1"#),
+        "optimize_drives" => run_cmd("defrag C: -r"),
+        "clear_print_queue" => run_cmd("net stop Spooler & del /f /s /q \"%WINDIR%\\System32\\spool\\PRINTERS\\*.*\" 2>nul & net start Spooler"),
+        // ── Commands that still need PS ───────────────────────
+        "empty_recycle_bin" => {
+            // Native cmd.exe: empty all Recycle Bin folders for all drives
+            // Uses SHEmptyRecycleBinA via rundll32 (no PowerShell dependency)
+            run_cmd("rundll32.exe shell32.dll,SHEmptyRecycleBinA")
+        }
+        "restart_nic" => {
+            // Use wmic to restart NICs since there's no simple cmd.exe equivalent
+            run_cmd("wmic path Win32_NetworkAdapter where (NetEnabled=TRUE) call Restart")
+        }
+        "create_restore_point" => {
+            run_cmd("wmic sysrestore create")
+        }
+        "check_startup_apps" => {
+            run_cmd("wmic startup get name,command,location,user /format:csv")
+        }
         _ => return Err(format!("Unknown fix_id: {}", fix_id)),
     };
-    let opts = PsOptions { target: None, timeout_secs: Some(60) , require_allowlist: false};
-    let result = run_ps(cmd, opts).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout)
-    } else {
-        Err(result.stderr.to_string())
+
+    match fix_result {
+        (true, output) => Ok(output),
+        (false, err) => Err(if err.is_empty() { format!("Fix '{}' failed with no output", fix_id) } else { err }),
+    }
+}
+
+/// Run a cmd.exe command and return (success, stdout_or_stderr)
+fn run_cmd(raw_cmd: &str) -> (bool, String) {
+    let output = std::process::Command::new("cmd.exe")
+        .args(["/c", raw_cmd])
+        .output();
+    match output {
+        Ok(out) => {
+            let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            if out.status.success() {
+                (true, stdout)
+            } else {
+                (false, stderr)
+            }
+        }
+        Err(e) => (false, format!("cmd.exe failed: {e}")),
     }
 }
 

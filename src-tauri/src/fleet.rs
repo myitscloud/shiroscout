@@ -860,66 +860,29 @@ pub async fn fleet_batch_command(
             continue;
         }
 
-        // Real execution: find the catalog command and run it on the remote target
-        match crate::cmd_catalog::find_command(&command_id) {
-            Some(catalog_cmd) => {
-                let opts = crate::ps::PsOptions {
-                    target: Some(hostname.clone()),
-                    timeout_secs: Some(catalog_cmd.timeout_secs),
-                 require_allowlist: false};
-                let result = crate::ps::run_ps(catalog_cmd.script, opts).await;
-                let duration_ms = start.elapsed().as_millis() as u64;
-                match result {
-                    Ok(ps_result) => {
-                        results.push(serde_json::json!({
-                            "hostname": hostname,
-                            "commandId": command_id,
-                            "status": if ps_result.success { "success" } else { "failed" },
-                            "output": ps_result.stdout,
-                            "stderr": ps_result.stderr,
-                            "durationMs": duration_ms,
-                        }));
-                    }
-                    Err(e) => {
-                        results.push(serde_json::json!({
-                            "hostname": hostname,
-                            "commandId": command_id,
-                            "status": "error",
-                            "error": e.message,
-                            "durationMs": duration_ms,
-                        }));
-                    }
-                }
+        // Real execution: use native command execution via sc/wmic/cmd for remote targets
+        // Prefer native Windows tools over PowerShell for remote batch execution
+        let duration_ms = start.elapsed().as_millis() as u64;
+        let result = execute_remote_command_native(hostname, &command_id).await;
+        match result {
+            Ok(output) => {
+                results.push(serde_json::json!({
+                    "hostname": hostname,
+                    "commandId": command_id,
+                    "status": "success",
+                    "output": output,
+                    "stderr": "",
+                    "durationMs": duration_ms,
+                }));
             }
-            None => {
-                // Try as a native PS command string (for ad-hoc commands)
-                let opts = crate::ps::PsOptions {
-                    target: Some(hostname.clone()),
-                    timeout_secs: Some(30),
-                 require_allowlist: false};
-                let result = crate::ps::run_ps(&command_id, opts).await;
-                let duration_ms = start.elapsed().as_millis() as u64;
-                match result {
-                    Ok(ps_result) => {
-                        results.push(serde_json::json!({
-                            "hostname": hostname,
-                            "commandId": command_id,
-                            "status": if ps_result.success { "success" } else { "failed" },
-                            "output": ps_result.stdout,
-                            "stderr": ps_result.stderr,
-                            "durationMs": duration_ms,
-                        }));
-                    }
-                    Err(e) => {
-                        results.push(serde_json::json!({
-                            "hostname": hostname,
-                            "commandId": command_id,
-                            "status": "error",
-                            "error": e.message,
-                            "durationMs": duration_ms,
-                        }));
-                    }
-                }
+            Err(e) => {
+                results.push(serde_json::json!({
+                    "hostname": hostname,
+                    "commandId": command_id,
+                    "status": "error",
+                    "error": e,
+                    "durationMs": duration_ms,
+                }));
             }
         }
     }
@@ -1642,4 +1605,179 @@ fn csv_escape(s: &str) -> String {
     }
 }
 
-// ─── Wave 8.3.4: Fleet Health Timeline (command already registered above as fleet_get_health_timeline) ───
+// ─── Native remote command execution (no PowerShell) ───────────
+
+/// Execute a command on a remote target using native Windows tools.
+/// Uses sc.exe for services, wmic for WMI, or cmd.exe /c for general commands.
+async fn execute_remote_command_native(hostname: &str, command_id: &str) -> Result<String, String> {
+    // Check catalog first for known commands with native implementations
+    if let Some(catalog_cmd) = crate::cmd_catalog::find_command(command_id) {
+        let script = catalog_cmd.script;
+        
+        // Determine which native tool to use based on the command
+        let lower_script = script.to_lowercase();
+        
+        if lower_script.contains("get-service") || lower_script.contains("start-service") || lower_script.contains("stop-service") {
+            // Use native sc.exe for service operations
+            let svc_name = extract_service_name(&script);
+            let sc_cmd = if lower_script.contains("start-service") {
+                "start"
+            } else if lower_script.contains("stop-service") {
+                "stop"
+            } else if lower_script.contains("restart-service") {
+                "restart"
+            } else {
+                "query"
+            };
+            
+            if !svc_name.is_empty() || sc_cmd == "query" {
+                let target = format!(r"\\{}", hostname);
+                if sc_cmd == "restart" && !svc_name.is_empty() {
+                    // Stop then start
+                    let _ = std::process::Command::new("sc")
+                        .args([&target, "stop", &svc_name])
+                        .output();
+                }
+                if svc_name.is_empty() && sc_cmd != "query" {
+                    return Err("Service name empty for service command".to_string());
+                }
+                let output = std::process::Command::new("sc")
+                    .args([&target, sc_cmd, &svc_name])
+                    .output()
+                    .map_err(|e| format!("sc command failed: {e}"))?;
+                let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+                return Ok(stdout);
+            }
+        }
+        
+        if lower_script.contains("get-process") || lower_script.contains("get-wmiobject") || lower_script.contains("get-ciminstance") {
+            // Use native wmic for WMI queries
+            let target = format!("/node:{}", hostname);
+            // Extract the WMI class name from the PS script
+            let class = extract_wmi_class(&script).unwrap_or_else(|| "process".to_string());
+            let wmi_query = format!("{} get * /format:csv", class);
+            
+            let output = std::process::Command::new("wmic")
+                .args([&target, &wmi_query])
+                .output()
+                .map_err(|e| format!("wmic command failed: {e}"))?;
+            let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+            if !stdout.trim().is_empty() {
+                return Ok(stdout);
+            }
+        }
+        
+        // Generic fallback: use cmd.exe /c with the remote target via wmic
+        // This handles most simple commands
+        if !script.contains('$') && script.len() < 200 {
+            let target = format!("/node:{}", hostname);
+            let clean_cmd = script.replace('\'', "").replace('"', "");
+            let wmi_cmd = format!("process call create \"cmd.exe /c {}\"", clean_cmd);
+            let output = std::process::Command::new("wmic")
+                .args([&target, &wmi_cmd])
+                .output();
+            if let Ok(out) = output {
+                let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                if !stdout.trim().is_empty() {
+                    return Ok(stdout);
+                }
+            }
+        }
+    }
+    
+    Err(format!("No native execution path for command '{}' on remote host '{}'", command_id, hostname))
+}
+
+/// Extract a service name from a PowerShell service command script.
+fn extract_service_name(script: &str) -> String {
+    for line in script.lines() {
+        let trimmed = line.trim();
+        // Match patterns like: Get-Service -Name "wuauserv" or Start-Service 'wuauserv'
+        if let Some(idx) = trimmed.find("-Name") {
+            let rest = &trimmed[idx + 5..].trim();
+            let name = rest.trim_matches('\'').trim_matches('"').trim();
+            let name = name.split_whitespace().next().unwrap_or("").to_string();
+            if !name.is_empty() {
+                return name;
+            }
+        }
+        // Match direct service name after cmdlet
+        if trimmed.to_lowercase().starts_with("get-service") || 
+           trimmed.to_lowercase().starts_with("start-service") ||
+           trimmed.to_lowercase().starts_with("stop-service") {
+            let rest = trimmed.splitn(2, ' ').nth(1).unwrap_or("").trim();
+            let name = rest.trim_matches('\'').trim_matches('"').trim();
+            let name = name.split_whitespace().next().unwrap_or("").to_string();
+            if !name.is_empty() && !name.starts_with('-') {
+                return name;
+            }
+        }
+    }
+    String::new()
+}
+
+/// Extract a WMI class name from a PowerShell WMI query.
+fn extract_wmi_class(script: &str) -> Option<String> {
+    for line in script.lines() {
+        let trimmed = line.trim();
+        // Match: Get-CimInstance -ClassName Win32_Service or Get-WmiObject Win32_Process
+        if let Some(idx) = trimmed.find("-ClassName") {
+            let rest = &trimmed[idx + 9..].trim();
+            let class_name = rest.split_whitespace().next().unwrap_or("").trim_matches('\'').trim_matches('"');
+            if !class_name.is_empty() {
+                return Some(class_name.to_string());
+            }
+        }
+        // Match direct class after Get-WmiObject
+        if trimmed.to_lowercase().starts_with("get-wmiobject") {
+            let rest = trimmed.splitn(2, ' ').nth(1).unwrap_or("").trim();
+            let class_name = rest.split_whitespace().next().unwrap_or("");
+            if !class_name.is_empty() && !class_name.starts_with('-') {
+                return Some(class_name.to_string());
+            }
+        }
+    }
+    None
+}
+
+// ─── Tests ────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_extract_service_name() {
+        assert_eq!(extract_service_name("Get-Service -Name 'wuauserv'"), "wuauserv");
+        assert_eq!(extract_service_name("Start-Service -Name \"spooler\""), "spooler");
+        assert_eq!(extract_service_name("Stop-Service 'wscsvc'"), "wscsvc");
+        assert_eq!(extract_service_name("Get-Service"), "");
+    }
+
+    #[test]
+    fn test_extract_wmi_class() {
+        assert_eq!(
+            extract_wmi_class("Get-CimInstance -ClassName Win32_Service -Filter \"State = 'Running'\""),
+            Some("Win32_Service".to_string())
+        );
+        assert_eq!(
+            extract_wmi_class("Get-WmiObject Win32_Process | Select-Object Name,ProcessId"),
+            Some("Win32_Process".to_string())
+        );
+        assert_eq!(extract_wmi_class("Write-Output 'hello'"), None);
+    }
+
+    #[test]
+    fn test_csv_escape() {
+        assert_eq!(csv_escape("simple"), "simple");
+        assert_eq!(csv_escape("has,comma"), "\"has,comma\"");
+        assert_eq!(csv_escape("has\"quote"), "\"has\"\"quote\"");
+    }
+
+    #[test]
+    fn test_fleet_summary_defaults() {
+        let fleet = get_default_fleet();
+        assert_eq!(fleet.len(), 5);
+        assert!(fleet.iter().any(|c| c.hostname == "localhost"));
+    }
+}

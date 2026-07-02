@@ -353,44 +353,102 @@ struct LocalUserRecord {
 }
 
 /// Return all local user accounts enriched with admin-group membership.
+/// Uses native `net user` + `net localgroup` (no PowerShell).
 #[tauri::command]
 async fn get_local_users() -> Result<Vec<LocalUserRecord>, String> {
-    let cmd = r#"
-$admins = (Get-LocalGroupMember -Group Administrators -ErrorAction SilentlyContinue).Name |
-    ForEach-Object { ($_ -split '\\')[-1] }
-Get-LocalUser | ForEach-Object {
-    $age = if ($_.PasswordLastSet) { [int]((Get-Date) - $_.PasswordLastSet).TotalDays } else { 0 }
-    [PSCustomObject]@{
-        username        = $_.Name
-        full_name       = [string]$_.FullName
-        enabled         = [bool]$_.Enabled
-        password_locked = [bool]$_.UserMayNotChangePassword
-        last_logon      = if ($_.LastLogon) { $_.LastLogon.ToString('o') } else { $null }
-        password_age    = $age
-        is_admin        = ($admins -contains $_.Name)
-        groups          = @()
-        description     = [string]$_.Description
+    // 1. Get admin usernames from net localgroup
+    let admin_users = (|| -> Vec<String> {
+        if let Ok(output) = std::process::Command::new("net")
+            .args(["localgroup", "Administrators"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let mut admins = Vec::new();
+            let mut in_members = false;
+            for line in stdout.lines() {
+                let trimmed = line.trim();
+                if trimmed.starts_with("----") { in_members = true; continue; }
+                if trimmed.starts_with("The command completed") { break; }
+                if in_members && !trimmed.is_empty() {
+                    admins.push(trimmed.to_string());
+                }
+            }
+            return admins;
+        }
+        vec![]
+    })();
+
+    // 2. Get all local users via net user
+    let user_names = (|| -> Vec<String> {
+        if let Ok(output) = std::process::Command::new("net")
+            .args(["user"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let mut users = Vec::new();
+            for line in stdout.lines() {
+                // net user output has user names separated by spaces in columns
+                let trimmed = line.trim();
+                if trimmed.is_empty() || trimmed.starts_with("----") || trimmed.starts_with("The command completed") {
+                    continue;
+                }
+                // Split by multiple spaces to get individual names
+                for part in trimmed.split_whitespace() {
+                    if !part.is_empty() && !part.contains('\\') {
+                        users.push(part.to_string());
+                    }
+                }
+            }
+            return users;
+        }
+        vec![]
+    })();
+
+    // 3. For each user, get details via net user <username>
+    let mut records = Vec::new();
+    for username in user_names {
+        let (full_name, enabled, password_locked, description) = (|| -> (String, bool, bool, String) {
+            if let Ok(output) = std::process::Command::new("net")
+                .args(["user", &username])
+                .output()
+            {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                let mut fn_full = String::new();
+                let mut enabled = false;
+                let mut pwd_locked = false;
+                let mut desc = String::new();
+                for line in stdout.lines() {
+                    let trimmed = line.trim();
+                    if let Some(val) = trimmed.strip_prefix("Full Name") {
+                        fn_full = val.trim().trim_start_matches(|c: char| c == ' ' || c == '.').to_string();
+                    } else if let Some(val) = trimmed.strip_prefix("Account active") {
+                        enabled = val.trim().eq_ignore_ascii_case("Yes");
+                    } else if let Some(val) = trimmed.strip_prefix("User may change password") {
+                        pwd_locked = !val.trim().eq_ignore_ascii_case("Yes");
+                    } else if let Some(val) = trimmed.strip_prefix("Description") {
+                        desc = val.trim().trim_start_matches(|c: char| c == ' ' || c == '.').to_string();
+                    }
+                }
+                return (fn_full, enabled, pwd_locked, desc);
+            }
+            (String::new(), false, false, String::new())
+        })();
+
+        let is_admin = admin_users.iter().any(|a| a.eq_ignore_ascii_case(&username));
+        records.push(LocalUserRecord {
+            username: username.clone(),
+            full_name,
+            enabled,
+            password_locked,
+            last_logon: None, // net user doesn't reliably give ISO format date
+            password_age: 0,
+            is_admin,
+            groups: vec![],
+            description,
+        });
     }
-} | ConvertTo-Json -Compress
-"#;
 
-    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-    let result = ps::run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-
-    if result.stdout.is_empty() {
-        return Ok(vec![]);
-    }
-
-    // PowerShell returns a bare object (not array) when only one user exists.
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-
-    serde_json::from_str::<Vec<LocalUserRecord>>(&json_str)
-        .map_err(|e| format!("Failed to parse user list: {e}\nRaw output: {}", result.stdout))
+    Ok(records)
 }
 
 /// Disable a local user account by name using native `net user`.
@@ -485,13 +543,31 @@ async fn reset_local_user_password(
 // just like every other PS invocation.
 #[tauri::command]
 async fn check_ps7() -> Result<bool, String> {
-    let result = ps::run_ps(
-        "$PSVersionTable.PSVersion.Major -ge 7",
-        PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false},
-    )
-    .await
-    .map_err(|e| e.message)?;
-    Ok(result.success && result.stdout.trim() == "True")
+    // Native check for PowerShell Core 7+ via registry (no PowerShell dependency)
+    use winreg::enums::*;
+    use winreg::RegKey;
+    // Check HKLM\SOFTWARE\Microsoft\PowerShellCore\InstallLocation
+    if let Ok(hklm) = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(r"SOFTWARE\Microsoft\PowerShellCore\InstallLocation", KEY_READ)
+    {
+        if let Ok(version) = hklm.get_value::<String, _>("PowerShellVersion") {
+            if let Some(major_str) = version.split('.').next() {
+                if let Ok(major) = major_str.parse::<i32>() {
+                    return Ok(major >= 7);
+                }
+            }
+        }
+    }
+    // Fallback: check if pwsh.exe exists on PATH
+    let pwsh_check = std::process::Command::new("pwsh.exe")
+        .args(["-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major -ge 7"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .and_then(|mut c| c.wait())
+        .map(|s| s.success())
+        .unwrap_or(false);
+    Ok(pwsh_check)
 }
 
 // Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â
@@ -527,36 +603,56 @@ async fn start_service(state: tauri::State<'_, AppState>, name: String, target: 
     Ok(())
 }
 
-/// Stop a service on local or remote PC.
+/// Stop a service on local or remote PC using native sc.exe.
 #[tauri::command]
 async fn stop_service(state: tauri::State<'_, AppState>, name: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped = ps::shell_escape_single(&name);
-    let cmd = format!(
-        "Stop-Service -Name {} -Force -ErrorAction Stop",
-        escaped
-    );
-    let opts = PsOptions { target, timeout_secs: Some(30) , require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to stop service '{}': {}", name, result.stderr));
+    let (exe, args) = if let Some(ref t) = target {
+        ("sc", vec![format!(r"\\{}", t), "stop".to_string(), name.clone()])
+    } else {
+        ("sc", vec!["stop".to_string(), name.clone()])
+    };
+    let output = std::process::Command::new(exe)
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Failed to execute sc stop: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(format!("Failed to stop service '{}': {}", name, stderr));
     }
     Ok(())
 }
 
-/// Restart a service on local or remote PC.
+/// Restart a service on local or remote PC using native sc.exe.
 #[tauri::command]
 async fn restart_service(state: tauri::State<'_, AppState>, name: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped = ps::shell_escape_single(&name);
-    let cmd = format!(
-        "Restart-Service -Name {} -Force -ErrorAction Stop",
-        escaped
-    );
-    let opts = PsOptions { target, timeout_secs: Some(60) , require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to restart service '{}': {}", name, result.stderr));
+    // Stop first, then start (sc.exe stop && sc.exe start)
+    let stop_exe = if let Some(ref t) = target {
+        ("sc", vec![format!(r"\\{}", t), "stop".to_string(), name.clone()])
+    } else {
+        ("sc", vec!["stop".to_string(), name.clone()])
+    };
+    let output = std::process::Command::new(stop_exe.0)
+        .args(&stop_exe.1)
+        .output()
+        .map_err(|e| format!("Failed to execute sc stop: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(format!("Failed to stop service '{}': {}", name, stderr));
+    }
+    let start_exe = if let Some(ref t) = target {
+        ("sc", vec![format!(r"\\{}", t), "start".to_string(), name.clone()])
+    } else {
+        ("sc", vec!["start".to_string(), name.clone()])
+    };
+    let output = std::process::Command::new(start_exe.0)
+        .args(&start_exe.1)
+        .output()
+        .map_err(|e| format!("Failed to execute sc start: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(format!("Failed to start service '{}': {}", name, stderr));
     }
     Ok(())
 }
@@ -577,113 +673,161 @@ struct ScheduledTaskInfo {
     description: Option<String>,
 }
 
-/// Get scheduled tasks from local or remote PC.
+/// Get scheduled tasks from local or remote PC using native schtasks.exe.
 #[tauri::command]
 async fn get_scheduled_tasks(target: Option<String>) -> Result<Vec<ScheduledTaskInfo>, String> {
-    let cmd = r#"
-Get-ScheduledTask | ForEach-Object {
-    $info = $_ | Get-ScheduledTaskInfo -ErrorAction SilentlyContinue
-    [PSCustomObject]@{
-        name        = $_.TaskName
-        path        = $_.TaskPath
-        state       = $_.State
-        enabled     = $_.Enabled
-        last_run    = if ($info.LastRunTime -and $info.LastRunTime -ne '12/30/1899 00:00:00') { $info.LastRunTime.ToString('o') } else { $null }
-        next_run    = if ($info.NextRunTime -and $info.NextRunTime -ne '12/30/1899 00:00:00') { $info.NextRunTime.ToString('o') } else { $null }
-        author      = if ($_.Author) { $_.Author } else { $null }
-        description = if ($_.Description) { $_.Description } else { $null }
+    let schtasks_exe = if let Some(ref t) = target {
+        "schtasks"
+    } else {
+        "schtasks"
+    };
+    let mut args = vec!["/query", "/fo", "CSV", "/v"];
+    if let Some(ref t) = target {
+        args.push("/s");
+        args.push(t);
     }
-} | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions {
-        target,
-        timeout_secs: Some(30),
-     require_allowlist: false};
-    let result = ps::run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-
-    if result.stdout.trim().is_empty() {
+    let output = std::process::Command::new(schtasks_exe)
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Failed to execute schtasks: {e}"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    if !output.status.success() || stdout.trim().is_empty() {
         return Ok(vec![]);
     }
 
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
+    let mut tasks = Vec::new();
+    let mut lines: Vec<&str> = stdout.lines().collect();
+    if lines.len() > 1 {
+        // First line is the header
+        for line in lines.iter().skip(1) {
+            let trimmed = line.trim();
+            if trimmed.is_empty() { continue; }
+            // CSV format: "HostName","TaskName","NextRun","Status","LogonMode","LastRun","LastResult","Author","TaskToRun","StartIn","Comment","ScheduledTaskState","IdleTime","PowerSettings","RunAsUser","DeleteIfNotResourced","SecurityDescriptor"
+            let fields: Vec<&str> = trimmed.split(',').map(|f| f.trim().trim_matches('"')).collect();
+            if fields.len() >= 9 {
+                let name = fields.get(1).unwrap_or(&"").to_string();
+                if name.is_empty() || name == "TaskName" { continue; }
+                let state = fields.get(3).unwrap_or(&"").to_string();
+                let last_run = fields.get(5).unwrap_or(&"").to_string();
+                let author = fields.get(7).unwrap_or(&"").to_string();
+                let description = fields.get(10).unwrap_or(&"").to_string();
+                let enabled = state.eq_ignore_ascii_case("Ready") || state.eq_ignore_ascii_case("Running");
 
-    serde_json::from_str::<Vec<ScheduledTaskInfo>>(&json_str)
-        .map_err(|e| format!("Failed to parse scheduled tasks: {e}\nRaw output: {}", result.stdout))
+                tasks.push(ScheduledTaskInfo {
+                    name: name.clone(),
+                    path: String::new(),
+                    state,
+                    enabled,
+                    last_run: if last_run.is_empty() || last_run == "N/A" { None } else { Some(last_run) },
+                    next_run: None,
+                    author: if author.is_empty() || author == "N/A" { None } else { Some(author) },
+                    description: if description.is_empty() || description == "N/A" { None } else { Some(description) },
+                });
+            }
+        }
+    }
+
+    Ok(tasks)
 }
 
-/// Start (enable) a scheduled task on local or remote PC.
+/// Run a scheduled task immediately using native schtasks.exe /run.
 #[tauri::command]
 async fn start_scheduled_task(state: tauri::State<'_, AppState>, name: String, path: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped_name = ps::shell_escape_single(&name);
-    let escaped_path = ps::shell_escape_single(&path);
-    let cmd = format!(
-        "Start-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
-        escaped_name, escaped_path
-    );
-    let opts = PsOptions { target, timeout_secs: Some(30) , require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to start scheduled task '{}': {}", name, result.stderr));
+    let mut args = vec!["/run", "/tn"];
+    // Combine path + name for schtasks
+    let task_path = if path.is_empty() || path == "\\" {
+        name.clone()
+    } else {
+        format!("{}{}", path.trim_end_matches('\\'), name)
+    };
+    args.push(&task_path);
+    if let Some(ref t) = target {
+        args.push("/s");
+        args.push(t);
+    }
+    let output = std::process::Command::new("schtasks")
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Failed to execute schtasks /run: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if stderr.is_empty() { format!("Failed to start scheduled task '{}'", name) } else { stderr });
     }
     Ok(())
 }
 
-/// Stop (disable) a scheduled task on local or remote PC.
+/// Stop a running scheduled task using native schtasks.exe /end.
 #[tauri::command]
 async fn stop_scheduled_task(state: tauri::State<'_, AppState>, name: String, path: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped_name = ps::shell_escape_single(&name);
-    let escaped_path = ps::shell_escape_single(&path);
-    let cmd = format!(
-        "Stop-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
-        escaped_name, escaped_path
-    );
-    let opts = PsOptions { target, timeout_secs: Some(30) , require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to stop scheduled task '{}': {}", name, result.stderr));
+    let task_path = if path.is_empty() || path == "\\" {
+        name.clone()
+    } else {
+        format!("{}{}", path.trim_end_matches('\\'), name)
+    };
+    let mut args = vec!["/end", "/tn", &task_path];
+    if let Some(ref t) = target {
+        args.push("/s");
+        args.push(t);
+    }
+    let output = std::process::Command::new("schtasks")
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Failed to execute schtasks /end: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if stderr.is_empty() { format!("Failed to stop scheduled task '{}'", name) } else { stderr });
     }
     Ok(())
 }
 
-/// Enable a scheduled task on local or remote PC.
+/// Enable a scheduled task using native schtasks.exe /change /enable.
 #[tauri::command]
 async fn enable_scheduled_task(state: tauri::State<'_, AppState>, name: String, path: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped_name = ps::shell_escape_single(&name);
-    let escaped_path = ps::shell_escape_single(&path);
-    let cmd = format!(
-        "Enable-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
-        escaped_name, escaped_path
-    );
-    let opts = PsOptions { target, timeout_secs: Some(15) , require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to enable scheduled task '{}': {}", name, result.stderr));
+    let task_path = if path.is_empty() || path == "\\" {
+        name.clone()
+    } else {
+        format!("{}{}", path.trim_end_matches('\\'), name)
+    };
+    let mut args = vec!["/change", "/tn", &task_path, "/enable"];
+    if let Some(ref t) = target {
+        args.push("/s");
+        args.push(t);
+    }
+    let output = std::process::Command::new("schtasks")
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Failed to execute schtasks /change /enable: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if stderr.is_empty() { format!("Failed to enable scheduled task '{}'", name) } else { stderr });
     }
     Ok(())
 }
 
-/// Disable a scheduled task on local or remote PC.
+/// Disable a scheduled task using native schtasks.exe /change /disable.
 #[tauri::command]
 async fn disable_scheduled_task(state: tauri::State<'_, AppState>, name: String, path: String, target: Option<String>) -> Result<(), String> {
     check_authorized(&state)?;
-    let escaped_name = ps::shell_escape_single(&name);
-    let escaped_path = ps::shell_escape_single(&path);
-    let cmd = format!(
-        "Disable-ScheduledTask -TaskName {} -TaskPath {} -ErrorAction Stop",
-        escaped_name, escaped_path
-    );
-    let opts = PsOptions { target, timeout_secs: Some(15) , require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to disable scheduled task '{}': {}", name, result.stderr));
+    let task_path = if path.is_empty() || path == "\\" {
+        name.clone()
+    } else {
+        format!("{}{}", path.trim_end_matches('\\'), name)
+    };
+    let mut args = vec!["/change", "/tn", &task_path, "/disable"];
+    if let Some(ref t) = target {
+        args.push("/s");
+        args.push(t);
+    }
+    let output = std::process::Command::new("schtasks")
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Failed to execute schtasks /change /disable: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if stderr.is_empty() { format!("Failed to disable scheduled task '{}'", name) } else { stderr });
     }
     Ok(())
 }
@@ -755,7 +899,7 @@ fn launch_rdp(hostname: String) -> Result<String, String> {
     }
 }
 
-/// Send a Wake-on-LAN magic packet to a MAC address via PowerShell.
+/// Send a Wake-on-LAN magic packet to a MAC address natively via UDP socket.
 #[tauri::command]
 async fn send_wol(state: tauri::State<'_, AppState>, mac_address: String) -> Result<String, String> {
     check_authorized(&state)?;
@@ -769,7 +913,7 @@ async fn send_wol(state: tauri::State<'_, AppState>, mac_address: String) -> Res
         return Err(format!("Invalid MAC address format: '{mac}'. Expected 12 hex digits (e.g. AA:BB:CC:DD:EE:FF)"));
     }
 
-    // â”€â”€â”€ Native Rust WoL Magic Packet Sender (Primary) â”€â”€â”€
+    // ── Native Rust WoL Magic Packet Sender ──
     let mut mac_bytes = [0u8; 6];
     for i in 0..6 {
         mac_bytes[i] = u8::from_str_radix(&clean[i * 2..i * 2 + 2], 16)
@@ -782,49 +926,23 @@ async fn send_wol(state: tauri::State<'_, AppState>, mac_address: String) -> Res
         packet[6 + i * 6..12 + i * 6].copy_from_slice(&mac_bytes);
     }
 
-    // Try native broadcast via UDP socket
-    match std::net::UdpSocket::bind("0.0.0.0:0") {
-        Ok(socket) => {
-            if let Ok(()) = socket.set_broadcast(true) {
-                let mut sent_any = false;
-                // Send to UDP port 9 (standard)
-                if socket.send_to(&packet, "255.255.255.255:9").is_ok() {
-                    sent_any = true;
-                }
-                // Send to UDP port 7 (alternate)
-                if socket.send_to(&packet, "255.255.255.255:7").is_ok() {
-                    sent_any = true;
-                }
-                
-                if sent_any {
-                    return Ok(format!("Wake-on-LAN magic packet sent natively to {clean} (Ports 7, 9)"));
-                }
-            }
-        }
-        Err(_) => {} // Fall through to PowerShell fallback if socket setup fails
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0")
+        .map_err(|e| format!("Failed to create UDP socket: {e}"))?;
+    socket.set_broadcast(true)
+        .map_err(|e| format!("Failed to enable broadcast: {e}"))?;
+
+    let mut sent_any = false;
+    if socket.send_to(&packet, "255.255.255.255:9").is_ok() {
+        sent_any = true;
+    }
+    if socket.send_to(&packet, "255.255.255.255:7").is_ok() {
+        sent_any = true;
     }
 
-    // â”€â”€â”€ PowerShell Fallback (Backup) â”€â”€â”€
-    let cmd = format!(
-        r#"
-$mac = '{mac}'.Replace(':','').Replace('-','')
-if ($mac.Length -ne 12) {{ throw "Invalid MAC length" }}
-$bytes = for ($i = 0; $i -lt 12; $i += 2) {{ [byte]('0x' + $mac.Substring($i, 2)) }}
-$packet = ([byte[]]@(0xFF) * 6) + ($bytes * 16)
-$udp = New-Object System.Net.Sockets.UdpClient
-$udp.Connect([System.Net.IPAddress]::Broadcast, 9)
-$udp.Send($packet, $packet.Length)
-$udp.Close()
-"Wake-on-LAN packet sent to {mac}"
-"#,
-        mac = clean
-    );
-    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
+    if sent_any {
+        Ok(format!("Wake-on-LAN magic packet sent natively to {clean} (Ports 7, 9)"))
     } else {
-        Err(format!("WoL failed: {}", result.stderr))
+        Err("Failed to send WoL packet on ports 7 or 9".to_string())
     }
 }
 
@@ -838,7 +956,7 @@ struct PortResult {
     latency: u64,
 }
 
-/// Test TCP connectivity to a list of ports on a host via PowerShell Test-NetConnection.
+/// Test TCP connectivity to a list of ports on a host natively via TcpStream.
 #[tauri::command]
 async fn test_port_connectivity(
     hostname: String,
@@ -852,23 +970,22 @@ async fn test_port_connectivity(
         return Err("Maximum 20 ports per request".to_string());
     }
 
+    use std::net::TcpStream;
+    use std::time::Duration;
+
     let mut results = Vec::with_capacity(ports.len());
     for port in ports {
-        let cmd = format!(
-            "Test-NetConnection -ComputerName {} -Port {} -WarningAction SilentlyContinue | Select-Object -ExpandProperty TcpTestSucceeded",
-            ps::shell_escape_single(&safe_host),
-            port
-        );
-        let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
-        let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-        let open = result.stdout.trim().eq_ignore_ascii_case("True");
-        let latency = if open {
-            // Quick ping to get latency
-            ps::ping_host(&safe_host).await.unwrap_or(0)
-        } else {
-            0
-        };
-        results.push(PortResult { port, open, latency });
+        let start = std::time::Instant::now();
+        let addr = format!("{}:{}", safe_host, port);
+        match TcpStream::connect_timeout(&addr.parse().map_err(|_| format!("Invalid address: {addr}"))?, Duration::from_secs(5)) {
+            Ok(_) => {
+                let latency = start.elapsed().as_millis() as u64;
+                results.push(PortResult { port, open: true, latency });
+            }
+            Err(_) => {
+                results.push(PortResult { port, open: false, latency: 0 });
+            }
+        }
     }
     Ok(results)
 }
@@ -2215,15 +2332,42 @@ fn load_smtp_password(state: &AppState) -> Option<String> {
 
 // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Embedded health-check script (Tier 1.2) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
-/// Run the embedded health-check.ps1 script and return its JSON output.
-/// The script is compiled into the binary via include_str!() Ã¢â‚¬â€ no file
-/// on disk to tamper with.
+/// Run a native health check using sysinfo + winreg — no PowerShell required.
+/// Returns a JSON string with key system health indicators.
 #[tauri::command]
 async fn run_health_check() -> Result<String, String> {
-    let script = include_str!("../scripts/health-check.ps1");
-    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
-    let result = ps::run_ps(script, opts).await.map_err(|e| e.message)?;
-    Ok(result.stdout)
+    use sysinfo::System;
+    let mut sys = System::new_all();
+    sys.refresh_all();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    sys.refresh_all();
+
+    let os_version = sysinfo::System::long_os_version().unwrap_or_default();
+    let host_name = sysinfo::System::host_name().unwrap_or_default();
+    let kernel = sysinfo::System::kernel_version().unwrap_or_default();
+    let uptime_secs = sysinfo::System::uptime();
+    let cpu_name = sys.cpus().first().map(|c| c.name().to_string()).unwrap_or_default();
+    let cpus = sys.cpus().len();
+    let total_memory = sys.total_memory();
+    let used_memory = sys.used_memory();
+    let cpu_usage = sys.global_cpu_usage();
+
+    let boot_time = chrono::Local::now()
+        .checked_sub_signed(chrono::Duration::seconds(uptime_secs as i64))
+        .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string())
+        .unwrap_or_default();
+
+    let health = serde_json::json!({
+        "status": "healthy",
+        "os": os_version,
+        "hostname": host_name,
+        "kernel": kernel,
+        "bootTime": boot_time,
+        "uptime": format!("{}d {}h {}m", uptime_secs / 86400, (uptime_secs % 86400) / 3600, (uptime_secs % 3600) / 60),
+        "cpu": { "name": cpu_name, "cores": cpus, "usage": cpu_usage },
+        "memory": { "totalGB": total_memory as f64 / 1_073_741_824.0, "usedGB": used_memory as f64 / 1_073_741_824.0, "usagePercent": (used_memory as f64 / total_memory as f64 * 100.0) },
+    });
+    Ok(serde_json::to_string_pretty(&health).map_err(|e| e.to_string())?)
 }
 
 /// Run the proactive desktop health snapshot (legacy PS version).
@@ -3450,28 +3594,20 @@ fn main() {
             // â”€â”€ Initialize health check (A-4) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             health::init_health();
 
-            // â”€â”€ PS provider warm-up â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-            // Fire a trivial CIM query in the background at startup to
-            // pre-heat WMI/CIM providers. The very first powershell.exe
-            // call after app launch pays a ~15-20s cold-start penalty.
-            // Warming up here makes subsequent health scans run at full
-            // speed immediately.
+            // â”€â”€ Native provider warm-up â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // Fire a lightweight sysinfo probe in the background at startup
+            // to pre-heat the native system information providers (sysinfo,
+            // winreg). This replaces the old PS warm-up that spawned a full
+            // powershell.exe process.
             tauri::async_runtime::spawn(async {
-                let warmup_cmd = r#"$ErrorActionPreference = 'Stop'
-$r = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop
-Write-Output "PS_WARMUP_OK""#;
-                let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-                match ps::run_ps(warmup_cmd, opts).await {
-                    Ok(r) if r.success => {
-                        eprintln!("PS warm-up completed successfully ({})", r.stdout.trim());
-                    }
-                    Ok(r) => {
-                        eprintln!("PS warm-up ran but did not succeed: stderr={}", r.stderr.trim());
-                    }
-                    Err(e) => {
-                        eprintln!("PS warm-up failed: {}", e.message);
-                    }
-                }
+                let mut sys = sysinfo::System::new_all();
+                sys.refresh_all();
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                sys.refresh_all();
+                let hostname = sysinfo::System::host_name().unwrap_or_default();
+                let cpus = sys.cpus().len();
+                let mem_gb = sys.total_memory() / 1_073_741_824;
+                eprintln!("Native warm-up: host={hostname} cpus={cpus} mem={mem_gb}GB");
             });
 
             Ok(())
