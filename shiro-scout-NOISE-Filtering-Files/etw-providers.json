@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "1.0",
+  "purpose": "Curated ETW providers for LIVE low-level capture during active reproduction of a desktop/laptop fault. Filtering happens at the provider (level + keyword) so noise is dropped before it ever enters the trace session. This is the heavy/optional path - most diagnosis is post-hoc and handled by the Event Log layer (eventlog-queries.json).",
+  "usage": "Consumed by scripts/Start-SSEtwTrace.ps1. Provider GUIDs are resolved by NAME at runtime on the target machine (authoritative). The 'guidHint' field is informational only; if name resolution fails the script falls back to it and warns.",
+  "levels": {
+    "Critical": 1,
+    "Error": 2,
+    "Warning": 3,
+    "Information": 4,
+    "Verbose": 5
+  },
+  "keywordNote": "keywordsAnyHex defaults to all-ones (no keyword filtering); level filtering does the heavy lifting. Per-provider keyword bitmasks are provider-specific and are an advanced tuning step - narrow them only when you have the provider's manifest in front of you.",
+  "providers": [
+    {
+      "name": "Microsoft-Windows-Kernel-Power",
+      "guidHint": "{331C3B3A-2005-44C2-AC5E-77220C37D6B4}",
+      "category": "power",
+      "captureLevel": "Warning",
+      "keywordsAnyHex": "0xFFFFFFFFFFFFFFFF",
+      "why": "Sleep/wake transitions, thermal throttling, battery and AC events, and the surrounding activity for unexpected power loss. First stop for 'laptop won't wake', 'random reboots', 'dies on battery'."
+    },
+    {
+      "name": "Microsoft-Windows-Kernel-PnP",
+      "guidHint": "{9C205A39-1250-487D-ABD7-E831C6290539}",
+      "category": "driver",
+      "captureLevel": "Warning",
+      "keywordsAnyHex": "0xFFFFFFFFFFFFFFFF",
+      "why": "Device enumeration and driver bind/start. Captures the moment a device fails to start or a driver refuses to load - the live counterpart to PnP event 219."
+    },
+    {
+      "name": "Microsoft-Windows-WHEA-Logger",
+      "guidHint": "{C26C4F3C-3F66-4E99-8F8A-39405CFED220}",
+      "category": "hardware",
+      "captureLevel": "Information",
+      "keywordsAnyHex": "0xFFFFFFFFFFFFFFFF",
+      "why": "Windows Hardware Error Architecture: corrected/uncorrected memory (ECC), PCIe, and CPU machine-check errors. The single highest-signal hardware source. Kept at Information level because even 'corrected' errors are diagnostic gold."
+    },
+    {
+      "name": "Microsoft-Windows-Kernel-Disk",
+      "guidHint": "{C7BDE69A-E1E0-4177-B6EF-283AD1525271}",
+      "category": "disk",
+      "captureLevel": "Warning",
+      "keywordsAnyHex": "0xFFFFFFFFFFFFFFFF",
+      "why": "Block-level disk I/O. Use during 'machine hangs intermittently' or 'explorer freezes' repros to see I/O stalls in real time."
+    },
+    {
+      "name": "Microsoft-Windows-Ntfs",
+      "guidHint": "{DD70BC80-EF44-421B-8AC3-CD31DA613A4E}",
+      "category": "disk",
+      "captureLevel": "Warning",
+      "keywordsAnyHex": "0xFFFFFFFFFFFFFFFF",
+      "why": "Filesystem-level corruption and health signals, finer-grained than the System-log Ntfs event 55."
+    },
+    {
+      "name": "Microsoft-Windows-StorPort",
+      "guidHint": null,
+      "category": "disk",
+      "captureLevel": "Warning",
+      "keywordsAnyHex": "0xFFFFFFFFFFFFFFFF",
+      "why": "Storage port driver - exposes per-request I/O latency. Resolved by name at runtime; if the provider isn't present on this build the script skips it gracefully."
+    },
+    {
+      "name": "Microsoft-Windows-WLAN-AutoConfig",
+      "guidHint": null,
+      "category": "network",
+      "captureLevel": "Warning",
+      "keywordsAnyHex": "0xFFFFFFFFFFFFFFFF",
+      "why": "Wi-Fi association, auth, and roaming in real time. Use for 'drops Wi-Fi randomly' repros where the historical 8002 events aren't enough."
+    },
+    {
+      "name": "Microsoft-Windows-Kernel-Boot",
+      "guidHint": null,
+      "category": "performance",
+      "captureLevel": "Information",
+      "keywordsAnyHex": "0xFFFFFFFFFFFFFFFF",
+      "why": "Boot-path phases. Pair with a boot trace (autologger) when chasing slow-startup complaints that the Diagnostics-Performance log can't fully explain."
+    }
+  ]
+}

@@ -27,9 +27,9 @@ pub async fn health_check(
 ) -> Result<HealthStatus, String> {
     let app_state = app.state::<crate::AppState>();
 
-    // Check PS availability
-    let ps_check = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", "Write-Output 'ok'"])
+    // Check system availability (native cmd /c ver, no PowerShell)
+    let ps_check = std::process::Command::new("cmd.exe")
+        .args(["/c", "ver"])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()

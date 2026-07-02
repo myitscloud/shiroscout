@@ -1,0 +1,246 @@
+{
+  "schemaVersion": "1.0",
+  "purpose": "Curated, symptom-grouped Windows Event Log queries. This is the primary collection path: most desktop/laptop diagnosis is post-hoc (you are explaining something that already happened), and a tightly-scoped query against the right channel + event IDs + severity floor is the cheapest, most reliable way to pull only troubleshooting-relevant records. Filtering happens at query time (Layer 2), so the noise never reaches the AI stage.",
+  "usage": "Consumed by scripts/Invoke-SSTelemetryCollection.ps1. Each group becomes a Get-WinEvent FilterHashtable (ProviderName + Id + Level + StartTime). Groups whose channel/provider is absent on the target are skipped gracefully and noted in the run metadata.",
+  "defaultLookbackHours": 168,
+  "severityFloorLevels": {
+    "Critical": [1],
+    "Error": [1, 2],
+    "Warning": [1, 2, 3],
+    "Information": [1, 2, 3, 4],
+    "Verbose": [1, 2, 3, 4, 5]
+  },
+  "alwaysKeepNote": "Groups with alwaysKeep=true bypass the baseline diff in the optimizer. These are signals that are diagnostic even when they also appear on a 'healthy' machine baseline (a predicted disk failure or a bugcheck is never noise).",
+  "groups": [
+    {
+      "id": "dirty-shutdown",
+      "category": "power",
+      "channel": "System",
+      "providers": ["EventLog"],
+      "eventIds": [6008],
+      "severityFloor": "Error",
+      "alwaysKeep": true,
+      "why": "The previous shutdown was unexpected. Anchors a power-loss / crash / thermal-cutoff investigation and gives the timestamp to correlate everything else against."
+    },
+    {
+      "id": "power-transitions",
+      "category": "power",
+      "channel": "System",
+      "providers": ["Microsoft-Windows-Kernel-Power"],
+      "eventIds": [41, 42, 107, 131, 142],
+      "severityFloor": "Warning",
+      "alwaysKeep": true,
+      "why": "41 = reboot without clean shutdown (the classic 'why did it reboot'); 42 = entering sleep; 107 = resume; 131/142 = power/thermal anomalies."
+    },
+    {
+      "id": "bugcheck-bsod",
+      "category": "bugcheck",
+      "channel": "System",
+      "providers": ["Microsoft-Windows-WER-SystemErrorReporting", "BugCheck"],
+      "eventIds": [1001],
+      "severityFloor": "Error",
+      "alwaysKeep": true,
+      "why": "The bugcheck (BSOD) code and the dump file path. Single most actionable record for a stop-error. The bugcheck code + faulting driver points straight at root cause."
+    },
+    {
+      "id": "whea-hardware-errors",
+      "category": "hardware",
+      "channel": "System",
+      "providers": ["Microsoft-Windows-WHEA-Logger"],
+      "eventIds": [1, 17, 18, 19, 20, 46, 47],
+      "severityFloor": "Warning",
+      "alwaysKeep": true,
+      "why": "Corrected and fatal hardware errors - bad RAM (ECC), failing CPU, PCIe link errors. Even corrected errors predict imminent hardware failure."
+    },
+    {
+      "id": "disk-controller-errors",
+      "category": "disk",
+      "channel": "System",
+      "providers": ["disk", "Disk", "Microsoft-Windows-Disk"],
+      "eventIds": [7, 11, 51, 153],
+      "severityFloor": "Warning",
+      "alwaysKeep": true,
+      "why": "7 = bad block, 11 = controller error, 51 = paging I/O error, 153 = I/O retried. A failing drive or cable shows up here before the user notices."
+    },
+    {
+      "id": "disk-smart-predict-failure",
+      "category": "disk",
+      "channel": "System",
+      "providers": ["Microsoft-Windows-DiskDiagnostic", "disk"],
+      "eventIds": [52],
+      "severityFloor": "Warning",
+      "alwaysKeep": true,
+      "why": "SMART predicts the disk is about to fail. The earliest possible warning - escalate to replacement immediately."
+    },
+    {
+      "id": "ntfs-filesystem-health",
+      "category": "disk",
+      "channel": "System",
+      "providers": ["Microsoft-Windows-Ntfs", "Ntfs"],
+      "eventIds": [55, 98, 130, 137, 140],
+      "severityFloor": "Warning",
+      "alwaysKeep": true,
+      "why": "55 = filesystem structure corrupt (run chkdsk); 98/130/137/140 = NTFS health and self-heal signals."
+    },
+    {
+      "id": "storport-io-latency",
+      "category": "disk",
+      "channel": "Microsoft-Windows-Storage-Storport/Operational",
+      "providers": ["Microsoft-Windows-Storage-Storport"],
+      "eventIds": [504],
+      "severityFloor": "Warning",
+      "alwaysKeep": false,
+      "why": "High storage I/O latency events. Channel may be disabled on some builds - skipped gracefully if absent."
+    },
+    {
+      "id": "service-failures",
+      "category": "service",
+      "channel": "System",
+      "providers": ["Service Control Manager"],
+      "eventIds": [7000, 7001, 7009, 7011, 7022, 7023, 7024, 7026, 7031, 7034, 7043],
+      "severityFloor": "Error",
+      "alwaysKeep": false,
+      "why": "Services that failed to start, timed out, crashed (7034), or were configured for recovery (7031). Severity floor of Error keeps the informational start/stop chatter out."
+    },
+    {
+      "id": "pnp-driver-failures",
+      "category": "driver",
+      "channel": "System",
+      "providers": ["Microsoft-Windows-Kernel-PnP"],
+      "eventIds": [219, 411, 412, 441, 442],
+      "severityFloor": "Warning",
+      "alwaysKeep": false,
+      "why": "219 = a driver failed to load for a device. The historical record behind 'this device has a yellow bang in Device Manager'."
+    },
+    {
+      "id": "app-crashes",
+      "category": "application",
+      "channel": "Application",
+      "providers": ["Application Error"],
+      "eventIds": [1000],
+      "severityFloor": "Error",
+      "alwaysKeep": false,
+      "why": "Application crash with the faulting module name and offset - the field a tech needs to identify a bad plugin/DLL or a known-bad app version."
+    },
+    {
+      "id": "app-hangs",
+      "category": "application",
+      "channel": "Application",
+      "providers": ["Application Hang"],
+      "eventIds": [1002],
+      "severityFloor": "Warning",
+      "alwaysKeep": false,
+      "why": "Application stopped responding. Pairs with crashes to characterize 'app keeps freezing' complaints."
+    },
+    {
+      "id": "dotnet-runtime-errors",
+      "category": "application",
+      "channel": "Application",
+      "providers": [".NET Runtime"],
+      "eventIds": [1026],
+      "severityFloor": "Error",
+      "alwaysKeep": false,
+      "why": "Unhandled .NET exceptions with stack info - common for line-of-business app failures."
+    },
+    {
+      "id": "wer-fault-buckets",
+      "category": "application",
+      "channel": "Application",
+      "providers": ["Windows Error Reporting"],
+      "eventIds": [1001],
+      "severityFloor": "Information",
+      "alwaysKeep": false,
+      "why": "WER fault-bucket summaries. Useful for grouping repeated crashes into a single signature and matching against known issues."
+    },
+    {
+      "id": "boot-performance",
+      "category": "performance",
+      "channel": "Microsoft-Windows-Diagnostics-Performance/Operational",
+      "providers": ["Microsoft-Windows-Diagnostics-Performance"],
+      "eventIds": [100, 101, 102, 103, 106, 109, 110],
+      "severityFloor": "Warning",
+      "alwaysKeep": false,
+      "why": "100 = boot duration; 101-110 = the specific app/driver/service that DEGRADED boot. Directly answers 'why is startup slow' by name."
+    },
+    {
+      "id": "shutdown-performance",
+      "category": "performance",
+      "channel": "Microsoft-Windows-Diagnostics-Performance/Operational",
+      "providers": ["Microsoft-Windows-Diagnostics-Performance"],
+      "eventIds": [200, 201, 202, 203, 204],
+      "severityFloor": "Warning",
+      "alwaysKeep": false,
+      "why": "Slow shutdown and the component responsible for it."
+    },
+    {
+      "id": "memory-resource-exhaustion",
+      "category": "memory",
+      "channel": "System",
+      "providers": ["Microsoft-Windows-Resource-Exhaustion-Detector"],
+      "eventIds": [2004],
+      "severityFloor": "Warning",
+      "alwaysKeep": false,
+      "why": "Low virtual memory diagnosed, WITH the top memory-consuming processes listed in the event data. The fast path to identifying a memory leak."
+    },
+    {
+      "id": "user-profile-failures",
+      "category": "profile",
+      "channel": "Microsoft-Windows-User Profile Service/Operational",
+      "providers": ["Microsoft-Windows-User Profile Service"],
+      "eventIds": [1500, 1502, 1508, 1511, 1515, 1521, 1530, 1533, 1542],
+      "severityFloor": "Warning",
+      "alwaysKeep": false,
+      "why": "Profile failed to load, logged on with a temporary profile (1511), or registry hive issues. One of the highest-volume real helpdesk tickets in a managed fleet."
+    },
+    {
+      "id": "group-policy-failures",
+      "category": "policy",
+      "channel": "Microsoft-Windows-GroupPolicy/Operational",
+      "providers": ["Microsoft-Windows-GroupPolicy"],
+      "eventIds": [1006, 1030, 1055, 1085, 1096, 1129],
+      "severityFloor": "Warning",
+      "alwaysKeep": false,
+      "why": "GP processing errors - failed to apply policy, no network at apply time, hive read failures. Explains 'my mapped drives/printers/settings are gone'."
+    },
+    {
+      "id": "windows-update-failures",
+      "category": "update",
+      "channel": "Microsoft-Windows-WindowsUpdateClient/Operational",
+      "providers": ["Microsoft-Windows-WindowsUpdateClient"],
+      "eventIds": [20, 25, 31, 34, 35],
+      "severityFloor": "Warning",
+      "alwaysKeep": false,
+      "why": "Update download/install failures with the KB and the 0x error code, for correlating a broken machine with a specific patch."
+    },
+    {
+      "id": "wifi-connection-failures",
+      "category": "network",
+      "channel": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+      "providers": ["Microsoft-Windows-WLAN-AutoConfig"],
+      "eventIds": [8002, 8003, 11001, 12012, 12013],
+      "severityFloor": "Warning",
+      "alwaysKeep": false,
+      "why": "Wi-Fi association and authentication failures with the reason code - 'can't connect to Wi-Fi' with an actual cause."
+    },
+    {
+      "id": "dhcp-no-address",
+      "category": "network",
+      "channel": "Microsoft-Windows-Dhcp-Client/Admin",
+      "providers": ["Microsoft-Windows-Dhcp-Client"],
+      "eventIds": [1001, 1002, 1003],
+      "severityFloor": "Warning",
+      "alwaysKeep": false,
+      "why": "Failed to obtain an IP lease - the classic 'no internet / 169.254 address' root signal."
+    },
+    {
+      "id": "boot-shutdown-markers",
+      "category": "context",
+      "channel": "System",
+      "providers": ["EventLog"],
+      "eventIds": [6005, 6006, 6009, 6013],
+      "severityFloor": "Information",
+      "alwaysKeep": false,
+      "why": "Event-log started (boot), clean shutdown, OS version at boot, system uptime. Low-priority context the optimizer folds into counts, but useful for building a session timeline."
+    }
+  ]
+}

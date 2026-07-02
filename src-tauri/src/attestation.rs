@@ -6,7 +6,7 @@
 // Updated 2026-05-29: migrated from PowerShell-based DPAPI to pure Rust dpapi module
 // to eliminate the denylist conflict ([reflection.assembly] blocked by ps.rs).
 
-use crate::{dpapi, ps};
+use crate::dpapi;
 use sha2::{Digest, Sha256};
 
 /// Attestation result returned to the frontend.
@@ -17,22 +17,27 @@ pub struct AttestResult {
     pub reason: String,
 }
 
-/// Read the motherboard UUID via WMI.
+/// Read the motherboard UUID via native wmic (no PowerShell).
 /// This identifier is stable across reboots, OS reinstalls, Hyper-V changes,
 /// and driver updates. It only changes when the physical motherboard is replaced.
 fn get_motherboard_uuid() -> Result<String, String> {
-    let cmd = "(Get-CimInstance Win32_ComputerSystemProduct).UUID";
-    let opts = ps::PsOptions {
-        target: None,
-        timeout_secs: Some(5),
-     require_allowlist: false};
-    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("Tokio error: {e}"))?;
-    let result = rt.block_on(ps::run_ps(cmd, opts)).map_err(|e| e.message)?;
-    let uuid = result.stdout.trim().to_string();
-    if uuid.is_empty() {
-        return Err("Could not read motherboard UUID".to_string());
+    let output = std::process::Command::new("wmic")
+        .args(["csproduct", "get", "UUID", "/format:value"])
+        .output()
+        .map_err(|e| format!("Failed to execute wmic: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for line in stdout.lines() {
+        let t = line.trim();
+        if let Some(value) = t.strip_prefix("UUID=") {
+            let uuid = value.trim().to_string();
+            if !uuid.is_empty() && uuid != "UUID" {
+                return Ok(uuid);
+            }
+        }
     }
-    Ok(uuid)
+
+    Err("Could not read motherboard UUID".to_string())
 }
 
 /// Hash the motherboard UUID with SHA-256 for a stable fingerprint.

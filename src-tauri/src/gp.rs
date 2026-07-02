@@ -6,7 +6,9 @@
 
 use tauri::Manager;
 use std::process::Command;
-use crate::ps::{self, PsOptions};
+use winreg::enums::*;
+use winreg::RegKey;
+use crate::ps::PsOptions;
 
 // Helper to check if Lab Simulation Mode is enabled in config
 async fn is_sim_mode(app: &tauri::AppHandle) -> bool {
@@ -440,87 +442,129 @@ pub async fn gp_net_config_workstation(app: tauri::AppHandle) -> Result<String, 
     run_native("net", &["config", "workstation"]).await
 }
 
-/// Check GPO operational logs for errors.
+/// Check GPO operational logs for errors using native wevtutil.
 #[tauri::command]
 pub async fn gp_check_gpo_errors(app: tauri::AppHandle, max_events: Option<u32>) -> Result<String, String> {
     if is_sim_mode(&app).await {
         return Ok("No GPO errors found.".to_string());
     }
     let limit = max_events.unwrap_or(20);
-    let ps = format!(
-        "Get-WinEvent -LogName 'Microsoft-Windows-GroupPolicy/Operational' -MaxEvents {} -EA 0 | \
-         Where-Object {{ $_.LevelDisplayName -eq 'Error' }} | \
-         Format-Table TimeCreated, Id, LevelDisplayName, Message -AutoSize -Wrap | Out-String -Width 4096",
-        limit
-    );
 
-    let result = ps::run_ps(&ps, PsOptions::default()).await.map_err(|e| e.message)?;
-    if result.success {
-        let output = result.stdout.trim().to_string();
-        if output.is_empty() {
-            Ok("No GPO errors found.".to_string())
-        } else {
-            Ok(output)
-        }
+    // Use native wevtutil to query GPO operational errors (no PowerShell)
+    let output = Command::new("wevtutil")
+        .args([
+            "qe",
+            "Microsoft-Windows-GroupPolicy/Operational",
+            "/q",
+            "*[System[Level=2]]",
+            "/c",
+            &limit.to_string(),
+            "/f",
+            "text",
+        ])
+        .output()
+        .map_err(|e| format!("Failed to query GPO events: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if output.status.success() && !stdout.is_empty() {
+        Ok(stdout)
+    } else if stdout.is_empty() {
+        Ok("No GPO errors found.".to_string())
     } else {
-        Err(result.stderr.trim().to_string())
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        Err(if stderr.is_empty() { "Failed to query GPO events".to_string() } else { stderr })
     }
 }
 
-/// List logon scripts from registry.
+/// List logon scripts from registry using native winreg.
 #[tauri::command]
 pub async fn gp_list_logon_scripts(app: tauri::AppHandle) -> Result<String, String> {
     if is_sim_mode(&app).await {
         return Ok("=== HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Group Policy\\Scripts\\Logon ===\n  Script0 = \\\\LAB.SHIROSCOUT.COM\\SYSVOL\\LAB.SHIROSCOUT.COM\\scripts\\map-drives.ps1\n  Script1 = \\\\LAB.SHIROSCOUT.COM\\SYSVOL\\LAB.SHIROSCOUT.COM\\scripts\\audit-logon.ps1".to_string());
     }
-    let ps = r#"
-$paths = @(
-    "HKCU:\Environment",
-    "HKLM:\Software\Microsoft\Windows\CurrentVersion\Group Policy\Scripts\Logon",
-    "HKLM:\Software\Microsoft\Windows\CurrentVersion\Group Policy\Scripts\Logoff"
-)
-$results = @()
-foreach ($p in $paths) {
-    $items = Get-ItemProperty -Path $p -EA 0
-    if ($items) {
-        $results += "=== $p ==="
-        $items.PSObject.Properties | Where-Object { $_.Name -notlike "PS*" } | ForEach-Object {
-            $results += "  $($_.Name) = $($_.Value)"
+
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let mut results: Vec<String> = Vec::new();
+    let script_paths = [
+        r"Software\Microsoft\Windows\CurrentVersion\Group Policy\Scripts\Logon",
+        r"Software\Microsoft\Windows\CurrentVersion\Group Policy\Scripts\Logoff",
+    ];
+
+    for path in &script_paths {
+        if let Ok(key) = hklm.open_subkey_with_flags(*path, KEY_READ) {
+            results.push(format!("=== HKLM:\\{} ===", path));
+            for name in key.enum_values().filter_map(|v| v.ok()) {
+                if !name.0.starts_with("PS") {
+                    let val = name.1.to_string();
+                    results.push(format!("  {} = {}", name.0, val));
+                }
+            }
         }
     }
-}
-if ($results.Count -eq 0) { Write-Output "No logon/logoff scripts found." }
-else { $results -join "`n" }
-"#;
 
-    let result = ps::run_ps(ps, PsOptions::default()).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
+    if results.is_empty() {
+        Ok("No logon/logoff scripts found.".to_string())
     } else {
-        Err(result.stderr.trim().to_string())
+        Ok(results.join("\n"))
     }
 }
 
-/// Check NETLOGON and SYSVOL share availability.
+/// Check NETLOGON and SYSVOL share availability using native commands.
 #[tauri::command]
 pub async fn gp_check_domain_shares(app: tauri::AppHandle) -> Result<String, String> {
     if is_sim_mode(&app).await {
         return Ok("NETLOGON: ACCESSIBLE\nSYSVOL:   ACCESSIBLE".to_string());
     }
-    let ps = r#"
-$domain = (Get-CimInstance Win32_ComputerSystem).Domain
-$netlogon = "\\$domain\NETLOGON"
-$sysvol = "\\$domain\SYSVOL"
-$results = @()
-$results += "NETLOGON: $(if (Test-Path '$netlogon') { 'ACCESSIBLE' } else { 'NOT ACCESSIBLE' })"
-$results += "SYSVOL:   $(if (Test-Path '$sysvol') { 'ACCESSIBLE' } else { 'NOT ACCESSIBLE' })"
-$results -join "`n"
-"#;
 
-    let result = ps::run_ps(ps, PsOptions::default()).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
-    } else {
-        Err(result.stderr.trim().to_string())
+    // Get domain from registry (native, no PowerShell)
+    let domain = get_domain_from_registry().unwrap_or_default();
+
+    if domain.is_empty() {
+        return Ok("NETLOGON: NOT ACCESSIBLE (no domain)\nSYSVOL:   NOT ACCESSIBLE (no domain)".to_string());
     }
+
+    let netlogon_path = format!(r"\\{}\NETLOGON", domain);
+    let sysvol_path = format!(r"\\{}\SYSVOL", domain);
+
+    let netlogon_ok = std::fs::metadata(&netlogon_path).is_ok();
+    let sysvol_ok = std::fs::metadata(&sysvol_path).is_ok();
+
+    Ok(format!(
+        "NETLOGON: {}\nSYSVOL:   {}",
+        if netlogon_ok { "ACCESSIBLE" } else { "NOT ACCESSIBLE" },
+        if sysvol_ok { "ACCESSIBLE" } else { "NOT ACCESSIBLE" }
+    ))
+}
+
+/// Get the AD domain name from the Windows registry (native).
+fn get_domain_from_registry() -> Option<String> {
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    if let Ok(key) = hklm.open_subkey_with_flags(
+        r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters",
+        KEY_READ,
+    ) {
+        if let Ok(domain) = key.get_value::<String, _>("Domain") {
+            if !domain.is_empty() {
+                return Some(domain);
+            }
+        }
+        // Fallback to DhcpDomain
+        if let Ok(domain) = key.get_value::<String, _>("DhcpDomain") {
+            if !domain.is_empty() {
+                return Some(domain);
+            }
+        }
+    }
+    // Last resort: try NV Domain
+    if let Ok(key) = hklm.open_subkey_with_flags(
+        r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters",
+        KEY_READ,
+    ) {
+        if let Ok(domain) = key.get_value::<String, _>("NV Domain") {
+            if !domain.is_empty() {
+                return Some(domain);
+            }
+        }
+    }
+    None
 }

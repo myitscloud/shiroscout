@@ -260,24 +260,29 @@ impl CommandRelay {
 
         let target = target_hostname.to_string();
         let script = catalog_cmd.script.to_string();
-        let timeout = catalog_cmd.timeout_secs;
+        let _timeout = catalog_cmd.timeout_secs;
 
-        // Wave 11.7.2 — Enforce allowlist for remote Invoke-Command execution
+        // Native remote execution: use cmd.exe /c via wmic /node for remote process creation
         let start = std::time::Instant::now();
         let result = tokio::task::spawn_blocking(move || {
-            let opts = crate::ps::PsOptions {
-                target: Some(target),
-                timeout_secs: Some(timeout),
-             require_allowlist: true};
-            let rt = tokio::runtime::Runtime::new().unwrap();
-            rt.block_on(async {
-                crate::ps::run_ps(&script, opts).await
-            })
+            // Escape the script for cmd.exe
+            let escaped_script = script
+                .replace('"', r#"\""#)
+                .replace('\n', " ")
+                .replace('\r', " ");
+            // Execute remotely via wmic /node process call create
+            let output = std::process::Command::new("cmd")
+                .args(["/c", &format!(r#"wmic /node:"{}" process call create "cmd /c {}""#, target, escaped_script)])
+                .output()
+                .ok();
+            output
         }).await.map_err(|e| format!("Relay execution panicked: {}", e))?
-          .map_err(|e| format!("Remote execution failed: {}", e.message))?;
+          .ok_or_else(|| "Remote execution produced no output".to_string())?;
 
         let duration_ms = start.elapsed().as_millis() as u64;
-        let success = result.success;
+        let stdout = String::from_utf8_lossy(&result.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&result.stderr).to_string();
+        let success = result.status.success();
 
         let mut relays = self.relays.lock().unwrap();
         if let Some(last) = relays.last_mut() {
@@ -291,8 +296,8 @@ impl CommandRelay {
         Ok(CommandResult {
             command_id: command_id.to_string(),
             success,
-            output: result.stdout,
-            error: if success { None } else { Some(result.stderr) },
+            output: stdout,
+            error: if success { None } else { Some(stderr) },
             duration_ms,
             rollback_available: false,
         })

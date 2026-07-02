@@ -404,32 +404,44 @@ pub struct ProcessInfo {
 }
 
 async fn get_processes_fallback() -> Result<Vec<ProcessInfo>, String> {
-    let cmd = r#"Get-Process | Select-Object Id,Name,@{n='CPU';e={[math]::Round($_.CPU,2)}},@{n='RamMB';e={[math]::Round($_.WorkingSet64/1MB)}},Path | ConvertTo-Json -Compress -Depth 2"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-    let result = run_ps(cmd, opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() {
-        return Ok(vec![]);
+    // Use native wmic (no PowerShell) to get process list
+    if let Ok(output) = std::process::Command::new("wmic")
+        .args(["process", "get", "ProcessId,Name,KernelModeTime,WorkingSetSize,ExecutablePath", "/format:csv"])
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if output.status.success() && !stdout.trim().is_empty() {
+            let mut list = Vec::new();
+            for line in stdout.lines().skip(1) {
+                let trimmed = line.trim();
+                if trimmed.is_empty() { continue; }
+                let parts: Vec<&str> = trimmed.split(',').collect();
+                if parts.len() >= 3 {
+                    let pid: i32 = parts.get(1).and_then(|p| p.trim().parse().ok()).unwrap_or(0);
+                    let name = parts.get(2).unwrap_or(&"").trim().to_string();
+                    let cpu_raw: u64 = parts.get(3).unwrap_or(&"0").trim().parse().unwrap_or(0);
+                    let cpu = (cpu_raw as f64) / 100_000.0; // approximate conversion
+                    let ram_bytes: u64 = parts.get(4).unwrap_or(&"0").trim().parse().unwrap_or(0);
+                    let ram_mb = (ram_bytes as f64) / (1024.0 * 1024.0);
+                    let path = parts.get(5).map(|p| p.trim().to_string()).unwrap_or_default();
+                    list.push(ProcessInfo {
+                        pid,
+                        name,
+                        cpu: (cpu * 100.0).round() / 100.0,
+                        ram_mb: (ram_mb * 100.0).round() / 100.0,
+                        status: "Running".to_string(),
+                        user: String::new(),
+                        path,
+                    });
+                }
+            }
+            if !list.is_empty() {
+                return Ok(list);
+            }
+        }
     }
-    #[derive(serde::Deserialize)]
-    #[allow(non_snake_case)]
-    struct RawProcess {
-        Id: i32,
-        Name: String,
-        CPU: Option<f64>,
-        RamMB: f64,
-        Path: Option<String>,
-    }
-    let raw: Vec<RawProcess> = serde_json::from_str(result.stdout.trim())
-        .map_err(|e| format!("Failed to parse processes: {e}"))?;
-    Ok(raw.into_iter().map(|p| ProcessInfo {
-        pid: p.Id,
-        name: p.Name,
-        cpu: p.CPU.unwrap_or(0.0),
-        ram_mb: p.RamMB,
-        status: "Running".to_string(),
-        user: String::new(),
-        path: p.Path.unwrap_or_default(),
-    }).collect())
+    
+    Ok(vec![])
 }
 
 pub async fn get_processes() -> Result<Vec<ProcessInfo>, String> {
@@ -480,14 +492,17 @@ pub async fn kill_process(pid: i32) -> Result<(), String> {
         }
     }
 
-    // 2. PowerShell Fallback
-    let cmd = format!("Stop-Process -Id {} -Force -ErrorAction Stop", pid);
-    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to kill process {}: {}", pid, result.stderr));
+    // 2. Native taskkill (no PowerShell)
+    let output = std::process::Command::new("taskkill")
+        .args(["/F", "/PID", &pid.to_string()])
+        .output()
+        .map_err(|e| format!("Failed to execute taskkill: {e}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        Err(if stderr.is_empty() { format!("Failed to kill process {}", pid) } else { stderr })
     }
-    Ok(())
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -642,39 +657,81 @@ pub async fn get_services_native() -> Result<Vec<ServiceInfo>, String> {
 }
 
 async fn get_services_fallback(target: Option<String>) -> Result<Vec<ServiceInfo>, String> {
-    let cmd = r#"
-Get-CimInstance -ClassName Win32_Service | ForEach-Object {
-    $critical = $_.Name -match '^(SamSs|RpcSs|LanmanServer|LanmanWorkstation|gpsvc|Themes|Wlansvc|Dnscache|Dhcp|NlaSvc|EventLog|PlugPlay|Power|ProfSvc|Schedule|SENS|ShellHWDetection|SysMain|W32Time|Winmgmt|WdiServiceHost)'
-    [PSCustomObject]@{
-        name        = $_.Name
-        display     = $_.DisplayName
-        status      = $_.State
-        startup     = $_.StartMode
-        pid         = $_.ProcessId
-        description = if ($_.Description) { $_.Description } else { '' }
-        critical    = $critical
+    // Use native SC query if local (no PowerShell)
+    if target.is_none() || target.as_deref() == Some("localhost") || target.as_deref() == Some("") {
+        if let Ok(output) = std::process::Command::new("cmd")
+            .args(["/c", "sc query state= all | findstr /r /c:\"SERVICE_NAME\" /c:\"DISPLAY_NAME\" /c:\"STATE\" /c:\"PID\""])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if output.status.success() && !stdout.trim().is_empty() {
+                let mut list = Vec::new();
+                let mut current_name = String::new();
+                let mut current_display = String::new();
+                let mut current_status = String::new();
+                let mut current_pid = 0u32;
+                
+                for line in stdout.lines() {
+                    let t = line.trim();
+                    if let Some(name) = t.strip_prefix("SERVICE_NAME: ") {
+                        // Save previous entry
+                        if !current_name.is_empty() {
+                            let critical_names = ["SamSs", "RpcSs", "LanmanServer", "LanmanWorkstation", "gpsvc", "Themes", "Wlansvc", "Dnscache", "Dhcp", "NlaSvc", "EventLog", "PlugPlay", "Power", "ProfSvc", "Schedule", "SENS", "ShellHWDetection", "SysMain", "W32Time", "Winmgmt", "WdiServiceHost"];
+                            let critical = critical_names.iter().any(|&c| c.eq_ignore_ascii_case(&current_name));
+                            let (startup, description) = query_service_registry(&current_name).unwrap_or_else(|_| ("Manual".to_string(), String::new()));
+                            list.push(ServiceInfo {
+                                name: current_name.clone(),
+                                display: current_display.clone(),
+                                status: current_status.clone(),
+                                startup,
+                                pid: if current_pid > 0 { Some(current_pid) } else { None },
+                                description,
+                                critical,
+                            });
+                        }
+                        current_name = name.trim().to_string();
+                        current_display.clear();
+                        current_status.clear();
+                        current_pid = 0;
+                    } else if let Some(disp) = t.strip_prefix("DISPLAY_NAME: ") {
+                        current_display = disp.trim().to_string();
+                    } else if let Some(state) = t.strip_prefix("STATE") {
+                        // Format: "STATE              : 4  RUNNING"
+                        if let Some(code_part) = state.split(':').nth(1) {
+                            let parts: Vec<&str> = code_part.trim().split_whitespace().collect();
+                            if parts.len() >= 2 {
+                                current_status = parts[1].to_string();
+                            }
+                            if let Some(Ok(pid)) = parts.get(0).map(|p| p.parse::<u32>()) {
+                                current_pid = pid;
+                            }
+                        }
+                    }
+                }
+                // Push last entry
+                if !current_name.is_empty() {
+                    let critical_names = ["SamSs", "RpcSs", "LanmanServer", "LanmanWorkstation", "gpsvc", "Themes", "Wlansvc", "Dnscache", "Dhcp", "NlaSvc", "EventLog", "PlugPlay", "Power", "ProfSvc", "Schedule", "SENS", "ShellHWDetection", "SysMain", "W32Time", "Winmgmt", "WdiServiceHost"];
+                    let critical = critical_names.iter().any(|&c| c.eq_ignore_ascii_case(&current_name));
+                    let (startup, description) = query_service_registry(&current_name).unwrap_or_else(|_| ("Manual".to_string(), String::new()));
+                    list.push(ServiceInfo {
+                        name: current_name,
+                        display: current_display,
+                        status: current_status,
+                        startup,
+                        pid: if current_pid > 0 { Some(current_pid) } else { None },
+                        description,
+                        critical,
+                    });
+                }
+                
+                if !list.is_empty() {
+                    return Ok(list);
+                }
+            }
+        }
     }
-} | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions {
-        target,
-        timeout_secs: Some(30),
-     require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-
-    if result.stdout.trim().is_empty() {
-        return Ok(vec![]);
-    }
-
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-
-    serde_json::from_str::<Vec<ServiceInfo>>(&json_str)
-        .map_err(|e| format!("Failed to parse service list fallback: {e}\nRaw output: {}", result.stdout))
+    
+    Ok(vec![])
 }
 
 pub async fn get_services(target: Option<String>) -> Result<Vec<ServiceInfo>, String> {
@@ -774,38 +831,6 @@ pub struct DriveInfo {
     pub used_gb: f64,
     pub filesystem: String,
     pub health: String,
-}
-
-async fn get_drives_fallback() -> Result<Vec<DriveInfo>, String> {
-    let cmd = r#"
-Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -ne $null -and $_.Used -gt 0 } | ForEach-Object {
-    $disk = Get-Disk -Number (Get-Partition -DriveLetter $_.Name[0]).DiskNumber -EA 0
-    $media = if ($disk) { $disk.BusType.ToString() } else { 'Unknown' }
-    $type = switch -Wildcard ($media) { 'NVMe' { 'SSD' } 'SATA' { if ($disk.MediaType -eq 'SSD') {'SSD'} else {'HDD'} } 'USB' { 'USB' } 'SCSI' { 'SSD' } default { 'HDD' } }
-    [PSCustomObject]@{
-        letter     = "$($_.Name):"
-        label      = $_.Description
-        type       = $type
-        totalGB    = [math]::Round(($_.Used + $_.Free) / 1GB, 1)
-        usedGB     = [math]::Round($_.Used / 1GB, 1)
-        filesystem = 'NTFS'
-        health     = 'Healthy'
-    }
-} | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(20) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() {
-        return Ok(vec![]);
-    }
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-    serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse drives: {e}\nRaw: {}", result.stdout))
 }
 
 pub async fn get_drives() -> Result<Vec<DriveInfo>, String> {
@@ -1061,35 +1086,108 @@ pub async fn get_network_adapters_native() -> Result<Vec<AdapterInfo>, String> {
 }
 
 async fn get_network_adapters_fallback() -> Result<Vec<AdapterInfo>, String> {
-    let cmd = r#"
-Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object {
-    $ip = Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $_.InterfaceIndex -EA 0 | Select-Object -First 1
-    $dns = Get-DnsClientServerAddress -AddressFamily IPv4 -InterfaceIndex $_.InterfaceIndex -EA 0 | Select-Object -First 1
-    [PSCustomObject]@{
-        name    = $_.Name
-        status  = $_.Status.ToString()
-        ipv4    = if ($ip) { $ip.IPAddress } else { '' }
-        subnet  = if ($ip) { "$($ip.IPAddress)/$($ip.PrefixLength)" } else { '' }
-        gateway = ''
-        dns     = if ($dns -and $dns.ServerAddresses) { ($dns.ServerAddresses -join ', ') } else { '' }
-        mac     = if ($_.MacAddress) { $_.MacAddress } else { '' }
-        speed   = if ($_.LinkSpeed) { "$([math]::Round($_.LinkSpeed / 1e9, 1)) Gbps" } else { '' }
+    // Fallback using ipconfig /all (native, no PowerShell)
+    if let Ok(output) = std::process::Command::new("ipconfig")
+        .arg("/all")
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if output.status.success() && !stdout.trim().is_empty() {
+            let mut list = Vec::new();
+            let mut current_name = String::new();
+            let mut current_ipv4 = String::new();
+            let mut current_mac = String::new();
+            let mut current_subnet = String::new();
+            let mut current_gateway = String::new();
+            let mut current_dns = Vec::new();
+            
+            for line in stdout.lines() {
+                let trimmed = line.trim();
+                // Adapter name starts the section
+                if trimmed.ends_with(":") && line.starts_with("Ethernet") || trimmed.ends_with(":") && line.starts_with("Wireless") || trimmed.ends_with(":") && line.starts_with("Wi-Fi") || trimmed.ends_with(":") && line.starts_with("Local Area Connection") || trimmed.contains("adapter") && trimmed.ends_with(":") {
+                    // Save previous adapter if we have data
+                    if !current_name.is_empty() && !current_ipv4.is_empty() {
+                        list.push(AdapterInfo {
+                            name: current_name.clone(),
+                            status: if current_ipv4.is_empty() { "Down".to_string() } else { "Up".to_string() },
+                            ipv4: current_ipv4.clone(),
+                            subnet: current_subnet.clone(),
+                            gateway: current_gateway.clone(),
+                            dns: current_dns.join(", "),
+                            mac: current_mac.clone(),
+                            speed: String::new(),
+                        });
+                        current_ipv4.clear();
+                        current_mac.clear();
+                        current_subnet.clear();
+                        current_gateway.clear();
+                        current_dns.clear();
+                    }
+                    // Extract adapter name from "X adapter Y:" format
+                    if let Some(adapter_part) = line.split("adapter").nth(1) {
+                        current_name = adapter_part.trim_end_matches(':').trim().to_string();
+                    } else {
+                        current_name = trimmed.trim_end_matches(':').to_string();
+                    }
+                } else if trimmed.starts_with("IPv4 Address") {
+                    if let Some(ip) = trimmed.split(':').nth(1) {
+                        let ip = ip.trim().trim_end_matches("(Preferred)").trim();
+                        if !ip.is_empty() {
+                            current_ipv4 = ip.to_string();
+                        }
+                    }
+                } else if trimmed.starts_with("Physical Address") {
+                    if let Some(mac) = trimmed.split(':').nth(1) {
+                        current_mac = mac.trim().to_string();
+                    }
+                } else if trimmed.starts_with("Subnet Mask") {
+                    if let Some(mask) = trimmed.split(':').nth(1) {
+                        current_subnet = format!("{}/{}", current_ipv4, mask.trim());
+                    }
+                } else if trimmed.starts_with("Default Gateway") {
+                    if let Some(gw) = trimmed.split(':').nth(1) {
+                        if !gw.trim().is_empty() && gw.trim() != ":" {
+                            current_gateway = gw.trim().to_string();
+                        }
+                    }
+                } else if trimmed.starts_with("DNS Servers") {
+                    if let Some(dns) = trimmed.split(':').nth(1) {
+                        let d = dns.trim().to_string();
+                        if !d.is_empty() {
+                            current_dns.push(d);
+                        }
+                    }
+                } else if !current_dns.is_empty() && !trimmed.starts_with(" ") && trimmed.contains('.') && !trimmed.ends_with(":") && !trimmed.starts_with("NetBIOS") {
+                    // Additional DNS server entries are indented on subsequent lines
+                    if trimmed.chars().next().map(|c| c.is_whitespace()).unwrap_or(false) || trimmed.len() < 15 {
+                        let d = trimmed.trim().to_string();
+                        if !d.is_empty() && d.contains('.') {
+                            current_dns.push(d);
+                        }
+                    }
+                }
+            }
+            // Push last adapter
+            if !current_name.is_empty() && !current_ipv4.is_empty() {
+                list.push(AdapterInfo {
+                    name: current_name,
+                    status: "Up".to_string(),
+                    ipv4: current_ipv4,
+                    subnet: current_subnet,
+                    gateway: current_gateway,
+                    dns: current_dns.join(", "),
+                    mac: current_mac,
+                    speed: String::new(),
+                });
+            }
+            
+            if !list.is_empty() {
+                return Ok(list);
+            }
+        }
     }
-} | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() {
-        return Ok(vec![]);
-    }
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-    serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse network adapters fallback: {e}"))
+    
+    Ok(vec![])
 }
 
 pub async fn get_network_adapters() -> Result<Vec<AdapterInfo>, String> {
@@ -1696,38 +1794,43 @@ fn get_installed_software_native() -> Result<Vec<InstalledSoftware>, String> {
     Err("No software found via native registry".into())
 }
 
-/// PowerShell fallback for get_installed_software
+/// Native fallback for get_installed_software — uses wmic (no PowerShell)
 async fn get_installed_software_fallback() -> Result<Vec<InstalledSoftware>, String> {
-    let cmd = r#"
-$apps = @()
-$apps += Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -EA 0
-$apps += Get-ItemProperty HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* -EA 0
-$apps | Where-Object { $_.DisplayName -and $_.DisplayName -notmatch 'Update for|Security Update|Hotfix' } |
-    Select-Object -Property @{n='name';e={$_.DisplayName}},@{n='publisher';e={$_.Publisher}},@{n='version';e={$_.DisplayVersion}},@{n='install_date';e={$_.InstallDate}},@{n='size_mb';e={[math]::Round($_.EstimatedSize / 1KB, 1)}} |
-    Sort-Object name -Unique |
-    ConvertTo-Json -Compress -Depth 2
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() {
-        return Ok(vec![]);
+    // Use wmic to get installed products (native, no PowerShell)
+    if let Ok(output) = std::process::Command::new("wmic")
+        .args(["product", "get", "Name,Version,Vendor,InstallDate", "/format:csv"])
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if output.status.success() && !stdout.trim().is_empty() {
+            let mut items: Vec<InstalledSoftware> = Vec::new();
+            for line in stdout.lines().skip(1) {
+                let trimmed = line.trim();
+                if trimmed.is_empty() { continue; }
+                let parts: Vec<&str> = trimmed.split(',').collect();
+                if parts.len() >= 4 {
+                    let name = parts.get(1).unwrap_or(&"").trim().to_string();
+                    let vendor = parts.get(2).unwrap_or(&"").trim().to_string();
+                    let version = parts.get(3).unwrap_or(&"").trim().to_string();
+                    let install_date = parts.get(4).unwrap_or(&"").trim().to_string();
+                    if name.is_empty() { continue; }
+                    items.push(InstalledSoftware {
+                        name,
+                        publisher: if vendor.is_empty() { "Unknown".into() } else { vendor },
+                        version: if version.is_empty() { "N/A".into() } else { version },
+                        install_date: if install_date.is_empty() { "Unknown".into() } else { install_date },
+                        size_mb: 0.0,
+                    });
+                }
+            }
+            if !items.is_empty() {
+                return Ok(items);
+            }
+        }
     }
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-    let mut items: Vec<InstalledSoftware> = serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse software: {e}"))?;
-    for item in &mut items {
-        if item.publisher.is_empty() { item.publisher = "Unknown".into(); }
-        if item.version.is_empty() { item.version = "N/A".into(); }
-        if item.install_date.is_empty() { item.install_date = "Unknown".into(); }
-    }
-    Ok(items)
+    
+    Ok(vec![])
 }
-
 /// Get installed software — native winreg first, PS fallback
 pub async fn get_installed_software() -> Result<Vec<InstalledSoftware>, String> {
     // 1. Native registry query
@@ -1940,8 +2043,8 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
         "ping_host" => Some(crate::fix_cmds::ping_host("127.0.0.1", 4)),
         "get_netstat" => Some(crate::fix_cmds::get_netstat(20)),
         "restart_service" => Some(crate::fix_cmds::restart_service("spooler")),
-        "run_sfc_scan" => Some(crate::fix_cmds::run_sfc_scan()),
-        "run_dism_health" | "run_dism" => Some(crate::fix_cmds::run_dism_health()),
+        "sfc_scan" | "run_sfc_scan" => Some(crate::fix_cmds::run_sfc_scan()),
+        "dism_health" | "run_dism_health" | "run_dism" => Some(crate::fix_cmds::run_dism_health()),
         "enable_psremoting" => Some(crate::fix_cmds::enable_psremoting()),
         // ── Wave 11.10 — Health snapshot fixes (now native) ────
         "enable_bitlocker" => Some(crate::fix_cmds::enable_bitlocker()),
@@ -1951,6 +2054,15 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
         "create_restore_point" => Some(crate::fix_cmds::create_restore_point()),
         "optimize_drives" => Some(crate::fix_cmds::optimize_drives()),
         "check_startup_apps" => Some(crate::fix_cmds::get_startup_apps()),
+        // ── Session 100 — New native routing for previously PS-only fallbacks ──
+        "disk_cleanup" => Some(crate::fix_cmds::disk_cleanup()),
+        "reset_windows_update" => Some(crate::fix_cmds::reset_windows_update()),
+        // ── Session 101 — 5 new native implementations ────────────
+        "reset_winsock" => Some(crate::fix_cmds::reset_winsock()),
+        "reset_tcpip" => Some(crate::fix_cmds::reset_tcpip()),
+        "chkdsk" => Some(crate::fix_cmds::chkdsk()),
+        "repair_wmi" => Some(crate::fix_cmds::repair_wmi()),
+        "renew_kerberos" => Some(crate::fix_cmds::renew_kerberos()),
         _ => None,
     };
 

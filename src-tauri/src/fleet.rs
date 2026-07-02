@@ -539,59 +539,55 @@ pub struct DiscoveredHost {
 }
 
 /// Scan the local ARP cache to discover active network neighbors.
-/// Native Rust implementation using GetIpNetTable2 / GetIpNetTable.
+/// Native implementation using arp -a via cmd.exe.
 #[tauri::command]
 pub async fn fleet_scan_arp() -> Result<Vec<DiscoveredHost>, String> {
-    // PS-based ARP table reader - works on all Windows versions
-    let script = r#"
-$ErrorActionPreference = 'Stop'
-$results = Get-NetNeighbor -AddressFamily IPv4 -State Reachable,Stale,Delay,Probe -ErrorAction SilentlyContinue |
-    Select-Object @{N='ipAddress';E={$_.IPAddress}},
-                  @{N='linkLayerAddress';E={$_.LinkLayerAddress}},
-                  @{N='state';E={$_.State}}
-if (-not $results) { $results = arp -a | Select-String '\d+\.\d+\.\d+\.\d+' | ForEach-Object {
-    $parts = $_ -split '\s+'
-    [PSCustomObject]@{
-        ipAddress       = $parts[1].Trim()
-        linkLayerAddress = $parts[2].Trim()
-        state           = 'dynamic'
-    }
-}}
-$results | ConvertTo-Json -Compress
-"#;
-    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
-    let result = crate::ps::run_ps(script, opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
-        return Ok(vec![]);
+    // Native: arp -a produces lines like:
+    //   192.168.1.1          00-11-22-33-44-55     dynamic
+    let output = std::process::Command::new("arp")
+        .args(["-a"])
+        .output()
+        .map_err(|e| format!("Failed to execute arp -a: {e}"))?;
+
+    if !output.status.success() {
+        return Err(format!("arp -a failed: {}", String::from_utf8_lossy(&output.stderr)));
     }
 
-    #[derive(Deserialize)]
-    struct ArpEntry {
-        #[serde(rename = "ipAddress")]
-        ip_address: String,
-        #[serde(rename = "linkLayerAddress")]
-        link_layer_address: Option<String>,
-    }
-
-    let entries: Vec<ArpEntry> = serde_json::from_str(result.stdout.trim())
-        .map_err(|e| format!("Failed to parse ARP results: {e}"))?;
-
+    let stdout = String::from_utf8_lossy(&output.stdout);
     let mut hosts = Vec::new();
-    for entry in entries {
-        let ip = entry.ip_address.clone();
-        // Skip localhost, multicast, and broadcast
-        if ip.starts_with("127.") || ip.starts_with("224.") || ip.starts_with("239.") || ip.ends_with(".255") {
+
+    for line in stdout.lines() {
+        let line = line.trim();
+        // Skip header lines and empty lines
+        if line.is_empty() || line.contains("Interface") || line.contains("Internet Address") || line.contains("---") {
             continue;
         }
-        let ping_ms = crate::ps::ping_host(&ip).await;
-        hosts.push(DiscoveredHost {
-            ip_address: ip,
-            hostname: None,
-            mac_address: entry.link_layer_address,
-            ping_ms: ping_ms.map(|p| p as u32),
-            source: "arp".to_string(),
-        });
+        // Parse:  IP Address       MAC Address         Type
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() >= 3 {
+            let ip = parts[0].to_string();
+            // Remove any trailing carriage return
+            let ip = ip.trim().to_string();
+            // Validate IP format (basic check)
+            if !ip.contains('.') {
+                continue;
+            }
+            let mac = parts[1].trim().to_string();
+            // Skip localhost, multicast, and broadcast
+            if ip.starts_with("127.") || ip.starts_with("224.") || ip.starts_with("239.") || ip.ends_with(".255") {
+                continue;
+            }
+            let ping_ms = crate::ps::ping_host(&ip).await;
+            hosts.push(DiscoveredHost {
+                ip_address: ip,
+                hostname: None,
+                mac_address: Some(mac),
+                ping_ms: ping_ms.map(|p| p as u32),
+                source: "arp".to_string(),
+            });
+        }
     }
+
     Ok(hosts)
 }
 
@@ -600,100 +596,124 @@ $results | ConvertTo-Json -Compress
 #[tauri::command]
 pub async fn fleet_scan_subnet(subnet_base: String) -> Result<Vec<DiscoveredHost>, String> {
     // Validate subnet base: must be like "192.168.1" (3 octets)
-    let base = subnet_base.trim();
+    let base = subnet_base.trim().to_string();
     let octets: Vec<&str> = base.split('.').collect();
     if octets.len() != 3 || !octets.iter().all(|o| o.parse::<u8>().is_ok()) {
         return Err(format!("Invalid subnet base '{}'. Expected format: '192.168.1' (3 octets)", base));
     }
 
-    // Use PS parallel ping sweep for speed
-    let script = format!(r#"
-$ErrorActionPreference = 'Continue'
-$base = '{base}'
-$results = [System.Collections.Concurrent.ConcurrentBag[string]]::new()
-$jobs = 1..254 | ForEach-Object {{
-    $ip = "$base.$_"
-    Start-Job -ScriptBlock {{
-        $ping = [System.Net.NetworkInformation.Ping]::New().Send($args[0], 500)
-        if ($ping.Status -eq 'Success') {{
-            try {{
-                $name = [System.Net.Dns]::GetHostEntry($args[0]).HostName
-            }} catch {{ $name = $args[0] }}
-            return "$($args[0])|$($ping.RoundtripTime)|$name"
-        }}
-        return $null
-    }} -ArgumentList $ip
-}}
-$jobs | Wait-Job -Timeout 30 | Out-Null
-$jobs | Where-Object {{ $_.State -eq 'Completed' }} | ForEach-Object {{
-    $result = Receive-Job $_
-    if ($result) {{ $results.Add($result) }}
-    Remove-Job $_ -Force
-}}
-$jobs | Where-Object {{ $_.State -ne 'Completed' }} | Remove-Job -Force
-$results.ToArray() | ConvertTo-Json -Compress
-"#, base = base);
+    // Native concurrent ping sweep using tokio
+    let mut tasks = Vec::new();
+    for i in 1..=254 {
+        let ip = format!("{}.{}", base, i);
+        tasks.push(tokio::task::spawn(async move {
+            // Ping via Windows ping.exe -n 1 -w 500 (500ms timeout)
+            let ping_output = std::process::Command::new("ping")
+                .args(["-n", "1", "-w", "500", &ip])
+                .output()
+                .ok()?;
+            if !ping_output.status.success() {
+                return None::<(String, Option<u32>, Option<String>)>;
+            }
+            let stdout = String::from_utf8_lossy(&ping_output.stdout);
+            // Parse ping time from "Reply from 192.168.1.1: bytes=32 time=1ms TTL=64"
+            let ping_ms = stdout.lines()
+                .find_map(|line| {
+                    let line = line.trim();
+                    if line.contains("time=") || line.contains("time<") {
+                        if let Some(pos) = line.find("time=") {
+                            let rest = &line[pos + 5..];
+                            let num_str: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+                            return num_str.parse::<u32>().ok();
+                        }
+                        if let Some(pos) = line.find("time<") {
+                            return Some(1u32); // <1ms
+                        }
+                    }
+                    None
+                });
 
-    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(60) , require_allowlist: false};
-    let result = crate::ps::run_ps(&script, opts).await.map_err(|e| e.message)?;
+            // Try to resolve hostname via nslookup
+            let hostname = std::process::Command::new("nslookup")
+                .args([&ip])
+                .output()
+                .ok()
+                .and_then(|out| {
+                    if out.status.success() {
+                        let out_str = String::from_utf8_lossy(&out.stdout);
+                        // nslookup output: "Name:    hostname.local"
+                        out_str.lines()
+                            .find_map(|l| {
+                                let l = l.trim();
+                                if l.starts_with("Name:") {
+                                    Some(l[5..].trim().to_string())
+                                } else {
+                                    None
+                                }
+                            })
+                    } else {
+                        None
+                    }
+                });
 
-    let hosts: Vec<String> = serde_json::from_str(result.stdout.trim()).unwrap_or_default();
-    Ok(hosts.iter().filter_map(|line| {
-        let parts: Vec<&str> = line.split('|').collect();
-        if parts.len() >= 2 {
-            Some(DiscoveredHost {
-                ip_address: parts[0].to_string(),
-                hostname: parts.get(2).filter(|h| !h.is_empty() && **h != parts[0]).map(|h| h.to_string()),
+            Some((ip, ping_ms, hostname))
+        }));
+    }
+
+    let mut hosts = Vec::new();
+    for task in tasks {
+        if let Ok(Some((ip, ping_ms, hostname))) = task.await {
+            // Skip if hostname matches IP (nslookup returned itself)
+            let hostname = hostname.filter(|h| !h.is_empty() && *h != ip);
+            hosts.push(DiscoveredHost {
+                ip_address: ip,
+                hostname,
                 mac_address: None,
-                ping_ms: parts[1].parse::<u32>().ok(),
+                ping_ms,
                 source: "subnet-sweep".to_string(),
-            })
-        } else {
-            None
+            });
         }
-    }).collect())
+    }
+
+    Ok(hosts)
 }
 
 /// Resolve a hostname via DNS lookup and return discovered IPs.
 #[tauri::command]
 pub async fn fleet_dns_lookup(hostname: String) -> Result<Vec<DiscoveredHost>, String> {
-    let script = format!(r#"
-$ErrorActionPreference = 'Stop'
-try {{
-    $entries = [System.Net.Dns]::GetHostEntry('{hostname}')
-    $entries.AddressList | Where-Object {{ $_.AddressFamily -eq 'InterNetwork' }} | ForEach-Object {{
-        [PSCustomObject]@{{
-            ipAddress = $_.ToString()
-            hostname = $entries.HostName
-        }}
-    }} | ConvertTo-Json -Compress
-}} catch {{
-    '[]'
-}}
-"#, hostname = hostname.replace('\'', "''"));
+    // Native: nslookup to resolve hostname
+    let output = std::process::Command::new("nslookup")
+        .args([&hostname])
+        .output()
+        .map_err(|e| format!("Failed to execute nslookup: {e}"))?;
 
-    let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
-    let result = crate::ps::run_ps(&script, opts).await.map_err(|e| e.message)?;
-
-    #[derive(Deserialize)]
-    struct DnsEntry {
-        #[serde(rename = "ipAddress")]
-        ip_address: String,
-        hostname: Option<String>,
+    let mut hosts = Vec::new();
+    if output.status.success() {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        // Parse nslookup output for IPv4 addresses
+        // Lines look like: "Address:  192.168.1.100" or "Addresses:  192.168.1.100"
+        for line in stdout.lines() {
+            let line = line.trim();
+            if line.starts_with("Address:") || line.starts_with("Addresses:") {
+                let addr_part = &line[line.find(':').unwrap() + 1..].trim();
+                // Handle multiple addresses separated by spaces or commas
+                for addr in addr_part.split(|c| c == ' ' || c == ',') {
+                    let addr = addr.trim();
+                    if !addr.is_empty() && addr.contains('.') && !addr.starts_with("127.") {
+                        let ping = crate::ps::ping_host(addr).await;
+                        hosts.push(DiscoveredHost {
+                            ip_address: addr.to_string(),
+                            hostname: Some(hostname.clone()),
+                            mac_address: None,
+                            ping_ms: ping.map(|p| p as u32),
+                            source: "dns".to_string(),
+                        });
+                    }
+                }
+            }
+        }
     }
 
-    let entries: Vec<DnsEntry> = serde_json::from_str(result.stdout.trim()).unwrap_or_default();
-    let mut hosts = Vec::with_capacity(entries.len());
-    for e in entries {
-        let ping = crate::ps::ping_host(&e.ip_address).await;
-        hosts.push(DiscoveredHost {
-            ip_address: e.ip_address,
-            hostname: e.hostname,
-            mac_address: None,
-            ping_ms: ping.map(|p| p as u32),
-            source: "dns".to_string(),
-        });
-    }
     Ok(hosts)
 }
 
@@ -734,19 +754,20 @@ pub async fn fleet_auto_discover(
     // Step 3: Try DNS resolution on any IPs without a hostname
     for host in &mut results {
         if host.hostname.is_none() {
-            // Try reverse DNS via PS
-            let script = format!(r#"
-$ErrorActionPreference = 'Stop'
-try {{
-    $entry = [System.Net.Dns]::GetHostEntry('{}')
-    $entry.HostName
-}} catch {{ '' }}
-"#, host.ip_address);
-            let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(5) , require_allowlist: false};
-            if let Ok(res) = crate::ps::run_ps(&script, opts).await {
-                let name = res.stdout.trim().to_string();
-                if !name.is_empty() && name != host.ip_address {
-                    host.hostname = Some(name);
+            // Try reverse DNS via native nslookup
+            if let Ok(out) = std::process::Command::new("nslookup")
+                .args([&host.ip_address])
+                .output()
+            {
+                if out.status.success() {
+                    let stdout = String::from_utf8_lossy(&out.stdout);
+                    // nslookup output: "Name:    hostname.local"
+                    if let Some(name_line) = stdout.lines().find(|l| l.trim().starts_with("Name:")) {
+                        let name = name_line.split(':').nth(1).unwrap_or("").trim().to_string();
+                        if !name.is_empty() && name != host.ip_address {
+                            host.hostname = Some(name);
+                        }
+                    }
                 }
             }
         }

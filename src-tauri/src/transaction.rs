@@ -67,6 +67,7 @@ impl TransactionManager {
     }
 
     /// Create a System Restore Point before destructive operations.
+    /// Uses native wmic sysrestore call (no PowerShell).
     /// In simulation mode, returns a mock restore point name.
     pub fn create_restore_point(&self, description: &str) -> Result<String, String> {
         let now = SystemTime::now()
@@ -76,37 +77,32 @@ impl TransactionManager {
             return Ok(format!("SIMULATED_RESTORE_POINT_{}", now));
         }
 
-        // Try native SRSetRestorePointW via PowerShell (most reliable cross-Win version)
-        let escaped_desc = description.replace('\'', "''");
-        let ps_cmd = format!(
-            "Checkpoint-Computer -Description '{}' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; Write-Output 'RESTORE_POINT_CREATED'",
+        // Use native wmic sysrestore call (no PowerShell dependency)
+        let escaped_desc = description.replace('"', "\\\"");
+        let wmic_cmd = format!(
+            "wmic.exe sysrestore call CreateRestorePoint \"{}\", \"MODIFY_SETTINGS\", 0",
             escaped_desc
         );
-        let opts = crate::ps::PsOptions { target: None, timeout_secs: Some(120) , require_allowlist: false};
-        let rt = tokio::runtime::Handle::try_current();
-        match rt {
-            Ok(handle) => {
-                let result = handle.block_on(async {
-                    crate::ps::run_ps(&ps_cmd, opts).await
-                });
-                match result {
-                    Ok(r) if r.success && r.stdout.contains("RESTORE_POINT_CREATED") => {
-                        Ok(format!("RESTORE_POINT_{}", now))
-                    }
-                    Ok(r) => Err(format!("Restore point creation failed: {}", r.stderr)),
-                    Err(e) => Err(format!("Restore point creation error: {}", e.message)),
+
+        let result = std::process::Command::new("cmd.exe")
+            .args(["/c", &wmic_cmd])
+            .output();
+
+        match result {
+            Ok(output) if output.status.success() => {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                if !stdout.contains("ReturnValue") || stdout.contains("ReturnValue=0") {
+                    Ok(format!("RESTORE_POINT_{}", now))
+                } else {
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    Err(format!("Restore point creation failed via wmic: {}", stderr.trim()))
                 }
             }
-            Err(_) => {
-                // Fallback: SRSetRestorePointW via reg.exe (limited)
-                let _ = std::process::Command::new("powershell")
-                    .args(["-Command", &format!(
-                        "Checkpoint-Computer -Description '{}' -RestorePointType MODIFY_SETTINGS",
-                        escaped_desc
-                    )])
-                    .output();
-                Ok(format!("RESTORE_POINT_ATTEMPTED_{}", now))
+            Ok(output) => {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                Err(format!("Restore point creation failed: {}", stderr.trim()))
             }
+            Err(e) => Err(format!("Restore point creation error: {}", e)),
         }
     }
 
@@ -317,23 +313,28 @@ impl AtomicCommandExecutor {
             output = Self::simulate_execution(command, args);
             success = true;
         } else {
-            // Execute via PowerShell for real operations
-            let ps_cmd = build_ps_command(command, args);
-            let opts = crate::ps::PsOptions {
-                target,
-                timeout_secs: Some(60),
-             require_allowlist: false};
-            match crate::ps::run_ps(&ps_cmd, opts).await {
-                Ok(r) if r.success => {
-                    output = Some(r.stdout);
+            // Execute via native cmd.exe for real operations
+            let native_cmd = build_native_command(command, args);
+            let result = tokio::task::spawn_blocking(move || {
+                std::process::Command::new("cmd")
+                    .args(["/c", &native_cmd])
+                    .output()
+            }).await.map_err(|e| format!("Execution panicked: {}", e));
+            match result {
+                Ok(Ok(r)) if r.status.success() => {
+                    output = Some(String::from_utf8_lossy(&r.stdout).to_string());
                     success = true;
                 }
-                Ok(r) => {
-                    output = Some(format!("STDERR: {}", r.stderr));
+                Ok(Ok(r)) => {
+                    output = Some(format!("STDERR: {}", String::from_utf8_lossy(&r.stderr)));
+                    success = false;
+                }
+                Ok(Err(e)) => {
+                    output = Some(format!("ERROR: {}", e));
                     success = false;
                 }
                 Err(e) => {
-                    output = Some(format!("ERROR: {}", e.message));
+                    output = Some(format!("PANIC: {}", e));
                     success = false;
                 }
             }
@@ -394,28 +395,28 @@ impl AtomicCommandExecutor {
     }
 }
 
-/// Build a PowerShell command string from a named command and its arguments.
-fn build_ps_command(command: &str, args: &HashMap<String, String>) -> String {
+/// Build a native shell command string from a named command and its arguments.
+fn build_native_command(command: &str, args: &HashMap<String, String>) -> String {
     match command {
         c if c.contains("restart_service") || c == "restart-service" => {
             let name = args.get("name").map(|s| s.as_str()).unwrap_or("Spooler");
-            format!("Restart-Service -Name '{}' -Force -ErrorAction Stop; Write-Output 'OK'", name)
+            format!("sc.exe {} restart", name)
         }
         c if c.contains("stop_service") || c == "stop-service" => {
             let name = args.get("name").map(|s| s.as_str()).unwrap_or("Spooler");
-            format!("Stop-Service -Name '{}' -Force -ErrorAction Stop; Write-Output 'OK'", name)
+            format!("sc.exe {} stop", name)
         }
         c if c.contains("start_service") || c == "start-service" => {
             let name = args.get("name").map(|s| s.as_str()).unwrap_or("Spooler");
-            format!("Start-Service -Name '{}' -ErrorAction Stop; Write-Output 'OK'", name)
+            format!("sc.exe {} start", name)
         }
         _ => {
             // Generic passthrough — execute the raw command if provided
             if let Some(cmd) = args.get("_raw") {
                 cmd.clone()
             } else {
-                // Try to execute via Get-CimInstance with the command as a class name
-                format!("Get-CimInstance -ClassName '{}' -ErrorAction Stop | ConvertTo-Json -Depth 2", command)
+                // Generic fallback
+                format!("echo Unknown command: {}", command)
             }
         }
     }

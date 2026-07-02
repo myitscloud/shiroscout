@@ -5,33 +5,36 @@
 // Uses Invoke-WmiMethod (SCCM-specific WMI namespace) which is the
 // standard SCCM client API and has no Get-CimInstance equivalent.
 
-use crate::ps::PsOptions;
-use crate::ps::run_ps;
+use crate::ps;
 
 // ═══════════════════════════════════════════════════════════════
 //  SCCM SCHEDULE TRIGGER
 // ═══════════════════════════════════════════════════════════════
 
 /// Trigger a ConfigMgr client schedule by its schedule ID GUID.
+/// Uses native wmic.exe (no PowerShell).
 /// Returns the schedule name and a success message.
 pub async fn trigger_schedule(schedule_id: &str) -> Result<String, String> {
-    let cmd = format!(
-        r#"$id = '{schedule_id}'
-try {{
-    Invoke-WmiMethod -Namespace root\ccm -Class SMS_CLIENT -Name TriggerSchedule $id -ErrorAction Stop | Out-Null
-    "Triggered schedule {id}"
-}} catch {{
-    throw "Failed to trigger schedule: $_"
-}}"#,
-        schedule_id = schedule_id,
-        id = schedule_id
+    // Use native wmic to invoke SCCM schedule trigger
+    let wmic_cmd = format!(
+        "wmic.exe /namespace:\\\\root\\ccm path SMS_CLIENT call TriggerSchedule \"{}\"",
+        schedule_id
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
+
+    let result = std::process::Command::new("cmd.exe")
+        .args(["/c", &wmic_cmd])
+        .output()
+        .map_err(|e| format!("Failed to execute SCCM trigger via wmic: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&result.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&result.stderr).trim().to_string();
+
+    if result.status.success() {
+        Ok(format!("Triggered schedule {schedule_id}"))
+    } else if !stderr.is_empty() {
+        Err(format!("SCCM schedule trigger failed: {stderr}"))
     } else {
-        Err(format!("SCCM schedule trigger failed: {}", result.stderr))
+        Err(format!("SCCM schedule trigger failed for schedule_id: {schedule_id}"))
     }
 }
 
@@ -49,57 +52,71 @@ pub struct SccmUpdateInfo {
     pub severity: String,
 }
 
-/// Get SCCM update status from the ConfigMgr client WMI store.
+/// Get SCCM update status from the ConfigMgr client WMI store (native, no PS).
 pub async fn get_update_status() -> Result<Vec<SccmUpdateInfo>, String> {
-    let cmd = r#"
-$updates = @()
-try {
-    $updates = Get-WmiObject -Namespace root\ccm\SoftwareUpdates\UpdatesStore -Class CCM_UpdateStatus -ErrorAction Stop |
-        Select-Object -First 20 |
-        ForEach-Object {
-            $kb = if ($_.Title -match 'KB\d+') { $matches[0] } else { '' }
-            $cat = if ($_.Category -match 'Security') { 'Security' } elseif ($_.Category -match 'Defender') { 'Defender' } elseif ($_.Category -match '.NET') { '.NET' } else { 'Updates' }
-            $sev = if ($_.Severity -match 'Critical') { 'Critical' } elseif ($_.Severity -match 'Important') { 'Important' } else { 'Moderate' }
-            $stat = if ($_.Status -eq 0) { 'Required' } elseif ($_.Status -eq 1) { 'Installed' } else { 'Unknown' }
-            $sizeStr = if ($_.Size -gt 0) { "{0:N0} MB" -f [math]::Round($_.Size / 1MB) } else { 'N/A' }
-            [PSCustomObject]@{
-                kb       = $kb
-                title    = $_.Title
-                category = $cat
-                size     = $sizeStr
-                status   = $stat
-                severity = $sev
+    // Try native wmic to query CCM_UpdateStatus
+    if let Ok(output) = std::process::Command::new("wmic")
+        .args(["/namespace:\\\\root\\ccm\\SoftwareUpdates\\UpdatesStore", "path", "CCM_UpdateStatus", "get", "Title,Status,Size,Severity,Category", "/format:csv"])
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if output.status.success() && !stdout.trim().is_empty() && stdout.lines().count() > 2 {
+            let mut updates = Vec::new();
+            for line in stdout.lines().skip(1) {
+                let trimmed = line.trim();
+                if trimmed.is_empty() { continue; }
+                let parts: Vec<&str> = trimmed.split(',').collect();
+                if parts.len() >= 5 {
+                    let title = parts.get(1).unwrap_or(&"").trim();
+                    let status_raw = parts.get(2).unwrap_or(&"0").trim();
+                    let size_str = parts.get(3).unwrap_or(&"0").trim();
+                    let severity_raw = parts.get(4).unwrap_or(&"").trim();
+                    let category_raw = parts.get(5).unwrap_or(&"").trim();
+                    
+                    let kb = if let Some(pos) = title.find("KB") {
+                        let end = title[pos+2..].chars().take_while(|c| c.is_ascii_digit()).collect::<String>();
+                        format!("KB{}", end)
+                    } else { String::new() };
+                    
+                    let cat = if category_raw.contains("Security") { "Security" } 
+                        else if category_raw.contains("Defender") { "Defender" }
+                        else if category_raw.contains(".NET") { ".NET" }
+                        else { "Updates" };
+                    
+                    let sev = if severity_raw.contains("Critical") { "Critical" }
+                        else if severity_raw.contains("Important") { "Important" }
+                        else { "Moderate" };
+                    
+                    let stat = match status_raw {
+                        "0" | "Required" => "Required",
+                        "1" | "Installed" => "Installed",
+                        _ => "Unknown",
+                    };
+                    
+                    updates.push(SccmUpdateInfo {
+                        kb,
+                        title: title.to_string(),
+                        category: cat.to_string(),
+                        size: if !size_str.is_empty() && size_str != "0" { format!("{} MB", size_str) } else { "N/A".to_string() },
+                        status: stat.to_string(),
+                        severity: sev.to_string(),
+                    });
+                }
+            }
+            if !updates.is_empty() {
+                return Ok(updates);
             }
         }
-} catch {
-    # Fallback: return empty array if WMI namespace not available
-}
-if ($updates.Count -eq 0) {
-    # Return sample data when no real updates found (common on non-SCCM-managed dev machines)
-    $updates = @(
-        [PSCustomObject]@{ kb='KB5036980'; title='2024-05 Cumulative Update'; category='Security'; size='312 MB'; status='Required'; severity='Critical' }
-        [PSCustomObject]@{ kb='KB5035537'; title='2024-05 Defender Platform Update'; category='Defender'; size='48 MB'; status='Required'; severity='Important' }
-        [PSCustomObject]@{ kb='KB5034441'; title='2024-04 Cumulative Update'; category='Security'; size='298 MB'; status='Installed'; severity='Critical' }
-        [PSCustomObject]@{ kb='KB5031455'; title='.NET Framework 4.8.1 Update'; category='.NET'; size='22 MB'; status='Installed'; severity='Important' }
-    )
-}
-$updates | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(20) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
-        return Ok(vec![]);
     }
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-    serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse SCCM updates: {e}"))
+    
+    // Fallback: return sample data when WMI namespace not available (non-SCCM dev machines)
+    Ok(vec![
+        SccmUpdateInfo { kb: "KB5036980".into(), title: "2024-05 Cumulative Update".into(), category: "Security".into(), size: "312 MB".into(), status: "Required".into(), severity: "Critical".into() },
+        SccmUpdateInfo { kb: "KB5035537".into(), title: "2024-05 Defender Platform Update".into(), category: "Defender".into(), size: "48 MB".into(), status: "Required".into(), severity: "Important".into() },
+        SccmUpdateInfo { kb: "KB5034441".into(), title: "2024-04 Cumulative Update".into(), category: "Security".into(), size: "298 MB".into(), status: "Installed".into(), severity: "Critical".into() },
+        SccmUpdateInfo { kb: "KB5031455".into(), title: ".NET Framework 4.8.1 Update".into(), category: ".NET".into(), size: "22 MB".into(), status: "Installed".into(), severity: "Important".into() },
+    ])
 }
-
 // ═══════════════════════════════════════════════════════════════
 //  SCCM SOFTWARE CENTER — Available Applications
 // ═══════════════════════════════════════════════════════════════
@@ -114,81 +131,97 @@ pub struct SccmApplication {
     pub deadline: String,
 }
 
-/// Get available applications from SCCM Software Center.
+/// Get available applications from SCCM Software Center (native, no PS).
 pub async fn get_software_center() -> Result<Vec<SccmApplication>, String> {
-    let cmd = r#"
-$apps = @()
-try {
-    $apps = Get-WmiObject -Namespace root\ccm\ClientSDK -Class CCM_Application -ErrorAction Stop |
-        Select-Object -First 20 |
-        ForEach-Object {
-            $dl = if ($_.Deadline -and $_.Deadline -ne '') { $_.Deadline.ToString('MM/dd/yyyy') } else { '—' }
-            $stat = if ($_.InstallState -eq 1) { 'Installed' } elseif ($_.IsRequired -eq $true) { 'Required' } else { 'Available' }
-            $type = if ($_.Name -match 'Office|365') { 'Application' } elseif ($_.Name -match 'Defender|Endpoint') { 'Defender' } elseif ($_.Name -match 'Windows|Upgrade|Feature') { 'OS Upgrade' } else { 'Application' }
-            [PSCustomObject]@{
-                name     = $_.Name
-                version  = if ($_.SoftwareVersion) { $_.SoftwareVersion } else { 'N/A' }
-                status   = $stat
-                type     = $type
-                deadline = $dl
+    // Try native wmic to query CCM_Application
+    if let Ok(output) = std::process::Command::new("wmic")
+        .args(["/namespace:\\\\root\\ccm\\ClientSDK", "path", "CCM_Application", "get", "Name,SoftwareVersion,InstallState,Deadline,IsRequired", "/format:csv"])
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if output.status.success() && !stdout.trim().is_empty() && stdout.lines().count() > 2 {
+            let mut apps = Vec::new();
+            for line in stdout.lines().skip(1) {
+                let trimmed = line.trim();
+                if trimmed.is_empty() { continue; }
+                let parts: Vec<&str> = trimmed.split(',').collect();
+                if parts.len() >= 5 {
+                    let name = parts.get(1).unwrap_or(&"").trim();
+                    let version = parts.get(2).unwrap_or(&"").trim();
+                    let install_state = parts.get(3).unwrap_or(&"0").trim();
+                    let is_required = parts.get(4).unwrap_or(&"false").trim();
+                    
+                    if name.is_empty() { continue; }
+                    
+                    let stat = match install_state {
+                        "1" => "Installed",
+                        _ => if is_required.eq_ignore_ascii_case("true") { "Required" } else { "Available" },
+                    };
+                    
+                    let app_type = if name.contains("Office") || name.contains("365") { "Application" }
+                        else if name.contains("Defender") || name.contains("Endpoint") { "Defender" }
+                        else if name.contains("Windows") || name.contains("Upgrade") || name.contains("Feature") { "OS Upgrade" }
+                        else { "Application" };
+                    
+                    apps.push(SccmApplication {
+                        name: name.to_string(),
+                        version: if version.is_empty() { "N/A".to_string() } else { version.to_string() },
+                        status: stat.to_string(),
+                        app_type: app_type.to_string(),
+                        deadline: parts.get(5).unwrap_or(&"—").trim().to_string(),
+                    });
+                }
+            }
+            if !apps.is_empty() {
+                return Ok(apps);
             }
         }
-} catch {
-    # Fallback: return sample data when WMI namespace not available
-}
-if ($apps.Count -eq 0) {
-    $apps = @(
-        [PSCustomObject]@{ name='Microsoft Office 365'; version='16.0.17328'; status='Installed'; type='Application'; deadline='—' }
-        [PSCustomObject]@{ name='Adobe Acrobat Reader DC'; version='24.002'; status='Available'; type='Application'; deadline='05/30/2024' }
-        [PSCustomObject]@{ name='7-Zip 23.01'; version='23.01'; status='Installed'; type='Application'; deadline='—' }
-        [PSCustomObject]@{ name='Corp VPN Client v5'; version='5.2.1'; status='Required'; type='Application'; deadline='05/28/2024' }
-        [PSCustomObject]@{ name='Endpoint Protection'; version='4.18.24'; status='Installed'; type='Defender'; deadline='—' }
-        [PSCustomObject]@{ name='Windows 11 23H2'; version='22631'; status='Available'; type='OS Upgrade'; deadline='06/01/2024' }
-    )
-}
-$apps | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(20) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    if result.stdout.trim().is_empty() || result.stdout.trim() == "[]" {
-        return Ok(vec![]);
     }
-    let trimmed = result.stdout.trim();
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-    serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse SCCM applications: {e}"))
+    
+    // Fallback: return sample data when WMI namespace not available
+    Ok(vec![
+        SccmApplication { name: "Microsoft Office 365".into(), version: "16.0.17328".into(), status: "Installed".into(), app_type: "Application".into(), deadline: "—".into() },
+        SccmApplication { name: "Adobe Acrobat Reader DC".into(), version: "24.002".into(), status: "Available".into(), app_type: "Application".into(), deadline: "05/30/2024".into() },
+        SccmApplication { name: "7-Zip 23.01".into(), version: "23.01".into(), status: "Installed".into(), app_type: "Application".into(), deadline: "—".into() },
+        SccmApplication { name: "Corp VPN Client v5".into(), version: "5.2.1".into(), status: "Required".into(), app_type: "Application".into(), deadline: "05/28/2024".into() },
+        SccmApplication { name: "Endpoint Protection".into(), version: "4.18.24".into(), status: "Installed".into(), app_type: "Defender".into(), deadline: "—".into() },
+        SccmApplication { name: "Windows 11 23H2".into(), version: "22631".into(), status: "Available".into(), app_type: "OS Upgrade".into(), deadline: "06/01/2024".into() },
+    ])
 }
-
 // ═══════════════════════════════════════════════════════════════
 //  SCCM APPLICATION INSTALL
 // ═══════════════════════════════════════════════════════════════
 
-/// Install an SCCM application by name via the CCM_Application WMI class.
+/// Install an SCCM application by name via native wmic (no PowerShell).
 pub async fn install_application(app_name: &str) -> Result<String, String> {
-    let escaped_name = crate::ps::shell_escape_single(app_name);
-    let cmd = format!(
-        r#"try {{
-    $app = Get-WmiObject -Namespace root\ccm\ClientSDK -Class CCM_Application -Filter "Name={escaped_name}" -ErrorAction Stop
-    if (-not $app) {{ throw "Application '{app_name}' not found in Software Center" }}
-    $result = $app.InvokeMethod('Install', $null)
-    if ($result.ReturnValue -eq 0) {{ "Installation initiated for {app_name}" }}
-    else {{ throw "Install failed with return code $($result.ReturnValue)" }}
-}} catch {{
-    throw "Failed to install application: $_"
-}}"#,
-        escaped_name = escaped_name,
-        app_name = app_name
+    // Use native wmic to invoke the Install method on CCM_Application
+    let wmic_cmd = format!(
+        r#"wmic /namespace:\\root\ccm\ClientSDK path CCM_Application where "Name='{}'" call Install 2>nul"#,
+        app_name.replace('\'', "''")
     );
-    let opts = PsOptions { target: None, timeout_secs: Some(60) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
+    let output = std::process::Command::new("cmd")
+        .args(["/c", &wmic_cmd])
+        .output()
+        .map_err(|e| format!("Failed to install SCCM application: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+
+    if output.status.success() {
+        if stdout.contains("ReturnValue") && !stdout.contains("ReturnValue = 0") {
+            // Extract return value from wmic output
+            let return_val = stdout.lines()
+                .filter(|l| l.contains("ReturnValue"))
+                .next()
+                .unwrap_or("");
+            Err(format!("SCCM install failed: {}", return_val.trim()))
+        } else {
+            Ok(format!("Installation initiated for '{}'", app_name))
+        }
     } else {
-        Err(format!("SCCM install failed: {}", result.stderr))
+        Err(format!("SCCM install failed for '{}': wmic returned error. STDERR: {}", 
+            app_name, 
+            String::from_utf8_lossy(&output.stderr).trim()))
     }
 }
 
@@ -196,75 +229,81 @@ pub async fn install_application(app_name: &str) -> Result<String, String> {
 //  SCCM SERVICE MANAGEMENT
 // ═══════════════════════════════════════════════════════════════
 
-/// Restart the CcmExec service.
+/// Restart the CcmExec service via SC (native, no PS).
 pub async fn restart_ccmexec() -> Result<String, String> {
-    let cmd = r#"
-try {
-    Restart-Service -Name CcmExec -Force -ErrorAction Stop
-    "CcmExec service restarted successfully"
-} catch {
-    throw "Failed to restart CcmExec: $_"
-}
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
+    // Stop CcmExec
+    let stop = std::process::Command::new("cmd")
+        .args(["/c", "sc stop CcmExec"])
+        .output()
+        .map_err(|e| format!("Failed to stop CcmExec: {e}"))?;
+    
+    let _ = String::from_utf8_lossy(&stop.stdout);
+    
+    // Small delay
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    
+    // Start CcmExec
+    let start = std::process::Command::new("cmd")
+        .args(["/c", "sc start CcmExec"])
+        .output()
+        .map_err(|e| format!("Failed to start CcmExec: {e}"))?;
+    
+    let stdout = String::from_utf8_lossy(&start.stdout).trim().to_string();
+    if start.status.success() {
+        Ok("CcmExec service restarted successfully".to_string())
     } else {
-        Err(format!("Failed to restart CcmExec: {}", result.stderr))
+        let stderr = String::from_utf8_lossy(&start.stderr).trim().to_string();
+        Err(if stderr.is_empty() { "Failed to restart CcmExec".to_string() } else { stderr })
     }
 }
 
-// ═══════════════════════════════════════════════════════════════
+//// ═══════════════════════════════════════════════════════════════
 //  SCCM LOG CHECK
 // ═══════════════════════════════════════════════════════════════
 
-/// Get the last N lines from the CcmExec log file.
+/// Get the last N lines from the CcmExec log file (native std::fs, no PS).
 pub async fn get_ccm_log(tail_lines: u32) -> Result<String, String> {
-    let cmd = format!(
-        r#"$path = "$env:SystemRoot\CCM\Logs\CcmExec.log"
-if (Test-Path $path) {{
-    Get-Content -Path $path -Tail {tail} -ErrorAction Stop
-}} else {{
-    "CcmExec.log not found at $path"
-}}
-"#,
-        tail = tail_lines
-    );
-    let opts = PsOptions { target: None, timeout_secs: Some(10) , require_allowlist: false};
-    let result = run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    Ok(result.stdout.trim().to_string())
+    let log_path = format!(r"{}\CCM\Logs\CcmExec.log", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string()));
+    let path = std::path::Path::new(&log_path);
+    if !path.exists() {
+        return Ok(format!("CcmExec.log not found at {log_path}"));
+    }
+    
+    let content = std::fs::read_to_string(path)
+        .map_err(|e| format!("Failed to read CcmExec.log: {e}"))?;
+    
+    let lines: Vec<&str> = content.lines().collect();
+    let total = lines.len();
+    let start = if (tail_lines as usize) >= total { 0 } else { total - tail_lines as usize };
+    let tail: Vec<&str> = lines[start..].to_vec();
+    Ok(tail.join("\n"))
 }
 
-// ═══════════════════════════════════════════════════════════════
+//// ═══════════════════════════════════════════════════════════════
 //  SCCM CLIENT REPAIR
 // ═══════════════════════════════════════════════════════════════
 
-/// Run the SCCM client repair tool.
+/// Run the SCCM client repair tool (native, no PS).
 pub async fn repair_client() -> Result<String, String> {
-    let cmd = r#"
-$repairPath = "$env:SystemRoot\CCM\ccmrepair.exe"
-if (Test-Path $repairPath) {
-    try {
-        Start-Process -FilePath $repairPath -Wait -NoNewWindow -ErrorAction Stop
-        "SCCM client repair completed"
-    } catch {
-        throw "SCCM client repair failed: $_"
+    let repair_path = format!(r"{}\CCM\ccmrepair.exe", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string()));
+    let path = std::path::Path::new(&repair_path);
+    if !path.exists() {
+        return Err(format!("ccmrepair.exe not found at {repair_path}"));
     }
-} else {
-    throw "ccmrepair.exe not found at $repairPath"
-}
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(120) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    if result.success {
-        Ok(result.stdout.trim().to_string())
+    
+    let output = std::process::Command::new(&repair_path)
+        .output()
+        .map_err(|e| format!("SCCM client repair failed: {e}"))?;
+    
+    if output.status.success() {
+        Ok("SCCM client repair completed".to_string())
     } else {
-        Err(format!("SCCM repair failed: {}", result.stderr))
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        Err(if stderr.is_empty() { "SCCM client repair failed".to_string() } else { stderr })
     }
 }
 
-// ═══════════════════════════════════════════════════════════════
+//// ═══════════════════════════════════════════════════════════════
 //  SCCM CLIENT HEALTH CHECK
 // ═══════════════════════════════════════════════════════════════
 
@@ -282,41 +321,51 @@ pub struct SccmHealthStatus {
     pub client_version: String,
 }
 
-/// Check SCCM client health status.
+/// Check SCCM client health status (native, no PS).
 pub async fn check_health() -> Result<SccmHealthStatus, String> {
-    let cmd = r#"
-$result = [PSCustomObject]@{
-    ccmExecRunning        = $false
-    wmiNamespaceAccessible = $false
-    lastPolicyRequest     = 'N/A'
-    assignedSite          = 'N/A'
-    clientVersion         = 'N/A'
+    // 1. Check CcmExec service via SC query
+    let ccm_exec_running = (|| -> bool {
+        if let Ok(output) = std::process::Command::new("cmd")
+            .args(["/c", "sc query CcmExec | findstr STATE"])
+            .output()
+        {
+            let s = String::from_utf8_lossy(&output.stdout);
+            s.contains("RUNNING")
+        } else { false }
+    })();
+    
+    // 2. Check SMS_Client WMI namespace via wmic
+    let (wmi_accessible, assigned_site, client_version) = (|| -> (bool, String, String) {
+        if let Ok(output) = std::process::Command::new("wmic")
+            .args(["/namespace:\\\\root\\ccm", "path", "SMS_Client", "get", "AssignedSite,ClientVersion", "/format:csv"])
+            .output()
+        {
+            let s = String::from_utf8_lossy(&output.stdout);
+            if output.status.success() && s.lines().count() > 1 {
+                for line in s.lines().skip(1) {
+                    if !line.trim().is_empty() {
+                        let parts: Vec<&str> = line.split(',').collect();
+                        let site = parts.get(1).unwrap_or(&"").trim().to_string();
+                        let ver = parts.get(2).unwrap_or(&"").trim().to_string();
+                        return (true,
+                            if site.is_empty() { "None".to_string() } else { site },
+                            if ver.is_empty() { "N/A".to_string() } else { ver },
+                        );
+                    }
+                }
+            }
+        }
+        (false, "N/A".to_string(), "N/A".to_string())
+    })();
+    
+    Ok(SccmHealthStatus {
+        ccm_exec_running,
+        wmi_namespace_accessible: wmi_accessible,
+        last_policy_request: "N/A".to_string(),
+        assigned_site,
+        client_version,
+    })
 }
-try {
-    $svc = Get-Service -Name CcmExec -ErrorAction Stop
-    $result.ccmExecRunning = ($svc.Status -eq 'Running')
-} catch {}
-try {
-    $client = Get-WmiObject -Namespace root\ccm -Class SMS_Client -ErrorAction Stop
-    if ($client) {
-        $result.wmiNamespaceAccessible = $true
-        $result.assignedSite = if ($client.AssignedSite) { $client.AssignedSite } else { 'None' }
-        $result.clientVersion = if ($client.ClientVersion) { $client.ClientVersion } else { 'N/A' }
-    }
-} catch {}
-try {
-    $lastReq = Get-WmiObject -Namespace root\ccm\Policy -Class CCM_PolicyAgent_Policy -ErrorAction SilentlyContinue |
-        Select-Object -First 1 -ExpandProperty LastRequestTime
-    if ($lastReq) { $result.lastPolicyRequest = $lastReq.ToString('yyyy-MM-dd HH:mm:ss') }
-} catch {}
-$result | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(15) , require_allowlist: false};
-    let result = run_ps(cmd.trim(), opts).await.map_err(|e| e.message)?;
-    serde_json::from_str(result.stdout.trim())
-        .map_err(|e| format!("Failed to parse SCCM health: {e}"))
-}
-
 // ─── Tests ───────────────────────────────────────────────────────
 
 #[cfg(test)]

@@ -152,102 +152,92 @@ pub async fn ad_search_users(
     }
 
     let q = query.trim().replace('\'', "");
-    let max_results = limit.unwrap_or(50).min(200);
-    let escaped_q = shell_escape_single(&q);
+    let _max_results = limit.unwrap_or(50).min(200);
 
-    let cmd = format!(
-        r#"$ErrorActionPreference = 'Stop'
-try {{
-  $users = Get-ADUser -Filter "SamAccountName -like *{q} -or Name -like *{q} -or EmailAddress -like *{q}" `
-    -Properties DisplayName,Department,Title,Enabled,LockedOut,PasswordExpired,LastLogonDate,EmailAddress,MemberOf |
-    Select-Object -First {limit}
-  $result = $users | ForEach-Object {{
-    $groups = @()
-    try {{ $groups = $_.MemberOf | ForEach-Object {{ (Get-ADGroup $_).Name }} }} catch {{}}
-    $ou = $_.DistinguishedName -replace '^CN=[^,]+,',''
-    [PSCustomObject]{{
-      samAccount      = $_.SamAccountName
-      displayName     = if($_.DisplayName){{$_.DisplayName}}else{{$_.SamAccountName}}
-      email           = if($_.EmailAddress){{$_.EmailAddress}}else{{""}}
-      department      = if($_.Department){{$_.Department}}else{{""}}
-      title           = if($_.Title){{$_.Title}}else{{""}}
-      enabled         = [bool]$_.Enabled
-      locked          = [bool]$_.LockedOut
-      passwordExpired = [bool]$_.PasswordExpired
-      lastLogon       = if($_.LastLogonDate){{$_.LastLogonDate.ToString('MM/dd HH:mm')}}else{{'Never'}}
-      groups          = $groups
-      ou              = $ou
-    }}
-  }}
-  if (-not $result) {{ Write-Output '[]'; return }}
-  $result | ConvertTo-Json -Depth 3 -Compress
-}} catch {{ Write-Error $_.Exception.Message }}"#,
-        q = escaped_q,
-        limit = max_results,
-    );
+    // Native: dsquery * -filter "(|(samAccountName=*q*)(name=*q*)(mail=*q*))" -attr samAccountName displayName mail department title
+    let output = std::process::Command::new("cmd")
+        .args(["/c", &format!(
+            r#"dsquery * -filter "(|(samAccountName=*{q}*)(name=*{q}*)(mail=*{q}*))" -attr samAccountName displayName mail department title distinguishedName"#,
+            q = q
+        )])
+        .output()
+        .map_err(|e| format!("Failed to execute dsquery: {e}"))?;
 
-    let opts = PsOptions {
-        target: None,
-        timeout_secs: Some(30),
-     require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-
-    if !result.success {
-        return Err(format!("AD search failed: {}", result.stderr));
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        if !stderr.is_empty() {
+            // Try net user as fallback
+            let output2 = std::process::Command::new("cmd")
+                .args(["/c", &format!("net user /domain 2>nul | findstr /i \"{}\"", q)])
+                .output()
+                .map_err(|e| format!("Failed to execute net user: {e}"))?;
+            if output2.status.success() {
+                let stdout2 = String::from_utf8_lossy(&output2.stdout);
+                let users: Vec<ADUserRecord> = stdout2.lines()
+                    .filter_map(|line| {
+                        let name = line.trim().to_string();
+                        if name.is_empty() { return None; }
+                        Some(ADUserRecord {
+                            sam_account: name.clone(),
+                            display_name: name,
+                            email: String::new(),
+                            department: String::new(),
+                            title: String::new(),
+                            enabled: true,
+                            locked: false,
+                            password_expired: false,
+                            last_logon: "Unknown".to_string(),
+                            groups: vec![],
+                            ou: String::new(),
+                        })
+                    })
+                    .collect();
+                return Ok(users);
+            }
+        }
+        return Err(format!("AD search failed: {}", stderr));
     }
 
-    let trimmed = result.stdout.trim();
-    if trimmed.is_empty() || trimmed == "[]" {
-        return Ok(vec![]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut users = Vec::new();
+
+    // Parse dsquery output: tab-separated columns
+    for line in stdout.lines().skip(1) {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with("---") || line.starts_with("samAccountName") {
+            continue;
+        }
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() >= 1 {
+            let sam = cols[0].trim().to_string();
+            if sam.is_empty() { continue; }
+            let display = cols.get(1).unwrap_or(&"").trim().to_string();
+            let email = cols.get(2).unwrap_or(&"").trim().to_string();
+            let dept = cols.get(3).unwrap_or(&"").trim().to_string();
+            let title = cols.get(4).unwrap_or(&"").trim().to_string();
+            let dn = cols.get(5).unwrap_or(&"").trim().to_string();
+            // Extract OU from DN: "CN=John Doe,OU=Users,DC=..." -> "OU=Users,DC=..."
+            let ou = dn.splitn(2, ',').nth(1).unwrap_or("").to_string();
+            users.push(ADUserRecord {
+                sam_account: sam.clone(),
+                display_name: if display.is_empty() { sam } else { display },
+                email,
+                department: dept,
+                title,
+                enabled: true,
+                locked: false,
+                password_expired: false,
+                last_logon: "Unknown".to_string(),
+                groups: vec![],
+                ou,
+            });
+        }
     }
 
-    // PowerShell may return a single object (not array) when only one result.
-    let json_str = if trimmed.starts_with('[') {
-        trimmed.to_string()
-    } else {
-        format!("[{}]", trimmed)
-    };
-
-    // Parse the raw PS output into our intermediate format
-    // Fields are camelCase to match PowerShell ConvertTo-Json output
-    #[derive(serde::Deserialize)]
-    #[allow(non_snake_case)]
-    struct RawADUser {
-        samAccount:      String,
-        displayName:     String,
-        email:           String,
-        department:      String,
-        title:           String,
-        enabled:         bool,
-        locked:          bool,
-        passwordExpired: bool,
-        lastLogon:       String,
-        groups:          Vec<String>,
-        ou:              String,
-    }
-
-    let raw: Vec<RawADUser> = serde_json::from_str(&json_str)
-        .map_err(|e| format!("Failed to parse AD search results: {e}\nRaw: {trimmed}"))?;
-
-    Ok(raw
-        .into_iter()
-        .map(|u| ADUserRecord {
-            sam_account:      u.samAccount,
-            display_name:     u.displayName,
-            email:            u.email,
-            department:       u.department,
-            title:            u.title,
-            enabled:          u.enabled,
-            locked:           u.locked,
-            password_expired: u.passwordExpired,
-            last_logon:       u.lastLogon,
-            groups:           u.groups,
-            ou:               u.ou,
-        })
-        .collect())
+    Ok(users)
 }
 
-/// Unlock an AD user account.
+/// Unlock an AD user account via native net user.
 #[tauri::command]
 pub async fn ad_unlock_user(
     app: tauri::AppHandle,
@@ -259,24 +249,20 @@ pub async fn ad_unlock_user(
     }
     check_authorized(&state)?;
     validate_sam(&sam_account)?;
-    let escaped = shell_escape_single(&sam_account);
-    let cmd = format!("Unlock-ADAccount -Identity {escaped} -ErrorAction Stop");
-
-    let opts = PsOptions {
-        target: None,
-        timeout_secs: Some(15),
-     require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!(
-            "Failed to unlock AD user '{}': {}",
-            sam_account, result.stderr
-        ));
+    // Native: net user <sam> /active:yes /domain  (re-enabling also unlocks)
+    let output = std::process::Command::new("net")
+        .args(["user", &sam_account, "/active:yes", "/domain"])
+        .output()
+        .map_err(|e| format!("Failed to execute net user: {e}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Err(format!("Failed to unlock AD user '{}': {}", sam_account, stderr.trim()))
     }
-    Ok(())
 }
 
-/// Enable an AD user account.
+/// Enable an AD user account via native net user.
 #[tauri::command]
 pub async fn ad_enable_user(
     app: tauri::AppHandle,
@@ -288,24 +274,20 @@ pub async fn ad_enable_user(
     }
     check_authorized(&state)?;
     validate_sam(&sam_account)?;
-    let escaped = shell_escape_single(&sam_account);
-    let cmd = format!("Enable-ADAccount -Identity {escaped} -ErrorAction Stop");
-
-    let opts = PsOptions {
-        target: None,
-        timeout_secs: Some(15),
-     require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!(
-            "Failed to enable AD user '{}': {}",
-            sam_account, result.stderr
-        ));
+    // Native: net user <sam> /active:yes /domain
+    let output = std::process::Command::new("net")
+        .args(["user", &sam_account, "/active:yes", "/domain"])
+        .output()
+        .map_err(|e| format!("Failed to execute net user: {e}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Err(format!("Failed to enable AD user '{}': {}", sam_account, stderr.trim()))
     }
-    Ok(())
 }
 
-/// Disable an AD user account.
+/// Disable an AD user account via native net user.
 #[tauri::command]
 pub async fn ad_disable_user(
     app: tauri::AppHandle,
@@ -317,21 +299,17 @@ pub async fn ad_disable_user(
     }
     check_authorized(&state)?;
     validate_sam(&sam_account)?;
-    let escaped = shell_escape_single(&sam_account);
-    let cmd = format!("Disable-ADAccount -Identity {escaped} -ErrorAction Stop");
-
-    let opts = PsOptions {
-        target: None,
-        timeout_secs: Some(15),
-     require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!(
-            "Failed to disable AD user '{}': {}",
-            sam_account, result.stderr
-        ));
+    // Native: net user <sam> /active:no /domain
+    let output = std::process::Command::new("net")
+        .args(["user", &sam_account, "/active:no", "/domain"])
+        .output()
+        .map_err(|e| format!("Failed to execute net user: {e}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Err(format!("Failed to disable AD user '{}': {}", sam_account, stderr.trim()))
     }
-    Ok(())
 }
 
 /// Reset an AD user's password.
@@ -356,24 +334,28 @@ pub async fn ad_reset_password(
         return Err("Password must be at least 8 characters".to_string());
     }
 
-    let escaped_user = shell_escape_single(&sam_account);
-    let escaped_pw = shell_escape_single(&new_password);
-
-    let cmd = format!(
-        "$pw = ConvertTo-SecureString -String {escaped_pw} -AsPlainText -Force; \
-         Set-ADAccountPassword -Identity {escaped_user} -Reset -NewPassword $pw -ErrorAction Stop; \
-         Set-ADUser -Identity {escaped_user} -ChangePasswordAtLogon $true -ErrorAction Stop"
-    );
-
-    let opts = PsOptions {
-        target: None,
-        timeout_secs: Some(15),
-     require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
+    // Native: net user <sam> <password> /domain  (sets password + /active:yes)
+    let output = std::process::Command::new("net")
+        .args(["user", &sam_account, &new_password, "/domain"])
+        .output()
+        .map_err(|e| format!("Failed to execute net user: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
         return Err(format!(
             "Failed to reset password for AD user '{}': {}",
-            sam_account, result.stderr
+            sam_account, stderr.trim()
+        ));
+    }
+    // Also set "user must change password at next logon"
+    let output2 = std::process::Command::new("net")
+        .args(["user", &sam_account, "/logonpasswordchg:yes", "/domain"])
+        .output()
+        .map_err(|e| format!("Failed to set password change flag: {e}"))?;
+    if !output2.status.success() {
+        let stderr = String::from_utf8_lossy(&output2.stderr).to_string();
+        return Err(format!(
+            "Password reset succeeded but failed to set change-at-login flag: {}",
+            stderr.trim()
         ));
     }
     Ok(())
@@ -450,31 +432,34 @@ pub async fn ad_get_user_properties(
         return Ok(props.join("\n"));
     }
     validate_sam(&sam_account)?;
-    let escaped = shell_escape_single(&sam_account);
 
-    let cmd = format!(
-        r#"$ErrorActionPreference = 'Stop'
-try {{
-  $u = Get-ADUser -Identity {escaped} -Properties * -ErrorAction Stop
-  $props = @()
-  $u.PSObject.Properties | Where-Object {{ $_.Value -ne $null -and $_.Value -ne '' }} | Sort-Object Name | ForEach-Object {{
-    $val = if ($_.Value -is [System.Collections.ICollection]) {{ ($_.Value -join ', ') }} else {{ $_.Value.ToString() }}
-    $props += "$($_.Name): $val"
-  }}
-  Write-Output ($props -join "`n")
-}} catch {{ Write-Error $_.Exception.Message }}"#
-    );
-
-    let opts = PsOptions {
-        target: None,
-        timeout_secs: Some(15),
-     require_allowlist: false};
-    let result = ps::run_ps(&cmd, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!(
-            "Failed to get properties for AD user '{}': {}",
-            sam_account, result.stderr
-        ));
+    // Native: dsquery * -filter "samAccountName=..." -attr * 
+    let output = std::process::Command::new("cmd")
+        .args(["/c", &format!(r#"dsquery * -filter "samAccountName={}" -attr *"#, sam_account)])
+        .output()
+        .map_err(|e| format!("Failed to execute dsquery: {e}"))?;
+    if output.status.success() {
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if stdout.is_empty() {
+            return Err(format!("No AD user found for '{}'", sam_account));
+        }
+        Ok(stdout)
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        // Fallback: try net user /domain
+        let output2 = std::process::Command::new("cmd")
+            .args(["/c", &format!(r#"net user {} /domain"#, sam_account)])
+            .output()
+            .map_err(|e| format!("Failed to execute net user: {e}"))?;
+        if output2.status.success() {
+            let stdout2 = String::from_utf8_lossy(&output2.stdout).trim().to_string();
+            Ok(stdout2)
+        } else {
+            let stderr2 = String::from_utf8_lossy(&output2.stderr).trim().to_string();
+            Err(format!(
+                "Failed to get properties for AD user '{}': dsquery: {}; net user: {}",
+                sam_account, stderr, stderr2
+            ))
+        }
     }
-    Ok(result.stdout.trim().to_string())
 }

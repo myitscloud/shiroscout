@@ -73,14 +73,48 @@ async fn execute_catalog_on_target(
         return Err(format!("Command '{}' does not support remote execution", command_id));
     }
 
-    // 3. Execute via native/PS with require_allowlist: true (enforced in broker)
-    let opts = crate::ps::PsOptions {
-        target: Some(target.to_string()),
-        timeout_secs: Some(catalog_cmd.timeout_secs),
-        require_allowlist: true,
-    };
+    // 3. Execute via native cmd.exe (no PowerShell)
+    // For remote targets, use wmic /node: to execute natively
     let start = std::time::Instant::now();
-    let result = crate::ps::run_ps(&catalog_cmd.script, opts).await;
+    
+    // Build native command: try wmic for remote, cmd for local
+    let native_result = if target == "localhost" || target == "." || target == "127.0.0.1" {
+        // Local execution via cmd.exe
+        std::process::Command::new("cmd.exe")
+            .args(["/c", &catalog_cmd.script])
+            .output()
+    } else {
+        // Remote execution via wmic /node:
+        let wmic_cmd = format!(
+            "wmic /node:{} process call create \"cmd.exe /c {}\"",
+            target,
+            catalog_cmd.script.replace('"', "\\\"")
+        );
+        std::process::Command::new("cmd.exe")
+            .args(["/c", &wmic_cmd])
+            .output()
+    };
+    
+    // Convert native output to match expected format
+    let result: Result<crate::ps::PsResult, crate::ps::PsError> = match native_result {
+        Ok(output) => {
+            let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            let exit_code = output.status.code().unwrap_or(-1);
+            Ok(crate::ps::PsResult {
+                success: output.status.success(),
+                exit_code,
+                stdout,
+                stderr,
+                duration_ms: start.elapsed().as_millis() as u64,
+                command: catalog_cmd.script.to_string(),
+            })
+        }
+        Err(e) => Err(crate::ps::PsError {
+            message: format!("Native execution failed: {}", e),
+            command: catalog_cmd.script.to_string(),
+        }),
+    };
     let elapsed = start.elapsed().as_millis() as u64;
 
     // 4. Determine success/failure

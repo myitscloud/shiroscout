@@ -151,144 +151,85 @@ async fn execute_step(
     app_handle: &tauri::AppHandle,
 ) -> StepResult {
     let start = Instant::now();
-    let effective_timeout = step.timeout_secs.unwrap_or(timeout_secs);
     let step_id = step.id.clone();
     let step_name = step.name.clone();
 
     match step.step_type.as_str() {
-        "ps" => {
-            let opts = crate::ps::PsOptions {
-                target: None,
-                timeout_secs: Some(effective_timeout),
-             require_allowlist: false};
-
-            let script = if step.inline {
+        "ps" | "catalog" => {
+            // Get the script to execute: for "ps" inline or catalog
+            let script = if step.step_type == "ps" && step.inline {
                 step.command.clone()
             } else {
-                let catalog_cmd = crate::cmd_catalog::find_command(&step.command)
-                    .map(|c| c.script.to_string());
-                match catalog_cmd {
-                    Some(s) => s,
-                    None => {
-                        let duration_ms = start.elapsed().as_millis() as u64;
-                        return StepResult {
-                            step_id,
-                            name: step_name,
-                            success: false,
-                            duration_ms,
-                            output: None,
-                            raw_output: None,
-                            error: Some(format!(
-                                "Catalog command '{}' not found for PS fallback",
-                                step.command
-                            )),
-                            warnings: None,
-                        };
-                    }
-                }
+                crate::cmd_catalog::find_command(&step.command)
+                    .map(|c| c.script.to_string())
+                    .unwrap_or_default()
             };
 
-            let result = crate::ps::run_ps(&script, opts).await;
-            let duration_ms = start.elapsed().as_millis() as u64;
-
-            match result {
-                Ok(ps_result) => {
-                    let output: Option<serde_json::Value> =
-                        if ps_result.stdout.trim().is_empty() {
-                            None
-                        } else {
-                            serde_json::from_str(ps_result.stdout.trim()).ok()
-                        };
-
-                    let stderr = ps_result.stderr.clone();
-                    let mut warnings: Option<Vec<String>> = None;
-                    if !stderr.is_empty() {
-                        warnings = Some(vec![stderr.clone()]);
-                    }
-
-                    StepResult {
-                        step_id,
-                        name: step_name,
-                        success: ps_result.success,
-                        duration_ms,
-                        output,
-                        raw_output: Some(ps_result.stdout),
-                        error: if ps_result.success { None } else { Some(stderr) },
-                        warnings,
-                    }
-                }
-                Err(e) => StepResult {
+            if script.is_empty() {
+                let duration_ms = start.elapsed().as_millis() as u64;
+                return StepResult {
                     step_id,
                     name: step_name,
                     success: false,
                     duration_ms,
                     output: None,
                     raw_output: None,
-                    error: Some(e.message),
+                    error: Some(format!(
+                        "No script found for step type '{}', command '{}'",
+                        step.step_type, step.command
+                    )),
                     warnings: None,
-                },
+                };
             }
-        }
-        "catalog" => {
-            let catalog_cmd = crate::cmd_catalog::find_command(&step.command);
-            match catalog_cmd {
-                Some(_cmd) => {
-                    let opts = crate::ps::PsOptions {
-                        target: None,
-                        timeout_secs: Some(effective_timeout),
-                     require_allowlist: false};
 
-                    let script = crate::cmd_catalog::find_command(&step.command)
-                        .map(|c| c.script.to_string())
-                        .unwrap_or_default();
+            // Native execution via cmd.exe /c
+            let result = tokio::task::spawn_blocking(move || {
+                std::process::Command::new("cmd")
+                    .args(["/c", &script])
+                    .output()
+            }).await.unwrap_or_else(|_| {
+                // Run a fake failing command to get a valid ExitStatus
+                let fake = std::process::Command::new("cmd")
+                    .args(["/c", "exit 1"])
+                    .output()
+                    .unwrap_or_else(|_| std::process::Output {
+                        status: std::process::ExitStatus::default(),
+                        stdout: Vec::new(),
+                        stderr: Vec::new(),
+                    });
+                Ok(std::process::Output {
+                    status: fake.status,
+                    stdout: Vec::new(),
+                    stderr: b"Task panicked during execution".to_vec(),
+                })
+            });
 
-                    let result = crate::ps::run_ps(&script, opts).await;
-                    let elapsed_ms = start.elapsed().as_millis() as u64;
+            let duration_ms = start.elapsed().as_millis() as u64;
+            let success = result.as_ref().map(|r| r.status.success()).unwrap_or(false);
+            let stdout = result.as_ref().map(|r| String::from_utf8_lossy(&r.stdout).to_string()).unwrap_or_default();
+            let stderr = result.as_ref().map(|r| String::from_utf8_lossy(&r.stderr).to_string()).unwrap_or_default();
 
-                    match result {
-                        Ok(ps_result) => {
-                            let output: Option<serde_json::Value> =
-                                serde_json::from_str(ps_result.stdout.trim()).ok();
+            let output: Option<serde_json::Value> =
+                if stdout.trim().is_empty() {
+                    None
+                } else {
+                    serde_json::from_str(stdout.trim()).ok()
+                };
 
-                            StepResult {
-                                step_id,
-                                name: step_name,
-                                success: ps_result.success,
-                                duration_ms: elapsed_ms,
-                                output,
-                                raw_output: Some(ps_result.stdout),
-                                error: if ps_result.success { None } else { Some(ps_result.stderr) },
-                                warnings: None,
-                            }
-                        }
-                        Err(e) => StepResult {
-                            step_id,
-                            name: step_name,
-                            success: false,
-                            duration_ms: elapsed_ms,
-                            output: None,
-                            raw_output: None,
-                            error: Some(e.message),
-                            warnings: None,
-                        },
-                    }
-                }
-                None => {
-                    let elapsed_ms = start.elapsed().as_millis() as u64;
-                    StepResult {
-                        step_id,
-                        name: step_name,
-                        success: false,
-                        duration_ms: elapsed_ms,
-                        output: None,
-                        raw_output: None,
-                        error: Some(format!(
-                            "Unknown catalog command: '{}'. Use list_catalog_commands to see available commands.",
-                            step.command
-                        )),
-                        warnings: None,
-                    }
-                },
+            let mut warnings: Option<Vec<String>> = None;
+            if !stderr.is_empty() {
+                warnings = Some(vec![stderr.clone()]);
+            }
+
+            StepResult {
+                step_id,
+                name: step_name,
+                success,
+                duration_ms,
+                output,
+                raw_output: Some(stdout),
+                error: if success { None } else { Some(stderr) },
+                warnings,
             }
         }
         "native" => {

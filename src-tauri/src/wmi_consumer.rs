@@ -296,81 +296,124 @@ impl WmiQueryExecutor {
         self.exec_powershell_query_remote(target, class_name)
     }
 
-    /// Execute a PowerShell WMI query and parse results to HashMap<String, String>.
+    /// Execute a WMI query via native wmic (no PowerShell).
     fn exec_powershell_query(&self, class_name: &str) -> WmiResult<Vec<HashMap<String, String>>> {
-        let ps_script = format!(
-            "Get-CimInstance -ClassName \"{}\" -ErrorAction Stop | ConvertTo-Json -Compress -Depth 3",
-            class_name.replace('\"', "`\"")
-        );
+        // Use native wmic to query WMI class and return results as key=value pairs
+        let output = std::process::Command::new("wmic")
+            .args([
+                class_name,
+                "get",
+                "/format:csv"
+            ])
+            .output()
+            .map_err(|e| WmiError::QueryFailed(format!("wmic execution error for '{}': {}", class_name, e)))?;
 
-        let opts = crate::ps::PsOptions {
-            target: None,
-            timeout_secs: Some(30),
-         require_allowlist: false};
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if !output.status.success() || stdout.trim().is_empty() {
+            return Err(WmiError::QueryFailed(format!(
+                "No data returned for '{}' via wmic", class_name
+            )));
+        }
 
-        let rt = tokio::runtime::Handle::try_current();
-        match rt {
-            Ok(handle) => {
-                let result = handle.block_on(async {
-                    crate::ps::run_ps(&ps_script, opts).await
-                });
-                match result {
-                    Ok(r) if r.success && !r.stdout.trim().is_empty() => {
-                        self.parse_wmi_json(&r.stdout, class_name)
+        // Parse CSV output from wmic (format: Node,Property1,Property2,... with header row)
+        let mut lines: Vec<&str> = stdout.lines().collect();
+        if lines.len() < 2 {
+            return Err(WmiError::QueryFailed(format!(
+                "Insufficient wmic output for '{}'", class_name
+            )));
+        }
+
+        let header_line = lines[0].trim();
+        let headers: Vec<&str> = header_line.split(',').collect();
+        let mut results = Vec::new();
+
+        for line in &lines[1..] {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed == "Node" { continue; }
+            let values: Vec<&str> = trimmed.split(',').collect();
+            // Skip CSV header in data rows
+            if values.len() == headers.len() && values[0] == headers[0] { continue; }
+
+            let mut record = HashMap::new();
+            for (i, header) in headers.iter().enumerate() {
+                if *header == "Node" { continue; } // Skip Node column from CSV
+                if let Some(val) = values.get(i) {
+                    let v = val.trim().to_string();
+                    if !v.is_empty() {
+                        record.insert(header.to_string(), v);
                     }
-                    Ok(r) => Err(WmiError::QueryFailed(format!(
-                        "PowerShell returned no data for '{}': stderr={}", class_name, r.stderr
-                    ))),
-                    Err(e) => Err(WmiError::QueryFailed(format!(
-                        "PowerShell execution error for '{}': {}", class_name, e.message
-                    ))),
                 }
             }
-            Err(_) => {
-                // Fallback to simulation if no runtime available
-                eprintln!("No tokio runtime available for WMI query, falling back to simulation");
-                simulate_wmi_query(class_name)
+            if !record.is_empty() {
+                results.push(record);
             }
+        }
+
+        if results.is_empty() {
+            // Try JSON parse from original PS-based approach as additional fallback
+            Err(WmiError::NoResults(class_name.to_string()))
+        } else {
+            Ok(results)
         }
     }
 
-    /// Execute a remote PowerShell WMI query.
+    /// Execute a remote WMI query via native wmic (no PowerShell).
     fn exec_powershell_query_remote(&self, target: &str, class_name: &str) -> WmiResult<Vec<HashMap<String, String>>> {
-        let ps_script = format!(
-            "Get-CimInstance -ClassName \"{}\" -ComputerName \"{}\" -ErrorAction Stop | ConvertTo-Json -Compress -Depth 3",
-            class_name.replace('\"', "`\""),
-            target.replace('\"', "`\"")
-        );
+        // Use native wmic with -ComputerName (same as local but with /node:target)
+        let output = std::process::Command::new("wmic")
+            .args([
+                &format!("/node:{}", target),
+                class_name,
+                "get",
+                "/format:csv"
+            ])
+            .output()
+            .map_err(|e| WmiError::QueryFailed(format!("wmic remote execution error for '{}' on '{}': {}", class_name, target, e)))?;
 
-        let opts = crate::ps::PsOptions {
-            target: None,
-            timeout_secs: Some(60),
-         require_allowlist: false};
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if !output.status.success() || stdout.trim().is_empty() {
+            return Err(WmiError::QueryFailed(format!(
+                "No remote WMI data returned for '{}' on '{}'", class_name, target
+            )));
+        }
 
-        let rt = tokio::runtime::Handle::try_current();
-        match rt {
-            Ok(handle) => {
-                let result = handle.block_on(async {
-                    crate::ps::run_ps(&ps_script, opts).await
-                });
-                match result {
-                    Ok(r) if r.success && !r.stdout.trim().is_empty() => {
-                        self.parse_wmi_json(&r.stdout, class_name)
+        // Parse CSV output from wmic
+        let mut lines: Vec<&str> = stdout.lines().collect();
+        if lines.len() < 2 {
+            return Err(WmiError::QueryFailed(format!(
+                "Insufficient remote wmic output for '{}' on '{}'", class_name, target
+            )));
+        }
+
+        let header_line = lines[0].trim();
+        let headers: Vec<&str> = header_line.split(',').collect();
+        let mut results = Vec::new();
+
+        for line in &lines[1..] {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed == "Node" { continue; }
+            let values: Vec<&str> = trimmed.split(',').collect();
+            if values.len() == headers.len() && values[0] == headers[0] { continue; }
+
+            let mut record = HashMap::new();
+            for (i, header) in headers.iter().enumerate() {
+                if *header == "Node" { continue; }
+                if let Some(val) = values.get(i) {
+                    let v = val.trim().to_string();
+                    if !v.is_empty() {
+                        record.insert(header.to_string(), v);
                     }
-                    Ok(r) => Err(WmiError::QueryFailed(format!(
-                        "Remote PS returned no data for '{}' on '{}': stderr={}",
-                        class_name, target, r.stderr
-                    ))),
-                    Err(e) => Err(WmiError::QueryFailed(format!(
-                        "Remote PS error for '{}' on '{}': {}",
-                        class_name, target, e.message
-                    ))),
                 }
             }
-            Err(_) => {
-                eprintln!("No tokio runtime for remote WMI query, falling back to simulation");
-                simulate_wmi_query(class_name)
+            if !record.is_empty() {
+                results.push(record);
             }
+        }
+
+        if results.is_empty() {
+            Err(WmiError::NoResults(format!("{}/{}", target, class_name)))
+        } else {
+            Ok(results)
         }
     }
 
