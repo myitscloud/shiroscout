@@ -85,7 +85,7 @@ export function TargetBar() {
         // Also run full readiness check
         try {
           const readinessResult = await checkReadiness(host);
-          setReadiness(readinessResult as unknown as ReadinessResult);
+          setReadiness(readinessResult);
         } catch {
           // readiness is non-fatal; discovery result is the primary outcome
         }
@@ -223,7 +223,7 @@ export function TargetBar() {
     setReadinessLoading(true);
     try {
       const result = await checkReadiness(target.hostname);
-      setReadiness(result as unknown as ReadinessResult);
+      setReadiness(result);
     } catch {
       // keep current
     } finally {

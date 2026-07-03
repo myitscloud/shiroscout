@@ -5,10 +5,40 @@
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::State;
-use std::net::TcpStream;
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 // ── Data Structures ────────────────────────────────────────────
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ReadinessCheck {
+    #[serde(rename = "Name")]
+    pub name: String,
+    #[serde(rename = "Status")]
+    pub status: String,      // "pass" | "warn" | "fail"
+    #[serde(rename = "Detail")]
+    pub detail: String,
+    #[serde(rename = "Fix")]
+    pub fix: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ReadinessResult {
+    #[serde(rename = "AllPassed")]
+    pub all_passed: bool,
+    #[serde(rename = "Checks")]
+    pub checks: Vec<ReadinessCheck>,
+    #[serde(rename = "Failed")]
+    pub failed: usize,
+    #[serde(rename = "Hostname")]
+    pub hostname: String,
+    #[serde(rename = "Passed")]
+    pub passed: usize,
+    #[serde(rename = "Total")]
+    pub total: usize,
+    #[serde(rename = "Warnings")]
+    pub warnings: usize,
+}
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct DiscoveryResult {
@@ -65,11 +95,25 @@ pub fn clear_host_history(state: State<'_, HostHistory>) {
 // ── Native Port Check ──────────────────────────────────────────
 
 /// Check if a TCP port is open on a target host.
+/// Resolves hostnames to IP addresses using DNS (ToSocketAddrs)
+/// before connecting with a timeout.
 fn check_port(host: &str, port: u16, timeout: Duration) -> bool {
-    TcpStream::connect_timeout(
-        &format!("{}:{}", host, port).parse().unwrap(),
-        timeout,
-    ).is_ok()
+    // Resolve hostname to IP addresses via DNS
+    let addr_str = format!("{}:{}", host, port);
+    let addrs: Vec<SocketAddr> = match addr_str.to_socket_addrs() {
+        Ok(addrs) => addrs.collect(),
+        Err(_) => return false, // DNS resolution failed
+    };
+    if addrs.is_empty() {
+        return false; // No addresses resolved
+    }
+    // Try each resolved address until one succeeds
+    for addr in &addrs {
+        if TcpStream::connect_timeout(addr, timeout).is_ok() {
+            return true;
+        }
+    }
+    false
 }
 
 /// Check which of the standard remote-management ports are open.
@@ -83,45 +127,147 @@ fn check_open_ports(host: &str) -> Vec<u16> {
         .collect()
 }
 
+// ── Readiness Check (Structured) ───────────────────────────────
+
+/// Run a single protocol check against the target host.
+fn check_protocol(host: &str, port: u16, timeout: Duration) -> bool {
+    check_port(host, port, timeout)
+}
+
+/// Build the full readiness check set for a target host.
+fn run_readiness_checks(host: &str) -> Vec<ReadinessCheck> {
+    let timeout = Duration::from_secs(3);
+    let host_lower = host.to_lowercase();
+    let is_local = host_lower == "." || host_lower == "localhost" || host_lower == "127.0.0.1";
+    let host_for_check = if is_local { "127.0.0.1" } else { host };
+
+    let mut checks = Vec::new();
+
+    // ICMP / basic reachability (ping via port echo or just port scan presence)
+    let icmp_ok = check_open_ports(host_for_check);
+    checks.push(ReadinessCheck {
+        name: "ICMP".into(),
+        status: if !icmp_ok.is_empty() { "pass".into() } else { "fail".into() },
+        detail: if !icmp_ok.is_empty() {
+            format!("Host reachable — {} port(s) open", icmp_ok.len())
+        } else {
+            "Host is not reachable on any standard management port".into()
+        },
+        fix: if icmp_ok.is_empty() {
+            "Check firewall rules, network connectivity, and that the host is powered on.".into()
+        } else {
+            String::new()
+        },
+    });
+
+    // DCOM (DCE/RPC) — port 135
+    let dcom_ok = check_protocol(host_for_check, 135, timeout);
+    checks.push(ReadinessCheck {
+        name: "DCOM".into(),
+        status: if dcom_ok { "pass".into() } else { "fail".into() },
+        detail: if dcom_ok {
+            "DCE/RPC endpoint mapper is reachable (port 135)".into()
+        } else {
+            "DCE/RPC endpoint mapper is not reachable".into()
+        },
+        fix: if dcom_ok { String::new() } else {
+            "Ensure 'Remote Procedure Call (RPC)' service is running and port 135 is allowed through Windows Firewall.".into()
+        },
+    });
+
+    // SMB — port 445
+    let smb_ok = check_protocol(host_for_check, 445, timeout);
+    checks.push(ReadinessCheck {
+        name: "SMB".into(),
+        status: if smb_ok { "pass".into() } else { "fail".into() },
+        detail: if smb_ok {
+            "SMB service is reachable (port 445)".into()
+        } else {
+            "SMB service is not reachable".into()
+        },
+        fix: if smb_ok { String::new() } else {
+            "Enable 'File and Printer Sharing' in Windows Firewall, or ensure the Server service (lanmanserver) is running.".into()
+        },
+    });
+
+    // RDP — port 3389
+    let rdp_ok = check_protocol(host_for_check, 3389, timeout);
+    checks.push(ReadinessCheck {
+        name: "RDP".into(),
+        status: if rdp_ok { "pass".into() } else { "fail".into() },
+        detail: if rdp_ok {
+            "Remote Desktop service is reachable (port 3389)".into()
+        } else {
+            "Remote Desktop service is not reachable".into()
+        },
+        fix: if rdp_ok { String::new() } else {
+            "Enable Remote Desktop in System Settings or run: 'reg add \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\" /v fDenyTSConnections /t REG_DWORD /d 0 /f'".into()
+        },
+    });
+
+    // WSMan/WinRM — port 5985 (HTTP)
+    let wsman_ok = check_protocol(host_for_check, 5985, timeout);
+    checks.push(ReadinessCheck {
+        name: "WSMan".into(),
+        status: if wsman_ok { "pass".into() } else { "warn".into() },
+        detail: if wsman_ok {
+            "Windows Remote Management (WinRM) is reachable on port 5985".into()
+        } else {
+            "Windows Remote Management (WinRM) is not reachable on port 5985".into()
+        },
+        fix: if wsman_ok { String::new() } else {
+            "Run: 'Enable-PSRemoting -Force' on the target host. Ensure WinRM service is running and firewall rule 'Windows Remote Management (HTTP-In)' is enabled.".into()
+        },
+    });
+
+    // WinRM HTTPS — port 5986
+    let wsman_ssl_ok = check_protocol(host_for_check, 5986, timeout);
+    checks.push(ReadinessCheck {
+        name: "WinRM-SSL".into(),
+        status: if wsman_ssl_ok { "pass".into() } else { "warn".into() },
+        detail: if wsman_ssl_ok {
+            "Windows Remote Management (HTTPS) is reachable on port 5986".into()
+        } else {
+            "Windows Remote Management (HTTPS) is not reachable on port 5986".into()
+        },
+        fix: if wsman_ssl_ok { String::new() } else {
+            "Configure WinRM with HTTPS binding using: 'winrm create winrm/config/Listener?Address=*+Transport=HTTPS'".into()
+        },
+    });
+
+    checks
+}
+
 // ── Discovery Command (Native) ─────────────────────────────────
 
 #[tauri::command]
-pub async fn check_readiness(target: String) -> Result<serde_json::Value, String> {
+pub async fn check_readiness(target: String) -> ReadinessResult {
     let target = target.trim().to_string();
-    if target.is_empty() || target == "." {
-        // Local machine — always ready
-        return Ok(serde_json::json!({
-            "Status": "Ready",
-            "TargetType": "Local",
-            "Message": "Local machine is ready",
-            "OpenPorts": [],
-            "DomainName": null
-        }));
-    }
-
-    // Check if host is reachable via DNS
-    let host_str = target.clone();
-    let reachable = tokio::task::spawn_blocking(move || {
-        let open_ports = check_open_ports(&host_str);
-        !open_ports.is_empty()
-    }).await.map_err(|e| format!("Readiness check error: {}", e))?;
-
-    if reachable {
-        Ok(serde_json::json!({
-            "Status": "Ready",
-            "TargetType": "Remote",
-            "Message": format!("Host '{}' is reachable", target),
-            "OpenPorts": [],
-            "DomainName": null
-        }))
+    let hostname = if target.is_empty() || target == "." {
+        "localhost".to_string()
     } else {
-        Ok(serde_json::json!({
-            "Status": "Offline",
-            "TargetType": "Unknown",
-            "Message": format!("Host '{}' is not reachable", target),
-            "OpenPorts": [],
-            "DomainName": null
-        }))
+        target.clone()
+    };
+
+    let host_for_checks = hostname.clone();
+    let checks = tokio::task::spawn_blocking(move || {
+        run_readiness_checks(&host_for_checks)
+    }).await.unwrap_or_else(|_| vec![]);
+
+    let total = checks.len();
+    let passed = checks.iter().filter(|c| c.status == "pass").count();
+    let warnings = checks.iter().filter(|c| c.status == "warn").count();
+    let failed = checks.iter().filter(|c| c.status == "fail").count();
+    let all_passed = failed == 0 && warnings == 0;
+
+    ReadinessResult {
+        all_passed,
+        checks,
+        failed,
+        hostname,
+        passed,
+        total,
+        warnings,
     }
 }
 
@@ -389,5 +535,146 @@ mod tests {
         // Non-routable IP should return empty
         let ports = check_open_ports("10.255.255.1");
         assert!(ports.is_empty());
+    }
+
+    // ── Readiness Results tests ────────────────────────────────
+
+    #[test]
+    fn test_readiness_check_serialization() {
+        let check = ReadinessCheck {
+            name: "SMB".into(),
+            status: "pass".into(),
+            detail: "SMB is reachable".into(),
+            fix: String::new(),
+        };
+        let json = serde_json::to_value(&check).unwrap();
+        assert_eq!(json["Name"], "SMB");
+        assert_eq!(json["Status"], "pass");
+        assert_eq!(json["Detail"], "SMB is reachable");
+        assert_eq!(json["Fix"], "");
+    }
+
+    #[test]
+    fn test_readiness_result_serialization() {
+        let result = ReadinessResult {
+            all_passed: true,
+            checks: vec![
+                ReadinessCheck {
+                    name: "ICMP".into(),
+                    status: "pass".into(),
+                    detail: "Reachable".into(),
+                    fix: String::new(),
+                },
+                ReadinessCheck {
+                    name: "SMB".into(),
+                    status: "pass".into(),
+                    detail: "Port 445 open".into(),
+                    fix: String::new(),
+                },
+            ],
+            failed: 0,
+            hostname: "pc-01".into(),
+            passed: 2,
+            total: 2,
+            warnings: 0,
+        };
+        let json = serde_json::to_value(&result).unwrap();
+        assert_eq!(json["AllPassed"], true);
+        assert_eq!(json["Failed"], 0);
+        assert_eq!(json["Passed"], 2);
+        assert_eq!(json["Total"], 2);
+        assert_eq!(json["Warnings"], 0);
+        assert_eq!(json["Hostname"], "pc-01");
+        assert_eq!(json["Checks"].as_array().unwrap().len(), 2);
+        assert_eq!(json["Checks"][0]["Name"], "ICMP");
+        assert_eq!(json["Checks"][1]["Name"], "SMB");
+    }
+
+    #[test]
+    fn test_readiness_result_deserialization() {
+        let json = r#"{
+            "AllPassed": false,
+            "Checks": [
+                {"Name":"ICMP","Status":"fail","Detail":"Unreachable","Fix":"Check power/network"},
+                {"Name":"RDP","Status":"pass","Detail":"Port 3389 open","Fix":""}
+            ],
+            "Failed": 1,
+            "Hostname": "remote-pc",
+            "Passed": 1,
+            "Total": 2,
+            "Warnings": 0
+        }"#;
+        let result: ReadinessResult = serde_json::from_str(json).unwrap();
+        assert!(!result.all_passed);
+        assert_eq!(result.failed, 1);
+        assert_eq!(result.passed, 1);
+        assert_eq!(result.total, 2);
+        assert_eq!(result.hostname, "remote-pc");
+        assert_eq!(result.checks[0].name, "ICMP");
+        assert_eq!(result.checks[0].status, "fail");
+        assert_eq!(result.checks[1].name, "RDP");
+        assert_eq!(result.checks[1].status, "pass");
+    }
+
+    #[test]
+    fn test_run_readiness_checks_offline_host() {
+        // A non-routable host should produce failure checks with actionable fixes
+        let checks = run_readiness_checks("10.255.255.1");
+        assert!(!checks.is_empty(), "Should always return checks");
+        // ICMP should fail
+        let icmp = checks.iter().find(|c| c.name == "ICMP").unwrap();
+        assert_eq!(icmp.status, "fail");
+        assert!(!icmp.fix.is_empty(), "Should have a fix suggestion");
+    }
+
+    #[test]
+    fn test_run_readiness_checks_localhost_defaults() {
+        // Localhost should typically have some ports open (RPC, etc.)
+        let checks = run_readiness_checks("127.0.0.1");
+        assert!(!checks.is_empty(), "Should always return checks");
+        // Verify all expected check names are present
+        let names: Vec<&str> = checks.iter().map(|c| c.name.as_str()).collect();
+        assert!(names.contains(&"ICMP"));
+        assert!(names.contains(&"DCOM"));
+        assert!(names.contains(&"SMB"));
+        assert!(names.contains(&"RDP"));
+        assert!(names.contains(&"WSMan"));
+        assert!(names.contains(&"WinRM-SSL"));
+        assert_eq!(checks.len(), 6);
+    }
+
+    #[test]
+    fn test_readiness_check_passed_warn_fail_counts() {
+        let result = ReadinessResult {
+            all_passed: false,
+            checks: vec![
+                ReadinessCheck {
+                    name: "A".into(), status: "pass".into(),
+                    detail: "".into(), fix: "".into(),
+                },
+                ReadinessCheck {
+                    name: "B".into(), status: "warn".into(),
+                    detail: "".into(), fix: "".into(),
+                },
+                ReadinessCheck {
+                    name: "C".into(), status: "fail".into(),
+                    detail: "".into(), fix: "".into(),
+                },
+                ReadinessCheck {
+                    name: "D".into(), status: "pass".into(),
+                    detail: "".into(), fix: "".into(),
+                },
+            ],
+            failed: 1,
+            hostname: "test".into(),
+            passed: 2,
+            total: 4,
+            warnings: 1,
+        };
+        assert!(!result.all_passed);
+        assert_eq!(result.failed, 1);
+        assert_eq!(result.warnings, 1);
+        assert_eq!(result.passed, 2);
+        assert_eq!(result.total, 4);
     }
 }

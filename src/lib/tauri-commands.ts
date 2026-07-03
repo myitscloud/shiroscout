@@ -1714,8 +1714,16 @@ export async function discoverTarget(target: string): Promise<DiscoveryResult> {
 /** Run comprehensive remote readiness checks (DNS, ICMP, ports, WSMan, CIM, DCOM). */
 export async function checkReadiness(
   target: string
-): Promise<Record<string, unknown>> {
-  return safeInvoke<Record<string, unknown>>("check_readiness", { target }, { maxRetries: 2 });
+): Promise<import("../features/host-management/types").ReadinessResult> {
+  return safeInvoke<import("../features/host-management/types").ReadinessResult>("check_readiness", { target }, { maxRetries: 2 });
+}
+
+/** Fetch dashboard data from a remote target using Get-CimInstance.
+ *  Returns the same DashboardData struct so the frontend renders identically. */
+export async function fetchRemoteDashboard(
+  target: string
+): Promise<DashboardData> {
+  return safeInvoke<DashboardData>("fetch_remote_dashboard", { target }, { maxRetries: 1 });
 }
 
 /** Get hostname search history. */
@@ -2614,4 +2622,69 @@ export async function ktmAtomicRegistryOp(
   valueData: string | null,
 ): Promise<string> {
   return safeInvoke<string>("ktm_atomic_registry_op", { description, registryKey, operation, valueName, valueData });
+}
+
+// ════════════════════════════════════════════════════════════
+// Target Host Resolution (Phase 17 — Unified Connection Layer)
+// ════════════════════════════════════════════════════════════
+
+/** Structured resolution returned by resolve_input Tauri command.
+ * Matches Rust target_host::TargetResolution enum.
+ */
+export type TargetResolution =
+  | { case: "local"; hostname: string }
+  | { case: "needsWorkgroupCreds"; host: string; displayName: string }
+  | { case: "needsDomainCreds"; host: string; domain: string; displayName: string }
+  | { case: "unresolvable"; input: string; reason: string };
+
+/** Resolve a single text input into a TargetResolution.
+ * This is the primary entry point for the unified hostname field.
+ * The frontend calls this on Enter, then renders the appropriate credential modal
+ * if needs_auth is true, or proceeds directly for local targets.
+ */
+export async function resolveTargetInput(input: string): Promise<TargetResolution> {
+  return safeInvoke<TargetResolution>("resolve_input", { input });
+}
+
+/** Execute a remote session against the resolved target.
+ * Takes the resolution JSON and optional credentials from the frontend.
+ * Returns session metadata JSON.
+ */
+export async function executeRemoteTarget(
+  resolutionJson: string,
+  username?: string,
+  password?: string,
+  domain?: string,
+): Promise<Record<string, unknown>> {
+  return safeInvoke<Record<string, unknown>>("execute_remote", {
+    resolutionJson,
+    username: username ?? null,
+    password: password ?? null,
+    domain: domain ?? null,
+  });
+}
+
+/** Store resolved target credentials in the session for later use. */
+export async function storeTargetCreds(
+  resolutionJson: string,
+  username?: string,
+  password?: string,
+  domain?: string,
+): Promise<void> {
+  return safeInvoke<void>("store_target_creds", {
+    resolutionJson,
+    username: username ?? null,
+    password: password ?? null,
+    domain: domain ?? null,
+  });
+}
+
+/** Clear the current target session (logout / disconnect). */
+export async function clearTargetCreds(): Promise<void> {
+  return safeInvoke<void>("clear_target_creds");
+}
+
+/** Get the current target session status. */
+export async function getTargetStatus(): Promise<Record<string, unknown>> {
+  return safeInvoke<Record<string, unknown>>("get_target_status");
 }

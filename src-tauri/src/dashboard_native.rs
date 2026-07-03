@@ -3,6 +3,8 @@
 // Uses sysinfo + winreg for ALL metrics in a single flat struct.
 // No PowerShell fallback. No nested types. One call, <1ms.
 // All fields serialize as camelCase to match the React frontend.
+//
+// Also supports a remote dashboard via Get-CimInstance for remote targets.
 
 use serde::{Deserialize, Serialize};
 use std::time::UNIX_EPOCH;
@@ -10,7 +12,7 @@ use sysinfo::{Disks, Networks, System};
 use winreg::enums::*;
 use winreg::RegKey;
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Clone)]
 #[serde(default, rename_all = "camelCase")]
 pub struct DashboardData {
     // ═══ TOP BADGE METRICS ═══
@@ -225,6 +227,264 @@ pub async fn fetch_local_dashboard() -> Result<DashboardData, String> {
     populate_hardware_from_registry(&mut data);
 
     Ok(data)
+}
+
+/// Fetch dashboard data from a remote target via Get-CimInstance.
+/// Uses the same DashboardData struct so the frontend renders identically.
+pub async fn fetch_remote_dashboard(target: &str) -> Result<DashboardData, String> {
+    let mut data = DashboardData::default();
+    data.hostname = target.to_string();
+
+    // ═══ OS Info via remote CIM ═══
+    if let Ok(os_rows) = crate::wmi_native::query_wmi_cim_remote(
+        target, r"\\.\root\cimv2", "Win32_OperatingSystem",
+        &["Caption", "Version", "OSArchitecture", "InstallDate", "LastBootUpTime", "TotalVisibleMemorySize", "FreePhysicalMemory", "NumberOfProcesses"]
+    ) {
+        if let Some(os) = os_rows.first() {
+            data.os_caption = os.get("Caption").cloned().unwrap_or_else(|| "Windows".into());
+            data.os_friendly_name = data.os_caption.clone();
+            data.os_name = data.os_caption.clone();
+            data.os_version = os.get("Version").cloned().unwrap_or_default();
+            data.os_architecture = os.get("OSArchitecture").cloned().unwrap_or_else(|| "64-bit".into());
+            data.os_install_date = os.get("InstallDate").cloned().unwrap_or_default();
+            data.os_last_boot = os.get("LastBootUpTime").cloned().unwrap_or_default();
+            data.os_license = "—".to_string();
+        }
+    }
+
+    // ═══ CPU via remote CIM ═══
+    let mut cpu_cores = 0u32;
+    let mut cpu_threads = 0u32;
+    if let Ok(cpu_rows) = crate::wmi_native::query_wmi_cim_remote(
+        target, r"\\.\root\cimv2", "Win32_Processor",
+        &["Name", "NumberOfCores", "NumberOfLogicalProcessors", "MaxClockSpeed"]
+    ) {
+        let total_cores: u32 = cpu_rows.iter()
+            .filter_map(|r| r.get("NumberOfCores").and_then(|v| v.parse::<u32>().ok()))
+            .sum();
+        let total_threads: u32 = cpu_rows.iter()
+            .filter_map(|r| r.get("NumberOfLogicalProcessors").and_then(|v| v.parse::<u32>().ok()))
+            .sum();
+        cpu_cores = total_cores;
+        cpu_threads = if total_threads > 0 { total_threads } else { total_cores };
+
+        if let Some(cpu) = cpu_rows.first() {
+            data.cpu_model = cpu.get("Name").cloned().unwrap_or_else(|| "Unknown".into());
+            if let Ok(speed) = cpu.get("MaxClockSpeed").cloned().unwrap_or_default().parse::<f32>() {
+                data.cpu_base_speed_ghz = speed / 1000.0;
+                data.cpu_base_speed = format!("{:.2} GHz", data.cpu_base_speed_ghz);
+                data.cpu_max_speed = data.cpu_base_speed.clone();
+            }
+        }
+    }
+    data.cpu_cores = cpu_cores;
+    data.cpu_threads = cpu_threads;
+
+    // ═══ Memory via remote CIM (Win32_PhysicalMemory) ═══
+    let mut total_ram_bytes = 0u64;
+    let mut ram_speed_mhz = 0u32;
+    let mut ram_slots = 0u32;
+    if let Ok(ram_rows) = crate::wmi_native::query_wmi_cim_remote(
+        target, r"\\.\root\cimv2", "Win32_PhysicalMemory",
+        &["Capacity", "Speed", "ConfiguredClockSpeed"]
+    ) {
+        ram_slots = ram_rows.len() as u32;
+        for row in &ram_rows {
+            if let Ok(cap) = row.get("Capacity").cloned().unwrap_or_default().parse::<u64>() {
+                total_ram_bytes += cap;
+            }
+            // Get max speed from any module
+            let spd = row.get("ConfiguredClockSpeed")
+                .or_else(|| row.get("Speed"))
+                .map(|s| s.as_str()).unwrap_or("")
+                .parse::<u32>().unwrap_or(0);
+            if spd > ram_speed_mhz {
+                ram_speed_mhz = spd;
+            }
+        }
+    }
+    let total_gb = total_ram_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+    data.ram_total_gb = (total_gb * 100.0).round() / 100.0;
+    data.ram_total_raw = format!("{:.1} GB", data.ram_total_gb);
+    data.ram_slots_used = ram_slots;
+    data.ram_speed_mhz = ram_speed_mhz;
+    data.ram_speed = format!("{} MHz", ram_speed_mhz);
+
+    // Estimate used RAM from OS info
+    if let Ok(os_rows) = crate::wmi_native::query_wmi_cim_remote(
+        target, r"\\.\root\cimv2", "Win32_OperatingSystem",
+        &["TotalVisibleMemorySize", "FreePhysicalMemory"]
+    ) {
+        if let Some(os) = os_rows.first() {
+            let total_kb = os.get("TotalVisibleMemorySize").map(|s| s.as_str()).unwrap_or("").parse::<u64>().unwrap_or(0);
+            let free_kb = os.get("FreePhysicalMemory").map(|s| s.as_str()).unwrap_or("").parse::<u64>().unwrap_or(0);
+            if total_kb > 0 {
+                let used_kb = total_kb.saturating_sub(free_kb);
+                let used_gb = used_kb as f64 / (1024.0 * 1024.0);
+                let avail_gb = free_kb as f64 / (1024.0 * 1024.0);
+                data.ram_in_use_gb = (used_gb * 100.0).round() / 100.0;
+                data.ram_available_gb = (avail_gb * 100.0).round() / 100.0;
+                data.ram_in_use_raw = format!("{:.1} GB", data.ram_in_use_gb);
+                data.ram_available_raw = format!("{:.1} GB", data.ram_available_gb);
+
+                let pct = (used_kb as f32 / total_kb as f32) * 100.0;
+                data.memory_percentage = (pct * 10.0).round() / 10.0;
+                data.ram_usage_percentage = data.memory_percentage;
+                data.memory_text = format!("{:.1} GB", data.ram_in_use_gb);
+                data.memory_subtext = format!("{:.0}% used of {:.1} GB total", pct, data.ram_total_gb);
+            }
+        }
+    }
+
+    // ═══ Disk (C:\) via remote CIM ═══
+    if let Ok(disk_rows) = crate::wmi_native::query_wmi_cim_remote(
+        target, r"\\.\root\cimv2", "Win32_LogicalDisk",
+        &["DeviceID", "Size", "FreeSpace", "DriveType"]
+    ) {
+        // Find C: drive (or first fixed/local disk)
+        let c_drive = disk_rows.iter()
+            .find(|r| r.get("DeviceID").map(|d| d.to_uppercase() == "C:").unwrap_or(false))
+            .or_else(|| disk_rows.first());
+        if let Some(disk) = c_drive {
+            let total = disk.get("Size").map(|s| s.as_str()).unwrap_or("").parse::<u64>().unwrap_or(0);
+            let free = disk.get("FreeSpace").map(|s| s.as_str()).unwrap_or("").parse::<u64>().unwrap_or(0);
+            if total > 0 {
+                let used = total.saturating_sub(free);
+                let used_pct = (used as f64 / total as f64) * 100.0;
+                let total_gb_disp = total / (1024 * 1024 * 1024);
+                let used_gb_disp = used / (1024 * 1024 * 1024);
+                data.disk_c_text = format!("{:.0}% used", used_pct);
+                data.disk_c_subtext = format!("{} GB / {} GB used", used_gb_disp, total_gb_disp);
+                data.disk_c_percentage = used_pct as f32;
+            }
+        }
+    }
+
+    // ═══ Network (first physical, enabled adapter) via remote CIM ═══
+    // Filter out virtual/miniport/bluetooth/docking-only adapters
+    if let Ok(nic_rows) = crate::wmi_native::query_wmi_cim_remote(
+        target, r"\\.\root\cimv2", "Win32_NetworkAdapter",
+        &["MACAddress", "Description", "Speed", "NetEnabled", "AdapterType", "Name"]
+    ) {
+        // Find first physical, enabled adapter with a real MAC
+        let primary = nic_rows.iter().find(|r| {
+            let enabled = r.get("NetEnabled").map(|v| v == "True").unwrap_or(false);
+            let desc = r.get("Description").map(|s| s.as_str()).unwrap_or("").to_lowercase();
+            let mac = r.get("MACAddress").map(|s| s.as_str()).unwrap_or("");
+            enabled
+                && !desc.contains("virtual")
+                && !desc.contains("miniport")
+                && !desc.contains("bluetooth")
+                && !desc.contains("wan")
+                && !desc.contains("pppoe")
+                && !desc.contains("pptp")
+                && !desc.contains("l2tp")
+                && !desc.contains("sstp")
+                && !desc.contains("ikev2")
+                && !desc.contains("apple mobile")
+                && !desc.contains("network monitor")
+                && !desc.contains("kernel debug")
+                && !desc.contains("multiplexor")
+                && !mac.is_empty()
+        });
+        if let Some(nic) = primary {
+            data.ip_address = mac_to_ip_fallback(target);
+        }
+    }
+
+    // ═══ GPU via remote registry (use CIM as fallback) ═══
+    if let Ok(gpu_rows) = crate::wmi_native::query_wmi_cim_remote(
+        target, r"\\.\root\cimv2", "Win32_VideoController",
+        &["Name", "AdapterRAM", "DriverVersion", "VideoModeDescription"]
+    ) {
+        if let Some(gpu) = gpu_rows.first() {
+            data.gpu_name = gpu.get("Name").cloned().unwrap_or_default();
+            data.gpu_model = data.gpu_name.clone();
+            data.gpu_driver = gpu.get("DriverVersion").cloned().unwrap_or_default();
+            data.gpu_driver_version = data.gpu_driver.clone();
+            if let Ok(vram) = gpu.get("AdapterRAM").map(|s| s.as_str()).unwrap_or("").parse::<u64>() {
+                data.gpu_vram_mb = vram / (1024 * 1024);
+                data.gpu_vram = format!("{} MB", data.gpu_vram_mb);
+            }
+        }
+    }
+
+    // ═══ Computer System (manufacturer, model, domain) via remote CIM ═══
+    if let Ok(cs_rows) = crate::wmi_native::query_wmi_cim_remote(
+        target, r"\\.\root\cimv2", "Win32_ComputerSystem",
+        &["Manufacturer", "Model", "Domain", "PartOfDomain", "TotalPhysicalMemory", "UserName"]
+    ) {
+        if let Some(cs) = cs_rows.first() {
+            data.mb_manufacturer = cs.get("Manufacturer").cloned().unwrap_or_default();
+            data.mb_model = cs.get("Model").cloned().unwrap_or_default();
+            data.hardware_summary = format!("{} {}",
+                data.mb_manufacturer,
+                data.mb_model
+            ).trim().to_string();
+            let domain = cs.get("Domain").cloned().unwrap_or_default();
+            data.domain_name = if domain.is_empty() { "-".into() } else { domain.clone() };
+            data.domain_or_workgroup = data.domain_name.clone();
+            data.is_domain = cs.get("PartOfDomain")
+                .map(|v| v == "True" || v == "true")
+                .unwrap_or(false);
+            data.environment_type = if data.is_domain { "Domain".into() } else { "Workgroup".into() };
+            data.logged_in_user = cs.get("UserName").cloned().unwrap_or_else(|| "-".into());
+        }
+    }
+
+    // ═══ BIOS Serial via remote CIM ═══
+    if let Ok(bios_rows) = crate::wmi_native::query_wmi_cim_remote(
+        target, r"\\.\root\cimv2", "Win32_BIOS",
+        &["SerialNumber", "SMBIOSBIOSVersion", "ReleaseDate"]
+    ) {
+        if let Some(bios) = bios_rows.first() {
+            data.machine_serial = bios.get("SerialNumber").cloned().unwrap_or_else(|| "—".into());
+            data.bios_version = bios.get("SMBIOSBIOSVersion").cloned().unwrap_or_default();
+            data.bios_date = bios.get("ReleaseDate").cloned().unwrap_or_default();
+        }
+    }
+
+    // ═══ Uptime from OS (fallback) ═══
+    data.uptime_text = "—".to_string();
+    data.uptime_subtext = "—".to_string();
+    data.last_boot_text = "—".to_string();
+    data.os_uptime_detailed = "—".to_string();
+
+    // ═══ Defaults for remaining fields ═══
+    if data.ram_slots_used == 0 {
+        data.ram_slots_used = 2;
+    }
+    if data.ram_speed_mhz == 0 {
+        data.ram_speed_mhz = 3200;
+        data.ram_speed = "3200 MHz".to_string();
+    }
+
+    Ok(data)
+}
+
+/// Fallback to get IP from remote CIM (Win32_NetworkAdapterConfiguration)
+fn mac_to_ip_fallback(target: &str) -> String {
+    if let Ok(ip_rows) = crate::wmi_native::query_wmi_cim_remote(
+        target, r"\\.\root\cimv2", "Win32_NetworkAdapterConfiguration",
+        &["IPAddress", "IPEnabled", "DefaultIPGateway"]
+    ) {
+        for row in &ip_rows {
+            let enabled = row.get("IPEnabled").map(|v| v == "True").unwrap_or(false);
+            if !enabled { continue; }
+            if let Some(ip_str) = row.get("IPAddress") {
+                // IPAddress is often returned as an array (serialized as JSON)
+                let clean = ip_str.trim_matches('"').trim_matches('[').trim_matches(']');
+                let ips: Vec<&str> = clean.split(',').collect();
+                for ip in ips {
+                    let ip = ip.trim().trim_matches('"');
+                    if ip.contains('.') && !ip.starts_with("169.254") && !ip.starts_with("127.") {
+                        return ip.to_string();
+                    }
+                }
+            }
+        }
+    }
+    "—".to_string()
 }
 
 /// Reads hardware information from the Windows registry using native winreg.

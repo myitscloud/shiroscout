@@ -9,6 +9,7 @@ import {
   type AttestResult,
   type DashboardData,
   fetchLocalDashboard,
+  fetchRemoteDashboard,
   getAttestationStatus,
 } from "@/lib/tauri-commands";
 import { ActionBtn } from "./components/ActionBtn";
@@ -78,57 +79,31 @@ export default function Dashboard() {
     let cancelled = false;
 
     async function load() {
-      // If we have a remote target and a scan result, map it to dashboard data
-      if (target.hostname && target.scanResult?.success) {
+      // Remote target: use Get-CimInstance via Rust backend for structured DashboardData
+      if (target.hostname) {
         try {
-          const remoteData = JSON.parse(target.scanResult.output);
+          addLog("log-info", `[DASH] Loading remote metrics for ${target.hostname}…`);
+          const data = await fetchRemoteDashboard(target.hostname);
           if (!cancelled) {
-            setDashData({
-              hostname: target.hostname,
-              osFriendlyName: remoteData.OS || "—",
-              osVersion: remoteData.OSVersion || "—",
-              osArchitecture: remoteData.Architecture || "—",
-              osInstallDate: remoteData.InstallDate || "—",
-              osLicense: "—",
-              lastBootText: remoteData.LastBoot || "—",
-              uptimeText: remoteData.Uptime || "—",
-              loggedInUser: remoteData.LoggedInUser || "—",
-              lastLogon: "—",
-              cpuModel: remoteData.CPU || "—",
-              cpuCores: remoteData.CPUCores || 0,
-              cpuThreads: remoteData.CPUThreads || 0,
-              cpuBaseSpeedGhz: remoteData.CPUBaseSpeed ? (remoteData.CPUBaseSpeed / 1000) : 0,
-              cpuUsagePercent: remoteData.CPUUsage || 0,
-              ramTotalGb: remoteData.TotalRAM || 0,
-              ramInUseGb: remoteData.UsedRAM || 0,
-              ramAvailableGb: remoteData.FreeRAM ? (remoteData.FreeRAM / 1024) : 0,
-              ramSpeedMhz: remoteData.RAMSpeed || 0,
-              ramSlotsUsed: remoteData.RAMSlots || 0,
-              mbManufacturer: remoteData.Manufacturer || "—",
-              mbModel: remoteData.Model || "—",
-              assetTag: "—",
-              machineSerial: remoteData.Serial || "—",
-              biosVersion: remoteData.BIOSVersion || "—",
-              biosDate: remoteData.BIOSDate || "—",
-              gpuName: remoteData.GPUName || "—",
-              gpuVramMb: remoteData.GPUVramMB || 0,
-              gpuDriver: remoteData.GPUDriver || "—",
-              diskCText: remoteData.Disks && remoteData.Disks.length > 0 ? `${remoteData.Disks[0].FreePct}% free` : "—",
-              ipAddress: remoteData.NetworkAdapters && remoteData.NetworkAdapters.length > 0 ? remoteData.NetworkAdapters[0].IP : "—",
-              domainOrWorkgroup: remoteData.Domain || (remoteData.PartOfDomain ? "Domain" : "Workgroup"),
-              hardwareSummary: `${remoteData.Manufacturer || ""} ${remoteData.Model || ""}`.trim(),
-              memory_text: "—",
-              memory_subtext: "—",
-              memory_percentage: 0,
-              disk_c_text: remoteData.Disks && remoteData.Disks.length > 0 ? `${remoteData.Disks[0].FreePct}% free` : "—",
-              disk_c_subtext: "—",
-              disk_c_percentage: remoteData.Disks && remoteData.Disks.length > 0 ? 100 - remoteData.Disks[0].FreePct : 0,
-              mb_serial: "—",
-            } as unknown as DashboardData);
-            setLoading(false);
+            setDashData(data);
+            addLog("log-ok", "[DASH] Remote dashboard loaded via Get-CimInstance");
           }
-        } catch (e) {
-          // parse failed
+        } catch (err) {
+          addLog("log-warn", `[DASH] Remote dashboard failed (falling back to local): ${err}`);
+          // Fall back to local dashboard
+          try {
+            addLog("log-info", "[DASH] Loading native metrics…");
+            const data = await fetchLocalDashboard();
+            if (!cancelled) {
+              setDashData(data);
+              addLog("log-ok", "[DASH] Dashboard loaded (<1ms)");
+            }
+          } catch (err2) {
+            addLog("log-err", `[DASH] Native metrics failed: ${err2}`);
+          }
+        }
+        if (!cancelled) {
+          setLoading(false);
         }
         return;
       }

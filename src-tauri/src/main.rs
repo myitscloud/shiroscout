@@ -74,6 +74,7 @@ mod sysinternals;
 mod fix_cmds;
 mod noise_filter;
 mod wmi_native;
+mod target_host;
 
 use auth_commands::{auth_login, auth_logout, auth_status, auth_check};
 use agent_orchestrator::{
@@ -3729,6 +3730,7 @@ fn main() {
                 std::path::PathBuf::from("C:\\ShiroScout_Logs\\config.json"),
             )),
         })
+        .manage(target_host::TargetSession::new())
         .manage(credentials::CredentialStore::new())
         .manage(discovery::HostHistory::new())
         .manage(crate::scheduler::SchedulerState::new())
@@ -3956,6 +3958,7 @@ fn main() {
             gp_check_domain_shares,
             // Ã¢â€â‚¬Ã¢â€â‚¬ Commands from commands.rs (system queries) Ã¢â€â‚¬Ã¢â€â‚¬
             commands::fetch_local_dashboard,
+            commands::fetch_remote_dashboard,
             commands::get_dashboard_stats,
             commands::get_dashboard_issues,
             commands::get_processes,
@@ -4065,6 +4068,12 @@ fn main() {
             credentials::clear_credential,
             credentials::has_credential,
             credentials::list_credential_targets,
+            // Target Host Resolution (Phase 17 — Unified Connection Layer)
+            target_host::resolve_input,
+            target_host::execute_remote,
+            target_host::store_target_creds,
+            target_host::clear_target_creds,
+            target_host::get_target_status,
             scan::run_scan,
             scan::bootstrap_target,
             // â”€â”€ Vault (Phase 3 â€” Credential Vault) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

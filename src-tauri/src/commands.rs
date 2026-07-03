@@ -66,6 +66,14 @@ pub async fn fetch_local_dashboard() -> Result<dashboard_native::DashboardData, 
     dashboard_native::fetch_local_dashboard().await
 }
 
+/// Fetch dashboard data from a remote target (workgroup or domain).
+/// Uses Get-CimInstance -ComputerName for all queries.
+/// Returns the same DashboardData struct so the frontend renders identically.
+#[tauri::command]
+pub async fn fetch_remote_dashboard(target: String) -> Result<dashboard_native::DashboardData, String> {
+    dashboard_native::fetch_remote_dashboard(&target).await
+}
+
 #[tauri::command]
 pub async fn get_dashboard_stats() -> Result<system::DashboardStats, String> {
     system::get_dashboard_stats().await
