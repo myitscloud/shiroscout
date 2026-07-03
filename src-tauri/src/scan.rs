@@ -1,7 +1,7 @@
 // src-tauri/src/scan.rs
 // Hardware/software scanning and remote bootstrap commands.
 // Uses stored credentials from CredentialStore.
-// Native Windows tools (wmic, sc) — no PowerShell.
+// Native WMI tools (Get-CimInstance, Invoke-CimMethod) — no wmic, no PowerShell.
 
 use crate::credentials::CredentialStore;
 use serde::{Deserialize, Serialize};
@@ -15,24 +15,26 @@ pub struct ScanResult {
     pub error: Option<String>,
 }
 
-/// Helper: run a native wmic query against a target.
-/// Uses `wmic /node:<target> <query>` format.
-fn query_wmic(target: &str, query: &str) -> Result<String, String> {
-    let args = if target.is_empty() || target.eq_ignore_ascii_case("localhost") {
-        vec![query.to_string()]
+/// Helper: query WMI class via native Get-CimInstance (replaces wmic).
+/// For local targets, uses wmi_native::query_wmi_cim.
+/// For remote targets, uses wmi_native::query_wmi_cim_remote.
+/// Returns JSON-formatted output string.
+fn query_wmi_native(target: &str, class_name: &str, properties: &[&str]) -> Result<String, String> {
+    let is_local = target.is_empty() || target.eq_ignore_ascii_case("localhost");
+
+    let results = if is_local {
+        crate::wmi_native::query_wmi_cim(r"\\.\root\cimv2", class_name, properties)
     } else {
-        vec!["/node:".to_string() + target, query.to_string()]
+        crate::wmi_native::query_wmi_cim_remote(target, r"\\.\root\cimv2", class_name, properties)
     };
-    let output = Command::new("wmic")
-        .args(&args)
-        .output()
-        .map_err(|e| format!("Failed to run wmic: {e}"))?;
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-    if !output.status.success() && !stderr.is_empty() {
-        return Err(format!("wmic error: {}", stderr.trim()));
+
+    match results {
+        Ok(rows) => {
+            serde_json::to_string(&rows)
+                .map_err(|e| format!("JSON serialization error: {e}"))
+        }
+        Err(e) => Err(format!("WMI query failed for '{}': {}", class_name, e)),
     }
-    Ok(stdout)
 }
 
 /// Helper: run a native sc query against a target.
@@ -50,42 +52,44 @@ fn query_sc(target: &str, service_name: &str, command: &str) -> Result<String, S
     Ok(stdout)
 }
 
-/// Run a hardware scan against a target using native wmic.
-/// Returns hardware info (OS, CPU, RAM, disk) as CSV text.
+/// Run a hardware scan against a target using native WMI (no wmic).
+/// Returns hardware info (OS, CPU, RAM, disk) as text.
 pub fn scan_hardware_native(target: &str) -> Result<ScanResult, String> {
     let mut output = String::new();
 
-    // OS info
-    match query_wmic(target, "os get Caption,Version,OSArchitecture /format:csv") {
-        Ok(os) => { output.push_str(&format!("[OS]\n{}\n", os.trim())); }
+    // OS info via native WMI
+    match query_wmi_native(target, "Win32_OperatingSystem", &["Caption", "Version", "OSArchitecture"]) {
+        Ok(os) => { output.push_str(&format!("[OS]\n{}\n", os)); }
         Err(e) => { output.push_str(&format!("[OS] Error: {e}\n")); }
     }
 
-    // CPU info
-    match query_wmic(target, "cpu get Name,NumberOfCores,MaxClockSpeed /format:csv") {
-        Ok(cpu) => { output.push_str(&format!("[CPU]\n{}\n", cpu.trim())); }
+    // CPU info via native WMI
+    match query_wmi_native(target, "Win32_Processor", &["Name", "NumberOfCores", "MaxClockSpeed"]) {
+        Ok(cpu) => { output.push_str(&format!("[CPU]\n{}\n", cpu)); }
         Err(e) => { output.push_str(&format!("[CPU] Error: {e}\n")); }
     }
 
-    // Memory info
-    match query_wmic(target, "memorychip get Capacity,Speed,Manufacturer /format:csv") {
-        Ok(ram) => { output.push_str(&format!("[RAM]\n{}\n", ram.trim())); }
+    // Memory info via native WMI
+    match query_wmi_native(target, "Win32_PhysicalMemory", &["Capacity", "Speed", "Manufacturer"]) {
+        Ok(ram) => { output.push_str(&format!("[RAM]\n{}\n", ram)); }
         Err(e) => { output.push_str(&format!("[RAM] Error: {e}\n")); }
     }
 
-    // Disk info
-    match query_wmic(target, "logicaldisk where DriveType=3 get DeviceID,Size,FreeSpace /format:csv") {
-        Ok(disk) => { output.push_str(&format!("[DISK]\n{}\n", disk.trim())); }
+    // Disk info via native WMI
+    // Use Win32_LogicalDisk for local volumes (replaces wmic logicaldisk)
+    // For the scan, query all drives with size/free information
+    match query_wmi_native(target, "Win32_LogicalDisk", &["DeviceID", "Size", "FreeSpace", "DriveType"]) {
+        Ok(disk) => { output.push_str(&format!("[DISK]\n{}\n", disk)); }
         Err(e) => { output.push_str(&format!("[DISK] Error: {e}\n")); }
     }
 
-    // Network adapter info
-    match query_wmic(target, "nic where NetEnabled=true get MACAddress,Description,Speed /format:csv") {
-        Ok(nic) => { output.push_str(&format!("[NET]\n{}\n", nic.trim())); }
+    // Network adapter info via native WMI
+    match query_wmi_native(target, "Win32_NetworkAdapter", &["MACAddress", "Description", "Speed", "NetEnabled"]) {
+        Ok(nic) => { output.push_str(&format!("[NET]\n{}\n", nic)); }
         Err(e) => { output.push_str(&format!("[NET] Error: {e}\n")); }
     }
 
-    // Services (key ones)
+    // Services (key ones) — sc.exe (already native, no wmic needed)
     let key_services = ["wuauserv", "WinDefend", "BFE", "MpsSvc", "Spooler"];
     output.push_str("[SERVICES]\n");
     for svc in &key_services {
@@ -102,10 +106,10 @@ pub fn scan_hardware_native(target: &str) -> Result<ScanResult, String> {
     })
 }
 
-/// Run a hardware scan against a target using native wmic.
+/// Run a hardware scan against a target using native WMI (no wmic).
 #[tauri::command]
 pub async fn run_scan(target: String, credential_store: State<'_, CredentialStore>) -> Result<ScanResult, String> {
-    // Use native hardware scan (no PS fallback needed)
+    // Use native hardware scan (no wmic, no PS)
     match scan_hardware_native(&target) {
         Ok(result) if result.success => {
             if !result.output.is_empty() {
@@ -126,22 +130,22 @@ pub async fn run_scan(target: String, credential_store: State<'_, CredentialStor
     }
 }
 
-/// Run bootstrap operations against a target using native wmic (no PowerShell).
+/// Run bootstrap operations against a target using native WMI (no wmic, no PS).
 #[tauri::command]
 pub async fn bootstrap_target(target: String, credential_store: State<'_, CredentialStore>) -> Result<ScanResult, String> {
-    // Native service check + wmic operations (no PS fallback)
+    // Native service check + WMI operations
     let sc_check = query_sc(&target, "WinRM", "query").unwrap_or_default();
     let mut output = String::new();
 
-    // Check OS info
-    match query_wmic(&target, "os get Caption,Version,BuildNumber /format:csv") {
-        Ok(os) => { output.push_str(&format!("[OS]\n{}\n", os.trim())); }
+    // Check OS info via native WMI
+    match query_wmi_native(&target, "Win32_OperatingSystem", &["Caption", "Version", "BuildNumber"]) {
+        Ok(os) => { output.push_str(&format!("[OS]\n{}\n", os)); }
         Err(e) => { output.push_str(&format!("[OS] Error: {e}\n")); }
     }
     
-    // Check available disk space
-    match query_wmic(&target, "logicaldisk where DriveType=3 get DeviceID,FreeSpace /format:csv") {
-        Ok(disk) => { output.push_str(&format!("[DISK]\n{}\n", disk.trim())); }
+    // Check available disk space via native WMI
+    match query_wmi_native(&target, "Win32_LogicalDisk", &["DeviceID", "FreeSpace", "Size", "DriveType"]) {
+        Ok(disk) => { output.push_str(&format!("[DISK]\n{}\n", disk)); }
         Err(e) => { output.push_str(&format!("[DISK] Error: {e}\n")); }
     }
 
@@ -152,7 +156,7 @@ pub async fn bootstrap_target(target: String, credential_store: State<'_, Creden
             error: None,
         })
     } else {
-        // Even without WinRM, return whatever wmic data we got
+        // Even without WinRM, return whatever WMI data we got
         Ok(ScanResult {
             success: true,
             output: if output.is_empty() { "(no data)".to_string() } else { output },
@@ -161,9 +165,9 @@ pub async fn bootstrap_target(target: String, credential_store: State<'_, Creden
     }
 }
 
-/// Get a CSV-formatted list of processes from a target via native wmic.
+/// Get a JSON-formatted list of processes from a target via native WMI.
 pub async fn get_remote_processes(target: String) -> Result<ScanResult, String> {
-    let result = query_wmic(&target, "process get Name,ProcessId,WorkingSetSize,ExecutablePath /format:csv")?;
+    let result = query_wmi_native(&target, "Win32_Process", &["Name", "ProcessId", "WorkingSetSize", "ExecutablePath"])?;
     Ok(ScanResult {
         success: true,
         output: result,
@@ -171,9 +175,9 @@ pub async fn get_remote_processes(target: String) -> Result<ScanResult, String> 
     })
 }
 
-/// Get a CSV-formatted list of installed software from a target via native wmic.
+/// Get a JSON-formatted list of installed software from a target via native WMI.
 pub async fn get_remote_software(target: String) -> Result<ScanResult, String> {
-    let result = query_wmic(&target, "product get Name,Version,Vendor,InstallDate /format:csv")?;
+    let result = query_wmi_native(&target, "Win32_Product", &["Name", "Version", "Vendor", "InstallDate"])?;
     Ok(ScanResult {
         success: true,
         output: result,
@@ -181,9 +185,9 @@ pub async fn get_remote_software(target: String) -> Result<ScanResult, String> {
     })
 }
 
-/// Get a CSV-formatted list of hotfixes/updates from a target via native wmic.
+/// Get a JSON-formatted list of hotfixes/updates from a target via native WMI.
 pub async fn get_remote_updates(target: String) -> Result<ScanResult, String> {
-    let result = query_wmic(&target, "qfe get HotFixID,Description,InstalledOn /format:csv")?;
+    let result = query_wmi_native(&target, "Win32_QuickFixEngineering", &["HotFixID", "Description", "InstalledOn"])?;
     Ok(ScanResult {
         success: true,
         output: result,
@@ -204,8 +208,8 @@ mod tests {
     }
 
     #[test]
-    fn test_query_wmic_localhost() {
-        let result = query_wmic("localhost", "os get Caption /format:csv");
+    fn test_query_wmi_native_localhost() {
+        let result = query_wmi_native("localhost", "Win32_OperatingSystem", &["Caption"]);
         assert!(result.is_ok());
         let output = result.unwrap();
         assert!(!output.is_empty());

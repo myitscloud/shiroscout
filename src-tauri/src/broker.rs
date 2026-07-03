@@ -262,17 +262,23 @@ impl CommandRelay {
         let script = catalog_cmd.script.to_string();
         let _timeout = catalog_cmd.timeout_secs;
 
-        // Native remote execution: use cmd.exe /c via wmic /node for remote process creation
+        // Native remote execution: use Invoke-CimMethod Win32_Process.Create on remote target (no wmic)
         let start = std::time::Instant::now();
         let result = tokio::task::spawn_blocking(move || {
-            // Escape the script for cmd.exe
-            let escaped_script = script
-                .replace('"', r#"\""#)
+            // Use native WMI remote process creation via Invoke-CimMethod
+            let escaped_cmd = script
+                .replace('\'', "''")
+                .replace('"', "`\"")
                 .replace('\n', " ")
                 .replace('\r', " ");
-            // Execute remotely via wmic /node process call create
-            let output = std::process::Command::new("cmd")
-                .args(["/c", &format!(r#"wmic /node:"{}" process call create "cmd /c {}""#, target, escaped_script)])
+            let cmd_line = format!("cmd.exe /c {}", escaped_cmd);
+            let ps_command = format!(
+                "$Result = Invoke-CimMethod -ComputerName '{}' -ClassName Win32_Process -MethodName Create -Arguments @{{CommandLine='{}'}}; \
+                 if ($Result.ReturnValue -eq 0) {{ 'OK:{}' }} else {{ 'FAIL:ReturnValue={}' }}",
+                target, cmd_line, target, "$($Result.ReturnValue)"
+            );
+            let output = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &ps_command])
                 .output()
                 .ok();
             output

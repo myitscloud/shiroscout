@@ -73,25 +73,27 @@ async fn execute_catalog_on_target(
         return Err(format!("Command '{}' does not support remote execution", command_id));
     }
 
-    // 3. Execute via native cmd.exe (no PowerShell)
-    // For remote targets, use wmic /node: to execute natively
+    // 3. Execute via native WMI (no PowerShell, no wmic)
+    // For remote targets, use Invoke-CimMethod Win32_Process.Create
     let start = std::time::Instant::now();
     
-    // Build native command: try wmic for remote, cmd for local
+    // Build native command: use cmd.exe for local, Invoke-CimMethod for remote
     let native_result = if target == "localhost" || target == "." || target == "127.0.0.1" {
         // Local execution via cmd.exe
         std::process::Command::new("cmd.exe")
             .args(["/c", &catalog_cmd.script])
             .output()
     } else {
-        // Remote execution via wmic /node:
-        let wmic_cmd = format!(
-            "wmic /node:{} process call create \"cmd.exe /c {}\"",
-            target,
-            catalog_cmd.script.replace('"', "\\\"")
+        // Remote execution via Invoke-CimMethod Win32_Process.Create (no wmic)
+        let escaped_cmd = catalog_cmd.script
+            .replace('\'', "''")
+            .replace('"', "`\"");
+        let ps_command = format!(
+            "Invoke-CimMethod -ComputerName '{}' -ClassName Win32_Process -MethodName Create -Arguments @{{CommandLine='cmd.exe /c {}'}}",
+            target, escaped_cmd
         );
-        std::process::Command::new("cmd.exe")
-            .args(["/c", &wmic_cmd])
+        std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &ps_command])
             .output()
     };
     

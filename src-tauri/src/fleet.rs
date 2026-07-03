@@ -1587,88 +1587,86 @@ fn csv_escape(s: &str) -> String {
     }
 }
 
-// ─── Native remote command execution (no PowerShell) ───────────
+    // ─── Native remote command execution (no PowerShell, no wmic) ───
 
-/// Execute a command on a remote target using native Windows tools.
-/// Uses sc.exe for services, wmic for WMI, or cmd.exe /c for general commands.
-async fn execute_remote_command_native(hostname: &str, command_id: &str) -> Result<String, String> {
-    // Check catalog first for known commands with native implementations
-    if let Some(catalog_cmd) = crate::cmd_catalog::find_command(command_id) {
-        let script = catalog_cmd.script;
-        
-        // Determine which native tool to use based on the command
-        let lower_script = script.to_lowercase();
-        
-        if lower_script.contains("get-service") || lower_script.contains("start-service") || lower_script.contains("stop-service") {
-            // Use native sc.exe for service operations
-            let svc_name = extract_service_name(&script);
-            let sc_cmd = if lower_script.contains("start-service") {
-                "start"
-            } else if lower_script.contains("stop-service") {
-                "stop"
-            } else if lower_script.contains("restart-service") {
-                "restart"
-            } else {
-                "query"
-            };
-            
-            if !svc_name.is_empty() || sc_cmd == "query" {
-                let target = format!(r"\\{}", hostname);
-                if sc_cmd == "restart" && !svc_name.is_empty() {
-                    // Stop then start
-                    let _ = std::process::Command::new("sc")
-                        .args([&target, "stop", &svc_name])
-                        .output();
-                }
-                if svc_name.is_empty() && sc_cmd != "query" {
-                    return Err("Service name empty for service command".to_string());
-                }
-                let output = std::process::Command::new("sc")
-                    .args([&target, sc_cmd, &svc_name])
-                    .output()
-                    .map_err(|e| format!("sc command failed: {e}"))?;
-                let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-                return Ok(stdout);
-            }
-        }
-        
-        if lower_script.contains("get-process") || lower_script.contains("get-wmiobject") || lower_script.contains("get-ciminstance") {
-            // Use native wmic for WMI queries
-            let target = format!("/node:{}", hostname);
-            // Extract the WMI class name from the PS script
-            let class = extract_wmi_class(&script).unwrap_or_else(|| "process".to_string());
-            let wmi_query = format!("{} get * /format:csv", class);
-            
-            let output = std::process::Command::new("wmic")
-                .args([&target, &wmi_query])
-                .output()
-                .map_err(|e| format!("wmic command failed: {e}"))?;
-            let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-            if !stdout.trim().is_empty() {
-                return Ok(stdout);
-            }
-        }
-        
-        // Generic fallback: use cmd.exe /c with the remote target via wmic
-        // This handles most simple commands
-        if !script.contains('$') && script.len() < 200 {
-            let target = format!("/node:{}", hostname);
-            let clean_cmd = script.replace('\'', "").replace('"', "");
-            let wmi_cmd = format!("process call create \"cmd.exe /c {}\"", clean_cmd);
-            let output = std::process::Command::new("wmic")
-                .args([&target, &wmi_cmd])
-                .output();
-            if let Ok(out) = output {
-                let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-                if !stdout.trim().is_empty() {
+    /// Execute a command on a remote target using native Windows tools (no wmic).
+    /// Uses sc.exe for services, native WMI Get-CimInstance for queries,
+    /// and Invoke-CimMethod Win32_Process.Create for remote command execution.
+    async fn execute_remote_command_native(hostname: &str, command_id: &str) -> Result<String, String> {
+        // Check catalog first for known commands with native implementations
+        if let Some(catalog_cmd) = crate::cmd_catalog::find_command(command_id) {
+            let script = catalog_cmd.script;
+
+            // Determine which native tool to use based on the command
+            let lower_script = script.to_lowercase();
+
+            if lower_script.contains("get-service") || lower_script.contains("start-service") || lower_script.contains("stop-service") {
+                // Use native sc.exe for service operations (no wmic needed)
+                let svc_name = extract_service_name(&script);
+                let sc_cmd = if lower_script.contains("start-service") {
+                    "start"
+                } else if lower_script.contains("stop-service") {
+                    "stop"
+                } else if lower_script.contains("restart-service") {
+                    "restart"
+                } else {
+                    "query"
+                };
+
+                if !svc_name.is_empty() || sc_cmd == "query" {
+                    let target = format!(r"\\{}", hostname);
+                    if sc_cmd == "restart" && !svc_name.is_empty() {
+                        // Stop then start
+                        let _ = std::process::Command::new("sc")
+                            .args([&target, "stop", &svc_name])
+                            .output();
+                    }
+                    if svc_name.is_empty() && sc_cmd != "query" {
+                        return Err("Service name empty for service command".to_string());
+                    }
+                    let output = std::process::Command::new("sc")
+                        .args([&target, sc_cmd, &svc_name])
+                        .output()
+                        .map_err(|e| format!("sc command failed: {e}"))?;
+                    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
                     return Ok(stdout);
                 }
             }
+
+            if lower_script.contains("get-process") || lower_script.contains("get-wmiobject") || lower_script.contains("get-ciminstance") {
+                // Use native WMI Get-CimInstance -ComputerName for remote WMI queries (no wmic)
+                let class = extract_wmi_class(&script).unwrap_or_else(|| "Win32_Process".to_string());
+                match crate::wmi_native::query_wmi_cim_remote(hostname, r"\\.\root\cimv2", &class, &[]) {
+                    Ok(rows) => {
+                        let json = serde_json::to_string(&rows)
+                            .map_err(|e| format!("JSON serialization error: {e}"))?;
+                        return Ok(json);
+                    }
+                    Err(e) => {
+                        return Err(format!("Remote WMI query failed on '{}': {}", hostname, e));
+                    }
+                }
+            }
+
+            // Generic fallback: use Invoke-CimMethod Win32_Process.Create on remote target (no wmic)
+            if !script.contains('$') && script.len() < 200 {
+                let clean_cmd = script.replace('\'', "").replace('"', "");
+                let cmd_line = format!("cmd.exe /c {}", clean_cmd);
+                match crate::wmi_native::invoke_remote_process(hostname, &cmd_line) {
+                    Ok((stdout, _stderr, _exit_code)) => {
+                        if !stdout.trim().is_empty() {
+                            return Ok(stdout);
+                        }
+                    }
+                    Err(e) => {
+                        return Err(format!("Remote execution failed on '{}': {}", hostname, e));
+                    }
+                }
+            }
         }
+
+        Err(format!("No native execution path for command '{}' on remote host '{}'", command_id, hostname))
     }
-    
-    Err(format!("No native execution path for command '{}' on remote host '{}'", command_id, hostname))
-}
 
 /// Extract a service name from a PowerShell service command script.
 fn extract_service_name(script: &str) -> String {

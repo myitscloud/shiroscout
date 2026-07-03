@@ -296,124 +296,37 @@ impl WmiQueryExecutor {
         self.exec_powershell_query_remote(target, class_name)
     }
 
-    /// Execute a WMI query via native wmic (no PowerShell).
+    /// Execute a WMI query via native Get-CimInstance (replaces wmic).
     fn exec_powershell_query(&self, class_name: &str) -> WmiResult<Vec<HashMap<String, String>>> {
-        // Use native wmic to query WMI class and return results as key=value pairs
-        let output = std::process::Command::new("wmic")
-            .args([
-                class_name,
-                "get",
-                "/format:csv"
-            ])
-            .output()
-            .map_err(|e| WmiError::QueryFailed(format!("wmic execution error for '{}': {}", class_name, e)))?;
-
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        if !output.status.success() || stdout.trim().is_empty() {
-            return Err(WmiError::QueryFailed(format!(
-                "No data returned for '{}' via wmic", class_name
-            )));
-        }
-
-        // Parse CSV output from wmic (format: Node,Property1,Property2,... with header row)
-        let mut lines: Vec<&str> = stdout.lines().collect();
-        if lines.len() < 2 {
-            return Err(WmiError::QueryFailed(format!(
-                "Insufficient wmic output for '{}'", class_name
-            )));
-        }
-
-        let header_line = lines[0].trim();
-        let headers: Vec<&str> = header_line.split(',').collect();
-        let mut results = Vec::new();
-
-        for line in &lines[1..] {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed == "Node" { continue; }
-            let values: Vec<&str> = trimmed.split(',').collect();
-            // Skip CSV header in data rows
-            if values.len() == headers.len() && values[0] == headers[0] { continue; }
-
-            let mut record = HashMap::new();
-            for (i, header) in headers.iter().enumerate() {
-                if *header == "Node" { continue; } // Skip Node column from CSV
-                if let Some(val) = values.get(i) {
-                    let v = val.trim().to_string();
-                    if !v.is_empty() {
-                        record.insert(header.to_string(), v);
-                    }
+        // Use native Get-CimInstance via wmi_native helper (no wmic)
+        match crate::wmi_native::query_wmi_cim(r"\\.\root\cimv2", class_name, &[]) {
+            Ok(results) => {
+                if results.is_empty() {
+                    Err(WmiError::NoResults(class_name.to_string()))
+                } else {
+                    Ok(results)
                 }
             }
-            if !record.is_empty() {
-                results.push(record);
-            }
-        }
-
-        if results.is_empty() {
-            // Try JSON parse from original PS-based approach as additional fallback
-            Err(WmiError::NoResults(class_name.to_string()))
-        } else {
-            Ok(results)
+            Err(e) => Err(WmiError::QueryFailed(format!(
+                "Native WMI query failed for '{}': {}", class_name, e
+            ))),
         }
     }
 
-    /// Execute a remote WMI query via native wmic (no PowerShell).
+    /// Execute a remote WMI query via native Get-CimInstance -ComputerName (no wmic).
     fn exec_powershell_query_remote(&self, target: &str, class_name: &str) -> WmiResult<Vec<HashMap<String, String>>> {
-        // Use native wmic with -ComputerName (same as local but with /node:target)
-        let output = std::process::Command::new("wmic")
-            .args([
-                &format!("/node:{}", target),
-                class_name,
-                "get",
-                "/format:csv"
-            ])
-            .output()
-            .map_err(|e| WmiError::QueryFailed(format!("wmic remote execution error for '{}' on '{}': {}", class_name, target, e)))?;
-
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        if !output.status.success() || stdout.trim().is_empty() {
-            return Err(WmiError::QueryFailed(format!(
-                "No remote WMI data returned for '{}' on '{}'", class_name, target
-            )));
-        }
-
-        // Parse CSV output from wmic
-        let mut lines: Vec<&str> = stdout.lines().collect();
-        if lines.len() < 2 {
-            return Err(WmiError::QueryFailed(format!(
-                "Insufficient remote wmic output for '{}' on '{}'", class_name, target
-            )));
-        }
-
-        let header_line = lines[0].trim();
-        let headers: Vec<&str> = header_line.split(',').collect();
-        let mut results = Vec::new();
-
-        for line in &lines[1..] {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed == "Node" { continue; }
-            let values: Vec<&str> = trimmed.split(',').collect();
-            if values.len() == headers.len() && values[0] == headers[0] { continue; }
-
-            let mut record = HashMap::new();
-            for (i, header) in headers.iter().enumerate() {
-                if *header == "Node" { continue; }
-                if let Some(val) = values.get(i) {
-                    let v = val.trim().to_string();
-                    if !v.is_empty() {
-                        record.insert(header.to_string(), v);
-                    }
+        // Use native Get-CimInstance -ComputerName via wmi_native remote helper (no wmic)
+        match crate::wmi_native::query_wmi_cim_remote(target, r"\\.\root\cimv2", class_name, &[]) {
+            Ok(results) => {
+                if results.is_empty() {
+                    Err(WmiError::NoResults(format!("{}/{}", target, class_name)))
+                } else {
+                    Ok(results)
                 }
             }
-            if !record.is_empty() {
-                results.push(record);
-            }
-        }
-
-        if results.is_empty() {
-            Err(WmiError::NoResults(format!("{}/{}", target, class_name)))
-        } else {
-            Ok(results)
+            Err(e) => Err(WmiError::QueryFailed(format!(
+                "Native remote WMI query failed for '{}' on '{}': {}", class_name, target, e
+            ))),
         }
     }
 

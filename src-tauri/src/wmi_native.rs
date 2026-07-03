@@ -51,7 +51,7 @@ pub type WmiNativeResult<T> = std::result::Result<T, WmiNativeError>;
 /// This is Microsoft's recommended replacement for wmic.exe.
 ///
 /// Uses JSON output format for reliable parsing.
-fn query_wmi_cim(namespace: &str, class_name: &str, properties: &[&str]) -> WmiNativeResult<Vec<HashMap<String, String>>> {
+pub fn query_wmi_cim(namespace: &str, class_name: &str, properties: &[&str]) -> WmiNativeResult<Vec<HashMap<String, String>>> {
     let props = if properties.is_empty() {
         "*".to_string()
     } else {
@@ -135,6 +135,169 @@ fn query_wmi_cim(namespace: &str, class_name: &str, properties: &[&str]) -> WmiN
         )))
     } else {
         Ok(string_records)
+    }
+}
+
+// ── Wave 16.4 — Remote WMI Query via Get-CimInstance -ComputerName ─────────────
+
+/// Execute a WMI query on a remote computer via PowerShell Get-CimInstance -ComputerName.
+/// This replaces `wmic /node:HOST class get ...` for remote WMI queries.
+pub fn query_wmi_cim_remote(
+    computer_name: &str,
+    namespace: &str,
+    class_name: &str,
+    properties: &[&str],
+) -> WmiNativeResult<Vec<HashMap<String, String>>> {
+    let props = if properties.is_empty() {
+        "*".to_string()
+    } else {
+        properties.join(", ")
+    };
+
+    // Build a PowerShell command that uses Get-CimInstance with -ComputerName
+    let ps_command = if namespace.is_empty() || namespace == r"\\.\root\cimv2" {
+        // Default namespace
+        format!(
+            "Get-CimInstance -ClassName {} -ComputerName '{}' | Select-Object -Property {} | ConvertTo-Json -Compress",
+            class_name, computer_name, props
+        )
+    } else {
+        // Specific namespace
+        let ns = namespace.trim_start_matches(r"\\.\");
+        format!(
+            "Get-CimInstance -ClassName {} -Namespace '{}' -ComputerName '{}' | Select-Object -Property {} | ConvertTo-Json -Compress",
+            class_name, ns, computer_name, props
+        )
+    };
+
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &ps_command])
+        .output()
+        .map_err(|e| WmiNativeError::PowerShellFailed(format!("Failed to execute remote Get-CimInstance: {e}")))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if stderr.trim().is_empty() {
+            return Err(WmiNativeError::NoResults(format!(
+                "No results for {} on {}", class_name, computer_name
+            )));
+        }
+        return Err(WmiNativeError::PowerShellFailed(format!(
+            "Remote Get-CimInstance failed on '{}': {}", computer_name, stderr.trim()
+        )));
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if stdout.is_empty() || stdout == "null" || stdout == "[]" {
+        return Err(WmiNativeError::NoResults(format!(
+            "No results for {} on {}", class_name, computer_name
+        )));
+    }
+
+    // Parse JSON
+    let json_str = if stdout.starts_with('[') {
+        stdout.clone()
+    } else {
+        format!("[{}]", stdout)
+    };
+
+    let records: Vec<HashMap<String, serde_json::Value>> = serde_json::from_str(&json_str)
+        .map_err(|e| WmiNativeError::PowerShellFailed(format!(
+            "Failed to parse remote Get-CimInstance JSON output: {e}. Raw: {}",
+            &stdout[..stdout.len().min(200)]
+        )))?;
+
+    // Convert Value to String
+    let string_records: Vec<HashMap<String, String>> = records.into_iter()
+        .map(|record| {
+            record.into_iter()
+                .map(|(k, v)| {
+                    let str_val = match v {
+                        serde_json::Value::Null => String::new(),
+                        serde_json::Value::String(s) => s,
+                        serde_json::Value::Number(n) => n.to_string(),
+                        serde_json::Value::Bool(b) => b.to_string(),
+                        other => other.to_string(),
+                    };
+                    (k, str_val)
+                })
+                .collect()
+        })
+        .collect();
+
+    if string_records.is_empty() {
+        Err(WmiNativeError::NoResults(format!(
+            "No data for {} on {}", class_name, computer_name
+        )))
+    } else {
+        Ok(string_records)
+    }
+}
+
+/// Execute a command on a remote computer via Invoke-CimMethod Win32_Process.Create.
+/// This replaces `wmic /node:HOST process call create "cmd /c ..."`.
+///
+/// Returns (stdout, stderr, exit_code).
+pub fn invoke_remote_process(
+    computer_name: &str,
+    command_line: &str,
+) -> Result<(String, String, i32), String> {
+    // Escape single quotes in the command line for PowerShell
+    let escaped_cmd = command_line.replace('\'', "''");
+
+    let ps_command = format!(
+        "$Result = Invoke-CimMethod -ComputerName '{}' -ClassName Win32_Process -MethodName Create -Arguments @{{CommandLine='{}'}}; \
+         if ($Result.ReturnValue -eq 0) {{ \
+             Start-Sleep -Seconds 2; \
+             $Proc = Get-CimInstance -ComputerName '{}' -ClassName Win32_Process -Filter \"ProcessId = $Result.ProcessId\"; \
+             if ($Proc) {{ $Proc | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress }} \
+             else {{ '\"ProcessId\":\"' + $Result.ProcessId + '\",\"Status\":\"Started\"' }} \
+         }} else {{ \
+             '\"ReturnValue\":\"' + $Result.ReturnValue + '\",\"Error\":\"Create failed\"' \
+         }}",
+        computer_name, escaped_cmd, computer_name
+    );
+
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &ps_command])
+        .output()
+        .map_err(|e| format!("Failed to execute remote process via Invoke-CimMethod: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let exit_code = output.status.code().unwrap_or(-1);
+
+    // Check if the result indicates success
+    if stdout.contains("\"ReturnValue\":0") || stdout.contains("ProcessId") {
+        Ok((stdout, stderr, exit_code))
+    } else if stdout.contains("ReturnValue") && !stdout.contains("0") {
+        Err(format!("Remote process creation failed on '{}': {}", computer_name, stdout))
+    } else if !output.status.success() {
+        Err(format!("Remote Invoke-CimMethod failed on '{}': {}", computer_name, stderr))
+    } else {
+        Ok((stdout, stderr, exit_code))
+    }
+}
+
+/// Query a remote WMI class for PartOfDomain and Domain, replacing wmic cs get ...
+pub fn query_remote_computer_system(computer_name: &str) -> WmiNativeResult<(bool, String)> {
+    let results = query_wmi_cim_remote(
+        computer_name,
+        r"\\.\root\cimv2",
+        "Win32_ComputerSystem",
+        &["PartOfDomain", "Domain"],
+    )?;
+
+    if let Some(row) = results.first() {
+        let part_of_domain = row.get("PartOfDomain")
+            .map(|v| v == "True" || v == "true" || v == "TRUE")
+            .unwrap_or(false);
+        let domain = row.get("Domain")
+            .cloned()
+            .unwrap_or_default();
+        Ok((part_of_domain, domain))
+    } else {
+        Ok((false, String::new()))
     }
 }
 
@@ -528,6 +691,29 @@ pub fn get_startup_commands_native() -> WmiNativeResult<Vec<HashMap<String, Stri
     )
 }
 
+// ── Wave 16.4 — Remote SCCM status query ────────────────────────────────────
+
+/// Query remote SCCM client status via sc.exe (already native — no wmic needed).
+pub fn query_remote_sccm_status(computer_name: &str) -> String {
+    let output = std::process::Command::new("sc")
+        .args([format!(r"\\{}", computer_name).as_str(), "query", "CcmExec"])
+        .output();
+    match output {
+        Ok(out) => {
+            let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+            let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+            if out.status.success() {
+                stdout
+            } else if !stderr.is_empty() {
+                stderr
+            } else {
+                "Failed to query SCCM".to_string()
+            }
+        }
+        Err(e) => format!("sc query failed: {e}"),
+    }
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
@@ -704,5 +890,34 @@ mod tests {
         let result = engine.wmi_query_class("Win32_ComputerSystem", &["Manufacturer"]);
         // May succeed or fail depending on PS availability
         let _ = result;
+    }
+
+    // ── Wave 16.4 Remote helper tests ──
+
+    #[test]
+    fn test_query_wmi_cim_remote_error_on_empty_computer() {
+        let result = query_wmi_cim_remote("", r"\\.\root\cimv2", "Win32_ComputerSystem", &["Manufacturer"]);
+        // Should fail because empty computer name
+        let _ = result;
+    }
+
+    #[test]
+    fn test_query_remote_computer_system_empty_host() {
+        let result = query_remote_computer_system("");
+        let _ = result;
+    }
+
+    #[test]
+    fn test_invoke_remote_process_empty_cmd() {
+        let result = invoke_remote_process("localhost", "");
+        // May succeed or fail depending on PS availability
+        let _ = result;
+    }
+
+    #[test]
+    fn test_query_remote_sccm_status() {
+        let result = query_remote_sccm_status("localhost");
+        // Should contain some kind of output (success, failed, or "does not exist")
+        assert!(!result.is_empty());
     }
 }

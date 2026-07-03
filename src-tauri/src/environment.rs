@@ -63,14 +63,19 @@ pub struct EnvironmentResult {
 // ─── Detection helpers ────────────────────────────────────────
 
 /// Execute a native command and return its stdout as a string.
-/// Uses cmd.exe /c for local, or wmic for remote.
+/// Uses cmd.exe /c for local, or Invoke-CimMethod for remote.
 fn exec_native(cmd: &str, target: Option<&str>) -> Result<String, String> {
     let output = if let Some(t) = target {
-        // For remote targets, use wmic /node to execute the command
-        std::process::Command::new("wmic")
-            .args(["/node:", t, "process", "call", "create", cmd])
+        // For remote targets, use Invoke-CimMethod Win32_Process.Create (no wmic)
+        let escaped_cmd = cmd.replace('\'', "''");
+        let ps_command = format!(
+            "Invoke-CimMethod -ComputerName '{}' -ClassName Win32_Process -MethodName Create -Arguments @{{CommandLine='{}'}} | ConvertTo-Json -Compress",
+            t, escaped_cmd
+        );
+        std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &ps_command])
             .output()
-            .map_err(|e| format!("Failed to execute remote command: {e}"))?
+            .map_err(|e| format!("Failed to execute remote command via Invoke-CimMethod: {e}"))?
     } else {
         std::process::Command::new("cmd.exe")
             .args(["/c", cmd])
@@ -124,31 +129,45 @@ async fn detect_env_type(target: Option<&str>) -> (EnvType, String) {
         }
     }
 
-    // Fallback via native wmic (no PowerShell Get-CimInstance)
-    let wmic_result = if let Some(t) = target {
-        exec_native(&format!("wmic /node:{} cs get PartOfDomain /format:value", t), None)
+    // Fallback via native WMI Get-CimInstance (no wmic)
+    let wmi_result = if let Some(t) = target {
+        // Remote: use Get-CimInstance -ComputerName
+        let ps_cmd = format!(
+            "$Result = Get-CimInstance -ComputerName '{}' -ClassName Win32_ComputerSystem | Select-Object PartOfDomain, Domain | ConvertTo-Json -Compress; \
+             if ($Result) {{ $Result }} else {{ '{{\"PartOfDomain\":false,\"Domain\":\"\"}}' }}",
+            t
+        );
+        let output = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd])
+            .output()
+            .ok();
+        output.map(|o| String::from_utf8_lossy(&o.stdout).to_string())
     } else {
-        exec_native("wmic cs get PartOfDomain /format:value", None)
+        // Local: use Get-CimInstance directly
+        let output = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command",
+                "Get-CimInstance -ClassName Win32_ComputerSystem | Select-Object PartOfDomain, Domain | ConvertTo-Json -Compress"])
+            .output()
+            .ok();
+        output.map(|o| String::from_utf8_lossy(&o.stdout).to_string())
     };
 
-    if let Ok(output) = wmic_result {
-        if output.to_lowercase().contains("true") {
-            // Get domain name via native wmic
-            let domain_output = if let Some(t) = target {
-                exec_native(&format!("wmic /node:{} cs get Domain /format:value", t), None)
-            } else {
-                exec_native("wmic cs get Domain /format:value", None)
-            };
-            let domain = domain_output
-                .map(|r| {
-                    r.lines()
-                        .find(|l| l.to_lowercase().starts_with("domain="))
-                        .and_then(|l| l.split('=').nth(1))
-                        .map(|s| s.trim().to_uppercase())
-                        .unwrap_or_default()
-                })
-                .unwrap_or_default();
-            return (EnvType::Domain, domain);
+    if let Some(ref output) = wmi_result {
+        if !output.is_empty() && output != "null" {
+            // Parse JSON for PartOfDomain and Domain
+            if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(output) {
+                let part_of_domain = parsed.get("PartOfDomain")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let domain = parsed.get("Domain")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_uppercase())
+                    .unwrap_or_default();
+
+                if part_of_domain && !domain.is_empty() {
+                    return (EnvType::Domain, domain);
+                }
+            }
         }
     }
 
