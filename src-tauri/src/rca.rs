@@ -168,39 +168,40 @@ pub fn valid_fix_ids() -> HashSet<&'static str> {
     set
 }
 
-/// Resolve a valid fix_id to its PowerShell command and human-readable description.
+/// Resolve a valid fix_id to its native execution command and human-readable description.
 /// Used by ai_chat post-processing to surface Fix It buttons from chat responses.
+/// The actual execution goes through system::execute_fix() → fix_cmds.rs (native Rust).
 pub fn resolve_fix_id(fix_id: &str) -> (&'static str, &'static str) {
     match fix_id {
-        "flush_dns" => ("Clear-DnsClientCache; ipconfig /flushdns", "Clear DNS resolver cache"),
-        "clear_temp" => ("Remove-Item $env:TEMP\\* -Recurse -Force", "Delete temporary files"),
-        "empty_recycle_bin" => ("Clear-RecycleBin -Force", "Empty the Recycle Bin"),
-        "clear_prefetch" => ("Remove-Item C:\\Windows\\Prefetch\\*.pf -Force", "Clear prefetch cache"),
-        "disk_cleanup" => ("cleanmgr /sagerun:1", "Run Disk Cleanup"),
-        "release_renew_ip" => ("ipconfig /release; ipconfig /renew", "Release and renew DHCP IP"),
-        "flush_arp" => ("arp -d *", "Clear ARP cache"),
-        "restart_nic" => ("Restart-NetAdapter -Confirm:$false", "Restart network adapter"),
-        "reset_winsock" => ("netsh winsock reset", "Reset Windows Sockets"),
-        "reset_tcpip" => ("netsh int ip reset", "Reset TCP/IP stack"),
-        "sfc_scan" => ("sfc /scannow", "System File Checker repair"),
-        "dism_health" => ("DISM /Online /Cleanup-Image /RestoreHealth", "Repair Windows component store"),
-        "chkdsk" => ("chkdsk C: /f /r", "Check disk for errors"),
-        "repair_wmi" => ("winmgmt /salvagerepository", "Repair WMI repository"),
-        "reset_windows_update" => ("net stop wuauserv; net stop bits; Remove-Item C:\\Windows\\SoftwareDistribution\\Download\\* -Recurse -Force; net start wuauserv; net start bits", "Reset Windows Update"),
-        "restart_spooler" => ("Restart-Service Spooler -Force", "Restart Print Spooler"),
-        "clear_print_queue" => ("Get-PrintJob | Remove-PrintJob; Restart-Service Spooler -Force", "Clear print queue"),
-        "renew_kerberos" => ("klist purge", "Purge Kerberos tickets"),
-        "register_dlls" => ("Get-ChildItem C:\\Windows\\System32\\*.dll | ForEach-Object { regsvr32 /s $_ }", "Re-register system DLLs"),
-        "reset_ie" => ("RunDll32.exe InetCpl.cpl,ResetIEtoDefaults", "Reset IE settings"),
-        // Health snapshot commands
-        "enable_firewall" => ("Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True", "Enable Windows Defender Firewall on all profiles"),
-        "enable_bitlocker" => ("Enable-BitLocker -MountPoint C: -TpmProtector -SkipHardwareTest", "Enable BitLocker encryption on C: drive (requires TPM)"),
-        "enable_uac" => ("Set-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\" -Name EnableLUA -Value 1", "Enable User Account Control"),
-        "update_defender" => ("Update-MpSignature", "Update Windows Defender antivirus definitions"),
-        "run_defender_scan" => ("Start-MpScan -ScanType QuickScan", "Run a quick Windows Defender scan"),
-        "create_restore_point" => ("Checkpoint-Computer -Description \"ShiroScout Pre-Maintenance\" -RestorePointType MODIFY_SETTINGS", "Create a system restore point"),
-        "optimize_drives" => ("Optimize-Volume -DriveLetter C -ReTrim -Verbose", "TRIM/defrag system drive for optimal performance"),
-        "check_startup_apps" => ("Get-CimInstance Win32_StartupCommand | Select-Object Name, Command, Location, User | Format-Table -AutoSize", "List startup applications (read-only)"),
+        "flush_dns" => ("fix: flush_dns (native ipconfig /flushdns)", "Clear DNS resolver cache"),
+        "clear_temp" => ("fix: clear_temp (native Remove-Item temp)", "Delete temporary files"),
+        "empty_recycle_bin" => ("fix: empty_recycle_bin (native SHEmptyRecycleBin)", "Empty the Recycle Bin"),
+        "clear_prefetch" => ("fix: clear_prefetch (native Remove-Item prefetch)", "Clear prefetch cache"),
+        "disk_cleanup" => ("fix: disk_cleanup (native cleanmgr)", "Run Disk Cleanup"),
+        "release_renew_ip" => ("fix: release_renew_ip (native ipconfig)", "Release and renew DHCP IP"),
+        "flush_arp" => ("fix: flush_arp (native arp -d)", "Clear ARP cache"),
+        "restart_nic" => ("fix: restart_nic (native sc/Restart-NetAdapter)", "Restart network adapter"),
+        "reset_winsock" => ("fix: reset_winsock (native netsh)", "Reset Windows Sockets"),
+        "reset_tcpip" => ("fix: reset_tcpip (native netsh)", "Reset TCP/IP stack"),
+        "sfc_scan" => ("fix: sfc_scan (native sfc /scannow)", "System File Checker repair"),
+        "dism_health" => ("fix: dism_health (native DISM)", "Repair Windows component store"),
+        "chkdsk" => ("fix: chkdsk (native chkdsk)", "Check disk for errors"),
+        "repair_wmi" => ("fix: repair_wmi (native winmgmt)", "Repair WMI repository"),
+        "reset_windows_update" => ("fix: reset_windows_update (native net + Remove-Item)", "Reset Windows Update"),
+        "restart_spooler" => ("fix: restart_spooler (native sc control spooler)", "Restart Print Spooler"),
+        "clear_print_queue" => ("fix: clear_print_queue (native sc + Remove-Item)", "Clear print queue"),
+        "renew_kerberos" => ("fix: renew_kerberos (native klist)", "Purge Kerberos tickets"),
+        "register_dlls" => ("fix: register_dlls (native regsvr32)", "Re-register system DLLs"),
+        "reset_ie" => ("fix: reset_ie (native RunDll32)", "Reset IE settings"),
+        // Health snapshot commands — all use native Rust utilities
+        "enable_firewall" => ("fix: enable_firewall (native netsh advfirewall)", "Enable Windows Defender Firewall on all profiles"),
+        "enable_bitlocker" => ("fix: enable_bitlocker (native manage-bde)", "Enable BitLocker encryption on C: drive (requires TPM)"),
+        "enable_uac" => ("fix: enable_uac (native reg.exe)", "Enable User Account Control"),
+        "update_defender" => ("fix: update_defender (native MpCmdRun)", "Update Windows Defender antivirus definitions"),
+        "run_defender_scan" => ("fix: run_defender_scan (native MpCmdRun)", "Run a quick Windows Defender scan"),
+        "create_restore_point" => ("fix: create_restore_point (native WMI COM)", "Create a system restore point"),
+        "optimize_drives" => ("fix: optimize_drives (native Optimize-Volume)", "TRIM/defrag system drive for optimal performance"),
+        "check_startup_apps" => ("fix: check_startup_apps (native winreg enumeration)", "List startup applications (read-only)"),
         _ => ("", "Unknown fix"),
     }
 }

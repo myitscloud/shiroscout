@@ -210,44 +210,23 @@ impl KtmManager {
             return Ok(sp);
         }
 
-        // Use native Win32 SRSetRestorePointW via `rstrui.exe` / `systempropertiesprotection.exe`
-        // Fallback to `wmic.exe` sysrestore call if SRSetRestorePointW is unavailable.
-        // Note: SRSetRestorePointW requires linking to `srclient.dll`.
-        // For portability across Win10/Win11 we call `wmic.exe` which is always present.
-        let escaped_desc = description.replace('"', "\\\"");
-        let wmic_cmd = format!(
-            "wmic.exe sysrestore call CreateRestorePoint \"{}\", \"MODIFY_SETTINGS\", 0",
-            escaped_desc
-        );
-
-        let result = std::process::Command::new("cmd.exe")
-            .args(["/c", &wmic_cmd])
-            .output();
-
-        match result {
-            Ok(output) if output.status.success() => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                if stdout.contains("ReturnValue") && !stdout.contains("ReturnValue=0") {
-                    let stderr = String::from_utf8_lossy(&output.stderr);
-                    Err(format!("Restore point creation failed via wmic: {} (stdout: {})", stderr.trim(), stdout.trim()))
-                } else {
-                    let mut seq = self.next_seq.lock().unwrap();
-                    let sp = SystemRestorePoint {
-                        sequence_number: *seq,
-                        description: description.to_string(),
-                        created_at: now,
-                        rp_type: "MODIFY_SETTINGS".into(),
-                    };
-                    self.restore_points.lock().unwrap().push(sp.clone());
-                    *seq += 1;
-                    Ok(sp)
-                }
+        // Use native SRSetRestorePointW via wmi_native engine (replaces wmic.exe)
+        let mut engine = crate::wmi_native::WmiNativeEngine::new();
+        let _ = engine.initialize_com();
+        match engine.create_restore_point(description) {
+            Ok(_) => {
+                let mut seq = self.next_seq.lock().unwrap();
+                let sp = SystemRestorePoint {
+                    sequence_number: *seq,
+                    description: description.to_string(),
+                    created_at: now,
+                    rp_type: "MODIFY_SETTINGS".into(),
+                };
+                self.restore_points.lock().unwrap().push(sp.clone());
+                *seq += 1;
+                Ok(sp)
             }
-            Ok(output) => {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                Err(format!("Restore point creation failed: {}", stderr.trim()))
-            }
-            Err(e) => Err(format!("Restore point creation error: {}", e)),
+            Err(e) => Err(format!("Restore point creation failed: {e}"))
         }
     }
 

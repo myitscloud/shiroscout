@@ -1114,19 +1114,16 @@ pub fn run_defender_scan() -> Result<String, String> {
     Err("run_defender_scan is Windows-only".to_string())
 }
 
-/// Create a system restore point (replaces PS `Checkpoint-Computer`)
+/// Create a system restore point (replaces PS `Checkpoint-Computer` / wmic)
 pub fn create_restore_point() -> Result<String, String> {
     #[cfg(windows)]
     {
-        let output = std::process::Command::new("cmd")
-            .args(["/c", "wmic sysrestore call create \"ShiroScout Pre-Maintenance\" 2>nul"])
-            .output()
-            .map_err(|e| format!("Failed to create restore point: {e}"))?;
-        if output.status.success() {
-            Ok("System restore point created".to_string())
-        } else {
-            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-            Err(format!("Failed to create restore point: {stderr}"))
+        // Use native SRSetRestorePointW via wmi_native engine (no wmic.exe)
+        let mut engine = crate::wmi_native::WmiNativeEngine::new();
+        let _ = engine.initialize_com();
+        match engine.create_restore_point("ShiroScout Pre-Maintenance") {
+            Ok(_) => Ok("System restore point created".to_string()),
+            Err(e) => Err(format!("Failed to create restore point: {e}"))
         }
     }
     #[cfg(not(windows))]

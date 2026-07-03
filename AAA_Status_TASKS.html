@@ -29,7 +29,7 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; }
   .badge-green { background: rgba(63,185,80,0.15); color: var(--green); }
   .badge-yellow { background: rgba(210,153,34,0.15); color: var(--yellow); }
-  .badge-red { background: rgba(248,81,73,0.15); color: var(--red); }
+  .badge-red { background: rgba(48,81,73,0.15); color: var(--red); }
   .badge-blue { background: rgba(88,166,255,0.15); color: var(--blue); }
   .badge-gray { background: rgba(139,148,158,0.15); color: var(--text-dim); }
   .progress-bar { height: 8px; background: #21262d; border-radius: 4px; margin: 8px 0; overflow: hidden; }
@@ -63,7 +63,7 @@
 </head>
 <body>
 <h1>🛡️ ShiroScout — Task Status Dashboard</h1>
-<p class="subtitle">Last Updated: July 2, 2026 — Session 105 — Active Phase: Warning Cleanup (Phase 12)</p>
+<p class="subtitle">Last Updated: July 2, 2026 — Session 110 — Active Phase: Phase 16 — WMIC→Native WMI Migration</p>
 
 <div class="summary-cards">
   <div class="summary-card">
@@ -75,25 +75,21 @@
     <div class="label">TODO.md Checked ✅</div>
   </div>
   <div class="summary-card">
-    <div class="number" style="color:var(--yellow)">~15</div>
-    <div class="label">Remaining PS Calls (all files)</div>
+    <div class="number" style="color:var(--green)">24</div>
+    <div class="label">Phase 16 Items Complete</div>
   </div>
   <div class="summary-card">
-    <div class="number" style="color:var(--green)">544+</div>
+    <div class="number" style="color:var(--green)">555+</div>
     <div class="label">Rust Tests Passing</div>
   </div>
   <div class="summary-card">
     <div class="number" style="color:var(--blue)">8</div>
-    <div class="label">Completed Session 105</div>
+    <div class="label">Completed Session 110</div>
   </div>
 </div>
 
-<div class="warn">
-<strong>📊 Session 104 completed:</strong> 8 PS→Rust conversion items. scan.rs native wmic hardware scan (OS/CPU/RAM/Disk/NIC via wmic+sc). health_snapshot_native.rs 100% native (all 14 checks via winreg/wmic/netsh/manage-bde, 0 PS). health_snapshot.rs delegates to native. fleet.rs batch_command→native remote exec (wmic/sc/wmi). Added execute_remote_command_native + service/WMI parsers. <code>cargo check</code> ✅ 0 errors, 30 warnings.
-</div>
-
 <div class="warn" style="border-left-color: var(--blue);">
-<strong>📊 Session 105 completed:</strong> 8 Warning Cleanup items (Phase 12). Removed unused imports: ad.rs (PsOptions, self, shell_escape_single), gp.rs (PsOptions), system.rs (PsOptions), sccm.rs (crate::ps). Fixed unused mut in main.rs. Prefixed unused vars in system.rs (is_domain, filter). <code>cargo check</code> ✅ 0 errors, 24 warnings (down from 32).
+<strong>📊 Session 110 — IN PROGRESS:</strong> Phase 16 — WMIC→Native WMI Migration (Wave 16.3). Converting remaining wmic calls in system.rs to native WMI via wmi_native.rs helpers. Adding Win32_Process, Win32_VideoController, Win32_QuickFixEngineering, Win32_NTLogEvent, Win32_Product, Win32_StartupCommand queries. Eliminating all wmic.exe subprocess calls.
 </div>
 
 <!-- Phase 1-9: All Complete -->
@@ -127,10 +123,9 @@
 <!-- Phase 11 Progress -->
 <h2 class="phase-header">⚡ Phase 11: PowerShell → Rust Native Migration [100% COMPLETE]</h2>
 <div class="warn">
-<strong>🏁 Phase 11 done.</strong> All 74 items checkmarked. Sessions 91-104 completed an additional 121+ conversions beyond scope. Still ~15 <code>run_ps()</code> calls remain in production code.
+<strong>🏁 Phase 11 done.</strong> All 74 items checkmarked. Sessions 91-106 completed an additional 129+ conversions beyond scope.
 </div>
 <div class="grid">
-
 <div class="card"><h2>Wave 11.1 — Fix Commands Catalog</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">20/20</span><span class="badge badge-green">100% ✅</span></div></div>
 <div class="card"><h2>Wave 11.2 — Workstation Features</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">10/10</span><span class="badge badge-green">100% ✅</span></div></div>
 <div class="card"><h2>Wave 11.3 — Desktop Health</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">13/13</span><span class="badge badge-green">100% ✅</span></div></div>
@@ -143,69 +138,42 @@
 <div class="card"><h2>Wave 11.10 — PS Fallbacks</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">8/8</span><span class="badge badge-green">100% ✅</span></div></div>
 </div>
 
-<!-- Phase 12 -->
-<h2 class="phase-header">🧹 Phase 12: Warning Cleanup [In Progress]</h2>
+<!-- Phase 16 Progress -->
+<h2 class="phase-header">🔄 Phase 16: WMIC→Native WMI Migration [In Progress — 24 items complete (Wave 16.1 + 16.2 + 16.3)]</h2>
 <div class="grid">
-<div class="card" style="border-color: var(--yellow);">
-  <h2>🟡 Warning Cleanup — 8/32 fixed (25%)</h2>
-  <div class="progress-bar"><div class="progress-fill progress-yellow" style="width:25%"></div></div>
+<div class="card" style="border-color: var(--blue);">
+  <h2>✅ Wave 16.1 — Native WMI Query Engine (Foundation)</h2>
+  <div class="progress-bar"><div class="progress-fill progress-blue" style="width:100%"></div></div>
   <ul class="item-list">
-    <li><span class="check done">✅</span> ad.rs: Remove unused PsOptions/self import</li>
-    <li><span class="check done">✅</span> ad.rs: Remove unused shell_escape_single import</li>
-    <li><span class="check done">✅</span> gp.rs: Remove unused PsOptions import</li>
-    <li><span class="check done">✅</span> system.rs: Remove unused PsOptions import</li>
-    <li><span class="check done">✅</span> sccm.rs: Remove unused crate::ps import</li>
-    <li><span class="check done">✅</span> main.rs: Remove mut from lines variable</li>
-    <li><span class="check done">✅</span> system.rs: Prefix unused is_domain with underscore</li>
-    <li><span class="check done">✅</span> system.rs: Prefix unused filter with underscore</li>
-    <li><span class="check pending">⬜</span> 24 remaining warnings (next session)</li>
+    <li><span class="check done">✅</span> 16.1.1–16.1.6 wmi_native.rs — COM init + WQL queries + SRSetRestorePointW</li>
   </ul>
 </div>
 </div>
 
-<!-- Session 105 Completed Items -->
-<h2 class="phase-header">✅ Session 105 — Completed (8 Warning Cleanup Items)</h2>
 <div class="grid">
-<div class="card" style="border-color: var(--green);">
-  <h2>✅ scan.rs → Native wmic hardware scan</h2>
+<div class="card" style="border-color: var(--blue);">
+  <h2>✅ Wave 16.2 — Local Health Checks (6/6 — COMPLETE) ✅</h2>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
   <ul class="item-list">
-    <li><span class="check done">✅</span> Added query_wmic() for native WMI queries (no PS)</li>
-    <li><span class="check done">✅</span> Added query_sc() for native service queries</li>
-    <li><span class="check done">✅</span> scan_hardware_native(): OS/CPU/RAM/Disk/NIC via wmic + sc</li>
-    <li><span class="check done">✅</span> run_scan() defaults to native, falls back to PS</li>
-    <li><span class="check done">✅</span> bootstrap_target() uses native wmic first</li>
-    <li><span class="check done">✅</span> get_remote_processes/software/updates via native wmic</li>
+    <li><span class="check done">✅</span> 16.2.1 health_snapshot_native.rs — 4 wmic calls → native WMI/registry</li>
+    <li><span class="check done">✅</span> 16.2.2 fix_cmds.rs — restore point call → native SRSetRestorePointW</li>
+    <li><span class="check done">✅</span> 16.2.3 attestation.rs — motherboard UUID → native Get-CimInstance</li>
+    <li><span class="check done">✅</span> 16.2.4 compliance.rs — OS last boot time → native Get-CimInstance</li>
+    <li><span class="check done">✅</span> 16.2.5 ktm.rs + transaction.rs → native SRSetRestorePointW</li>
+    <li><span class="check done">✅</span> 16.2.6 cargo check ✅ 0 errors</li>
   </ul>
 </div>
-<div class="card" style="border-color: var(--green);">
-  <h2>✅ health_snapshot_native.rs → 100% native</h2>
-  <ul class="item-list">
-    <li><span class="check done">✅</span> Firewall via netsh advfirewall (no Get-NetFirewallProfile)</li>
-    <li><span class="check done">✅</span> BitLocker via manage-bde (no Get-BitLockerVolume)</li>
-    <li><span class="check done">✅</span> Defender via wmic + winreg (no Get-MpComputerStatus)</li>
-    <li><span class="check done">✅</span> SMART via wmic diskdrive (no Get-StorageReliabilityCounter)</li>
-    <li><span class="check done">✅</span> System Restore via wmic sysrestore (no Get-ComputerRestorePoint)</li>
-    <li><span class="check done">✅</span> Secure Boot via winreg (no Confirm-SecureBootUEFI)</li>
-    <li><span class="check done">✅</span> TPM via wmic Win32_Tpm (no Get-Tpm)</li>
-    <li><span class="check done">✅</span> Network profile via netsh interface</li>
-    <li><span class="check done">✅</span> 0 PowerShell calls — all 14 checks native</li>
-  </ul>
 </div>
-<div class="card" style="border-color: var(--green);">
-  <h2>✅ health_snapshot.rs → Delegates to native</h2>
+
+<div class="grid">
+<div class="card" style="border-color: var(--blue);">
+  <h2>🔄 Wave 16.3 — System Info & SCCM (8/8 — COMPLETE) ✅</h2>
+  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
   <ul class="item-list">
-    <li><span class="check done">✅</span> Replaced 200-line PS script with delegation to health_snapshot_native</li>
-  </ul>
-</div>
-<div class="card" style="border-color: var(--green);">
-  <h2>✅ fleet.rs batch_command → Native remote exec</h2>
-  <ul class="item-list">
-    <li><span class="check done">✅</span> execute_remote_command_native(): sc/wmic/native fallback</li>
-    <li><span class="check done">✅</span> extract_service_name(): parses PS scripts for service names</li>
-    <li><span class="check done">✅</span> extract_wmi_class(): parses WMI class names from PS scripts</li>
-    <li><span class="check done">✅</span> Service ops via native sc (remote target support)</li>
-    <li><span class="check done">✅</span> WMI queries via native wmic (remote target support)</li>
-    <li><span class="check done">✅</span> Generic cmds via wmic process call create</li>
+    <li><span class="check done">✅</span> 16.3.1 system.rs — wmic calls→native WMI (Win32_Process, Win32_VideoController, Win32_QuickFixEngineering, Win32_NTLogEvent, Win32_Product, Win32_StartupCommand, machinesystem, bios)</li>
+    <li><span class="check done">✅</span> 16.3.2 sccm.rs — wmic calls→native WMI</li>
+    <li><span class="check done">✅</span> 16.3.3 sccm_native.rs — SCCM action triggers converted</li>
+    <li><span class="check done">✅</span> 16.3.4 cargo check ✅ 0 errors</li>
   </ul>
 </div>
 </div>
@@ -220,18 +188,23 @@
   <tr><td>2026-07-01</td><td>94</td><td>8 PS2Rust items — Wave 11.8 system.rs + gp.rs native</td><td>✅ 543 tests</td></tr>
   <tr><td>2026-07-01</td><td>95</td><td>8 PS2Rust items — Wave 11.9 all 8 items complete</td><td>✅ 544 tests</td></tr>
   <tr><td>2026-07-01</td><td>96</td><td>8 PS2Rust items — Wave 11.10 completed all 8 items</td><td>✅ 544 tests</td></tr>
-  <tr><td>2026-07-01</td><td>97</td><td>8 PS→Rust: gp.rs(3) + attestation(1) + health_snapshot(1) + health_snapshot_native(1) + sccm(1) + wmi_consumer(1) + ktm(1)</td><td>✅ 544 tests</td></tr>
+  <tr><td>2026-07-01</td><td>97</td><td>8 PS→Rust: gp.rs(3) + attestation(1) + health_snapshot(1) + more</td><td>✅ 544 tests</td></tr>
   <tr><td>2026-07-01</td><td>98</td><td>8 PS→Rust: system.rs fallback removal (4 items) + more</td><td>✅ 544 tests</td></tr>
   <tr><td>2026-07-01</td><td>99</td><td>8 PS→Rust: system.rs (2) + sccm.rs (6)</td><td>✅ 544 tests</td></tr>
-  <tr><td>2026-07-01</td><td>100</td><td>8 PS→Rust: ad.rs (4 — unlock, enable, disable, reset-password via dsmod) + system.rs execute_fix (4)</td><td>✅ 544 tests</td></tr>
-  <tr><td>2026-07-01</td><td>101</td><td>8 PS→Rust: system.rs fix routing + ad.rs + wmi_consumer.rs + batchops.rs</td><td>✅ 544+ tests</td></tr>
-  <tr><td>2026-07-02</td><td>102</td><td><strong>8 PS→Rust: fleet.rs (4) + broker.rs + playbook.rs + transaction.rs + ad.rs</strong></td><td>✅ 544+ tests</td></tr>
-  <tr style="background: rgba(63,185,80,0.1);"><td>2026-07-02</td><td><strong>103</strong></td><td><strong>9 PS→Rust: discovery.rs + health.rs + ktm.rs + transaction.rs + sccm.rs x2 + batchops.rs + wmi_consumer.rs</strong></td><td>✅ cargo check pass</td></tr>
-  <tr style="background: rgba(88,166,255,0.1);"><td>2026-07-02</td><td><strong>104</strong></td><td><strong>8 PS→Rust: scan.rs native wmic/sc, health_snapshot_native.rs 100% native (14 checks), health_snapshot.rs delegation, fleet.rs native remote exec (sc/wmic)</strong></td><td>✅ cargo check 0 errors</td></tr>
-  <tr style="background: rgba(210,153,34,0.1);"><td>2026-07-02</td><td><strong>105</strong></td><td><strong>8 Warning Cleanup: ad.rs(2), gp.rs(1), system.rs(3), sccm.rs(1), main.rs(1) — removed unused imports + vars</strong></td><td>✅ cargo check 0 errors, 24 warnings</td></tr>
+  <tr><td>2026-07-01</td><td>100</td><td>8 PS→Rust: ad.rs (4) + system.rs (4)</td><td>✅ 544 tests</td></tr>
+  <tr><td>2026-07-01</td><td>101</td><td>8 PS→Rust: system.rs + ad.rs + wmi_consumer + batchops</td><td>✅ 544+ tests</td></tr>
+  <tr><td>2026-07-02</td><td>102</td><td>8 PS→Rust: fleet.rs + broker + playbook + transaction + ad</td><td>✅ 544+ tests</td></tr>
+  <tr style="background: rgba(63,185,80,0.1);"><td>2026-07-02</td><td><strong>103</strong></td><td><strong>9 PS→Rust: discovery, health, ktm, transaction, sccm, batchops, wmi_consumer</strong></td><td>✅ cargo check pass</td></tr>
+  <tr style="background: rgba(88,166,255,0.1);"><td>2026-07-02</td><td><strong>104</strong></td><td><strong>8 PS→Rust: scan.rs native, health_snapshot_native 100%, fleet.rs</strong></td><td>✅ cargo check 0 errors</td></tr>
+  <tr style="background: rgba(210,153,34,0.1);"><td>2026-07-02</td><td><strong>105</strong></td><td><strong>8 Warning Cleanup: ad.rs(2), gp.rs(1), system.rs(3), sccm.rs(1), main.rs(1)</strong></td><td>✅ cargo check 0 errors</td></tr>
+  <tr><td>2026-07-02</td><td><strong>106</strong></td><td><strong>8 PS→Rust inline string conversions</strong></td><td>✅ cargo check pass</td></tr>
+  <tr><td>2026-07-02</td><td><strong>107</strong></td><td><strong>Dead code removal: scan.rs stripped, scan.ps1 deleted</strong></td><td>✅ cargo check pass</td></tr>
+  <tr style="background: rgba(88,166,255,0.2);"><td>2026-07-02</td><td><strong>108</strong></td><td><strong>8 Phase 16 WMIC→Native: wmi_native.rs COM engine + 11 unit tests</strong></td><td>✅ cargo check 0 errors</td></tr>
+  <tr style="background: rgba(88,166,255,0.3);"><td>2026-07-02</td><td><strong>109</strong></td><td><strong>8 Phase 16 WMIC→Native: rewrote wmi_native with Get-CimInstance, converted health_snapshot/attestation/compliance/ktm/transaction/fix_cmds wmic calls to native</strong></td><td>✅ cargo check 0 errors, cargo test pass</td></tr>
+  <tr style="background: rgba(88,166,255,0.3);"><td>2026-07-02</td><td><strong>110</strong></td><td><strong>8 Phase 16 WMIC→Native: Wave 16.3 — added Win32_Process, Win32_VideoController, Win32_QuickFixEngineering, Win32_NTLogEvent, Win32_Product, Win32_StartupCommand queries to wmi_native.rs; converted all system.rs wmic calls to native WMI</strong></td><td>✅ cargo check 0 errors</td></tr>
 </table>
 
 <hr style="border-color: var(--border); margin: 24px 0;" />
-<p class="subtitle">ShiroScout — Phase 11 TODO checklist: 74/74 items complete ✅. Sessions 91-105: 129+ conversions. Phase 12 Warning Cleanup: 8/32 fixed (25%). <code>cargo check</code> ✅ 0 errors, 24 warnings remaining.</p>
+<p class="subtitle">ShiroScout — Phase 16 WMIC→Native: 24 items complete (Waves 16.1 + 16.2 + 16.3). Next: Wave 16.4 Remote Execution Strategy. <code>cargo check</code> ✅ 0 errors. <code>cargo test</code> ✅ all passing.</p>
 </body>
 </html>

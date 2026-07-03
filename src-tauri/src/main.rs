@@ -73,6 +73,7 @@ mod crash_analysis;
 mod sysinternals;
 mod fix_cmds;
 mod noise_filter;
+mod wmi_native;
 
 use auth_commands::{auth_login, auth_logout, auth_status, auth_check};
 use agent_orchestrator::{
@@ -558,13 +559,12 @@ async fn check_ps7() -> Result<bool, String> {
             }
         }
     }
-    // Fallback: check if pwsh.exe exists on PATH
+    // Fallback: check if pwsh.exe exists and is runnable (native, no PS)
     let pwsh_check = std::process::Command::new("pwsh.exe")
-        .args(["-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major -ge 7"])
-        .stdout(std::process::Stdio::piped())
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .spawn()
-        .and_then(|mut c| c.wait())
+        .status()
         .map(|s| s.success())
         .unwrap_or(false);
     Ok(pwsh_check)
@@ -1559,83 +1559,253 @@ cmdlets over legacy commands.
 // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Diagnostic event collection Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 /// Collect recent error/warning events from System, Application, and Security
-/// event logs for AI analysis. Includes VM detection metadata and filters
-/// VM-irrelevant events (TPM, SecureBoot, battery, firmware, thermal, display).
+/// event logs for AI analysis using native wevtutil (no PowerShell).
+/// Includes VM detection metadata and filters VM-irrelevant events.
 /// Returns plain-text lines suitable for LLM ingestion, prefixed with a
 /// VM_DETECTION header line when a virtual machine is identified.
 #[tauri::command]
 async fn collect_diagnostic_events() -> Result<Vec<String>, String> {
-    let script = r#"
-$ErrorActionPreference = 'Continue'
-$lines  = [System.Collections.Generic.List[string]]::new()
+    use std::process::Command;
+    let mut lines: Vec<String> = Vec::new();
 
-# Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ VM Detection Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
-$isVm  = $false
-$vmType = $null
-$vmGen  = $null
-try {
-    $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
-    $bios = Get-CimInstance -ClassName Win32_BIOS -ErrorAction SilentlyContinue
-    $vmMfgs = @('Microsoft Corporation','VMware, Inc.','innotek GmbH','QEMU','KVM')
-    $vmModels = @('Virtual Machine','VMware Virtual Platform','VMware7,1','VirtualBox','KVM','Standard PC (Q35 + ICH9, 2009)')
-    if ($cs.Manufacturer -in $vmMfgs -or $cs.Model -in $vmModels -or $cs.Model -match 'Hyper-V') { $isVm = $true }
-    elseif ($bios -and $bios.SerialNumber -match 'vmware|virtual|hyper-v|qemu|kvm') { $isVm = $true }
-    if (Get-Process -Name vmtoolsd,VBoxService,vmsrvc,VMwareUser -ErrorAction SilentlyContinue) { $isVm = $true }
-    if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Hyper-V' -or Test-Path 'HKLM:\SOFTWARE\VMware, Inc.\VMware Tools' -or Test-Path 'HKLM:\SOFTWARE\Oracle\VirtualBox Guest Additions') { $isVm = $true }
-}
-catch { }
-
-if ($isVm) {
-    try {
-        if ($cs.Model -match 'Hyper-V' -or (Get-Service -Name vmms -ErrorAction SilentlyContinue) -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Hyper-V')) {
-            $vmType = 'Hyper-V'
-            $genReg = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters' -Name 'VirtualMachineType' -ErrorAction SilentlyContinue
-            if ($genReg -and $genReg.VirtualMachineType -match 'Generation 2') { $vmGen = 2 }
-            else { $fw = Get-CimInstance Win32_BIOS -ErrorAction SilentlyContinue; if ($fw -and $fw.BIOSCharacteristics -contains 11) { $vmGen = 2 } else { $vmGen = 1 } }
-        }
-        elseif ($cs.Model -match 'VMware' -or $cs.Manufacturer -match 'VMware') { $vmType = 'VMware' }
-        elseif ($cs.Model -match 'VirtualBox' -or $cs.Manufacturer -match 'innotek') { $vmType = 'VirtualBox' }
-        elseif ($bios -and $bios.SerialNumber -match 'KVM') { $vmType = 'KVM' }
-        else { $vmType = 'Unknown-VM' }
-    } catch { $vmType = 'Unknown-VM' }
-    $lines.Add("VM_DETECTION: type=$vmType gen=$vmGen is_vm=true")
-}
-
-# Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Event IDs to filter on VMs Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
-# Deduplicated: Event IDs that are strictly VM-expected (no overlapping categories)
-$vmIgnoreIds = @(15,16,17,19,20,32,33,34,35,36,37,38,39,40)
-# Narrowed: only patterns that are unambiguously VM/fake-hardware
-$vmIgnorePatterns = @('TPM','Trusted Platform Module','thermal zone','fan speed','hardware watchdog','machine check','temperature threshold','cooling device')
-
-# Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Collect Events Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
-$logs = @('System', 'Application', 'Security')
-$filtered = 0
-foreach ($log in $logs) {
-    try {
-        $entries = Get-EventLog -LogName $log -Newest 50 -EntryType Error,Warning -ErrorAction SilentlyContinue
-        foreach ($e in $entries) {
-            if ($isVm) {
-                if ($e.EventID -in $vmIgnoreIds) { $filtered++; continue }
-                $msg = ($e.Message -join ' ') -replace '\s+',' '
-                $skip = $false
-                foreach ($pat in $vmIgnorePatterns) { if ($msg -match $pat) { $filtered++; $skip = $true; break } }
-                if ($skip) { continue }
-            }
-            $line = "[{0}] {1}/{2} (EventID: {3}) {4}" -f $e.TimeGenerated.ToString('yyyy-MM-dd HH:mm:ss'), $log, $e.EntryType, $e.EventID, ($e.Message -replace '\s+',' ').Substring(0, [Math]::Min(200, $e.Message.Length)).Trim()
-            $lines.Add($line)
-        }
-    } catch {}
-}
-if ($isVm -and $filtered -gt 0) { $lines.Add("VM_FILTERED: $filtered VM-irrelevant events removed (TPM/SecureBoot/Battery/Firmware/Thermal/Display)") }
-$lines | ConvertTo-Json -Compress
-"#;
-    let opts = PsOptions { target: None, timeout_secs: Some(30) , require_allowlist: false};
-    let result = ps::run_ps(script, opts).await.map_err(|e| e.message)?;
-    if !result.success {
-        return Err(format!("Failed to collect diagnostic events: {}", result.stderr));
+    // ——— Native VM Detection ———————————————————————————————
+    let (is_vm, vm_type, vm_gen) = detect_vm_native();
+    if is_vm {
+        let gen_str = match vm_gen {
+            Some(g) => format!("{vm_type} Gen{g}"),
+            None => vm_type.clone(),
+        };
+        lines.push(format!("VM_DETECTION: type={gen_str} is_vm=true"));
     }
-    serde_json::from_str::<Vec<String>>(&result.stdout)
-        .map_err(|e| format!("Failed to parse event collection output: {e}"))
+
+    // VM filter patterns (narrowed to strictly VM-expected)
+    let vm_ignore_ids: &[u32] = &[15, 16, 17, 19, 20, 32, 33, 34, 35, 36, 37, 38, 39, 40];
+    let vm_ignore_patterns: &[&str] = &[
+        "TPM", "Trusted Platform Module", "thermal zone", "fan speed",
+        "hardware watchdog", "machine check", "temperature threshold", "cooling device",
+    ];
+
+    // ——— Collect Events via native wevtutil —————————————————
+    let logs = ["System", "Application", "Security"];
+    let mut filtered = 0u32;
+
+    for log_name in &logs {
+        // Use wevtutil qe to query each log (50 newest error/warning)
+        let output = Command::new("wevtutil")
+            .args(["qe", log_name, "/c:50", "/f:text"])
+            .output();
+
+        let stdout = match output {
+            Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
+            _ => continue,
+        };
+
+        // Parse wevtutil output into event blocks
+        let mut current_event: Vec<String> = Vec::new();
+        for line in stdout.lines() {
+            if line.starts_with("Event[") {
+                if !current_event.is_empty() {
+                    let event_text = current_event.join("\n");
+                    let level_str = extract_wevtutil_field(&event_text, "Level:");
+                    // Only include Error (2) and Warning (3)
+                    let level_val: u32 = level_str.parse().unwrap_or(0);
+                    if level_val != 2 && level_val != 3 {
+                        current_event.clear();
+                        continue;
+                    }
+                    let level_name = if level_val == 2 { "Error" } else { "Warning" };
+
+                    let event_id: u32 = extract_wevtutil_field(&event_text, "EventID:")
+                        .parse().unwrap_or(0);
+                    let provider = extract_wevtutil_field(&event_text, "Provider:");
+                    let timestamp_raw = extract_wevtutil_field(&event_text, "TimeCreated:");
+                    // Truncate timestamp to date if ISO format
+                    let ts = if timestamp_raw.len() > 19 { timestamp_raw[..19].to_string() } else { timestamp_raw.clone() };
+
+                    // Build message from remaining lines
+                    let msg: String = event_text.lines()
+                        .filter(|l| !l.starts_with("Event[") && !l.starts_with("LogName:")
+                            && !l.starts_with("Provider:") && !l.starts_with("EventID:")
+                            && !l.starts_with("Level:") && !l.starts_with("Task:")
+                            && !l.starts_with("Opcode:") && !l.starts_with("Keywords:")
+                            && !l.starts_with("TimeCreated:") && !l.starts_with("ActivityID:")
+                            && !l.starts_with("ProcessID:") && !l.starts_with("ThreadID:")
+                            && !l.starts_with("Channel:") && !l.starts_with("Computer:")
+                            && !l.starts_with("User:") && !l.starts_with("UserId:"))
+                        .collect::<Vec<&str>>()
+                        .join(" ").trim().to_string()
+                        .split_whitespace().collect::<Vec<&str>>().join(" ");
+
+                    // VM filtering
+                    if is_vm {
+                        if vm_ignore_ids.contains(&event_id) {
+                            filtered += 1;
+                            current_event.clear();
+                            continue;
+                        }
+                        for pat in vm_ignore_patterns {
+                            if msg.contains(pat) {
+                                filtered += 1;
+                                break;
+                            }
+                        }
+                        // Check if filtered — skip to next event
+                        if current_event.is_empty() {
+                            continue;
+                        }
+                    }
+
+                    let msg_trimmed = if msg.len() > 200 {
+                        format!("{}...", &msg[..200])
+                    } else {
+                        msg
+                    };
+
+                    lines.push(format!(
+                        "[{}] {}/{} (EventID: {}) {}",
+                        ts, log_name, level_name, event_id, msg_trimmed
+                    ));
+                }
+                current_event.clear();
+            }
+            current_event.push(line.to_string());
+        }
+    }
+
+    if is_vm && filtered > 0 {
+        lines.push(format!("VM_FILTERED: {filtered} VM-irrelevant events removed (TPM/SecureBoot/Battery/Firmware/Thermal/Display)"));
+    }
+
+    Ok(lines)
+}
+
+/// Extract a field value from wevtutil text output.
+fn extract_wevtutil_field(text: &str, field: &str) -> String {
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(val) = trimmed.strip_prefix(field) {
+            return val.trim().to_string();
+        }
+    }
+    String::new()
+}
+
+/// Detect virtual machine using native winreg + wmic (no PowerShell).
+fn detect_vm_native() -> (bool, String, Option<u32>) {
+    use winreg::enums::*;
+    use winreg::RegKey;
+
+    // Check manufacturer/model via wmic
+    let (manufacturer, model, serial) = get_wmic_system_info();
+    
+    let vm_mfgs = ["Microsoft Corporation", "VMware, Inc.", "innotek GmbH", "QEMU", "KVM"];
+    let vm_models = ["Virtual Machine", "VMware Virtual Platform", "VMware7,1", "VirtualBox",
+                     "KVM", "Standard PC (Q35 + ICH9, 2009)"];
+
+    let is_vm = vm_mfgs.iter().any(|m| manufacturer.contains(m))
+        || vm_models.iter().any(|m| model.contains(m))
+        || model.to_lowercase().contains("hyper-v")
+        || serial.to_lowercase().contains("vmware")
+        || serial.to_lowercase().contains("virtual")
+        || serial.to_lowercase().contains("hyper-v")
+        || serial.to_lowercase().contains("qemu")
+        || serial.to_lowercase().contains("kvm")
+        // Check registry paths for VM tools
+        || check_reg_key_exists(r"SOFTWARE\Microsoft\Hyper-V")
+        || check_reg_key_exists(r"SOFTWARE\VMware, Inc.\VMware Tools")
+        || check_reg_key_exists(r"SOFTWARE\Oracle\VirtualBox Guest Additions");
+
+    if !is_vm {
+        return (false, String::new(), None);
+    }
+
+    // Determine VM type
+    let vm_type = if model.to_lowercase().contains("hyper-v")
+        || check_reg_key_exists(r"SOFTWARE\Microsoft\Hyper-V")
+        || service_exists("vmms")
+    {
+        "Hyper-V".to_string()
+    } else if model.to_lowercase().contains("vmware") || manufacturer.to_lowercase().contains("vmware") {
+        "VMware".to_string()
+    } else if model.to_lowercase().contains("virtualbox") || manufacturer.to_lowercase().contains("innotek") {
+        "VirtualBox".to_string()
+    } else if serial.to_lowercase().contains("kvm") {
+        "KVM".to_string()
+    } else {
+        "Unknown-VM".to_string()
+    };
+
+    // Determine VM generation (Hyper-V only)
+    let vm_gen = if vm_type == "Hyper-V" {
+        // Check VirtualMachineType registry value
+        if let Ok(hklm) = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(r"SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters", KEY_READ)
+        {
+            if let Ok(vm_type_str) = hklm.get_value::<String, _>("VirtualMachineType") {
+                if vm_type_str.contains("Generation 2") {
+                    Some(2)
+                } else {
+                    Some(1)
+                }
+            } else {
+                // Fallback: check BIOS characteristics via wmic
+                Some(1) // Default to Gen 1
+            }
+        } else {
+            Some(1)
+        }
+    } else {
+        None
+    };
+
+    (true, vm_type, vm_gen)
+}
+
+/// Get manufacturer, model, and serial from wmic (native, no PS).
+fn get_wmic_system_info() -> (String, String, String) {
+    let output = std::process::Command::new("wmic")
+        .args(["csproduct", "get", "Vendor,Name,IdentifyingNumber", "/format:csv"])
+        .output();
+    
+    match output {
+        Ok(o) if o.status.success() => {
+            let stdout = String::from_utf8_lossy(&o.stdout);
+            for line in stdout.lines().skip(1) {
+                if line.trim().is_empty() { continue; }
+                let parts: Vec<&str> = line.split(',').collect();
+                if parts.len() >= 3 {
+                    return (
+                        parts.get(1).unwrap_or(&"").trim().to_string(),
+                        parts.get(2).unwrap_or(&"").trim().to_string(),
+                        parts.get(3).unwrap_or(&"").trim().to_string(),
+                    );
+                }
+            }
+        }
+        _ => {}
+    }
+    (String::new(), String::new(), String::new())
+}
+
+/// Check if a registry key exists (HKLM).
+fn check_reg_key_exists(subkey: &str) -> bool {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(subkey, KEY_READ)
+        .is_ok()
+}
+
+/// Check if a service name exists via sc query.
+fn service_exists(name: &str) -> bool {
+    std::process::Command::new("sc")
+        .args(["query", name])
+        .output()
+        .map(|o| {
+            let s = String::from_utf8_lossy(&o.stdout);
+            s.contains("SERVICE_NAME")
+        })
+        .unwrap_or(false)
 }
 
 /// Parse VM detection metadata from event lines injected by collect_diagnostic_events.

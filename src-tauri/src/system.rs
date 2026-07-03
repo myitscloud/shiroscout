@@ -9,6 +9,7 @@ use windows::Win32::System::Services::{
     OpenSCManagerW, OpenServiceW, StartServiceW, ControlService, CloseServiceHandle,
     SC_MANAGER_CONNECT, SERVICE_START, SERVICE_STOP, SERVICE_CONTROL_STOP,
 };
+use crate::wmi_native;
 
 // ═══════════════════════════════════════════════════════════════
 //  DASHBOARD — Machine Stats
@@ -92,38 +93,50 @@ pub async fn get_dashboard_stats() -> Result<DashboardStats, String> {
     // IP address
     let ip_address = get_primary_ip().unwrap_or_else(|| String::new());
 
-    // Manufacturer, model, serial, BIOS from WMI via Command
-    let man_out = run_native_cmd("wmic", &["computersystem", "get", "Manufacturer,Model", "/format:csv"]).ok();
-    let bios_out = run_native_cmd("wmic", &["bios", "get", "SerialNumber,SMBIOSBIOSVersion,ReleaseDate", "/format:csv"]).ok();
+    // Manufacturer, model, serial, BIOS from native WMI (Get-CimInstance, no wmic.exe)
+    let manufacturer = wmi_native::get_computer_system_native()
+        .ok()
+        .and_then(|m| m.get("Manufacturer").cloned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            // Fallback to registry
+            use winreg::enums::*;
+            use winreg::RegKey;
+            RegKey::predef(HKEY_LOCAL_MACHINE)
+                .open_subkey_with_flags(r"HARDWARE\DESCRIPTION\System\BIOS", KEY_READ)
+                .ok()
+                .and_then(|k| k.get_value::<String, _>("SystemManufacturer").ok())
+                .unwrap_or_else(|| "Unknown".to_string())
+        });
 
-    let manufacturer = man_out.as_ref()
-        .and_then(|s| s.lines().nth(1))
-        .and_then(|l| l.split(',').nth(1))
-        .map(|s| s.trim().to_string())
+    let model = wmi_native::get_computer_system_native()
+        .ok()
+        .and_then(|m| m.get("Model").cloned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            use winreg::enums::*;
+            use winreg::RegKey;
+            RegKey::predef(HKEY_LOCAL_MACHINE)
+                .open_subkey_with_flags(r"HARDWARE\DESCRIPTION\System\BIOS", KEY_READ)
+                .ok()
+                .and_then(|k| k.get_value::<String, _>("SystemProductName").ok())
+                .unwrap_or_else(|| "Unknown".to_string())
+        });
+
+    let bios_info = wmi_native::get_bios_info_native().ok();
+    let serial_num = bios_info.as_ref()
+        .and_then(|b| b.get("SerialNumber").cloned())
+        .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "Unknown".to_string());
 
-    let model = man_out.as_ref()
-        .and_then(|s| s.lines().nth(1))
-        .and_then(|l| l.split(',').nth(2))
-        .map(|s| s.trim().to_string())
+    let bios_ver = bios_info.as_ref()
+        .and_then(|b| b.get("SMBIOSBIOSVersion").cloned())
+        .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "Unknown".to_string());
 
-    let serial_num = bios_out.as_ref()
-        .and_then(|s| s.lines().nth(1))
-        .and_then(|l| l.split(',').nth(1))
-        .map(|s| s.trim().to_string())
-        .unwrap_or_else(|| "Unknown".to_string());
-
-    let bios_ver = bios_out.as_ref()
-        .and_then(|s| s.lines().nth(1))
-        .and_then(|l| l.split(',').nth(2))
-        .map(|s| s.trim().to_string())
-        .unwrap_or_else(|| "Unknown".to_string());
-
-    let bios_date = bios_out.as_ref()
-        .and_then(|s| s.lines().nth(1))
-        .and_then(|l| l.split(',').nth(3))
-        .map(|s| s.trim().chars().take(10).collect::<String>())
+    let bios_date = bios_info.as_ref()
+        .and_then(|b| b.get("ReleaseDate").cloned())
+        .map(|d| d.chars().take(10).collect::<String>())
         .unwrap_or_else(|| "Unknown".to_string());
 
     Ok(DashboardStats {
@@ -403,41 +416,33 @@ pub struct ProcessInfo {
 }
 
 async fn get_processes_fallback() -> Result<Vec<ProcessInfo>, String> {
-    // Use native wmic (no PowerShell) to get process list
-    if let Ok(output) = std::process::Command::new("wmic")
-        .args(["process", "get", "ProcessId,Name,KernelModeTime,WorkingSetSize,ExecutablePath", "/format:csv"])
-        .output()
-    {
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        if output.status.success() && !stdout.trim().is_empty() {
+    // Use native WMI Get-CimInstance via wmi_native (no wmic.exe)
+    match wmi_native::get_process_list_native() {
+        Ok(records) if !records.is_empty() => {
             let mut list = Vec::new();
-            for line in stdout.lines().skip(1) {
-                let trimmed = line.trim();
-                if trimmed.is_empty() { continue; }
-                let parts: Vec<&str> = trimmed.split(',').collect();
-                if parts.len() >= 3 {
-                    let pid: i32 = parts.get(1).and_then(|p| p.trim().parse().ok()).unwrap_or(0);
-                    let name = parts.get(2).unwrap_or(&"").trim().to_string();
-                    let cpu_raw: u64 = parts.get(3).unwrap_or(&"0").trim().parse().unwrap_or(0);
-                    let cpu = (cpu_raw as f64) / 100_000.0; // approximate conversion
-                    let ram_bytes: u64 = parts.get(4).unwrap_or(&"0").trim().parse().unwrap_or(0);
-                    let ram_mb = (ram_bytes as f64) / (1024.0 * 1024.0);
-                    let path = parts.get(5).map(|p| p.trim().to_string()).unwrap_or_default();
-                    list.push(ProcessInfo {
-                        pid,
-                        name,
-                        cpu: (cpu * 100.0).round() / 100.0,
-                        ram_mb: (ram_mb * 100.0).round() / 100.0,
-                        status: "Running".to_string(),
-                        user: String::new(),
-                        path,
-                    });
-                }
+            for row in records {
+                let pid: i32 = row.get("ProcessId").and_then(|p| p.parse().ok()).unwrap_or(0);
+                let name = row.get("Name").cloned().unwrap_or_default();
+                let cpu_raw: u64 = row.get("KernelModeTime").and_then(|p| p.parse().ok()).unwrap_or(0);
+                let cpu = (cpu_raw as f64) / 100_000.0;
+                let ram_bytes: u64 = row.get("WorkingSetSize").and_then(|p| p.parse().ok()).unwrap_or(0);
+                let ram_mb = (ram_bytes as f64) / (1024.0 * 1024.0);
+                let path = row.get("ExecutablePath").cloned().unwrap_or_default();
+                list.push(ProcessInfo {
+                    pid,
+                    name,
+                    cpu: (cpu * 100.0).round() / 100.0,
+                    ram_mb: (ram_mb * 100.0).round() / 100.0,
+                    status: "Running".to_string(),
+                    user: String::new(),
+                    path,
+                });
             }
             if !list.is_empty() {
                 return Ok(list);
             }
         }
+        _ => {}
     }
     
     Ok(vec![])
@@ -877,29 +882,21 @@ pub async fn get_drives() -> Result<Vec<DriveInfo>, String> {
 }
 
 pub async fn get_smart_data() -> Result<serde_json::Value, String> {
-    // Try wmic first (native, no PS)
-    if let Ok(output) = std::process::Command::new("wmic")
-        .args(["diskdrive", "get", "Status,Temperature,Model,Size", "/format:csv"])
-        .output()
-    {
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        if output.status.success() && !stdout.trim().is_empty() {
-            let lines: Vec<&str> = stdout.lines().collect();
-            if lines.len() >= 2 {
-                let parts: Vec<&str> = lines[1].split(',').collect();
-                if parts.len() >= 4 {
-                    return Ok(serde_json::json!({
-                        "status": parts[1].trim(),
-                        "model": parts[2].trim(),
-                        "size": parts[3].trim(),
-                        "temperature": "N/A",
-                        "wear": "N/A",
-                        "readErrorsTotal": "N/A",
-                        "writeErrorsTotal": "N/A"
-                    }));
-                }
-            }
+    // Use native WMI Get-CimInstance via wmi_native (no wmic.exe)
+    match wmi_native::get_disk_drive_status_native() {
+        Ok(rows) if !rows.is_empty() => {
+            let row = &rows[0];
+            return Ok(serde_json::json!({
+                "status": row.get("Status").cloned().unwrap_or_else(|| "Unknown".to_string()),
+                "model": row.get("Model").cloned().unwrap_or_default(),
+                "size": row.get("Size").cloned().unwrap_or_default(),
+                "temperature": "N/A",
+                "wear": "N/A",
+                "readErrorsTotal": "N/A",
+                "writeErrorsTotal": "N/A"
+            }));
         }
+        _ => {}
     }
 
     // Fallback: return empty JSON
@@ -1260,29 +1257,26 @@ pub async fn get_events() -> Result<Vec<EventLogEntry>, String> {
     }
 
     if all_events.is_empty() {
-        // Fallback: use wmic (no PS)
-        if let Ok(output) = std::process::Command::new("wmic")
-            .args(["ntevent", "get", "LogFile,EventIdentifier,EventType,TimeGenerated", "/format:csv"])
-            .output()
-        {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            for line in stdout.lines().skip(1) {
-                let parts: Vec<&str> = line.split(',').collect();
-                if parts.len() >= 4 {
-                    let log = parts[1].trim().to_string();
-                    let event_id: i32 = parts[2].trim().parse().unwrap_or(0);
+        // Fallback: use Win32_NTLogEvent via wmi_native (no wmic.exe)
+        match wmi_native::get_nt_log_event_native(100) {
+            Ok(rows) if !rows.is_empty() => {
+                for row in rows {
+                    let log = row.get("LogFile").cloned().unwrap_or_default();
+                    let event_id: i32 = row.get("EventIdentifier").and_then(|v| v.parse().ok()).unwrap_or(0);
+                    let time = row.get("TimeGenerated").cloned().unwrap_or_default();
                     id_counter += 1;
                     all_events.push(EventLogEntry {
                         id: id_counter,
                         event_id,
-                        level: String::new(),
+                        level: row.get("EventType").cloned().unwrap_or_default(),
                         source: log,
                         provider: String::new(),
-                        message: String::new(),
-                        time: parts.get(3).unwrap_or(&"").trim().to_string(),
+                        message: row.get("Message").cloned().unwrap_or_default(),
+                        time,
                     });
                 }
             }
+            _ => {}
         }
     }
 
@@ -1376,15 +1370,16 @@ pub async fn get_system_info() -> Result<serde_json::Value, String> {
     let primary_net = net_adapters.first();
     let ipv4 = primary_net.and_then(|n| n.get("ipv4").and_then(|v| v.as_str())).unwrap_or("");
 
-    // GPU from WMI via wmic
+    // GPU from native WMI (no wmic.exe)
     let gpu_name = (|| -> String {
-        if let Ok(output) = std::process::Command::new("wmic")
-            .args(["path", "Win32_VideoController", "get", "Name", "/format:csv"])
-            .output()
-        {
-            let s = String::from_utf8_lossy(&output.stdout);
-            s.lines().nth(1).and_then(|l| l.split(',').nth(1)).map(|s| s.trim().to_string()).unwrap_or_default()
-        } else { String::new() }
+        match wmi_native::get_video_controller_native() {
+            Ok(rows) if !rows.is_empty() => {
+                rows.first()
+                    .and_then(|r| r.get("Name").cloned())
+                    .unwrap_or_default()
+            }
+            _ => String::new()
+        }
     })();
 
     // Build system info JSON
@@ -1692,18 +1687,13 @@ pub async fn get_update_history() -> Result<Vec<WindowsUpdateInfo>, String> {
         return Ok(updates);
     }
 
-    // Fallback: use wmic to get quick fix engineering updates
-    if let Ok(output) = std::process::Command::new("wmic")
-        .args(["qfe", "get", "HotFixID,Description,InstalledOn", "/format:csv"])
-        .output()
-    {
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        for line in stdout.lines().skip(1) {
-            let parts: Vec<&str> = line.split(',').collect();
-            if parts.len() >= 3 {
-                let kb = parts[1].trim().to_string();
-                let desc = parts[2].trim().to_string();
-                let date = parts.get(3).unwrap_or(&"").trim().to_string();
+    // Fallback: use Win32_QuickFixEngineering via wmi_native (no wmic.exe)
+    match wmi_native::get_quick_fix_engineering_native() {
+        Ok(rows) if !rows.is_empty() => {
+            for row in rows {
+                let kb = row.get("HotFixID").cloned().unwrap_or_default();
+                let desc = row.get("Description").cloned().unwrap_or_default();
+                let date = row.get("InstalledOn").cloned().unwrap_or_default();
                 updates.push(WindowsUpdateInfo {
                     title: if desc.is_empty() { kb.clone() } else { format!("{} - {}", kb, desc) },
                     kb,
@@ -1713,6 +1703,7 @@ pub async fn get_update_history() -> Result<Vec<WindowsUpdateInfo>, String> {
                 });
             }
         }
+        _ => {}
     }
 
     Ok(updates)
@@ -1795,37 +1786,27 @@ fn get_installed_software_native() -> Result<Vec<InstalledSoftware>, String> {
 
 /// Native fallback for get_installed_software — uses wmic (no PowerShell)
 async fn get_installed_software_fallback() -> Result<Vec<InstalledSoftware>, String> {
-    // Use wmic to get installed products (native, no PowerShell)
-    if let Ok(output) = std::process::Command::new("wmic")
-        .args(["product", "get", "Name,Version,Vendor,InstallDate", "/format:csv"])
-        .output()
-    {
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        if output.status.success() && !stdout.trim().is_empty() {
-            let mut items: Vec<InstalledSoftware> = Vec::new();
-            for line in stdout.lines().skip(1) {
-                let trimmed = line.trim();
-                if trimmed.is_empty() { continue; }
-                let parts: Vec<&str> = trimmed.split(',').collect();
-                if parts.len() >= 4 {
-                    let name = parts.get(1).unwrap_or(&"").trim().to_string();
-                    let vendor = parts.get(2).unwrap_or(&"").trim().to_string();
-                    let version = parts.get(3).unwrap_or(&"").trim().to_string();
-                    let install_date = parts.get(4).unwrap_or(&"").trim().to_string();
-                    if name.is_empty() { continue; }
-                    items.push(InstalledSoftware {
-                        name,
-                        publisher: if vendor.is_empty() { "Unknown".into() } else { vendor },
-                        version: if version.is_empty() { "N/A".into() } else { version },
-                        install_date: if install_date.is_empty() { "Unknown".into() } else { install_date },
-                        size_mb: 0.0,
-                    });
+    // Use Win32_Product via wmi_native (no wmic.exe)
+    match wmi_native::get_product_list_native() {
+        Ok(rows) if !rows.is_empty() => {
+            let items: Vec<InstalledSoftware> = rows.into_iter().map(|row| {
+                let name = row.get("Name").cloned().unwrap_or_default();
+                let vendor = row.get("Vendor").cloned().unwrap_or_default();
+                let version = row.get("Version").cloned().unwrap_or_default();
+                let install_date = row.get("InstallDate").cloned().unwrap_or_default();
+                InstalledSoftware {
+                    name,
+                    publisher: if vendor.is_empty() { "Unknown".into() } else { vendor },
+                    version: if version.is_empty() { "N/A".into() } else { version },
+                    install_date: if install_date.is_empty() { "Unknown".into() } else { install_date },
+                    size_mb: 0.0,
                 }
-            }
+            }).filter(|s| !s.name.is_empty()).collect();
             if !items.is_empty() {
                 return Ok(items);
             }
         }
+        _ => {}
     }
     
     Ok(vec![])
@@ -2109,14 +2090,31 @@ pub async fn execute_fix(fix_id: &str) -> Result<String, String> {
             run_cmd("rundll32.exe shell32.dll,SHEmptyRecycleBinA")
         }
         "restart_nic" => {
-            // Use wmic to restart NICs since there's no simple cmd.exe equivalent
-            run_cmd("wmic path Win32_NetworkAdapter where (NetEnabled=TRUE) call Restart")
+            // Use netsh to restart NICs (native, no wmic.exe)
+            run_cmd("netsh interface set interface name=\"Ethernet\" admin=disable & timeout /t 3 >nul & netsh interface set interface name=\"Ethernet\" admin=enable")
         }
         "create_restore_point" => {
-            run_cmd("wmic sysrestore create")
+            // Use native SRSetRestorePointW via fix_cmds
+            match crate::fix_cmds::create_restore_point() {
+                Ok(msg) => (true, msg),
+                Err(e) => (false, e),
+            }
         }
         "check_startup_apps" => {
-            run_cmd("wmic startup get name,command,location,user /format:csv")
+            // Use Win32_StartupCommand via wmi_native (no wmic.exe)
+            match wmi_native::get_startup_commands_native() {
+                Ok(rows) if !rows.is_empty() => {
+                    let output: Vec<String> = rows.iter().map(|r| {
+                        format!("Name={}, Command={}, Location={}, User={}",
+                            r.get("Name").cloned().unwrap_or_default(),
+                            r.get("Command").cloned().unwrap_or_default(),
+                            r.get("Location").cloned().unwrap_or_default(),
+                            r.get("User").cloned().unwrap_or_default())
+                    }).collect();
+                    (true, output.join("\n"))
+                }
+                _ => (false, "No startup apps found".to_string()),
+            }
         }
         _ => return Err(format!("Unknown fix_id: {}", fix_id)),
     };

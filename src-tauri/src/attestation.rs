@@ -17,27 +17,14 @@ pub struct AttestResult {
     pub reason: String,
 }
 
-/// Read the motherboard UUID via native wmic (no PowerShell).
+/// Read the motherboard UUID via native Get-CimInstance (replaces wmic).
 /// This identifier is stable across reboots, OS reinstalls, Hyper-V changes,
 /// and driver updates. It only changes when the physical motherboard is replaced.
 fn get_motherboard_uuid() -> Result<String, String> {
-    let output = std::process::Command::new("wmic")
-        .args(["csproduct", "get", "UUID", "/format:value"])
-        .output()
-        .map_err(|e| format!("Failed to execute wmic: {e}"))?;
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    for line in stdout.lines() {
-        let t = line.trim();
-        if let Some(value) = t.strip_prefix("UUID=") {
-            let uuid = value.trim().to_string();
-            if !uuid.is_empty() && uuid != "UUID" {
-                return Ok(uuid);
-            }
-        }
+    match crate::wmi_native::get_motherboard_uuid_native() {
+        Ok(uuid) => Ok(uuid),
+        Err(e) => Err(format!("Could not read motherboard UUID: {e}"))
     }
-
-    Err("Could not read motherboard UUID".to_string())
 }
 
 /// Hash the motherboard UUID with SHA-256 for a stable fingerprint.

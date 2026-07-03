@@ -300,30 +300,23 @@ fn run_native_check(check: &ComplianceCheck) -> ComplianceResult {
         "last-boot-recent" => {
             #[cfg(windows)]
             {
-                let output = std::process::Command::new("cmd")
-                    .args(["/c", "wmic os get lastbootuptime /format:value"])
-                    .output();
-                match output {
-                    Ok(o) => {
-                        let stdout = String::from_utf8_lossy(&o.stdout);
-                        // Parse "LastBootUpTime=YYYYMMDDHHMMSS..."
-                        if let Some(line) = stdout.lines().find(|l| l.contains("LastBootUpTime="))
-                        {
-                            let val = line.trim().trim_start_matches("LastBootUpTime=");
-                            if val.len() >= 14 {
-                                if let Ok(epoch_secs) = val[..14].parse::<i64>() {
-                                    // WMIC format: YYYYMMDDHHMMSS
-                                    let year = epoch_secs / 10000000000;
-                                    let month = (epoch_secs / 100000000) % 100;
-                                    let day = (epoch_secs / 1000000) % 100;
-                                    if let Some(boot_time) =
-                                        chrono::NaiveDate::from_ymd_opt(year as i32, month as u32, day as u32)
-                                    {
-                                        let boot_datetime =
-                                            boot_time.and_hms_opt(0, 0, 0).unwrap();
+                let boot_result: (String, Option<String>) = match crate::wmi_native::get_os_last_boot_time_native() {
+                    Ok(boot_time_str) => {
+                        // boot_time_str is in CIM_DATETIME format: YYYYMMDDHHMMSS.******Z
+                        if boot_time_str.len() >= 14 {
+                            if let Ok(ymd_hms) = boot_time_str[..14].parse::<i64>() {
+                                let year = ymd_hms / 10000000000;
+                                let month = (ymd_hms / 100000000) % 100;
+                                let day = (ymd_hms / 1000000) % 100;
+                                let hour = (ymd_hms / 10000) % 100;
+                                let min = (ymd_hms / 100) % 100;
+                                let sec = ymd_hms % 100;
+                                if let Some(boot_datetime) =
+                                    chrono::NaiveDate::from_ymd_opt(year as i32, month as u32, day as u32)
+                                {
+                                    if let Some(boot_full) = boot_datetime.and_hms_opt(hour as u32, min as u32, sec as u32) {
                                         let now = chrono::Local::now().naive_local();
-                                        let days_since_boot =
-                                            (now - boot_datetime).num_days();
+                                        let days_since_boot = (now - boot_full).num_days();
                                         let recent = days_since_boot < 30;
                                         (recent.to_string(), None)
                                     } else {
@@ -340,9 +333,10 @@ fn run_native_check(check: &ComplianceCheck) -> ComplianceResult {
                         }
                     }
                     Err(e) => {
-                        ("False".to_string(), Some(format!("wmic error: {e}")))
+                        ("False".to_string(), Some(format!("boot time query error: {e}")))
                     }
-                }
+                };
+                boot_result
             }
             #[cfg(not(windows))]
             ("True".to_string(), None)

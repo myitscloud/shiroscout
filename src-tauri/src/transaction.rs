@@ -67,7 +67,7 @@ impl TransactionManager {
     }
 
     /// Create a System Restore Point before destructive operations.
-    /// Uses native wmic sysrestore call (no PowerShell).
+    /// Uses native SRSetRestorePointW via wmi_native engine (no wmic.exe).
     /// In simulation mode, returns a mock restore point name.
     pub fn create_restore_point(&self, description: &str) -> Result<String, String> {
         let now = SystemTime::now()
@@ -77,32 +77,12 @@ impl TransactionManager {
             return Ok(format!("SIMULATED_RESTORE_POINT_{}", now));
         }
 
-        // Use native wmic sysrestore call (no PowerShell dependency)
-        let escaped_desc = description.replace('"', "\\\"");
-        let wmic_cmd = format!(
-            "wmic.exe sysrestore call CreateRestorePoint \"{}\", \"MODIFY_SETTINGS\", 0",
-            escaped_desc
-        );
-
-        let result = std::process::Command::new("cmd.exe")
-            .args(["/c", &wmic_cmd])
-            .output();
-
-        match result {
-            Ok(output) if output.status.success() => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                if !stdout.contains("ReturnValue") || stdout.contains("ReturnValue=0") {
-                    Ok(format!("RESTORE_POINT_{}", now))
-                } else {
-                    let stderr = String::from_utf8_lossy(&output.stderr);
-                    Err(format!("Restore point creation failed via wmic: {}", stderr.trim()))
-                }
-            }
-            Ok(output) => {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                Err(format!("Restore point creation failed: {}", stderr.trim()))
-            }
-            Err(e) => Err(format!("Restore point creation error: {}", e)),
+        // Use native SRSetRestorePointW via wmi_native engine (replaces wmic.exe)
+        let mut engine = crate::wmi_native::WmiNativeEngine::new();
+        let _ = engine.initialize_com();
+        match engine.create_restore_point(description) {
+            Ok(_) => Ok(format!("RESTORE_POINT_{}", now)),
+            Err(e) => Err(format!("Restore point creation failed: {e}"))
         }
     }
 
