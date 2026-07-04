@@ -837,7 +837,13 @@ pub struct DriveInfo {
     pub health: String,
 }
 
-pub async fn get_drives() -> Result<Vec<DriveInfo>, String> {
+pub async fn get_drives(target: Option<String>) -> Result<Vec<DriveInfo>, String> {
+    // If a remote target is specified, use PowerShell Get-CimInstance via remote WMI bridge
+    if let Some(ref host) = target {
+        if !host.is_empty() && host != "localhost" {
+            return get_drives_remote(host);
+        }
+    }
     // Native query using sysinfo (no PowerShell)
     let disks = sysinfo::Disks::new_with_refreshed_list();
     let mut list = Vec::new();
@@ -877,6 +883,52 @@ pub async fn get_drives() -> Result<Vec<DriveInfo>, String> {
             filesystem,
             health: "Healthy".to_string(),
         });
+    }
+    Ok(list)
+}
+
+/// Remote drive query via PowerShell Get-CimInstance Win32_LogicalDisk.
+fn get_drives_remote(host: &str) -> Result<Vec<DriveInfo>, String> {
+    let results = crate::wmi_native::query_wmi_cim_remote(
+        host,
+        r"\\.\root\cimv2",
+        "Win32_LogicalDisk",
+        &["DeviceID", "VolumeName", "FileSystem", "Size", "FreeSpace", "DriveType"],
+    ).map_err(|e| e.to_string())?;
+
+    let mut list = Vec::new();
+    for row in &results {
+        let device_id = row.get("DeviceID").cloned().unwrap_or_default();
+        let label = row.get("VolumeName").cloned().unwrap_or_default();
+        let filesystem = row.get("FileSystem").cloned().unwrap_or_default();
+        let size_str = row.get("Size").cloned().unwrap_or_default();
+        let free_str = row.get("FreeSpace").cloned().unwrap_or_default();
+        let drive_type_str = row.get("DriveType").cloned().unwrap_or_default();
+
+        let total_gb = size_str.parse::<f64>().unwrap_or(0.0) / 1_073_741_824.0;
+        let free_gb = free_str.parse::<f64>().unwrap_or(0.0) / 1_073_741_824.0;
+        let used_gb = (total_gb - free_gb).max(0.0);
+
+        let drive_type = match drive_type_str.as_str() {
+            "2" => "USB".to_string(),
+            "3" => "HDD".to_string(),
+            "5" => "CD-ROM".to_string(),
+            _ => "SSD".to_string(),
+        };
+
+        list.push(DriveInfo {
+            letter: device_id,
+            label,
+            drive_type,
+            total_gb: (total_gb * 10.0).round() / 10.0,
+            used_gb: (used_gb * 10.0).round() / 10.0,
+            filesystem,
+            health: "Healthy".to_string(),
+        });
+    }
+
+    if list.is_empty() {
+        return Err(format!("No drives found on remote host '{}'", host));
     }
     Ok(list)
 }
@@ -1186,9 +1238,144 @@ async fn get_network_adapters_fallback() -> Result<Vec<AdapterInfo>, String> {
     Ok(vec![])
 }
 
-pub async fn get_network_adapters() -> Result<Vec<AdapterInfo>, String> {
+pub async fn get_network_adapters(target: Option<String>) -> Result<Vec<AdapterInfo>, String> {
+    // If a remote target is specified, use PowerShell Get-CimInstance via remote WMI bridge
+    if let Some(ref host) = target {
+        if !host.is_empty() && host != "localhost" {
+            return get_network_adapters_remote(host);
+        }
+    }
     // Native only via GetAdaptersAddresses (no PowerShell)
     get_network_adapters_native().await
+}
+
+/// Remote network adapter query via PowerShell Get-CimInstance.
+/// Queries BOTH Win32_NetworkAdapter (for basic adapter info) AND
+/// Win32_NetworkAdapterConfiguration (for IP configuration) and merges on MACAddress.
+fn get_network_adapters_remote(host: &str) -> Result<Vec<AdapterInfo>, String> {
+    // 1) Query Win32_NetworkAdapter for basic adapter info + DeviceID (join key)
+    let adapter_results = crate::wmi_native::query_wmi_cim_remote(
+        host,
+        r"\\.\root\cimv2",
+        "Win32_NetworkAdapter",
+        &["Name", "NetConnectionStatus", "MACAddress", "Speed", "AdapterType", "NetEnabled", "DeviceID"],
+    ).map_err(|e| format!("Failed to query remote network adapters on '{}': {}", host, e))?;
+
+    // 2) Query Win32_NetworkAdapterConfiguration for IP config
+    //    Only IP-enabled adapters populate IPAddress/IPSubnet/DefaultIPGateway.
+    //    The DNSServerSearchOrder contains the DNS server list.
+    let config_results = crate::wmi_native::query_wmi_cim_remote(
+        host,
+        r"\\.\root\cimv2",
+        "Win32_NetworkAdapterConfiguration",
+        &["Index", "IPAddress", "IPSubnet", "DefaultIPGateway", "DNSServerSearchOrder", "MACAddress", "Description"],
+    );
+
+    // Build a lookup map: MACAddress -> (ipv4, subnet, gateway, dns)
+    let mut config_map: std::collections::HashMap<String, (String, String, String, String)> = std::collections::HashMap::new();
+    if let Ok(ref config_rows) = config_results {
+        for row in config_rows {
+            // IPAddress is returned as a WMI array serialized by ConvertTo-Json
+            // e.g. '["192.168.1.10","fe80::..."]' — take only the first IPv4 entry
+            let raw_ip = row.get("IPAddress").cloned().unwrap_or_default();
+            let ipv4 = raw_ip
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .trim_matches('"')
+                .split(',')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+
+            let raw_subnet = row.get("IPSubnet").cloned().unwrap_or_default();
+            let subnet = raw_subnet
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .trim_matches('"')
+                .split(',')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+
+            let raw_gw = row.get("DefaultIPGateway").cloned().unwrap_or_default();
+            let gateway = raw_gw
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .trim_matches('"')
+                .split(',')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+
+            let raw_dns = row.get("DNSServerSearchOrder").cloned().unwrap_or_default();
+            let dns = raw_dns
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .trim_matches('"')
+                .to_string();
+
+            // Match by MACAddress — only store config for adapters that have one
+            let cfg_mac = row.get("MACAddress").cloned().unwrap_or_default();
+            if !cfg_mac.is_empty() {
+                // Only overwrite if we don't already have an entry (first match wins)
+                config_map.entry(cfg_mac).or_insert((ipv4, subnet, gateway, dns));
+            }
+        }
+    }
+
+    // 3) Merge: iterate Win32_NetworkAdapter results, enrich IP config from config_map
+    let mut list = Vec::new();
+    for row in &adapter_results {
+        let name = row.get("Name").cloned().unwrap_or_default();
+        let mac = row.get("MACAddress").cloned().unwrap_or_default();
+
+        let status_str = match row.get("NetConnectionStatus").map(|s| s.as_str()) {
+            Some("2") => "Up".to_string(),
+            Some("0") => "Down".to_string(),
+            Some("7") => "Up".to_string(), // Media disconnected
+            _ => "Unknown".to_string(),
+        };
+
+        let speed_str = row.get("Speed").cloned().unwrap_or_default();
+        let speed = if let Ok(bps) = speed_str.parse::<u64>() {
+            if bps >= 1_000_000_000 {
+                format!("{:.1} Gbps", bps as f64 / 1_000_000_000.0)
+            } else if bps > 0 {
+                format!("{} Mbps", bps / 1_000_000)
+            } else {
+                String::new()
+            }
+        } else {
+            String::new()
+        };
+
+        // Skip adapters with no name
+        if name.is_empty() {
+            continue;
+        }
+
+        // Lookup IP config by MAC address from the config map
+        let (ipv4, subnet, gateway, dns) = config_map.remove(&mac).unwrap_or_default();
+
+        list.push(AdapterInfo {
+            name,
+            status: status_str,
+            ipv4,
+            subnet,
+            gateway,
+            dns,
+            mac,
+            speed,
+        });
+    }
+
+    if list.is_empty() {
+        return Err(format!("No network adapters found on remote host '{}'", host));
+    }
+    Ok(list)
 }
 
 // ═══════════════════════════════════════════════════════════════

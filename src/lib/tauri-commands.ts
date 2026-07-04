@@ -576,8 +576,8 @@ export interface DriveInfo {
   type: string;
   usedGB: number;
 }
-export async function getDrives(): Promise<DriveInfo[]> {
-  return safeInvoke<DriveInfo[]>("get_drives", undefined, { maxRetries: 2 });
+export async function getDrives(target?: string): Promise<DriveInfo[]> {
+  return safeInvoke<DriveInfo[]>("get_drives", { target: target ?? null }, { maxRetries: 2 });
 }
 export async function getSmartData(): Promise<SmartDataRaw> {
   return safeInvoke<SmartDataRaw>("get_smart_data", undefined, {
@@ -738,8 +738,8 @@ export interface AdapterInfo {
   status: string;
   subnet: string;
 }
-export async function getNetworkAdapters(): Promise<AdapterInfo[]> {
-  return safeInvoke<AdapterInfo[]>("get_network_adapters", undefined, {
+export async function getNetworkAdapters(target?: string): Promise<AdapterInfo[]> {
+  return safeInvoke<AdapterInfo[]>("get_network_adapters", { target: target ?? null }, {
     maxRetries: 2,
   });
 }
@@ -766,7 +766,7 @@ export async function getSystemInfo(): Promise<SystemInfo> {
   });
 }
 
-// ─── Workstation Features — uses runPs directly (no separate Tauri command needed) ──
+// ─── Workstation Features — uses native Rust Tauri command (no PowerShell) ──
 
 export interface WorkstationFeatures {
   psRemotingEnabled: boolean;
@@ -775,22 +775,13 @@ export interface WorkstationFeatures {
   workstation: string;
 }
 
-const WORKSTATION_FEATURES_PS = `
-$rdp   = try { (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server' -Name fDenyTSConnections -EA Stop).fDenyTSConnections -eq 0 } catch { $false }
-$psrem = try { if ((Get-Service WinRM -EA 0).Status -eq 'Running') { Test-WSMan -ComputerName localhost -EA 0 | Out-Null; $true } else { $false } } catch { $false }
-$cs    = Get-CimInstance Win32_ComputerSystem
-$ws    = if ($cs.PartOfDomain) { 'domain' } else { 'workgroup' }
-$sccm  = (Test-Path "$env:SystemRoot\\CCM") -or ((Get-Service CcmExec -EA 0).Status -eq 'Running')
-[PSCustomObject]@{ workstation=$ws; rdpEnabled=$rdp; psRemotingEnabled=$psrem; sccmInstalled=$sccm } | ConvertTo-Json -Compress
-`.trim();
-
-/** Check RDP, PSRemoting, SCCM, and workstation type via runPs. */
+/** Check RDP, PSRemoting, SCCM, and workstation type via native Rust Tauri command.
+ *  Calls system::check_workstation_features() in src-tauri/src/system.rs
+ *  which reads registry/SCM directly (no PowerShell, no vault unlock required). */
 export async function checkWorkstationFeatures(): Promise<WorkstationFeatures> {
-  const result = await runPs(WORKSTATION_FEATURES_PS, undefined, 10);
-  if (!(result.success && result.stdout)) {
-    throw new Error(result.stderr || "checkWorkstationFeatures failed");
-  }
-  return JSON.parse(result.stdout.trim());
+  return safeInvoke<WorkstationFeatures>("check_workstation_features", undefined, {
+    maxRetries: 2,
+  });
 }
 
 export async function getSecurityLogs(): Promise<EventLogEntry[]> {

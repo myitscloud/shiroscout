@@ -103,8 +103,8 @@ pub async fn kill_process(
 // ─── Disk ─────────────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn get_drives() -> Result<Vec<system::DriveInfo>, String> {
-    system::get_drives().await
+pub async fn get_drives(target: Option<String>) -> Result<Vec<system::DriveInfo>, String> {
+    system::get_drives(target).await
 }
 
 #[tauri::command]
@@ -115,8 +115,8 @@ pub async fn get_smart_data() -> Result<serde_json::Value, String> {
 // ─── Network ──────────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn get_network_adapters() -> Result<Vec<system::AdapterInfo>, String> {
-    system::get_network_adapters().await
+pub async fn get_network_adapters(target: Option<String>) -> Result<Vec<system::AdapterInfo>, String> {
+    system::get_network_adapters(target).await
 }
 
 // ─── Event Viewer ─────────────────────────────────────────────

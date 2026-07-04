@@ -454,7 +454,7 @@ export default function Network() {
   useEffect(() => {
     async function load() {
       try {
-        const raw = await getNetworkAdapters();
+        const raw = await getNetworkAdapters(pcName || undefined);
         if (!raw?.length) {
           return;
         }
@@ -478,7 +478,7 @@ export default function Network() {
       }
     }
     load();
-  }, []);
+  }, [pcName]);
 
   const setToolStatus = useCallback(
     (name: string, status: ToolStatus, output?: string[]) => {

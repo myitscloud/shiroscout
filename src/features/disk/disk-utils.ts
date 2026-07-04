@@ -106,6 +106,7 @@ export function smartErrStatus(
 // ─── Load drives from backend ──────────────────────────────────
 
 export async function loadDrives(
+  target: string,
   setDrives: (drives: DriveInfo[]) => void,
   setLoading: (v: boolean) => void,
   setError: (msg: string) => void,
@@ -115,7 +116,7 @@ export async function loadDrives(
   ) => void
 ): Promise<void> {
   try {
-    const arr = await getDrives();
+    const arr = await getDrives(target || undefined);
     const loaded: DriveInfo[] = arr.map((d) => {
       const totalGB = d.totalGB;
       const usedGB = d.usedGB;

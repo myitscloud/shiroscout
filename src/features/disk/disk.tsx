@@ -19,7 +19,7 @@ import { NO_DRIVES } from "./types";
 
 // ─── Main Disk page ───────────────────────────────────────────
 export default function Disk() {
-  const { addLog } = useEnvironment();
+  const { addLog, pcName } = useEnvironment();
   const [error, setError] = useState<string | null>(null);
   const [tools, setTools] = useState<Record<string, ToolStatus>>({});
   const [drives, setDrives] = useState<DriveInfo[]>(NO_DRIVES);
@@ -29,10 +29,10 @@ export default function Disk() {
   const [search, setSearch] = useState("");
 
   useEffect(() => {
-    loadDrives(setDrives, setDrivesLoading, setError, addLog);
+    loadDrives(pcName, setDrives, setDrivesLoading, setError, addLog);
     execSmartCheck(setStatus, setSmartData, setSmartLoading, addLog);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [pcName]);
 
   const setStatus = useCallback((name: string, status: ToolStatus) => {
     setTools((prev) => ({ ...prev, [name]: status }));
@@ -107,6 +107,7 @@ export default function Disk() {
         </div>
         <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
           Drive health, usage, SMART status, and disk repair tools
+          {pcName ? ` — ${pcName}` : ""}
         </div>
       </div>
 
@@ -197,7 +198,7 @@ export default function Disk() {
           <strong>Error:</strong> {error}
           <button
             onClick={() =>
-              loadDrives(setDrives, setDrivesLoading, setError, addLog)
+              loadDrives(pcName, setDrives, setDrivesLoading, setError, addLog)
             }
             style={{
               marginLeft: 12,

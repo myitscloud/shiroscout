@@ -374,7 +374,7 @@ export default function DesktopHealth() {
             Desktop Health
           </div>
           <div style={{ fontSize: 12, color: ss.textMuted, marginTop: 1 }}>
-            {pcName} —{" "}
+            Local PC —{" "}
             {loading
               ? "Running checks…"
               : error

@@ -1,8 +1,5 @@
 import {
-  type KeyboardEvent,
-  useCallback,
   useEffect,
-  useRef,
   useState,
 } from "react";
 import { useNavigate } from "react-router";
@@ -14,7 +11,6 @@ import { useEnvironment } from "@/features/environment/use-environment";
 import { useSs } from "@/features/shell/theme";
 import {
   checkWorkstationFeatures,
-  discoverTarget,
   launchRdp,
   loadConfig,
   type WorkstationFeatures,
@@ -28,21 +24,14 @@ import type { LedColor } from "./navbar-types";
 export function ShiroNavbar() {
   const ss = useSs();
   const {
-    env, pcName, setPcName, recheck, checking, addLog, networkInfo,
-    setTargetDiscovery, setTargetLoading, setTargetError,
+    env, pcName, recheck, checking, addLog, networkInfo,
   } = useEnvironment();
   const navigate = useNavigate();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [localPcName, setLocalPcName] = useState(pcName);
   const [showNetPopover, setShowNetPopover] = useState(false);
   const [labSimulationMode, setLabSimulationMode] = useState(false);
   const [wsFeatures, setWsFeatures] = useState<WorkstationFeatures | null>(
     null
   );
-
-  useEffect(() => {
-    setLocalPcName(pcName);
-  }, [pcName]);
 
   useEffect(() => {
     loadConfig()
@@ -156,36 +145,6 @@ export function ShiroNavbar() {
     : "Checking PSRemoting status...";
 
   // ── Input handlers ──────────────────────────────────────────
-  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter") {
-      const trimmed = localPcName.trim();
-      if (!trimmed) {
-        return;
-      }
-      setPcName(trimmed);
-      addLog("log-info", `[TARGET] Switching to: ${trimmed}`);
-      recheck();
-      // Also trigger workstation discovery (feeds TargetBar + dashboard)
-      setTargetLoading(true);
-      discoverTarget(trimmed)
-        .then((result) => {
-          setTargetDiscovery(result);
-          if (result.RequiresCreds) {
-            addLog("log-info", `[TARGET] Credentials required for ${trimmed}`);
-          }
-        })
-        .catch((err) => {
-          setTargetError(String(err));
-          addLog("log-err", `[TARGET] Discovery failed: ${String(err)}`);
-        })
-        .finally(() => setTargetLoading(false));
-      setShowNetPopover(false);
-    }
-    if (e.key === "Escape") {
-      setLocalPcName(pcName);
-      inputRef.current?.blur();
-    }
-  }
 
   // ── Session timer ────────────────────────────────────────────
   const [secs, setSecs] = useState(0);
@@ -195,8 +154,6 @@ export function ShiroNavbar() {
   }, []);
   const mm = String(Math.floor(secs / 60)).padStart(2, "0");
   const ss_ = String(secs % 60).padStart(2, "0");
-
-  const toggleNetPopover = useCallback(() => setShowNetPopover((p) => !p), []);
 
   // ── Session recorder context ──────────────────────────────────
   let sessionCtx: {
@@ -215,7 +172,10 @@ export function ShiroNavbar() {
   const recheckStyle: React.CSSProperties = checking
     ? {
         animation: "recheck-pulse 1s ease-in-out infinite",
-        borderColor: ss.accentBlue,
+        borderTopColor: ss.accentBlue,
+        borderRightColor: ss.accentBlue,
+        borderBottomColor: ss.accentBlue,
+        borderLeftColor: ss.accentBlue,
         color: ss.accentBlue,
       }
     : {};
@@ -310,79 +270,45 @@ export function ShiroNavbar() {
           style={{ width: 1, height: 22, background: ss.border, flexShrink: 0 }}
         />
 
-        {/* PC Name input */}
-        <div style={{ position: "relative", flexShrink: 0 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              background: ss.bgRaised,
-              border: `1px solid ${ss.border}`,
-              borderRadius: 6,
-              padding: "0 6px 0 10px",
-              height: 28,
-            }}
+        {/* Connected hostname display (read-only) */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            background: ss.bgRaised,
+            border: `1px solid ${ss.border}`,
+            borderRadius: 6,
+            padding: "0 8px 0 10px",
+            height: 28,
+            flexShrink: 0,
+          }}
+        >
+          <svg
+            fill="none"
+            height="13"
+            stroke={ss.accentBlue}
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="13"
           >
-            <svg
-              fill="none"
-              height="13"
-              stroke={ss.textMuted}
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-              width="13"
-            >
-              <rect height="14" rx="2" width="20" x="2" y="3" />
-              <path d="M8 21h8M12 17v4" />
-            </svg>
-            <input
-              onChange={(e) => setLocalPcName(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={checking ? "Detecting..." : "PC Name or IP"}
-              ref={inputRef}
-              style={{
-                background: "none",
-                border: "none",
-                outline: "none",
-                fontFamily: ss.fontMono,
-                fontSize: 12,
-                color: ss.textPrimary,
-                width: 148,
-              }}
-              value={localPcName}
-            />
-            <button
-              onClick={toggleNetPopover}
-              style={{
-                background: showNetPopover ? ss.bgActive : "none",
-                border: `1px solid ${showNetPopover ? ss.border : "transparent"}`,
-                borderRadius: 4,
-                width: 20,
-                height: 20,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                flexShrink: 0,
-                color: showNetPopover ? ss.accentBlue : ss.textMuted,
-                transition: "all .15s",
-              }}
-              title="View network info"
-            >
-              <svg
-                fill="none"
-                height="12"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                viewBox="0 0 24 24"
-                width="12"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" x2="12" y1="8" y2="8" />
-                <line x1="12" x2="12" y1="12" y2="16" />
-              </svg>
-            </button>
-          </div>
+            <rect height="14" rx="2" width="20" x="2" y="3" />
+            <path d="M8 21h8M12 17v4" />
+          </svg>
+          <span
+            style={{
+              fontFamily: ss.fontMono,
+              fontSize: 12,
+              color: ss.textPrimary,
+              maxWidth: 160,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+            title={pcName || "No host connected"}
+          >
+            {pcName || "No host"}
+          </span>
           {showNetPopover && (
             <NetworkPopover onClose={() => setShowNetPopover(false)} />
           )}

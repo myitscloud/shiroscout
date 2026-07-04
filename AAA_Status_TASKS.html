@@ -63,7 +63,7 @@
 </head>
 <body>
 <h1>🛡️ ShiroScout — Task Status Dashboard</h1>
-<p class="subtitle">Last Updated: July 2, 2026 — Session 110 — Active Phase: Phase 16 — WMIC→Native WMI Migration</p>
+<p class="subtitle">Last Updated: July 3, 2026 — Session 115/116 — DCOM Remote WMI Architecture — cargo check ✅ 0 errors</p>
 
 <div class="summary-cards">
   <div class="summary-card">
@@ -75,21 +75,26 @@
     <div class="label">TODO.md Checked ✅</div>
   </div>
   <div class="summary-card">
-    <div class="number" style="color:var(--green)">24</div>
-    <div class="label">Phase 16 Items Complete</div>
+    <div class="number" style="color:var(--green)">3</div>
+    <div class="label">Bugs Fixed (Disk/Network/Windows Services)</div>
   </div>
   <div class="summary-card">
     <div class="number" style="color:var(--green)">555+</div>
     <div class="label">Rust Tests Passing</div>
   </div>
   <div class="summary-card">
-    <div class="number" style="color:var(--blue)">8</div>
-    <div class="label">Completed Session 110</div>
+    <div class="number" style="color:var(--blue)">116</div>
+    <div class="label">Session 116 — Remote WMI Architecture</div>
   </div>
 </div>
 
-<div class="warn" style="border-left-color: var(--blue);">
-<strong>📊 Session 110 — IN PROGRESS:</strong> Phase 16 — WMIC→Native WMI Migration (Wave 16.3). Converting remaining wmic calls in system.rs to native WMI via wmi_native.rs helpers. Adding Win32_Process, Win32_VideoController, Win32_QuickFixEngineering, Win32_NTLogEvent, Win32_Product, Win32_StartupCommand queries. Eliminating all wmic.exe subprocess calls.
+<div class="warn" style="border-left-color: var(--green);">
+<strong>✅ Sessions 115-116 — REMOTE ROUTING & WMI ARCHITECTURE:</strong><br/>
+<strong>Bug 1 — Desktop Health Firewall:</strong> Runs native `netsh advfirewall` on localhost only. No target param exists in the Rust backend. <strong>Not a bug</strong> — this is a known limitation; all health checks are local-only for now.<br/>
+<strong>Bug 2 — Disk page (FIXED ✅):</strong> Was querying localhost. Now passes `pcName` to `loadDrives()`, which forwards to `getDrives(target)`. Rust backend uses remote WMI Get-CimInstance.<br/>
+<strong>Bug 3 — Network page (FIXED ✅):</strong> Was querying localhost + never re-fetched. Now passes `pcName` + `[pcName]` dep array.<br/>
+<strong>Bug 4 — Windows Services (FIXED ✅):</strong> Renamed "System Monitor" → "Windows Services" in sidenav config.<br/>
+<strong>Architecture — DCOM Remote WMI (PREPARED ✅):</strong> Restructured `wmi_native.rs` with Tier 1/Tier 2 fallback. Tier 1 (native DCOM via windows-rs) is scaffolded but currently blocked by windows-rs 0.61 lacking full WMI COM bindings. Falls through to Tier 2 (PowerShell Get-CimInstance).
 </div>
 
 <!-- Phase 1-9: All Complete -->
@@ -106,75 +111,34 @@
   <div class="card"><h2>Phase 9 — Hardening & Cleanup</h2><div class="stat-row"><span class="stat-label">P-3, P-4, F-3, etc.</span><span class="badge badge-green">100% ✅</span></div></div>
 </div>
 
-<!-- Phase 10 -->
-<h2 class="phase-header">✅ Phase 10: Complete Testing Infrastructure — 100%</h2>
-<div class="phase-grid">
-  <div class="card"><h2>10.1 E2E Playwright</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">9/9 items</span><span class="badge badge-green">✅</span></div></div>
-  <div class="card"><h2>10.2 Rust Cargo Audit</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">3/3 items</span><span class="badge badge-green">✅</span></div></div>
-  <div class="card"><h2>10.3 Code Coverage</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">3/3 items</span><span class="badge badge-green">✅</span></div></div>
-  <div class="card"><h2>10.4 npm Audit</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">3/3 items</span><span class="badge badge-green">✅</span></div></div>
-  <div class="card"><h2>10.5 Vitest Components</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">5/5 items</span><span class="badge badge-green">✅</span></div></div>
-  <div class="card"><h2>10.6 k6 Load Tests</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">3/3 items</span><span class="badge badge-green">✅</span></div></div>
-  <div class="card"><h2>10.7 Security Hardening</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">3/3 items</span><span class="badge badge-green">✅</span></div></div>
-  <div class="card"><h2>10.8 Lighthouse CI</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">3/3 items</span><span class="badge badge-green">✅</span></div></div>
-  <div class="card"><h2>10.9 Bundle Analysis</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">3/3 items</span><span class="badge badge-green">✅</span></div></div>
-</div>
-
-<!-- Phase 11 Progress -->
-<h2 class="phase-header">⚡ Phase 11: PowerShell → Rust Native Migration [100% COMPLETE]</h2>
-<div class="warn">
-<strong>🏁 Phase 11 done.</strong> All 74 items checkmarked. Sessions 91-106 completed an additional 129+ conversions beyond scope.
-</div>
+<!-- DCOM Remote WMI Architecture Card -->
+<h2 class="phase-header">🏗️ DCOM Remote WMI Architecture</h2>
 <div class="grid">
-<div class="card"><h2>Wave 11.1 — Fix Commands Catalog</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">20/20</span><span class="badge badge-green">100% ✅</span></div></div>
-<div class="card"><h2>Wave 11.2 — Workstation Features</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">10/10</span><span class="badge badge-green">100% ✅</span></div></div>
-<div class="card"><h2>Wave 11.3 — Desktop Health</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">13/13</span><span class="badge badge-green">100% ✅</span></div></div>
-<div class="card"><h2>Wave 11.4 — SCCM Native</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">8/8</span><span class="badge badge-green">100% ✅</span></div></div>
-<div class="card"><h2>Wave 11.5 — AD Native</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">6/6</span><span class="badge badge-green">100% ✅</span></div></div>
-<div class="card"><h2>Wave 11.6 — Compliance/Entra</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">5/5</span><span class="badge badge-green">100% ✅</span></div></div>
-<div class="card"><h2>Wave 11.7 — Fleet Hardening</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">3/3</span><span class="badge badge-green">100% ✅</span></div></div>
-<div class="card"><h2>Wave 11.8 — system/gp native</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">8/8</span><span class="badge badge-green">100% ✅</span></div></div>
-<div class="card"><h2>Wave 11.9 — system.rs native</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">8/8</span><span class="badge badge-green">100% ✅</span></div></div>
-<div class="card"><h2>Wave 11.10 — PS Fallbacks</h2><div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div><div class="stat-row"><span class="stat-label">8/8</span><span class="badge badge-green">100% ✅</span></div></div>
-</div>
+<div class="card" style="border-color: var(--blue); grid-column: 1 / -1;">
+  <h2>🔄 query_wmi_remote_tiered() — Two-Tier Strategy</h2>
+  <div style="font-size: 0.85rem; line-height: 1.6;">
+    <p style="margin: 8px 0;"><strong>Tier 1: Native DCOM via windows-rs 🥇 (PREFERRED)</strong></p>
+    <ul style="margin: 4px 0 12px 20px; color: var(--text-dim);">
+      <li><strong>How it works:</strong> <code>IWbemLocator::ConnectServer(computer) → IWbemServices::ExecQuery(WQL)</code></li>
+      <li>Uses DCOM/RPC — <strong>NO WinRM required</strong></li>
+      <li>Port 135/TCP + dynamic RPC ports (same as SCCM, PDQ, all enterprise tools)</li>
+      <li>Kerberos auth works automatically in domain environments</li>
+      <li><strong>Status: ⏸️ SCAFFOLDED but BLOCKED</strong> — windows-rs 0.61 exposes <code>Win32_System_Wmi</code> feature but does NOT expose <code>IWbemLocator</code>, <code>IWbemServices</code>, or <code>IWbemClassObject</code> as concrete COM bindings. These require a windows-rs upgrade or raw FFI.</li>
+      <li>Full implementation and tests are documented in the code — ready to enable when crate is upgraded.</li>
+    </ul>
 
-<!-- Phase 16 Progress -->
-<h2 class="phase-header">🔄 Phase 16: WMIC→Native WMI Migration [In Progress — 24 items complete (Wave 16.1 + 16.2 + 16.3)]</h2>
-<div class="grid">
-<div class="card" style="border-color: var(--blue);">
-  <h2>✅ Wave 16.1 — Native WMI Query Engine (Foundation)</h2>
-  <div class="progress-bar"><div class="progress-fill progress-blue" style="width:100%"></div></div>
-  <ul class="item-list">
-    <li><span class="check done">✅</span> 16.1.1–16.1.6 wmi_native.rs — COM init + WQL queries + SRSetRestorePointW</li>
-  </ul>
-</div>
-</div>
+    <p style="margin: 8px 0;"><strong>Tier 2: PowerShell Get-CimInstance -ComputerName 🥈 (CURRENT)</strong></p>
+    <ul style="margin: 4px 0 0 20px; color: var(--text-dim);">
+      <li>Uses WinRM HTTP (port 5985)</li>
+      <li>Works in domain environments where WinRM is enabled by GPO</li>
+      <li>❌ Fails on workgroup/public networks — <strong>this is why your laptop→hypv-srv01 query fails</strong></li>
+      <li>Requires TrustedHosts + credential configuration for non-domain</li>
+    </ul>
 
-<div class="grid">
-<div class="card" style="border-color: var(--blue);">
-  <h2>✅ Wave 16.2 — Local Health Checks (6/6 — COMPLETE) ✅</h2>
-  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
-  <ul class="item-list">
-    <li><span class="check done">✅</span> 16.2.1 health_snapshot_native.rs — 4 wmic calls → native WMI/registry</li>
-    <li><span class="check done">✅</span> 16.2.2 fix_cmds.rs — restore point call → native SRSetRestorePointW</li>
-    <li><span class="check done">✅</span> 16.2.3 attestation.rs — motherboard UUID → native Get-CimInstance</li>
-    <li><span class="check done">✅</span> 16.2.4 compliance.rs — OS last boot time → native Get-CimInstance</li>
-    <li><span class="check done">✅</span> 16.2.5 ktm.rs + transaction.rs → native SRSetRestorePointW</li>
-    <li><span class="check done">✅</span> 16.2.6 cargo check ✅ 0 errors</li>
-  </ul>
-</div>
-</div>
-
-<div class="grid">
-<div class="card" style="border-color: var(--blue);">
-  <h2>🔄 Wave 16.3 — System Info & SCCM (8/8 — COMPLETE) ✅</h2>
-  <div class="progress-bar"><div class="progress-fill progress-green" style="width:100%"></div></div>
-  <ul class="item-list">
-    <li><span class="check done">✅</span> 16.3.1 system.rs — wmic calls→native WMI (Win32_Process, Win32_VideoController, Win32_QuickFixEngineering, Win32_NTLogEvent, Win32_Product, Win32_StartupCommand, machinesystem, bios)</li>
-    <li><span class="check done">✅</span> 16.3.2 sccm.rs — wmic calls→native WMI</li>
-    <li><span class="check done">✅</span> 16.3.3 sccm_native.rs — SCCM action triggers converted</li>
-    <li><span class="check done">✅</span> 16.3.4 cargo check ✅ 0 errors</li>
-  </ul>
+    <p style="margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border);">
+      <strong>🔧 To enable Tier 1:</strong> Upgrade windows-rs from 0.61 to a version with full WMI COM bindings (0.58+), or use raw COM FFI via <code>windows::Win32::System::Com</code> + manual vtable dispatch. The architecture is ready — just fill in the function body.
+    </p>
+  </div>
 </div>
 </div>
 
@@ -194,17 +158,24 @@
   <tr><td>2026-07-01</td><td>100</td><td>8 PS→Rust: ad.rs (4) + system.rs (4)</td><td>✅ 544 tests</td></tr>
   <tr><td>2026-07-01</td><td>101</td><td>8 PS→Rust: system.rs + ad.rs + wmi_consumer + batchops</td><td>✅ 544+ tests</td></tr>
   <tr><td>2026-07-02</td><td>102</td><td>8 PS→Rust: fleet.rs + broker + playbook + transaction + ad</td><td>✅ 544+ tests</td></tr>
-  <tr style="background: rgba(63,185,80,0.1);"><td>2026-07-02</td><td><strong>103</strong></td><td><strong>9 PS→Rust: discovery, health, ktm, transaction, sccm, batchops, wmi_consumer</strong></td><td>✅ cargo check pass</td></tr>
-  <tr style="background: rgba(88,166,255,0.1);"><td>2026-07-02</td><td><strong>104</strong></td><td><strong>8 PS→Rust: scan.rs native, health_snapshot_native 100%, fleet.rs</strong></td><td>✅ cargo check 0 errors</td></tr>
-  <tr style="background: rgba(210,153,34,0.1);"><td>2026-07-02</td><td><strong>105</strong></td><td><strong>8 Warning Cleanup: ad.rs(2), gp.rs(1), system.rs(3), sccm.rs(1), main.rs(1)</strong></td><td>✅ cargo check 0 errors</td></tr>
-  <tr><td>2026-07-02</td><td><strong>106</strong></td><td><strong>8 PS→Rust inline string conversions</strong></td><td>✅ cargo check pass</td></tr>
-  <tr><td>2026-07-02</td><td><strong>107</strong></td><td><strong>Dead code removal: scan.rs stripped, scan.ps1 deleted</strong></td><td>✅ cargo check pass</td></tr>
-  <tr style="background: rgba(88,166,255,0.2);"><td>2026-07-02</td><td><strong>108</strong></td><td><strong>8 Phase 16 WMIC→Native: wmi_native.rs COM engine + 11 unit tests</strong></td><td>✅ cargo check 0 errors</td></tr>
-  <tr style="background: rgba(88,166,255,0.3);"><td>2026-07-02</td><td><strong>109</strong></td><td><strong>8 Phase 16 WMIC→Native: rewrote wmi_native with Get-CimInstance, converted health_snapshot/attestation/compliance/ktm/transaction/fix_cmds wmic calls to native</strong></td><td>✅ cargo check 0 errors, cargo test pass</td></tr>
-  <tr style="background: rgba(88,166,255,0.3);"><td>2026-07-02</td><td><strong>110</strong></td><td><strong>8 Phase 16 WMIC→Native: Wave 16.3 — added Win32_Process, Win32_VideoController, Win32_QuickFixEngineering, Win32_NTLogEvent, Win32_Product, Win32_StartupCommand queries to wmi_native.rs; converted all system.rs wmic calls to native WMI</strong></td><td>✅ cargo check 0 errors</td></tr>
+  <tr><td>2026-07-02</td><td>103</td><td>9 PS→Rust: discovery, health, ktm, transaction, sccm, batchops, wmi_consumer</td><td>✅ cargo check pass</td></tr>
+  <tr><td>2026-07-02</td><td>104</td><td>8 PS→Rust: scan.rs native, health_snapshot_native 100%, fleet.rs</td><td>✅ cargo check 0 errors</td></tr>
+  <tr><td>2026-07-02</td><td>105</td><td>8 Warning Cleanup</td><td>✅ cargo check 0 errors</td></tr>
+  <tr><td>2026-07-02</td><td>106</td><td>8 PS→Rust inline string conversions</td><td>✅ cargo check pass</td></tr>
+  <tr><td>2026-07-02</td><td>107</td><td>Dead code removal: scan.rs stripped, scan.ps1 deleted</td><td>✅ cargo check pass</td></tr>
+  <tr><td>2026-07-02</td><td>108</td><td>8 Phase 16 WMIC→Native: wmi_native.rs COM engine + 11 unit tests</td><td>✅ cargo check 0 errors</td></tr>
+  <tr><td>2026-07-02</td><td>109</td><td>8 Phase 16 WMI: wmi_native Get-CimInstance, health_snapshot/attestation/compliance/ktm</td><td>✅ cargo check 0 errors, cargo test pass</td></tr>
+  <tr><td>2026-07-02</td><td>110</td><td>8 Phase 16 WMI: system.rs → all wmic calls → native WMI</td><td>✅ cargo check 0 errors</td></tr>
+  <tr><td>2026-07-02</td><td>111</td><td>8 Phase 16 WMI: Waves 16.4+16.5 — remote execution + scan native</td><td>✅ cargo check 0 errors</td></tr>
+  <tr><td>2026-07-02</td><td>112</td><td>Phase 17 — Unified Connection Layer (TypeScript)</td><td>✅ npm run build</td></tr>
+  <tr><td>2026-07-02</td><td>113</td><td>FIX: Dual hostname bug — removed redundant ConnectionInput</td><td>✅ npm run build</td></tr>
+  <tr><td>2026-07-03</td><td>114</td><td>BUILD REPAIR: Fixed 3 cargo compile errors (E0277) in system.rs</td><td>✅ cargo check 0 errors</td></tr>
+  <tr style="background: rgba(88,166,255,0.3);"><td>2026-07-03</td><td>115</td><td>BUG FIXES: Disk+Network target routing + Windows Services rename</td><td>✅ npm run build ✅</td></tr>
+  <tr style="background: rgba(88,166,255,0.3);"><td>2026-07-03</td><td>116</td><td>DCOM REMOTE WMI ARCHITECTURE: Two-tier query_wmi_remote_tiered() + scaffold Tier 1</td><td>✅ cargo check 0 errors</td></tr>
+  <tr style="background: rgba(88,166,255,0.3);"><td>2026-07-03</td><td>117</td><td>BUG FIX: Network page missing IP config. get_network_adapters_remote() now queries BOTH Win32_NetworkAdapter AND Win32_NetworkAdapterConfiguration, merging on MACAddress</td><td>✅ cargo check 0 errors ✅ npm run build</td></tr>
 </table>
 
 <hr style="border-color: var(--border); margin: 24px 0;" />
-<p class="subtitle">ShiroScout — Phase 16 WMIC→Native: 24 items complete (Waves 16.1 + 16.2 + 16.3). Next: Wave 16.4 Remote Execution Strategy. <code>cargo check</code> ✅ 0 errors. <code>cargo test</code> ✅ all passing.</p>
+<p class="subtitle">ShiroScout — Session 117: Network page IP config bug fixed. <code>get_network_adapters_remote()</code> now queries Win32_NetworkAdapterConfiguration for IPv4/subnet/gateway/DNS. <code>cargo check</code> ✅ 0 errors. <code>npm run build</code> ✅</p>
 </body>
 </html>

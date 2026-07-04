@@ -88,10 +88,9 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     hostRequired: true,
     items: [
       item("Dashboard", "/dashboard", DashboardIcon),
-      item("Desktop Health", "/fix/desktop-health", QuickFixesIcon),
       item("Disk", "/fix/disk", DiskIcon),
       item("Network", "/fix/network", NetworkIcon),
-      item("System Monitor", "/tools/system-monitor", PerformanceIcon, {
+      item("Windows Services", "/tools/system-monitor", PerformanceIcon, {
         text: "New",
         variant: "new",
       }),
@@ -100,9 +99,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         text: "New",
         variant: "new",
       }),
-      item("Device Manager", "/tools/device-manager", QuickFixesIcon),
       item("Registry", "/tools/registry-browser", FileExplorerIcon),
-      item("Performance Monitor", "/tools/perf-monitor", PerformanceIcon),
       item("File Explorer", "/tools/file-explorer", FileExplorerIcon, {
         text: "New",
         variant: "new",
@@ -159,6 +156,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     title: "LOCAL SYSTEM",
     hostLocked: true,
     items: [
+      item("Desktop Health", "/fix/desktop-health", QuickFixesIcon),
       item("KPI Dashboard", "/tools/kpi", KpiIcon, {
         text: "New",
         variant: "new",

@@ -677,7 +677,7 @@ struct ScheduledTaskInfo {
 /// Get scheduled tasks from local or remote PC using native schtasks.exe.
 #[tauri::command]
 async fn get_scheduled_tasks(target: Option<String>) -> Result<Vec<ScheduledTaskInfo>, String> {
-    let schtasks_exe = if let Some(ref t) = target {
+    let schtasks_exe = if let Some(ref _t) = target {
         "schtasks"
     } else {
         "schtasks"

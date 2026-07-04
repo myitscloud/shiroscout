@@ -286,20 +286,20 @@
 - [x] **16.3.3** `sccm_native.rs`: Convert SCCM action triggers
 - [x] **16.3.4** `cargo check` ✅ 0 errors — Wave 16.3 completed
 
-#### Wave 16.4 — Remote Execution Strategy (~9 calls across 5 files)
+#### Wave 16.4 — Remote Execution Strategy (~9 calls across 5 files) ✅ COMPLETE (Session 111)
 > **Challenge:** Native WMI COM doesn't support remote targeting like wmic /node:. Options: (1) PowerShell Get-CimInstance as safe remote bridge, (2) WinRM WSMan protocol, (3) Direct DCOM with complex security setup.
->
-> **Decision:** Use PowerShell `Get-CimInstance` as the remote bridge — it goes through the allowlist-gated `run_ai_ps` path, PS is always available on target machines, and WinRM is pre-configured on domain machines.
-- [ ] **16.4.1** `fleet.rs`: Convert remote batch command execution
-- [ ] **16.4.2** `broker.rs`: Convert remote agent command relay
-- [ ] **16.4.3** `batchops.rs`: Convert remote batch operations
-- [ ] **16.4.4** `environment.rs`: Convert remote domain detection (4 calls)
-- [ ] **16.4.5** `wmi_consumer.rs`: Convert local WMI queries to native, keep PS Get-CimInstance fallback for remote
-- [ ] **16.4.6** `cargo check` ✅ after Wave 16.4
+> 
+> **Decision:** Use PowerShell `Get-CimInstance` as the remote bridge — PS is always available on target machines, and WinRM is pre-configured on domain machines.
+- [x] **16.4.1** `fleet.rs`: Convert remote batch command execution → `query_wmi_cim_remote()` + `invoke_remote_process()`
+- [x] **16.4.2** `broker.rs`: Convert remote agent command relay → `Invoke-CimMethod Win32_Process.Create`
+- [x] **16.4.3** `batchops.rs`: Convert remote batch operations → `Invoke-CimMethod` for remote targets
+- [x] **16.4.4** `environment.rs`: Convert remote domain detection (4 calls) → `Get-CimInstance -ComputerName`
+- [x] **16.4.5** `wmi_consumer.rs`: Convert local + remote WMI queries → `wmi_native::query_wmi_cim*` helpers
+- [x] **16.4.6** `cargo check` ✅ 0 errors — Wave 16.4 completed
 
-#### Wave 16.5 — Scan Module (~8 calls in 1 file)
-- [ ] **16.5.1** `scan.rs`: Convert `query_wmic()` — OS, CPU, RAM, Disk, NIC hardware scan + remote_processes/software/updates → native WMI queries
-- [ ] **16.5.2** `cargo check` ✅ after Wave 16.5
+#### Wave 16.5 — Scan Module (~8 calls in 1 file) ✅ COMPLETE (Session 111)
+- [x] **16.5.1** `scan.rs`: Convert `query_wmic()` → `query_wmi_native()` via `wmi_native::query_wmi_cim*` — OS, CPU, RAM, Disk, NIC, processes, software, updates all via native WMI
+- [x] **16.5.2** `cargo check` ✅ 0 errors — Wave 16.5 completed
 
 ---
 
@@ -354,3 +354,7 @@ The vault decrypts `api_key_*` secrets from `config.json` on unlock. If the vaul
 | 2026-07-02 | **108** | **8 Phase 16 WMIC→Native: wmi_native.rs COM IWbemLocator/IWbemServices + SRSetRestorePointW, 11 unit tests** | cargo check ✅, 11 tests pass |
 | 2026-07-02 | **109** | **8 Phase 16 Wave 16.2: rewrote wmi_native with Get-CimInstance, converted health_snapshot/attestation/compliance/ktm/transaction/fix_cmds wmic→native** | cargo check ✅ 0 errors, cargo test ✅ |
 | 2026-07-02 | **110** | **8 Phase 16 Wave 16.3: added Win32_Process/VideoController/QFE/NTLogEvent/Product/StartupCommand helpers to wmi_native.rs; converted all system.rs wmic calls (computersystem, bios, process, diskdrive, GPU, qfe, ntevent, product, NIC restart, sysrestore, startup) to native WMI via Get-CimInstance** | cargo check ✅ 0 errors |
+| 2026-07-02 | **111** | **8 Phase 16 Waves 16.4+16.5: added query_wmi_cim_remote + invoke_remote_process + query_remote_computer_system helpers; replaced all wmic /node: calls in fleet.rs, broker.rs, batchops.rs, environment.rs, wmi_consumer.rs with native Invoke-CimMethod/Get-CimInstance -ComputerName; converted scan.rs query_wmic() → query_wmi_native()** | cargo check ✅ 0 errors |
+| 2026-07-02 | **112** | **Phase 17 — Unified Connection Layer. Added TypeScript wrappers (resolveTargetInput, storeTargetCreds, executeRemoteTarget, clearTargetCreds, getTargetStatus) in tauri-commands.ts. Created ConnectionInput.tsx with single input field + credential modal for Workgroup/Domain auth. Integrated into ShiroNavbar. No Rust changes needed (target_host.rs was previously deployed).** | npm run build ✅ 0 errors |
+| 2026-07-02 | **113** | **FIX: Dual hostname bug. Removed ConnectionInput.tsx from ShiroNavbar (it was a redundant second input fighting TargetBar). Replaced with read-only hostname display. Fixed React borderColor/border style conflict warning. TargetBar (lower bar) is now the sole hostname input.** | npm run build ✅ 0 errors |
+| 2026-07-03 | **114** | **BUILD REPAIR: Fixed 3 cargo compile errors (E0277) in system.rs + 1 cargo-fix regression in main.rs. Removed .await from sync get_drives_remote() call. Added .map_err(|e| e.to_string())? to convert WmiNativeError to String in 2 remote queries. Fixed ref pattern in get_scheduled_tasks. cargo check passes 0 errors, 24 warnings.** | cargo check ✅ 0 errors, 24 warnings |

@@ -81,9 +81,6 @@ const RdmRoute = React.lazy(() =>
 const ScheduledTasksRoute = React.lazy(() =>
   import("@/app/routes/scheduled-tasks").then((m) => ({ default: m.Component }))
 );
-const DeviceManagerRoute = React.lazy(() =>
-  import("@/app/routes/device-manager").then((m) => ({ default: m.Component }))
-);
 const InstalledSoftwareRoute = React.lazy(() =>
   import("@/app/routes/installed-software").then((m) => ({
     default: m.Component,
@@ -91,9 +88,6 @@ const InstalledSoftwareRoute = React.lazy(() =>
 );
 const NetworkConfigRoute = React.lazy(() =>
   import("@/app/routes/network-config").then((m) => ({ default: m.Component }))
-);
-const PerfMonitorRoute = React.lazy(() =>
-  import("@/app/routes/perf-monitor").then((m) => ({ default: m.Component }))
 );
 const RegistryBrowserRoute = React.lazy(() =>
   import("@/app/routes/registry-browser").then((m) => ({
@@ -429,10 +423,8 @@ const createAppRouter = () =>
         route("/tools/remote-registry", RemoteRegistryRoute),
         route("/tools/rdm", RdmRoute),
         route("/tools/scheduled-tasks", ScheduledTasksRoute),
-        route("/tools/device-manager", DeviceManagerRoute),
         route("/tools/installed-software", InstalledSoftwareRoute),
         route("/tools/network-config", NetworkConfigRoute),
-        route("/tools/perf-monitor", PerfMonitorRoute),
         route("/tools/registry-browser", RegistryBrowserRoute),
         route("/tools/file-explorer", FileExplorerRoute),
         route("/tools/gp", GpToolsRoute),

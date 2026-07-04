@@ -165,13 +165,6 @@ export const PALETTE_ACTIONS: PaletteAction[] = [
     icon: "⏰",
   },
   {
-    id: "device-manager",
-    label: "Device Manager",
-    path: "/tools/device-manager",
-    group: "Tools",
-    icon: "🔌",
-  },
-  {
     id: "installed-software",
     label: "Installed Software",
     path: "/tools/installed-software",
@@ -184,13 +177,6 @@ export const PALETTE_ACTIONS: PaletteAction[] = [
     path: "/tools/network-config",
     group: "Tools",
     icon: "🔗",
-  },
-  {
-    id: "perf-monitor",
-    label: "Performance Monitor",
-    path: "/tools/perf-monitor",
-    group: "Tools",
-    icon: "📈",
   },
   {
     id: "registry-browser",
