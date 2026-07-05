@@ -249,8 +249,8 @@ export function QuickActionsToolbar() {
                   : ss.bgRaised;
               }}
               style={{
-                width: 38,
-                height: 38,
+                width: 30,
+                height: 30,
                 borderRadius: "50%",
                 display: "flex",
                 alignItems: "center",
@@ -297,8 +297,8 @@ export function QuickActionsToolbar() {
           e.currentTarget.style.boxShadow = "0 3px 12px rgba(88,166,255,0.25)";
         }}
         style={{
-          width: 42,
-          height: 42,
+          width: 32,
+          height: 32,
           borderRadius: "50%",
           display: "flex",
           alignItems: "center",
