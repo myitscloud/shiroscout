@@ -3,7 +3,7 @@
 // Native Screen Capture & Annotation Canvas Overlay.
 // Captures monitors via xcap backend and opens an interactive drawing overlay.
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSs } from "@/features/shell/theme";
 import { captureAllScreens, saveScreenshot } from "@/lib/tauri-commands";
 import { useToast } from "@/components/notifications/useToast";
@@ -43,6 +43,10 @@ export function ScreenCaptureOverlay() {
   const bgImageRef = useRef<HTMLImageElement | null>(null);
   const isDrawingRef = useRef(false);
   const currentShapeRef = useRef<Shape | null>(null);
+  const shapesRef = useRef<Shape[]>([]);
+
+  // Keep shapesRef synced with shapes state
+  shapesRef.current = shapes;
 
   // Colors available
   const COLORS = [
@@ -203,11 +207,10 @@ export function ScreenCaptureOverlay() {
     };
   };
 
-  // Mouse Handlers
-  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  // Mouse Handlers — use useCallback to avoid stale closures on tool/color/brushWidth
+  const handleMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (tool === "text") {
       const coords = getCanvasCoords(e);
-      // Place input box
       setTextInput(coords);
       setTextInputVal("");
       return;
@@ -232,9 +235,9 @@ export function ScreenCaptureOverlay() {
         width: brushWidth,
       };
     }
-  };
+  }, [tool, color, brushWidth]);
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!isDrawingRef.current || !currentShapeRef.current || !canvasRef.current) return;
 
     const ctx = canvasRef.current.getContext("2d");
@@ -249,20 +252,20 @@ export function ScreenCaptureOverlay() {
       currentShapeRef.current.end = coords;
     }
 
-    // Live render background + existing shapes + active shape
-    drawAll(ctx, canvasRef.current, img, [...shapes, currentShapeRef.current]);
-  };
+    // Live render using shapesRef (avoids stale closure on shapes state)
+    drawAll(ctx, canvasRef.current, img, [...shapesRef.current, currentShapeRef.current]);
+  }, []); // No deps needed — everything accessed via refs
 
-  const handleMouseUp = () => {
+  const handleMouseUp = useCallback(() => {
     if (!isDrawingRef.current) return;
     isDrawingRef.current = false;
 
     if (currentShapeRef.current) {
-      setUndoStack((prev) => [...prev, shapes]);
+      setUndoStack((prev) => [...prev, shapesRef.current]);
       setShapes((prev) => [...prev, currentShapeRef.current as Shape]);
       currentShapeRef.current = null;
     }
-  };
+  }, []); // No deps — shapes read from shapesRef
 
   // Text Form Submission
   const handleAddText = () => {
