@@ -107,5 +107,5 @@ npm run tauri build
 ## Contributing
 
 See CONTRIBUTING.md for guidelines. This project follows a multi-agent AI development
-workflow — the file AGENTS.md is the team charter. Please read it before submitting changesg.
+workflow — the file AGENTS.md is the team charter. Please read it before submitting changes.
 
