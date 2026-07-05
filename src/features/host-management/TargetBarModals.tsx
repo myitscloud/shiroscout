@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { ss } from "@/features/shell/theme";
+import { useSs } from "@/features/shell/theme";
 import { BOOTSTRAP_SCRIPT_TEXT } from "./types";
 import { formatScanOutput } from "./utils";
 import { useTarget } from "./TargetContext";
@@ -60,6 +60,8 @@ export function TargetBarModals({
   const { target } = useTarget();
   const [copied, setCopied] = useState(false);
 
+  const ss = useSs();
+
   const handleCopyBootstrap = useCallback(() => {
     navigator.clipboard
       .writeText(BOOTSTRAP_SCRIPT_TEXT)
@@ -80,26 +82,32 @@ export function TargetBarModals({
             gap: 6,
             alignItems: "center",
             padding: "6px 12px",
-            background: "#fff9e6",
-            borderBottom: "1px solid #f59e0b",
+            background: ss.badgeWarnBg,
+            borderBottom: `1px solid ${ss.badgeWarn}`,
             fontSize: 11,
             fontFamily: ss.fontUI,
+            flexWrap: "wrap",
           }}
         >
-          <span style={{ color: "#92400e", fontSize: 10, fontWeight: 600 }}>
-            Credentials required:
+          <span style={{ color: ss.badgeWarn, fontSize: 10, fontWeight: 600 }}>
+              Credentials required:
           </span>
           <input
             onChange={(e) => setCredsUser(e.target.value)}
-            placeholder={`${target.hostname}\\Administrator`}
+            placeholder={
+              target.discovery.DomainName
+                ? `${target.discovery.DomainName}\\username`
+                : `${target.hostname}\\username`
+            }
             style={{
               padding: "4px 8px",
-              width: 160,
-              background: "#ffffff",
-              color: "#000000",
-              border: "1px solid #ccc",
+              width: 200,
+              background: ss.bgRaised,
+              color: ss.textPrimary,
+              border: `1px solid ${ss.border}`,
               borderRadius: 4,
               fontSize: 11,
+              fontFamily: ss.fontMono,
             }}
             type="text"
             value={credsUser}
@@ -107,13 +115,14 @@ export function TargetBarModals({
           <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
             <input
               onChange={(e) => setCredsPass(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && credsUser && credsPass) onSaveCreds(); }}
               placeholder="Password"
               style={{
                 padding: "4px 24px 4px 8px",
                 width: 140,
-                background: "#ffffff",
-                color: "#000000",
-                border: "1px solid #ccc",
+                background: ss.bgRaised,
+                color: ss.textPrimary,
+                border: `1px solid ${ss.border}`,
                 borderRadius: 4,
                 fontSize: 11,
               }}
@@ -130,7 +139,7 @@ export function TargetBarModals({
                 border: "none",
                 cursor: "pointer",
                 padding: 0,
-                color: "#6b7280",
+                color: ss.textMuted,
                 fontSize: 12,
                 display: "flex",
                 alignItems: "center",
@@ -138,23 +147,30 @@ export function TargetBarModals({
               }}
               title={showPass ? "Hide Password" : "Show Password"}
             >
-              {showPass ? "👁️" : "👁️‍🗨️"}
+              {showPass ? "🙈" : "👁️"}
             </button>
           </div>
           <button
             onClick={onSaveCreds}
+            disabled={!credsUser || !credsPass}
             style={{
               padding: "2px 8px",
-              background: "#f59e0b",
+              background: !credsUser || !credsPass ? ss.border : ss.badgeWarn,
               color: "#fff",
               border: "none",
               borderRadius: 3,
-              cursor: "pointer",
+              cursor: !credsUser || !credsPass ? "not-allowed" : "pointer",
               fontSize: 11,
+              fontWeight: 600,
             }}
           >
-            Save
+            Connect
           </button>
+          {target.discovery.DomainName && (
+            <span style={{ color: ss.textMuted, fontSize: 10 }}>
+              Domain: <strong>{target.discovery.DomainName}</strong>
+            </span>
+          )}
         </div>
       )}
 
@@ -166,13 +182,13 @@ export function TargetBarModals({
             gap: 6,
             alignItems: "center",
             padding: "6px 12px",
-            background: "#edf7ed",
-            borderBottom: "1px solid #2e7d32",
+            background: ss.badgeOkBg,
+            borderBottom: `1px solid ${ss.badgeOk}`,
             fontSize: 11,
             fontFamily: ss.fontUI,
           }}
         >
-          <span style={{ color: "#1b5e20", fontSize: 10, fontWeight: 600 }}>
+          <span style={{ color: ss.badgeOk, fontSize: 10, fontWeight: 600 }}>
             Send Wake-on-LAN Packet:
           </span>
           <input
@@ -181,7 +197,7 @@ export function TargetBarModals({
             style={{
               padding: "2px 6px",
               width: 250,
-              border: "1px solid #ccc",
+              border: `1px solid ${ss.border}`,
               borderRadius: 3,
               fontSize: 11,
               fontFamily: ss.fontMono,
@@ -193,7 +209,7 @@ export function TargetBarModals({
             onClick={onSendWol}
             style={{
               padding: "2px 8px",
-              background: "#2e7d32",
+              background: ss.badgeOk,
               color: "#fff",
               border: "none",
               borderRadius: 3,
@@ -326,7 +342,7 @@ export function TargetBarModals({
             >
               <div
                 style={{
-                  color: "#f59e0b",
+                  color: ss.textSecondary,
                   fontWeight: 600,
                   fontSize: 12,
                   marginBottom: 6,
@@ -357,7 +373,7 @@ export function TargetBarModals({
                   whiteSpace: "pre-wrap",
                   lineHeight: 1.5,
                   fontSize: 10,
-                  color: "#e6edf3",
+                  color: ss.textSecondary,
                 }}
               >
                 {BOOTSTRAP_SCRIPT_TEXT}
@@ -443,7 +459,7 @@ export function TargetBarModals({
                     whiteSpace: "pre-wrap",
                     lineHeight: 1.6,
                     fontSize: 10,
-                    color: "#e6edf3",
+                    color: ss.textSecondary,
                   }}
                 >
                   {formatScanOutput(target.scanResult)}
@@ -454,7 +470,7 @@ export function TargetBarModals({
                 </div>
               )}
               {target.scanResult.error && (
-                <div style={{ color: "#f59e0b", marginTop: 4, fontSize: 10 }}>
+                <div style={{ color: ss.badgeWarn, marginTop: 4, fontSize: 10 }}>
                   Stderr: {target.scanResult.error}
                 </div>
               )}
@@ -491,7 +507,7 @@ export function TargetBarModals({
                     whiteSpace: "pre-wrap",
                     lineHeight: 1.5,
                     fontSize: 10,
-                    color: "#e6edf3",
+                    color: ss.textSecondary,
                   }}
                 >
                   {target.scanResult.output}

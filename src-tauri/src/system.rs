@@ -1,9 +1,10 @@
-// src-tauri/src/system.rs
+﻿// src-tauri/src/system.rs
 //
 // Dedicated system query & action commands for the ShiroScout frontend.
 // All PowerShell script strings live here — never in the React/TSX layer.
 // Implements #116: Remove PowerShell commands from frontend pages.
 
+use std::collections::HashMap;
 use sysinfo::System;
 use windows::Win32::System::Services::{
     OpenSCManagerW, OpenServiceW, StartServiceW, ControlService, CloseServiceHandle,
@@ -973,6 +974,12 @@ pub struct AdapterInfo {
     pub dns: String,
     pub mac: String,
     pub speed: String,
+    /// Adapter classification: "ethernet" | "wifi" | "virtual" | "unknown"
+    #[serde(rename = "connectionType")]
+    pub connection_type: String,
+    /// Whether this is likely the primary adapter (has gateway, default route)
+    #[serde(rename = "isPrimary")]
+    pub is_primary: bool,
 }
 
 pub async fn get_network_adapters_native() -> Result<Vec<AdapterInfo>, String> {
@@ -1124,6 +1131,8 @@ pub async fn get_network_adapters_native() -> Result<Vec<AdapterInfo>, String> {
                 dns: dns_str,
                 mac: mac_str,
                 speed: speed_str,
+                connection_type: String::new(),
+                is_primary: false,
             });
 
             current_ptr = adapter.Next;
@@ -1164,8 +1173,11 @@ async fn get_network_adapters_fallback() -> Result<Vec<AdapterInfo>, String> {
                             dns: current_dns.join(", "),
                             mac: current_mac.clone(),
                             speed: String::new(),
+                            connection_type: String::new(),
+                            is_primary: true,
                         });
                         current_ipv4.clear();
+                        current_gateway.clear();
                         current_mac.clear();
                         current_subnet.clear();
                         current_gateway.clear();
@@ -1226,6 +1238,8 @@ async fn get_network_adapters_fallback() -> Result<Vec<AdapterInfo>, String> {
                     dns: current_dns.join(", "),
                     mac: current_mac,
                     speed: String::new(),
+                    connection_type: String::new(),
+                    is_primary: true,
                 });
             }
             
@@ -1251,19 +1265,24 @@ pub async fn get_network_adapters(target: Option<String>) -> Result<Vec<AdapterI
 
 /// Remote network adapter query via PowerShell Get-CimInstance.
 /// Queries BOTH Win32_NetworkAdapter (for basic adapter info) AND
-/// Win32_NetworkAdapterConfiguration (for IP configuration) and merges on MACAddress.
+/// Win32_NetworkAdapterConfiguration (for IP configuration) and merges on Index.
+///
+/// Merge strategy:
+///   Win32_NetworkAdapter has a numeric `DeviceID` field.
+///   Win32_NetworkAdapterConfiguration has a numeric `Index` field.
+///   These are the same value for the same adapter (DeviceID == Index).
+///   This is the most reliable join key — MACAddress can be empty, duplicated,
+///   or formatted differently between the two WMI classes.
 fn get_network_adapters_remote(host: &str) -> Result<Vec<AdapterInfo>, String> {
     // 1) Query Win32_NetworkAdapter for basic adapter info + DeviceID (join key)
     let adapter_results = crate::wmi_native::query_wmi_cim_remote(
         host,
         r"\\.\root\cimv2",
         "Win32_NetworkAdapter",
-        &["Name", "NetConnectionStatus", "MACAddress", "Speed", "AdapterType", "NetEnabled", "DeviceID"],
+        &["Name", "NetConnectionStatus", "MACAddress", "Speed", "AdapterType", "NetEnabled", "DeviceID", "Manufacturer", "PNPDeviceID", "Description"],
     ).map_err(|e| format!("Failed to query remote network adapters on '{}': {}", host, e))?;
 
     // 2) Query Win32_NetworkAdapterConfiguration for IP config
-    //    Only IP-enabled adapters populate IPAddress/IPSubnet/DefaultIPGateway.
-    //    The DNSServerSearchOrder contains the DNS server list.
     let config_results = crate::wmi_native::query_wmi_cim_remote(
         host,
         r"\\.\root\cimv2",
@@ -1271,57 +1290,21 @@ fn get_network_adapters_remote(host: &str) -> Result<Vec<AdapterInfo>, String> {
         &["Index", "IPAddress", "IPSubnet", "DefaultIPGateway", "DNSServerSearchOrder", "MACAddress", "Description"],
     );
 
-    // Build a lookup map: MACAddress -> (ipv4, subnet, gateway, dns)
+    // Build a lookup map: Index (as str) -> (ipv4, subnet, gateway, dns)
     let mut config_map: std::collections::HashMap<String, (String, String, String, String)> = std::collections::HashMap::new();
     if let Ok(ref config_rows) = config_results {
         for row in config_rows {
-            // IPAddress is returned as a WMI array serialized by ConvertTo-Json
-            // e.g. '["192.168.1.10","fe80::..."]' — take only the first IPv4 entry
             let raw_ip = row.get("IPAddress").cloned().unwrap_or_default();
-            let ipv4 = raw_ip
-                .trim_start_matches('[')
-                .trim_end_matches(']')
-                .trim_matches('"')
-                .split(',')
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_string();
-
+            let ipv4 = parse_first_ip_from_wmi_array(&raw_ip);
             let raw_subnet = row.get("IPSubnet").cloned().unwrap_or_default();
-            let subnet = raw_subnet
-                .trim_start_matches('[')
-                .trim_end_matches(']')
-                .trim_matches('"')
-                .split(',')
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_string();
-
+            let subnet = parse_first_ip_from_wmi_array(&raw_subnet);
             let raw_gw = row.get("DefaultIPGateway").cloned().unwrap_or_default();
-            let gateway = raw_gw
-                .trim_start_matches('[')
-                .trim_end_matches(']')
-                .trim_matches('"')
-                .split(',')
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_string();
-
+            let gateway = parse_first_ip_from_wmi_array(&raw_gw);
             let raw_dns = row.get("DNSServerSearchOrder").cloned().unwrap_or_default();
-            let dns = raw_dns
-                .trim_start_matches('[')
-                .trim_end_matches(']')
-                .trim_matches('"')
-                .to_string();
-
-            // Match by MACAddress — only store config for adapters that have one
-            let cfg_mac = row.get("MACAddress").cloned().unwrap_or_default();
-            if !cfg_mac.is_empty() {
-                // Only overwrite if we don't already have an entry (first match wins)
-                config_map.entry(cfg_mac).or_insert((ipv4, subnet, gateway, dns));
+            let dns = clean_wmi_array_string(&raw_dns);
+            let cfg_index = row.get("Index").cloned().unwrap_or_default();
+            if !cfg_index.is_empty() {
+                config_map.entry(cfg_index).or_insert((ipv4, subnet, gateway, dns));
             }
         }
     }
@@ -1331,11 +1314,49 @@ fn get_network_adapters_remote(host: &str) -> Result<Vec<AdapterInfo>, String> {
     for row in &adapter_results {
         let name = row.get("Name").cloned().unwrap_or_default();
         let mac = row.get("MACAddress").cloned().unwrap_or_default();
+        let device_id = row.get("DeviceID").cloned().unwrap_or_default();
+        let pnp_id = row.get("PNPDeviceID").cloned().unwrap_or_default();
+        let manuf = row.get("Manufacturer").cloned().unwrap_or_default();
+        let adapter_type = row.get("AdapterType").cloned().unwrap_or_default();
+
+        // Skip adapters with empty MAC (most virtual devices)
+        if mac.is_empty() {
+            continue;
+        }
+
+        // Classify BEFORE filtering — we build connection_type from the full context
+        let connection_type = classify_adapter_type(&name, &pnp_id, &manuf, &adapter_type, &mac);
+
+        // Filter out virtual adapters (but keep them for the "virtual" classification if we wanted)
+        let name_lower = name.to_lowercase();
+        let skip_patterns = [
+            "hyper-v virtual",
+            "virtualbox",
+            "vmware virtual",
+            "wsl",
+            "bluetooth",
+            "tap-windows",
+            "openvpn",
+            "wireguard",
+            "tailscale",
+            "docker",
+            "microsoft wi-fi direct",
+            "microsoft hosted network",
+            "loopback",
+            "kernel debug",
+            "ras async",
+            "wan miniport",
+            "microsoft ip v6 tunnel adapter",
+        ];
+        let is_virtual = skip_patterns.iter().any(|p| name_lower.contains(p));
+        if is_virtual {
+            continue;
+        }
 
         let status_str = match row.get("NetConnectionStatus").map(|s| s.as_str()) {
             Some("2") => "Up".to_string(),
             Some("0") => "Down".to_string(),
-            Some("7") => "Up".to_string(), // Media disconnected
+            Some("7") => "Up".to_string(),
             _ => "Unknown".to_string(),
         };
 
@@ -1352,13 +1373,14 @@ fn get_network_adapters_remote(host: &str) -> Result<Vec<AdapterInfo>, String> {
             String::new()
         };
 
-        // Skip adapters with no name
         if name.is_empty() {
             continue;
         }
 
-        // Lookup IP config by MAC address from the config map
-        let (ipv4, subnet, gateway, dns) = config_map.remove(&mac).unwrap_or_default();
+        let (ipv4, subnet, gateway, dns) = config_map.remove(&device_id).unwrap_or_default();
+
+        // Determine if this is the primary adapter (has a gateway = default route)
+        let is_primary = !gateway.is_empty();
 
         list.push(AdapterInfo {
             name,
@@ -1369,13 +1391,59 @@ fn get_network_adapters_remote(host: &str) -> Result<Vec<AdapterInfo>, String> {
             dns,
             mac,
             speed,
+            connection_type,
+            is_primary,
         });
     }
 
     if list.is_empty() {
         return Err(format!("No network adapters found on remote host '{}'", host));
     }
+
+    // Sort: primary adapters first, then by type (ethernet before wifi before virtual/unknown)
+    list.sort_by(|a, b| {
+        b.is_primary.cmp(&a.is_primary)
+            .then_with(|| {
+                let a_score = connection_type_score(&a.connection_type);
+                let b_score = connection_type_score(&b.connection_type);
+                a_score.cmp(&b_score)
+            })
+    });
+
     Ok(list)
+}
+
+/// Helper: parse the first IPv4 address from a WMI array serialized by ConvertTo-Json.
+/// Input: '["192.168.1.10","fe80::..."]' or '192.168.1.10' or empty.
+/// Output: "192.168.1.10" or "".
+fn parse_first_ip_from_wmi_array(raw: &str) -> String {
+    let cleaned = clean_wmi_array_string(raw);
+    // Take the first entry (may be IPv4 or IPv6)
+    let first = cleaned.split(',').next().unwrap_or("").trim().trim_matches('"').to_string();
+    // If the first entry is an IPv6 address (contains ':'), try second entry
+    if first.contains(':') {
+        if let Some(second) = cleaned.split(',').nth(1) {
+            let s = second.trim().trim_matches('"').to_string();
+            if !s.contains(':') && s.contains('.') {
+                return s;
+            }
+        }
+        String::new()
+    } else {
+        first
+    }
+}
+
+/// Helper: clean a WMI array string from ConvertTo-Json.
+/// '["a","b","c"]' -> "a,b,c"
+/// '"a"' -> "a"
+/// 'a' -> "a"
+fn clean_wmi_array_string(raw: &str) -> String {
+    raw
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_matches('"')
+        .to_string()
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -2330,595 +2398,88 @@ fn run_cmd(raw_cmd: &str) -> (bool, String) {
         Err(e) => (false, format!("cmd.exe failed: {e}")),
     }
 }
-
 // ═══════════════════════════════════════════════════════════════
-//  REMOTE REGISTRY BROWSER (Item 3)
-// ═══════════════════════════════════════════════════════════════
-
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-pub struct RegistryKeyInfo {
-    pub name: String,
-    #[serde(rename = "subkeyCount")]
-    pub subkey_count: i32,
-    #[serde(rename = "valueCount")]
-    pub value_count: i32,
-    #[serde(rename = "lastModified")]
-    pub last_modified: String,
-}
-
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-pub struct RegistryValueInfo {
-    pub name: String,
-    #[serde(rename = "type")]
-    pub value_type: String,
-    pub data: String,
-}
-
-/// Convert "HKLM:\..." or "HKCU:\..." path to (HKEY, relative_subkey)
-fn parse_registry_path(reg_path: &str) -> Result<(winreg::HKEY, String), String> {
-    use winreg::enums::*;
-    if let Some(sub) = reg_path.strip_prefix("HKLM:\\").or_else(|| reg_path.strip_prefix("HKLM:")) {
-        Ok((HKEY_LOCAL_MACHINE, sub.to_string()))
-    } else if let Some(sub) = reg_path.strip_prefix("HKCU:\\").or_else(|| reg_path.strip_prefix("HKCU:")) {
-        Ok((HKEY_CURRENT_USER, sub.to_string()))
-    } else if let Some(sub) = reg_path.strip_prefix("HKCR:\\").or_else(|| reg_path.strip_prefix("HKCR:")) {
-        Ok((HKEY_CLASSES_ROOT, sub.to_string()))
-    } else if let Some(sub) = reg_path.strip_prefix("HKU:\\").or_else(|| reg_path.strip_prefix("HKU:")) {
-        Ok((HKEY_USERS, sub.to_string()))
-    } else if let Some(sub) = reg_path.strip_prefix("HKCC:\\").or_else(|| reg_path.strip_prefix("HKCC:")) {
-        Ok((HKEY_CURRENT_CONFIG, sub.to_string()))
-    } else {
-        Err(format!("Invalid registry path format: {reg_path}. Use HKLM:\\path or HKCU:\\path"))
-    }
-}
-
-/// List subkeys under a given registry path — Native winreg implementation.
-pub async fn get_registry_keys(path: &str) -> Result<Vec<RegistryKeyInfo>, String> {
-    use winreg::enums::*;
-    use winreg::RegKey;
-    let (hkey, subkey) = parse_registry_path(path)?;
-    let key = RegKey::predef(hkey)
-        .open_subkey_with_flags(&subkey, KEY_READ)
-        .map_err(|e| format!("Failed to open registry path {path}: {e}"))?;
-
-    let mut results = Vec::new();
-    for name in key.enum_keys().filter_map(|k| k.ok()) {
-        if let Ok(sub) = key.open_subkey_with_flags(&name, KEY_READ) {
-            let subkey_count = sub.enum_keys().count() as i32;
-            let value_count: i32 = sub.enum_values().filter_map(|r| r.ok()).count() as i32;
-            results.push(RegistryKeyInfo {
-                name,
-                subkey_count,
-                value_count,
-                last_modified: String::new(),
-            });
-        }
-    }
-    Ok(results)
-}
-
-/// List values under a given registry path — Native winreg implementation.
-pub async fn get_registry_values(path: &str) -> Result<Vec<RegistryValueInfo>, String> {
-    use winreg::enums::*;
-    use winreg::RegKey;
-    let (hkey, subkey) = parse_registry_path(path)?;
-    let key = RegKey::predef(hkey)
-        .open_subkey_with_flags(&subkey, KEY_READ)
-        .map_err(|e| format!("Failed to open registry path {path}: {e}"))?;
-
-    let mut values = Vec::new();
-    for result in key.enum_values() {
-        let (name, value) = match result {
-            Ok(v) => v,
-            Err(_) => continue,
-        };
-
-        let value_type_str = "String";
-        let data_str = format!("{:?}", value);
-
-        values.push(RegistryValueInfo {
-            name,
-            value_type: value_type_str.to_string(),
-            data: data_str,
-        });
-    }
-
-    Ok(values)
-}
-
-/// Set a registry value. Supports String, DWord, QWord — Native winreg.
-pub async fn set_registry_value(path: &str, name: &str, value: &str, value_type: &str) -> Result<(), String> {
-    use winreg::RegKey;
-    use winreg::enums::*;
-    let (hkey, subkey) = parse_registry_path(path)?;
-    let key = RegKey::predef(hkey)
-        .open_subkey_with_flags(&subkey, KEY_WRITE)
-        .map_err(|e| format!("Failed to open registry path {path} for writing: {e}"))?;
-
-    match value_type {
-        "DWord" | "DWORD" => {
-            let num: u32 = value.parse().map_err(|_| format!("Invalid DWord value: {value}"))?;
-            key.set_value(name, &num).map_err(|e| format!("Failed to set DWord value: {e}"))?;
-        }
-        "QWord" | "QWORD" => {
-            let num: u64 = value.parse().map_err(|_| format!("Invalid QWord value: {value}"))?;
-            key.set_value(name, &num).map_err(|e| format!("Failed to set QWord value: {e}"))?;
-        }
-        _ => {
-            key.set_value(name, &value.to_string())
-                .map_err(|e| format!("Failed to set String value: {e}"))?;
-        }
-    }
-    Ok(())
-}
-
-/// Delete a registry value — Native winreg.
-pub async fn delete_registry_value(path: &str, name: &str) -> Result<(), String> {
-    use winreg::enums::*;
-    use winreg::RegKey;
-    let (hkey, subkey) = parse_registry_path(path)?;
-    let key = RegKey::predef(hkey)
-        .open_subkey_with_flags(&subkey, KEY_WRITE)
-        .map_err(|e| format!("Failed to open registry path {path} for writing: {e}"))?;
-
-    key.delete_value(name).map_err(|e| format!("Failed to delete registry value '{name}': {e}"))?;
-    Ok(())
-}
-
-/// Delete a registry key (and all subkeys/values) — Native winreg.
-pub async fn delete_registry_key(path: &str) -> Result<(), String> {
-    use winreg::enums::*;
-    use winreg::RegKey;
-    let (hkey, subkey) = parse_registry_path(path)?;
-    let parent_path = std::path::Path::new(&subkey);
-    let parent_key_path = parent_path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| String::new());
-    let key_name = parent_path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| String::new());
-
-    if parent_key_path.is_empty() || key_name.is_empty() {
-        return Err("Cannot delete top-level registry key".to_string());
-    }
-
-    let parent = RegKey::predef(hkey)
-        .open_subkey_with_flags(&parent_key_path, KEY_WRITE)
-        .map_err(|e| format!("Failed to open parent registry key: {e}"))?;
-
-    parent.delete_subkey_all(&key_name)
-        .map_err(|e| format!("Failed to delete registry key '{key_name}': {e}"))?;
-    Ok(())
-}
-
-// ═══════════════════════════════════════════════════════════════
-//  FILE EXPLORER INTEGRATION (Item 8)
+//  ADAPTER CLASSIFICATION HELPERS (for remote network adapter connection_type)
 // ═══════════════════════════════════════════════════════════════
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-pub struct FileEntry {
-    pub name: String,
-    #[serde(rename = "isDir")]
-    pub is_dir: bool,
-    #[serde(rename = "sizeBytes")]
-    pub size_bytes: i64,
-    #[serde(rename = "lastModified")]
-    pub last_modified: String,
-    pub attributes: String,
-}
+/// Classify a network adapter as "ethernet", "wifi", "virtual", or "unknown".
+/// Uses adapter name, PNPDeviceID, manufacturer, adapter type, and MAC OUI.
+fn classify_adapter_type(name: &str, pnp_id: &str, manuf: &str, adapter_type: &str, mac: &str) -> String {
+    let name_lower = name.to_lowercase();
+    let pnp_lower = pnp_id.to_lowercase();
+    let manuf_lower = manuf.to_lowercase();
+    let adapter_type_lower = adapter_type.to_lowercase();
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-pub struct FileInfoDetail {
-    pub name: String,
-    #[serde(rename = "fullPath")]
-    pub full_path: String,
-    #[serde(rename = "isDir")]
-    pub is_dir: bool,
-    #[serde(rename = "sizeBytes")]
-    pub size_bytes: i64,
-    #[serde(rename = "sizeDisplay")]
-    pub size_display: String,
-    #[serde(rename = "lastModified")]
-    pub last_modified: String,
-    #[serde(rename = "lastAccessed")]
-    pub last_accessed: String,
-    #[serde(rename = "created")]
-    pub created: String,
-    pub attributes: String,
-    pub owner: String,
-    #[serde(rename = "extension")]
-    pub extension: String,
-}
-
-/// List directory contents — Native std::fs implementation.
-pub async fn get_directory_contents(dir_path: &str) -> Result<Vec<FileEntry>, String> {
-    let path = std::path::Path::new(dir_path);
-    if !path.exists() {
-        return Err(format!("Directory does not exist: {dir_path}"));
-    }
-    if !path.is_dir() {
-        return Err(format!("Path is not a directory: {dir_path}"));
-    }
-
-    let mut entries = Vec::new();
-    let read_dir = std::fs::read_dir(path)
-        .map_err(|e| format!("Failed to read directory {dir_path}: {e}"))?;
-
-    for entry in read_dir {
-        let entry = match entry {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
-
-        let metadata = match entry.metadata() {
-            Ok(m) => m,
-            Err(_) => continue,
-        };
-
-        let file_type = entry.file_type().ok();
-        let is_dir = file_type.map(|t| t.is_dir()).unwrap_or(false);
-
-        let size = if is_dir { 0 } else { metadata.len() as i64 };
-
-        let last_modified = match metadata.modified() {
-            Ok(time) => {
-                let duration_since_epoch = time
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default();
-                let secs = duration_since_epoch.as_secs();
-                // Format as yyyy-MM-dd HH:mm:ss
-                let days = secs / 86400;
-                let time_secs = secs % 86400;
-                let hours = time_secs / 3600;
-                let minutes = (time_secs % 3600) / 60;
-                let seconds = time_secs % 60;
-
-                // Calculate year/month/day from days since epoch
-                let mut y = 1970i64;
-                let mut remaining_days = days as i64;
-                loop {
-                    let days_in_year = if is_leap_year(y) { 366 } else { 365 };
-                    if remaining_days < days_in_year {
-                        break;
-                    }
-                    remaining_days -= days_in_year;
-                    y += 1;
-                }
-                let (m, d) = month_day_from_days(remaining_days as i32, is_leap_year(y));
-                format!(
-                    "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
-                    y, m, d, hours, minutes, seconds
-                )
-            }
-            Err(_) => String::new(),
-        };
-
-        let attributes = {
-            let mut attrs = Vec::new();
-            let perm = metadata.permissions();
-            if perm.readonly() {
-                attrs.push("ReadOnly");
-            }
-            if is_dir {
-                attrs.push("Directory");
-            } else {
-                attrs.push("Archive");
-            }
-            attrs.join(", ")
-        };
-
-        entries.push(FileEntry {
-            name: entry.file_name().to_string_lossy().into_owned(),
-            is_dir,
-            size_bytes: size,
-            last_modified,
-            attributes,
-        });
-    }
-
-    // Sort: directories first, then by name
-    entries.sort_by(|a, b| {
-        if a.is_dir != b.is_dir {
-            b.is_dir.cmp(&a.is_dir)
-        } else {
-            a.name.cmp(&b.name)
-        }
-    });
-
-    Ok(entries)
-}
-
-fn is_leap_year(year: i64) -> bool {
-    (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
-}
-
-fn month_day_from_days(days: i32, leap: bool) -> (i32, i32) {
-    let month_days = if leap {
-        [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-    } else {
-        [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-    };
-    let mut remaining = days;
-    for (i, &mdays) in month_days.iter().enumerate() {
-        if remaining < mdays {
-            return ((i + 1) as i32, remaining + 1);
-        }
-        remaining -= mdays;
-    }
-    (12, 31)
-}
-
-/// Get detailed file/folder info — Native std::fs implementation.
-pub async fn get_file_info(file_path: &str) -> Result<FileInfoDetail, String> {
-    let path = std::path::Path::new(file_path);
-    if !path.exists() {
-        return Err(format!("Path does not exist: {file_path}"));
-    }
-
-    let metadata = std::fs::metadata(path)
-        .map_err(|e| format!("Failed to get file metadata: {e}"))?;
-
-    let is_dir = path.is_dir();
-    let name = path.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| file_path.to_string());
-    let full_path = path.canonicalize()
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| file_path.to_string());
-
-    // Calculate directory size by walking all children
-    let size = if is_dir {
-        fn dir_size_recursive(dir: &std::path::Path) -> i64 {
-            let mut total: i64 = 0;
-            if let Ok(entries) = std::fs::read_dir(dir) {
-                for entry in entries.flatten() {
-                    if let Ok(meta) = entry.metadata() {
-                        if meta.is_dir() {
-                            total += dir_size_recursive(&entry.path());
-                        } else {
-                            total += meta.len() as i64;
-                        }
-                    }
-                }
-            }
-            total
-        }
-        dir_size_recursive(path)
-    } else {
-        metadata.len() as i64
-    };
-
-    // Format size display
-    let size_display = if size >= 1_073_741_824 {
-        format!("{:.2} GB", size as f64 / 1_073_741_824.0)
-    } else if size >= 1_048_576 {
-        format!("{:.2} MB", size as f64 / 1_048_576.0)
-    } else if size >= 1024 {
-        format!("{:.2} KB", size as f64 / 1024.0)
-    } else {
-        format!("{} B", size)
-    };
-
-    // Format timestamps
-    fn fmt_time(time: std::time::SystemTime) -> String {
-        let duration_since_epoch = time
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default();
-        let secs = duration_since_epoch.as_secs();
-        let days = secs / 86400;
-        let time_secs = secs % 86400;
-        let hours = time_secs / 3600;
-        let minutes = (time_secs % 3600) / 60;
-        let seconds = time_secs % 60;
-
-        let mut y = 1970i64;
-        let mut remaining_days = days as i64;
-        loop {
-            let days_in_year = if (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0) { 366 } else { 365 };
-            if remaining_days < days_in_year { break; }
-            remaining_days -= days_in_year;
-            y += 1;
-        }
-        let month_days = if (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0) {
-            [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-        } else {
-            [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-        };
-        let mut m = 1i32;
-        let mut d_remaining = remaining_days as i32;
-        for (i, &mdays) in month_days.iter().enumerate() {
-            if d_remaining < mdays {
-                m = (i + 1) as i32;
-                break;
-            }
-            d_remaining -= mdays;
-        }
-        let day = d_remaining + 1;
-        format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", y, m, day, hours, minutes, seconds)
-    }
-
-    let last_modified = metadata.modified().ok().map(fmt_time).unwrap_or_default();
-    let last_accessed = metadata.accessed().ok().map(fmt_time).unwrap_or_default();
-    let created = metadata.created().ok().map(fmt_time).unwrap_or_default();
-
-    // Attributes
-    let mut attrs = Vec::new();
-    use std::os::windows::fs::MetadataExt;
-    let file_attributes = metadata.file_attributes();
-    if file_attributes & 0x1 != 0 { attrs.push("ReadOnly"); }
-    if file_attributes & 0x2 != 0 { attrs.push("Hidden"); }
-    if file_attributes & 0x4 != 0 { attrs.push("System"); }
-    if is_dir { attrs.push("Directory"); } else { attrs.push("Archive"); }
-    if file_attributes & 0x20 != 0 { attrs.push("Archive"); }
-    if file_attributes & 0x40 != 0 { attrs.push("Device"); }
-    if file_attributes & 0x80 != 0 { attrs.push("Normal"); }
-    if file_attributes & 0x100 != 0 { attrs.push("Temporary"); }
-    if file_attributes & 0x200 != 0 { attrs.push("SparseFile"); }
-    if file_attributes & 0x400 != 0 { attrs.push("ReparsePoint"); }
-    if file_attributes & 0x800 != 0 { attrs.push("Compressed"); }
-    if file_attributes & 0x1000 != 0 { attrs.push("Offline"); }
-    if file_attributes & 0x2000 != 0 { attrs.push("NotContentIndexed"); }
-    if file_attributes & 0x4000 != 0 { attrs.push("Encrypted"); }
-    attrs.dedup();
-    let attributes = attrs.join(", ");
-
-    // Extension
-    let extension = if is_dir {
-        String::new()
-    } else {
-        path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default()
-    };
-
-    // Owner via whoami (simplified — real ACL requires windows-rs)
-    let owner = String::new();
-
-    Ok(FileInfoDetail {
-        name,
-        full_path,
-        is_dir,
-        size_bytes: size,
-        size_display,
-        last_modified,
-        last_accessed,
-        created,
-        attributes,
-        owner,
-        extension,
-    })
-}
-
-/// Open a file location in Windows Explorer.
-pub async fn open_file_location(file_path: &str) -> Result<String, String> {
-    let path = std::path::Path::new(file_path);
-    if !path.exists() {
-        return Err(format!("Path does not exist: {file_path}"));
-    }
-    let parent = path.parent().unwrap_or(path);
-    let display_path = parent.to_string_lossy().to_string();
-    std::process::Command::new("explorer.exe")
-        .arg(&display_path)
-        .spawn()
-        .map_err(|e| format!("Failed to open Explorer: {e}"))?;
-    Ok(format!("Opened Explorer at {display_path}"))
-}
-
-/// Delete a file or empty directory.
-pub async fn delete_file(file_path: &str) -> Result<(), String> {
-    let path = std::path::Path::new(file_path);
-    if !path.exists() {
-        return Err(format!("Path does not exist: {file_path}"));
-    }
-    if path.is_dir() {
-        std::fs::remove_dir(path)
-            .map_err(|e| format!("Failed to delete directory: {e}"))?;
-    } else {
-        std::fs::remove_file(path)
-            .map_err(|e| format!("Failed to delete file: {e}"))?;
-    }
-    Ok(())
-}
-
-/// Copy a file or directory.
-pub async fn copy_file(source: &str, destination: &str) -> Result<(), String> {
-    let src = std::path::Path::new(source);
-    let dst = std::path::Path::new(destination);
-    if !src.exists() {
-        return Err(format!("Source does not exist: {source}"));
-    }
-    if src.is_dir() {
-        cp_dir(src, dst)?;
-    } else {
-        if let Some(parent) = dst.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("Failed to create destination directory: {e}"))?;
-        }
-        std::fs::copy(src, dst)
-            .map_err(|e| format!("Failed to copy file: {e}"))?;
-    }
-    Ok(())
-}
-
-/// Move a file or directory.
-pub async fn move_file(source: &str, destination: &str) -> Result<(), String> {
-    let src = std::path::Path::new(source);
-    let dst = std::path::Path::new(destination);
-    if !src.exists() {
-        return Err(format!("Source does not exist: {source}"));
-    }
-    if let Some(parent) = dst.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed to create destination directory: {e}"))?;
-    }
-    std::fs::rename(src, dst)
-        .map_err(|e| format!("Failed to move: {e}"))
-}
-
-/// Recursive directory copy helper.
-fn cp_dir(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
-    if !dst.exists() {
-        std::fs::create_dir_all(dst)
-            .map_err(|e| format!("Failed to create directory: {e}"))?;
-    }
-    for entry in std::fs::read_dir(src).map_err(|e| format!("Failed to read source directory: {e}"))? {
-        let entry = entry.map_err(|e| format!("Failed to read entry: {e}"))?;
-        let file_type = entry.file_type().map_err(|e| format!("Failed to get file type: {e}"))?;
-        let src_path = entry.path();
-        let dst_path = dst.join(entry.file_name());
-        if file_type.is_dir() {
-            cp_dir(&src_path, &dst_path)?;
-        } else {
-            std::fs::copy(&src_path, &dst_path)
-                .map_err(|e| format!("Failed to copy {}: {e}", entry.file_name().to_string_lossy()))?;
+    // 1. Check for wireless adapters first
+    let wifi_keywords = [
+        "wireless", "wi-fi", "wifi", "802.11", "wlan", "wlp", "wlo",
+    ];
+    for kw in &wifi_keywords {
+        if name_lower.contains(kw) {
+            return "wifi".to_string();
         }
     }
-    Ok(())
-}
+    if pnp_lower.contains("wireless") || pnp_lower.contains("wifi") || pnp_lower.contains("802.11") {
+        return "wifi".to_string();
+    }
+    if adapter_type_lower.contains("wireless") {
+        return "wifi".to_string();
+    }
 
-// ═══════════════════════════════════════════════════════════════
-//  TESTS
-// ═══════════════════════════════════════════════════════════════
+    // 2. Check for virtual adapters
+    let virtual_keywords = [
+        "virtual", "vmware", "hyper-v", "virtualbox", "vbox", "docker",
+        "tap", "openvpn", "wireguard", "tailscale", "wsl", "loopback",
+        "pseudo", "miniport", "tunnel", "bluetooth",
+    ];
+    for kw in &virtual_keywords {
+        if name_lower.contains(kw) {
+            return "virtual".to_string();
+        }
+    }
+    if pnp_lower.contains("virtual") || pnp_lower.contains("vmware") || pnp_lower.contains("vbox") {
+        return "virtual".to_string();
+    }
+    if manuf_lower.contains("microsoft") && (name_lower.contains("hosted network") || name_lower.contains("wi-fi direct")) {
+        return "virtual".to_string();
+    }
 
-
-#[cfg(test)]
-mod tests {
-    #[allow(unused_imports)]
-    use super::*;
-
-    #[test]
-    fn test_fix_id_valid() {
-        // Verify known fix IDs don't return errors from the match (compile-time check)
-        let ids = [
-            "flush_dns", "clear_temp", "empty_recycle_bin", "clear_prefetch",
-            "disk_cleanup", "release_renew_ip", "flush_arp", "restart_nic",
-            "reset_winsock", "reset_tcpip", "sfc_scan", "dism_health",
-            "chkdsk", "repair_wmi", "reset_windows_update", "restart_spooler",
-            "clear_print_queue", "renew_kerberos", "register_dlls", "reset_ie",
+    // 3. MAC OUI-based heuristics for virtual adapters
+    if mac.len() >= 8 {
+        let mac_prefix: String = mac[..8].to_uppercase(); // e.g., "00-15-5D"
+        let virtual_ouis = [
+            "00-05-69", // VMware
+            "00-0C-29", // VMware
+            "00-50-56", // VMware
+            "00-15-5D", // Hyper-V
+            "00-03-FF", // Microsoft
+            "08-00-27", // VirtualBox
+            "00-1C-42", // Parallels
+            "00-1C-14", // QEMU
+            "52-54-00", // QEMU/KVM
         ];
-        for &id in &ids {
-            assert!(get_fix_cmd(id).is_ok(), "Unknown fix_id: {}", id);
+        if virtual_ouis.contains(&mac_prefix.as_str()) {
+            return "virtual".to_string();
         }
     }
 
-    // Helper for test
-    fn get_fix_cmd(fix_id: &str) -> Result<&'static str, String> {
-        match fix_id {
-            "flush_dns" => Ok("Clear-DnsClientCache; ipconfig /flushdns"),
-            "clear_temp" => Ok("Remove-Item $env:TEMP\\* -Recurse -Force -EA 0; Remove-Item $env:WINDIR\\Temp\\* -Recurse -Force -EA 0"),
-            "empty_recycle_bin" => Ok("Clear-RecycleBin -Force -EA 0"),
-            "clear_prefetch" => Ok("Remove-Item $env:WINDIR\\Prefetch\\* -Force -EA 0"),
-            "disk_cleanup" => Ok("cleanmgr /d C: /sageset:65535 | Out-Null; cleanmgr /d C: /sagerun:65535"),
-            "release_renew_ip" => Ok("ipconfig /release; Start-Sleep -Seconds 2; ipconfig /renew"),
-            "flush_arp" => Ok("arp -d *"),
-            "restart_nic" => Ok("Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | Restart-NetAdapter -Confirm:$false"),
-            "reset_winsock" => Ok("netsh winsock reset catalog"),
-            "reset_tcpip" => Ok("netsh int ip reset C:\\TCPReset.log"),
-            "sfc_scan" => Ok("sfc /scannow"),
-            "dism_health" => Ok("DISM /Online /Cleanup-Image /RestoreHealth"),
-            "chkdsk" => Ok("chkdsk C: /f /r"),
-            "repair_wmi" => Ok("winmgmt /salvagerepository"),
-            "reset_windows_update" => Ok("net stop wuauserv; net stop bits; Remove-Item $env:WINDIR\\SoftwareDistribution\\* -Recurse -Force -EA 0; net start wuauserv; net start bits"),
-            "restart_spooler" => Ok("Restart-Service Spooler -Force"),
-            "clear_print_queue" => Ok("Get-PrintJob -PrinterName * | Remove-PrintJob; Restart-Service Spooler -Force"),
-            "renew_kerberos" => Ok("klist purge"),
-            "register_dlls" => Ok("Get-ChildItem $env:WINDIR\\System32\\*.dll | ForEach-Object { regsvr32 /s $_ }"),
-            "reset_ie" => Ok("RunDll32.exe InetCpl.cpl,ResetIEtoDefaults"),
-            _ => Err(format!("Unknown fix_id: {}", fix_id)),
-        }
+    // 4. Default to ethernet for physical adapters
+    if !name_lower.contains("bluetooth") {
+        "ethernet".to_string()
+    } else {
+        "virtual".to_string()
+    }
+}
+
+/// Return a numeric score for sorting connection types.
+/// Lower score = higher priority in sorted list.
+/// Order: ethernet (0), wifi (1), unknown (2), virtual (3)
+fn connection_type_score(conn_type: &str) -> u32 {
+    match conn_type {
+        "ethernet" => 0,
+        "wifi" => 1,
+        "unknown" => 2,
+        "virtual" => 3,
+        _ => 99,
     }
 }

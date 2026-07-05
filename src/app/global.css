@@ -1,18 +1,65 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:is(.dark *));
+/* ─── ShiroScout Design Tokens as CSS Custom Properties ──────────────
+ * These are the SINGLE SOURCE OF TRUTH for all colors in the app.
+ * Theme switching works by toggling a class on <html>.
+ *
+ * No class  → ShiroScout Dark (default)
+ * .ss-light → ShiroScout Light
+ * Themes: github-dark, nord, dracula, horizon, tokyo-night
+ */
+
+@custom-variant ss-light (&:is(.ss-light *));
+@custom-variant ss-github-dark (&:is(.ss-github-dark *));
+@custom-variant ss-nord (&:is(.ss-nord *));
+@custom-variant ss-dracula (&:is(.ss-dracula *));
+@custom-variant ss-horizon (&:is(.ss-horizon *));
+@custom-variant ss-tokyo-night (&:is(.ss-tokyo-night *));
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --color-ss-base: var(--ss-base);
+  --color-ss-surface: var(--ss-surface);
+  --color-ss-raised: var(--ss-raised);
+  --color-ss-hover: var(--ss-hover);
+  --color-ss-active: var(--ss-active);
+  --color-ss-border: var(--ss-border);
+  --color-ss-border-subtle: var(--ss-border-subtle);
+  --color-ss-text-primary: var(--ss-text-primary);
+  --color-ss-text-secondary: var(--ss-text-secondary);
+  --color-ss-text-muted: var(--ss-text-muted);
+  --color-ss-accent: var(--ss-accent);
+  --color-ss-accent-bg: var(--ss-accent-bg);
+  --color-ss-accent-border: var(--ss-accent-border);
+  --color-ss-led-green: var(--ss-led-green);
+  --color-ss-led-green-glow: var(--ss-led-green-glow);
+  --color-ss-led-red: var(--ss-led-red);
+  --color-ss-led-red-glow: var(--ss-led-red-glow);
+  --color-ss-led-yellow: var(--ss-led-yellow);
+  --color-ss-led-yellow-glow: var(--ss-led-yellow-glow);
+  --color-ss-led-grey: var(--ss-led-grey);
+  --color-ss-badge-ok: var(--ss-badge-ok);
+  --color-ss-badge-ok-bg: var(--ss-badge-ok-bg);
+  --color-ss-badge-warn: var(--ss-badge-warn);
+  --color-ss-badge-warn-bg: var(--ss-badge-warn-bg);
+  --color-ss-badge-err: var(--ss-badge-err);
+  --color-ss-badge-err-bg: var(--ss-badge-err-bg);
+  --color-ss-badge-info: var(--ss-badge-info);
+  --color-ss-badge-info-bg: var(--ss-badge-info-bg);
+  --color-ss-badge-purple: var(--ss-badge-purple);
+  --color-ss-badge-purple-bg: var(--ss-badge-purple-bg);
+  --font-ss-ui: var(--ss-font-ui);
+  --font-ss-mono: var(--ss-font-mono);
+  --spacing-ss-nav-width: var(--ss-nav-width);
+  --spacing-ss-navbar-h: var(--ss-navbar-h);
+  --spacing-ss-logbar-h: var(--ss-logbar-h);
+  --spacing-ss-logbar-exp: var(--ss-logbar-exp);
+
+  /* shadcn compat */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -22,14 +69,10 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -38,60 +81,74 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* ═══ THEME: ShiroScout Dark (DEFAULT) ═══ */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
+  --ss-base: #0d1117;
+  --ss-surface: #161b22;
+  --ss-raised: #1c2128;
+  --ss-hover: #21262d;
+  --ss-active: #2d333b;
+  --ss-border: #30363d;
+  --ss-border-subtle: #21262d;
+  --ss-text-primary: #e5e5e6;
+  --ss-text-secondary: #cacaca;
+  --ss-text-muted: #888888;
+  --ss-accent: #58a6ff;
+  --ss-accent-bg: #0d2748;
+  --ss-accent-border: #1f4068;
+  --ss-led-green: #3fb950;
+  --ss-led-green-glow: rgba(63,185,80,0.45);
+  --ss-led-yellow: #d29922;
+  --ss-led-yellow-glow: rgba(210,153,34,0.45);
+  --ss-led-red: #f85149;
+  --ss-led-red-glow: rgba(248,81,73,0.45);
+  --ss-led-grey: #484f58;
+  --ss-badge-ok-bg: #0f2d17;
+  --ss-badge-ok: #3fb950;
+  --ss-badge-warn-bg: #2d1f00;
+  --ss-badge-warn: #d29922;
+  --ss-badge-err-bg: #2d0f0f;
+  --ss-badge-err: #f85149;
+  --ss-badge-info-bg: #0d2748;
+  --ss-badge-info: #58a6ff;
+  --ss-badge-purple-bg: #1f1535;
+  --ss-badge-purple: #a371f7;
+  --ss-nav-width: 220px;
+  --ss-navbar-h: 46px;
+  --ss-logbar-h: 34px;
+  --ss-logbar-exp: 160px;
+  --ss-font-ui: 'IBM Plex Sans', system-ui, sans-serif;
+  --ss-font-mono: 'JetBrains Mono', monospace;
+  --ss-bg-noise: radial-gradient(ellipse at 50% 0%, #131920 0%, #0d1117 100%) fixed;
 
-.dark {
+  /* shadcn compat vars */
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
+  --primary: #58a6ff;
+  --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
   --muted-foreground: oklch(0.708 0 0);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
+  --destructive: #f85149;
+  --border: #30363d;
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
   --chart-1: oklch(0.488 0.243 264.376);
@@ -101,45 +158,257 @@
   --chart-5: oklch(0.645 0.246 16.439);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary: #58a6ff;
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  --radius: 0.625rem;
 }
 
+/* ═══ THEME: ShiroScout Light ═══
+ * Inspired by GitHub Light Default — distinct tonal layers create
+ * visual hierarchy without harsh glare. The base is a warm off-white,
+ * surfaces step down clearly, and text is high-contrast.
+ * 
+ * Palette ladder: #f6f8fa → #eef1f5 → #e3e7ed → #d7dce4 → #c9cfd8
+ */
+.ss-light {
+  --ss-base: #f6f8fa;
+  --ss-surface: #eef1f5;
+  --ss-raised: #e3e7ed;
+  --ss-hover: #d7dce4;
+  --ss-active: #c9cfd8;
+  --ss-border: #b6bcc7;
+  --ss-border-subtle: #d7dce4;
+  --ss-text-primary: #1b1f24;
+  --ss-text-secondary: #59636e;
+  --ss-text-muted: #858f9b;
+  --ss-accent: #0969da;
+  --ss-accent-bg: #ddf4ff;
+  --ss-accent-border: #80ccff;
+  --ss-led-green: #1a7f37;
+  --ss-led-green-glow: rgba(26,127,55,0.3);
+  --ss-led-yellow: #9a6700;
+  --ss-led-yellow-glow: rgba(154,103,0,0.3);
+  --ss-led-red: #cf222e;
+  --ss-led-red-glow: rgba(207,34,46,0.3);
+  --ss-led-grey: #afb8c1;
+  --ss-badge-ok-bg: #dafbe1;
+  --ss-badge-ok: #1a7f37;
+  --ss-badge-warn-bg: #fff8c5;
+  --ss-badge-warn: #9a6700;
+  --ss-badge-err-bg: #ffebe9;
+  --ss-badge-err: #cf222e;
+  --ss-badge-info-bg: #ddf4ff;
+  --ss-badge-info: #0969da;
+  --ss-badge-purple-bg: #f5f0ff;
+  --ss-badge-purple: #8250df;
+  --ss-bg-noise: #f6f8fa;
+  --background: oklch(0.97 0.003 264.5);
+  --foreground: oklch(0.18 0.01 264.5);
+  --border: oklch(0.82 0.01 264.5);
+  --input: oklch(0.85 0.008 264.5);
+  --ring: oklch(0.65 0.03 264.5);
+  --primary: #0969da;
+  --destructive: #cf222e;
+}
+
+/* ═══ THEME: GitHub Dark ═══ */
+.ss-github-dark {
+  --ss-base: #010409;
+  --ss-surface: #0d1117;
+  --ss-raised: #151b23;
+  --ss-hover: #1c2128;
+  --ss-active: #262c36;
+  --ss-border: #3d444d;
+  --ss-border-subtle: #262c36;
+  --ss-text-primary: #f0f6fc;
+  --ss-text-secondary: #d1d9e0;
+  --ss-text-muted: #8b949e;
+  --ss-accent: #4493f8;
+  --ss-accent-bg: #0d2748;
+  --ss-accent-border: #1f4068;
+  --ss-led-green: #3fb950;
+  --ss-led-green-glow: rgba(63,185,80,0.45);
+  --ss-led-yellow: #d29922;
+  --ss-led-yellow-glow: rgba(210,153,34,0.45);
+  --ss-led-red: #f85149;
+  --ss-led-red-glow: rgba(248,81,73,0.45);
+  --ss-led-grey: #484f58;
+  --ss-badge-ok-bg: #0f2d17;
+  --ss-badge-ok: #3fb950;
+  --ss-badge-warn-bg: #2d1f00;
+  --ss-badge-warn: #d29922;
+  --ss-badge-err-bg: #2d0f0f;
+  --ss-badge-err: #f85149;
+  --ss-badge-info-bg: #0d2748;
+  --ss-badge-info: #4493f8;
+  --ss-badge-purple-bg: #1f1535;
+  --ss-badge-purple: #a371f7;
+  --ss-bg-noise: radial-gradient(ellipse at 50% 0%, #0d1117 0%, #010409 100%) fixed;
+}
+
+/* ═══ THEME: Nord ═══ */
+.ss-nord {
+  --ss-base: #2e3440;
+  --ss-surface: #3b4252;
+  --ss-raised: #434c5e;
+  --ss-hover: #4c566a;
+  --ss-active: #5e687a;
+  --ss-border: #4c566a;
+  --ss-border-subtle: #434c5e;
+  --ss-text-primary: #eceff4;
+  --ss-text-secondary: #d8dee9;
+  --ss-text-muted: #81a1c1;
+  --ss-accent: #88c0d0;
+  --ss-accent-bg: #3b4252;
+  --ss-accent-border: #5e81ac;
+  --ss-led-green: #a3be8c;
+  --ss-led-green-glow: rgba(163,190,140,0.45);
+  --ss-led-yellow: #ebcb8b;
+  --ss-led-yellow-glow: rgba(235,203,139,0.45);
+  --ss-led-red: #bf616a;
+  --ss-led-red-glow: rgba(191,97,106,0.45);
+  --ss-led-grey: #616e88;
+  --ss-badge-ok-bg: #3b4252;
+  --ss-badge-ok: #a3be8c;
+  --ss-badge-warn-bg: #3b4252;
+  --ss-badge-warn: #ebcb8b;
+  --ss-badge-err-bg: #3b4252;
+  --ss-badge-err: #bf616a;
+  --ss-badge-info-bg: #3b4252;
+  --ss-badge-info: #88c0d0;
+  --ss-badge-purple-bg: #3b4252;
+  --ss-badge-purple: #b48ead;
+}
+
+/* ═══ THEME: Dracula ═══ */
+.ss-dracula {
+  --ss-base: #282a36;
+  --ss-surface: #343746;
+  --ss-raised: #3d4050;
+  --ss-hover: #44475a;
+  --ss-active: #525570;
+  --ss-border: #525570;
+  --ss-border-subtle: #44475a;
+  --ss-text-primary: #f8f8f2;
+  --ss-text-secondary: #e0e0e0;
+  --ss-text-muted: #6272a4;
+  --ss-accent: #8be9fd;
+  --ss-accent-bg: #343746;
+  --ss-accent-border: #6272a4;
+  --ss-led-green: #50fa7b;
+  --ss-led-green-glow: rgba(80,250,123,0.45);
+  --ss-led-yellow: #f1fa8c;
+  --ss-led-yellow-glow: rgba(241,250,140,0.45);
+  --ss-led-red: #ff5555;
+  --ss-led-red-glow: rgba(255,85,85,0.45);
+  --ss-led-grey: #6272a4;
+  --ss-badge-ok-bg: #343746;
+  --ss-badge-ok: #50fa7b;
+  --ss-badge-warn-bg: #343746;
+  --ss-badge-warn: #f1fa8c;
+  --ss-badge-err-bg: #343746;
+  --ss-badge-err: #ff5555;
+  --ss-badge-info-bg: #343746;
+  --ss-badge-info: #8be9fd;
+  --ss-badge-purple-bg: #343746;
+  --ss-badge-purple: #bd93f9;
+}
+
+/* ═══ THEME: Shiro Horizon ═══ */
+.ss-horizon {
+  --ss-base: #1a1a2e;
+  --ss-surface: #232544;
+  --ss-raised: #2d2f5a;
+  --ss-hover: #353871;
+  --ss-active: #3d4182;
+  --ss-border: #3d4182;
+  --ss-border-subtle: #353871;
+  --ss-text-primary: #e8e8f0;
+  --ss-text-secondary: #b0b0c8;
+  --ss-text-muted: #7a7a9a;
+  --ss-accent: #659900;
+  --ss-accent-bg: #1a2e00;
+  --ss-accent-border: #2d4f00;
+  --ss-led-green: #659900;
+  --ss-led-green-glow: rgba(101,153,0,0.45);
+  --ss-led-yellow: #D4A017;
+  --ss-led-yellow-glow: rgba(212,160,23,0.45);
+  --ss-led-red: #990066;
+  --ss-led-red-glow: rgba(153,0,102,0.45);
+  --ss-led-grey: #5a5a7a;
+  --ss-badge-ok-bg: #1a2e00;
+  --ss-badge-ok: #659900;
+  --ss-badge-warn-bg: #2d2000;
+  --ss-badge-warn: #D4A017;
+  --ss-badge-err-bg: #2d0020;
+  --ss-badge-err: #990066;
+  --ss-badge-info-bg: #003366;
+  --ss-badge-info: #006699;
+  --ss-badge-purple-bg: #1a0033;
+  --ss-badge-purple: #9900cc;
+}
+
+/* ═══ THEME: Tokyo Night ═══ */
+.ss-tokyo-night {
+  --ss-base: #1a1b26;
+  --ss-surface: #24283b;
+  --ss-raised: #2f3347;
+  --ss-hover: #363b54;
+  --ss-active: #414868;
+  --ss-border: #414868;
+  --ss-border-subtle: #363b54;
+  --ss-text-primary: #c0caf5;
+  --ss-text-secondary: #a9b1d6;
+  --ss-text-muted: #565f89;
+  --ss-accent: #7aa2f7;
+  --ss-accent-bg: #24283b;
+  --ss-accent-border: #565f89;
+  --ss-led-green: #9ece6a;
+  --ss-led-green-glow: rgba(158,206,106,0.45);
+  --ss-led-yellow: #e0af68;
+  --ss-led-yellow-glow: rgba(224,175,104,0.45);
+  --ss-led-red: #f7768e;
+  --ss-led-red-glow: rgba(247,118,142,0.45);
+  --ss-led-grey: #565f89;
+  --ss-badge-ok-bg: #24283b;
+  --ss-badge-ok: #9ece6a;
+  --ss-badge-warn-bg: #24283b;
+  --ss-badge-warn: #e0af68;
+  --ss-badge-err-bg: #24283b;
+  --ss-badge-err: #f7768e;
+  --ss-badge-info-bg: #24283b;
+  --ss-badge-info: #7aa2f7;
+  --ss-badge-purple-bg: #24283b;
+  --ss-badge-purple: #bb9af7;
+}
+
+/* ═══ Base Layer ═══ */
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
   html {
-    /* Disable overscroll/bouncing */
     @apply h-full overscroll-none;
   }
   body {
-    @apply bg-background text-foreground;
+    background: var(--ss-bg-noise);
+    color: var(--ss-text-primary);
+    font-family: var(--ss-font-ui);
   }
-  /* Allow text selection everywhere — technicians need to copy hostnames,
-     error messages, IP addresses, and log output. */
-  body,
-  body * {
+  body, body * {
     -webkit-user-select: text;
     user-select: text;
   }
-  /* Buttons and interactive controls should not select text on click */
-  button,
-  [role="button"],
-  label,
-  select,
-  summary {
+  button, [role="button"], label, select, summary {
     cursor: pointer;
     -webkit-user-select: none;
     user-select: none;
   }
-  /* -- Keyboard navigation focus indicators -------------------- */
-  .ss-selectable,
-  .ss-selectable * {
+  .ss-selectable, .ss-selectable * {
     cursor: text;
     -webkit-user-select: text;
     user-select: text;

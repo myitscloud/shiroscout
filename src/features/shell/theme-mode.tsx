@@ -1,9 +1,11 @@
 // src/features/shell/theme-mode.tsx
 //
-// Theme mode context — manages dark/light/system mode toggle with localStorage persistence.
-// "system" mode follows the OS preference via matchMedia and updates in real-time.
-// Exposes both the user's selected mode and the resolved (actual) dark/light value.
-
+// Simplified theme mode context — wraps the core theme system for
+// backward compatibility. Exposes the resolved dark/light mode
+// and a toggle function.
+//
+// The actual theme switching is done by applying a CSS class on
+// <html> (e.g. "ss-light", "ss-github-dark"), defined in global.css.
 import {
   createContext,
   type ReactNode,
@@ -13,114 +15,65 @@ import {
   useMemo,
   useState,
 } from "react";
+import {
+  type ThemeName,
+  getTheme,
+  initTheme,
+  setTheme,
+} from "./theme";
 
-export type ThemeMode = "dark" | "light" | "system" | "horizon";
-
+export type ThemeMode = ThemeName;
 interface ThemeModeContextValue {
-  /** The user's selected mode — "dark", "light", or "system" */
-  mode: ThemeMode;
-  /** The actual resolved mode — always "dark" or "light" */
+  mode: ThemeName;
   resolvedMode: "dark" | "light";
-  /** Set a specific mode */
-  setMode: (mode: ThemeMode) => void;
-  /** Cycle through dark → light → system → horizon → dark */
+  setMode: (mode: ThemeName) => void;
   toggleMode: () => void;
 }
 
-const STORAGE_KEY = "shiroscout-theme-mode";
-
-function getInitialMode(): ThemeMode {
-  // NOTE: Locked to dark mode. The light theme needs significant color tuning
-  // across all 37 feature components. Re-enable localStorage when ready.
-  // User can select "horizon" for the Shiro Horizon theme variant.
-  return "dark";
+/** Resolve any theme to "dark" or "light" based on known light themes */
+function resolveMode(name: ThemeName): "dark" | "light" {
+  if (name === "shiroscout-light") return "light";
+  return "dark"; // All others are dark variants
 }
-
-/** Resolve "system" to actual dark/light based on OS preference */
-function resolveSystemMode(): "dark" | "light" {
-  try {
-    return window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
-  } catch {
-    return "dark";
-  }
-}
-
-/** Apply or remove the `.dark` class on <html> for Tailwind CSS variables */
-function applyHtmlClass(resolved: "dark" | "light") {
-  try {
-    if (resolved === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-  } catch {
-    // SSR / document unavailable
-  }
-}
-
 const ThemeModeContext = createContext<ThemeModeContextValue | null>(null);
 
 export function ThemeModeProvider({ children }: { children: ReactNode }) {
-  const [mode, setModeState] = useState<ThemeMode>(getInitialMode);
+  const [mode, setModeState] = useState<ThemeName>(() => {
+    initTheme();
+    return getTheme();
+  });
 
-  // Resolve the current mode to actual dark/light
-  // "horizon" is a dark variant — resolved to "dark" for CSS class purposes
-  const resolvedMode: "dark" | "light" =
-    mode === "system" ? resolveSystemMode()
-    : mode === "horizon" ? "dark"
-    : mode;
-
-  // Apply .dark class whenever resolved mode changes
+  // Listen for theme changes from other sources
   useEffect(() => {
-    applyHtmlClass(resolvedMode);
-  }, [resolvedMode]);
-
-  // Listen for OS theme changes when in "system" mode
-  useEffect(() => {
-    if (mode !== "system") {
-      return;
-    }
-
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const handler = () => {
-      // Force re-render by toggling state
-      setModeState("system");
-    };
-
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
+    const interval = setInterval(() => {
+      const current = getTheme();
+      if (current !== mode) {
+        setModeState(current);
+      }
+    }, 100);
+    return () => clearInterval(interval);
   }, [mode]);
 
-  const setMode = useCallback((newMode: ThemeMode) => {
+  const resolvedMode = resolveMode(mode);
+  const handleSetMode = useCallback((newMode: ThemeName) => {
+    setTheme(newMode);
     setModeState(newMode);
-    try {
-      localStorage.setItem(STORAGE_KEY, newMode);
-    } catch {
-      // localStorage unavailable
-    }
   }, []);
 
   const toggleMode = useCallback(() => {
-    setModeState((prev) => {
-      const next: ThemeMode =
-        prev === "dark" ? "light"
-        : prev === "light" ? "system"
-        : prev === "system" ? "horizon"
-        : "dark";
-      try {
-        localStorage.setItem(STORAGE_KEY, next);
-      } catch {
-        // localStorage unavailable
-      }
-      return next;
-    });
-  }, []);
-
+    // Cycle: dark → light → github-dark → dark
+    const order: ThemeName[] = [
+      "shiroscout-dark",
+      "shiroscout-light",
+      "github-dark",
+    ];
+    const idx = order.indexOf(mode);
+    const next = order[(idx + 1) % order.length];
+    handleSetMode(next);
+  }, [mode, handleSetMode]);
   const value = useMemo(
-    () => ({ mode, resolvedMode, toggleMode, setMode }),
-    [mode, resolvedMode, toggleMode, setMode]
+    () => ({ mode, resolvedMode, setMode: handleSetMode, toggleMode }),
+    [mode, resolvedMode, handleSetMode, toggleMode]
   );
 
   return (
@@ -139,3 +92,4 @@ export function useThemeMode(): ThemeModeContextValue {
 }
 
 export default ThemeModeProvider;
+

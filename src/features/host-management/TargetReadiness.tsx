@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { ss } from "@/features/shell/theme";
+import { useSs } from "@/features/shell/theme";
 import type { ReadinessResult } from "./types";
 import { ledColor, ledGlow } from "./utils";
 import { useTarget } from "./TargetContext";
@@ -19,6 +19,7 @@ export function TargetReadiness({
   setSelectedCheck,
   onRecheck,
 }: TargetReadinessProps) {
+  const ss = useSs();
   const { target } = useTarget();
   const [copiedFix, setCopiedFix] = useState<string | null>(null);
 
@@ -213,18 +214,18 @@ export function TargetReadiness({
                         Fix command:
                       </div>
                       <div
-                        style={{
-                          background: "#0d1117",
-                          border: "1px solid #30363d",
-                          borderRadius: 4,
-                          padding: "6px 8px",
-                          fontSize: 10,
-                          fontFamily: ss.fontMono,
-                          color: "#e6edf3",
-                          whiteSpace: "pre-wrap",
-                          wordBreak: "break-all",
-                          marginBottom: 6,
-                        }}
+                      style={{
+                        background: ss.bgBase,
+                        border: `1px solid ${ss.border}`,
+                        borderRadius: 4,
+                        padding: "6px 8px",
+                        fontSize: 10,
+                        fontFamily: ss.fontMono,
+                        color: ss.textSecondary,
+                        whiteSpace: "pre-wrap",
+                        wordBreak: "break-all",
+                        marginBottom: 6,
+                      }}
                       >
                         {check.Fix}
                       </div>

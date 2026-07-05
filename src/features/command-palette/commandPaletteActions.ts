@@ -1,4 +1,4 @@
-// Command Palette — available actions and navigation targets
+﻿// Command Palette — available actions and navigation targets
 //
 // Each action has:
 //   id     – unique stable identifier

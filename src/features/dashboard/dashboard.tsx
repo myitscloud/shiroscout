@@ -4,7 +4,6 @@ import { useEnvironment } from "@/features/environment/use-environment";
 import { useHealthContext } from "@/features/health-context/HealthContext";
 import { useTarget } from "@/features/host-management/TargetContext";
 import { useSs } from "@/features/shell/theme";
-import { PageSkeleton } from "@/components/common/LoadingSkeleton";
 import {
   type AttestResult,
   type DashboardData,
@@ -224,8 +223,53 @@ export default function Dashboard() {
 
   if (loading && !dashData) {
     return (
-      <div style={{ fontFamily: ss.fontUI, color: ss.textPrimary, padding: 20 }}>
-        <PageSkeleton />
+      <div
+        style={{
+          fontFamily: ss.fontUI,
+          color: ss.textPrimary,
+          padding: 20,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          minHeight: "60vh",
+          gap: 24,
+        }}
+      >
+        <svg
+          width="40"
+          height="40"
+          viewBox="0 0 40 40"
+          style={{ animation: "ss-spin 0.9s linear infinite" }}
+        >
+          <circle
+            cx="20" cy="20" r="16"
+            fill="none"
+            stroke={ss.border}
+            strokeWidth="3"
+          />
+          <circle
+            cx="20" cy="20" r="16"
+            fill="none"
+            stroke={ss.accentBlue}
+            strokeWidth="3"
+            strokeDasharray="70 100"
+            strokeLinecap="round"
+          />
+        </svg>
+        <div
+          style={{
+            fontSize: 14,
+            fontWeight: 600,
+            color: ss.textSecondary,
+            animation: "ss-pulse 1.6s ease-in-out infinite",
+          }}
+        >
+          Loading system data…
+        </div>
+        <div style={{ fontSize: 12, color: ss.textMuted }}>
+          Discovering hardware on <strong>{pcName || "—"}</strong>
+        </div>
       </div>
     );
   }
@@ -363,8 +407,31 @@ export default function Dashboard() {
             display: "flex",
             alignItems: "center",
             gap: 10,
+            animation: "ss-pulse 1.6s ease-in-out infinite",
           }}
         >
+          {/* Small spinner */}
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 14 14"
+            style={{ animation: "ss-spin 0.9s linear infinite", flexShrink: 0 }}
+          >
+            <circle
+              cx="7" cy="7" r="5"
+              fill="none"
+              stroke="rgba(88,166,255,.25)"
+              strokeWidth="2"
+            />
+            <circle
+              cx="7" cy="7" r="5"
+              fill="none"
+              stroke={ss.accentBlue}
+              strokeWidth="2"
+              strokeDasharray="15 21"
+              strokeLinecap="round"
+            />
+          </svg>
           <div style={{ fontSize: 12, fontWeight: 600, color: ss.accentBlue }}>
             Connecting to {pcName}…
           </div>
@@ -486,6 +553,57 @@ export default function Dashboard() {
 
       {(pcName || target.hostname) && dashData && !connectError && (
         <>
+          {/* Loading overlay: spinner + blur over cards while data refreshes */}
+          {(loading || isChecking) && (
+            <div
+              style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: 999,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 16,
+                background: `color-mix(in srgb, ${ss.bgBase} 55%, transparent)`,
+                backdropFilter: "blur(8px)",
+                WebkitBackdropFilter: "blur(8px)",
+              }}
+            >
+              <svg
+                width="40"
+                height="40"
+                viewBox="0 0 40 40"
+                style={{ animation: "ss-spin 0.9s linear infinite" }}
+              >
+                <circle
+                  cx="20" cy="20" r="16"
+                  fill="none"
+                  stroke={ss.border}
+                  strokeWidth="3"
+                />
+                <circle
+                  cx="20" cy="20" r="16"
+                  fill="none"
+                  stroke={ss.accentBlue}
+                  strokeWidth="3"
+                  strokeDasharray="70 100"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <div
+                style={{
+                  fontSize: 14,
+                  fontWeight: 600,
+                  color: ss.textSecondary,
+                  animation: "ss-pulse 1.6s ease-in-out infinite",
+                }}
+              >
+                Loading system data…
+              </div>
+            </div>
+          )}
+
           <div
             style={{
               display: "grid",

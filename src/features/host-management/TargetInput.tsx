@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ss } from "@/features/shell/theme";
+import { useSs } from "@/features/shell/theme";
 import { addHostToHistory, getHostHistory } from "@/lib/tauri-commands";
 import { useTarget } from "./TargetContext";
 
@@ -14,6 +14,7 @@ export function TargetInput({
   setInputVal,
   onDiscover,
 }: TargetInputProps) {
+  const ss = useSs();
   const { target } = useTarget();
   const [history, setHistory] = useState<string[]>([]);
   const [showHistory, setShowHistory] = useState(false);

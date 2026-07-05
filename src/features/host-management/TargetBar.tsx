@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { ss } from "@/features/shell/theme";
+import { useSs } from "@/features/shell/theme";
 import {
   bootstrapTarget,
   checkReadiness,
@@ -29,6 +29,8 @@ export function TargetBar() {
     setError,
     reset,
   } = useTarget();
+
+  const ss = useSs();
 
   const [inputVal, setInputVal] = useState("");
 
@@ -338,6 +340,7 @@ export function TargetBar() {
                   cursor: "pointer",
                   marginLeft: 8,
                   opacity: target.hasCreds ? 1 : 0.4,
+                  color: ss.textMuted,
                 }}
                 title={target.hasCreds ? "Credentials Saved — Click to Change" : "Provide Alternate Credentials"}
               >

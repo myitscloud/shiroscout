@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import {
   createBrowserRouter,
   Outlet,
@@ -72,9 +72,6 @@ const RemoteServiceManagerRoute = React.lazy(() =>
     default: m.Component,
   }))
 );
-const RemoteRegistryRoute = React.lazy(() =>
-  import("@/app/routes/remote-registry").then((m) => ({ default: m.Component }))
-);
 const RdmRoute = React.lazy(() =>
   import("@/app/routes/rdm").then((m) => ({ default: m.Component }))
 );
@@ -88,14 +85,6 @@ const InstalledSoftwareRoute = React.lazy(() =>
 );
 const NetworkConfigRoute = React.lazy(() =>
   import("@/app/routes/network-config").then((m) => ({ default: m.Component }))
-);
-const RegistryBrowserRoute = React.lazy(() =>
-  import("@/app/routes/registry-browser").then((m) => ({
-    default: m.Component,
-  }))
-);
-const FileExplorerRoute = React.lazy(() =>
-  import("@/app/routes/file-explorer").then((m) => ({ default: m.Component }))
 );
 const GpToolsRoute = React.lazy(() =>
   import("@/app/routes/gp-tools").then((m) => ({ default: m.Component }))
@@ -420,14 +409,11 @@ const createAppRouter = () =>
         route("/tools/startup", StartupRoute),
         route("/tools/remote", RemoteRoute),
         route("/tools/remote-services", RemoteServiceManagerRoute),
-        route("/tools/remote-registry", RemoteRegistryRoute),
-        route("/tools/rdm", RdmRoute),
+route("/tools/rdm", RdmRoute),
         route("/tools/scheduled-tasks", ScheduledTasksRoute),
         route("/tools/installed-software", InstalledSoftwareRoute),
         route("/tools/network-config", NetworkConfigRoute),
-        route("/tools/registry-browser", RegistryBrowserRoute),
-        route("/tools/file-explorer", FileExplorerRoute),
-        route("/tools/gp", GpToolsRoute),
+route("/tools/gp", GpToolsRoute),
         route("/tools/terminal-console", TerminalConsoleRoute),
         route("/tools/ad-users", AdUsersRoute),
         route("/tools/entra-intune", EntraIntuneRoute),

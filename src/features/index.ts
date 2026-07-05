@@ -1,4 +1,4 @@
-export * from "./ad-users";
+﻿export * from "./ad-users";
 export * from "./ai-diagnostics";
 export * from "./app-logs";
 export * from "./dashboard";
@@ -6,7 +6,7 @@ export * from "./disk";
 export * from "./environment";
 export * from "./errors";
 export * from "./event-viewer";
-export * from "./file-explorer";
+
 export * from "./fix-history";
 export * from "./group-policy";
 export * from "./installed-software";
@@ -16,7 +16,7 @@ export * from "./network-config";
 export * from "./processes";
 export * from "./quick-fixes";
 export * from "./rdm";
-export * from "./registry-browser";
+
 export * from "./remote-tools";
 export * from "./sccm";
 export * from "./scheduled-tasks";

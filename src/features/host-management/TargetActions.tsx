@@ -1,4 +1,4 @@
-import { ss } from "@/features/shell/theme";
+import { useSs } from "@/features/shell/theme";
 import { useTarget } from "./TargetContext";
 
 interface TargetActionsProps {
@@ -16,6 +16,7 @@ export function TargetActions({
   onWakeClick,
   onClear,
 }: TargetActionsProps) {
+  const ss = useSs();
   const { target } = useTarget();
 
   if (!target.hostname) {

@@ -1,4 +1,4 @@
-// Route title map — extracted from router.tsx to reduce index chunk size
+﻿// Route title map — extracted from router.tsx to reduce index chunk size
 export const routeTitles: Record<string, string> = {
   "/": "Dashboard",
   "/dashboard": "Dashboard",
@@ -18,13 +18,13 @@ export const routeTitles: Record<string, string> = {
   "/tools/startup": "Startup",
   "/tools/remote": "Remote",
   "/tools/remote-services": "Remote Services",
-  "/tools/remote-registry": "Remote Registry",
+
   "/tools/rdm": "Remote Desktop",
   "/tools/scheduled-tasks": "Scheduled Tasks",
   "/tools/installed-software": "Installed Software",
   "/tools/network-config": "Network Config",
-  "/tools/registry-browser": "Registry Browser",
-  "/tools/file-explorer": "File Explorer",
+
+
   "/tools/gp": "Group Policy",
   "/tools/terminal-console": "Terminal",
   "/tools/ad-users": "AD Users",

@@ -334,7 +334,10 @@ pub async fn discover_target(
         "Unknown"
     };
 
-    let requires_creds = open_ports.contains(&5985) || open_ports.contains(&5986);
+    // Domain targets and workgroup targets ALWAYS require credentials.
+    // Never assume the current user's session has the right privileges.
+    // Enterprise IT often uses separate admin, DA, and service accounts.
+    let requires_creds = target_type == "Domain" || target_type == "Workgroup";
 
     Ok(DiscoveryResult {
         target_type: target_type.to_string(),

@@ -1,4 +1,4 @@
-// src/app/sidenav-config.tsx
+﻿// src/app/sidenav-config.tsx
 //
 // Declarative navigation config for ShiroSidenav.
 // v2 — Restructured with CONNECTED HOST, AI ASSISTANT, DOMAIN & FLEET,
@@ -17,7 +17,6 @@ import {
   EntraIntuneIcon,
   EscalationIcon,
   EventViewerIcon,
-  FileExplorerIcon,
   FixHistoryIcon,
   FleetIcon,
   GroupPolicyIcon,
@@ -99,11 +98,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
         text: "New",
         variant: "new",
       }),
-      item("Registry", "/tools/registry-browser", FileExplorerIcon),
-      item("File Explorer", "/tools/file-explorer", FileExplorerIcon, {
-        text: "New",
-        variant: "new",
-      }),
+
       item("Scheduled Tasks", "/tools/scheduled-tasks", ScheduledTasksIcon),
       item("Remote Tools", "/tools/remote", RemoteToolsIcon),
       item("PS Console", "/tools/terminal-console", PsConsoleIcon),

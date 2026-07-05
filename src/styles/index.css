@@ -4,9 +4,7 @@
  */
 @import "tailwindcss";
 
-/* ─── ShiroScout Global Keyframe Animations ────────────────────────────────
- * Moved from index.html to avoid Tailwind v4 inline CSS proxy issue.
- */
+/* ─── ShiroScout Global Keyframe Animations ──────────────────────────────── */
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -38,11 +36,14 @@
   }
 }
 
-/* ─── Subtle gradient background ──────────────────────────────────────────
- * Very slight radial gradient — barely perceptible, just adds depth.
- */
-body {
-  background: radial-gradient(ellipse at 50% 0%, #131920 0%, #0d1117 100%) fixed !important;
+@keyframes ss-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
 }
 
 /* ─── Smooth transitions on all interactive elements ────────────────────── */
