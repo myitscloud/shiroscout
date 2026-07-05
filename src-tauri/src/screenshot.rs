@@ -1,8 +1,4 @@
-// src-tauri/src/screenshot.rs
-//
-// Screenshot capture — saves base64-encoded PNG data to disk & captures monitors natively.
-
-use base64::Engine;
+﻿use base64::Engine;
 use image::{DynamicImage, ImageFormat};
 use std::io::Cursor;
 use xcap::Monitor;
@@ -43,7 +39,7 @@ pub async fn capture_all_screens() -> Result<Vec<String>, String> {
 pub async fn save_screenshot(data_url: String) -> Result<String, String> {
     let b64 = data_url
         .strip_prefix("data:image/png;base64,")
-        .ok_or_else(|| "Invalid screenshot data URL — expected data:image/png;base64, prefix".to_string())?;
+        .ok_or_else(|| "Invalid screenshot data URL - expected data:image/png;base64, prefix".to_string())?;
 
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(b64.as_bytes())

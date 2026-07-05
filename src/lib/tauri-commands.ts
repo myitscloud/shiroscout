@@ -1409,6 +1409,8 @@ export async function saveScreenshot(dataUrl: string): Promise<string> {
   return safeInvoke<string>("save_screenshot", { dataUrl });
 }
 
+/** Capture only the currently focused window (ShiroScout app) as base64 PNG data URL. */
+
 // ─── Session Recording (Phase 2 — Item 9) ─────────────────────
 
 export interface SessionStartPayload {
