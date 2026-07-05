@@ -1,44 +1,58 @@
-# Project Architecture
-This application uses a Tauri framework. The frontend is built with React, Vite, and TypeScript, while the backend is written in Rust.
+# ARCHITECTURE.md — Project Map & Commands
 
-## Directory Constraints
+> Replaces the previous version, which carried Cline-era `cmd.exe` shell rules that contradicted
+> other files. Environment doctrine now lives in one place: charter (`AGENTS.md` §2) — **the
+> agent's terminal is Linux bash (Agent Zero container); the product is Windows 11 only.**
 
-* **Rust Backend:** The `Cargo.toml` file and all Rust source code are located in the `src-tauri/` directory. Whenever you need to read `Cargo.toml`, modify Rust files, or run `cargo` commands (e.g., `cargo add`, `cargo check`, `cargo build`), you MUST execute them from within the `src-tauri/` directory. 
-  * **To execute commands:** First change into the directory using `cd src-tauri && cargo <command>`.
-  * **Relative Path:** The workspace-relative path to the manifest is `./src-tauri/Cargo.toml`.
-  
-* **Frontend:** All frontend dependencies, Node commands, and configuration files remain at the workspace root (`./`).
+## The one distinction that matters
 
-## Common Commands
-- `npm run typecheck` — TypeScript type checking
-- `npm run test` — Run Vitest frontend tests
-- `npm run build` — Full production build (tsc + vite)
-- `cd src-tauri && cargo check` — Rust compilation check
-- `cd src-tauri && cargo test` — Run Rust unit tests
-- `cd src-tauri && cargo build` — Full Tauri build
+| Question                         | Answer                                                     |
+| -------------------------------- | ---------------------------------------------------------- |
+| What shell do I type into?       | **bash** (Linux container) — `ls`, `grep`, `&&` all fine    |
+| What OS does the code target?    | **Windows 11 only** — `x86_64-pc-windows-msvc`, always     |
+| Can I run/test the app here?     | **No.** Static checks only (Ring 1); execution is Ring 2 (Windows host/CI) |
+| Can I make it compile on Linux?  | **Never.** A failing Windows-target check means the code is wrong *for Windows* |
 
-## Environment & Command Execution Rules
+## Directory layout
 
-### 1. OS Context & Terminal Constraints
-* **Primary OS:** Windows.
-* **Default Shell:** Windows Command Prompt (`cmd.exe`) unless `pwsh` (PowerShell) is explicitly specified or active in the current terminal session.
-* **Crucial Rule:** Do not assume a Unix/Linux bash environment. 
+- `src-tauri/` — Rust backend. `Cargo.toml` lives **here**, not at the root; every `cargo`
+  command runs from this directory.
+- `src/` — React 18 + TypeScript frontend; `tauri-commands.ts` is the typed IPC wrapper
+  (the only file that calls `invoke()`).
+- `scripts/` (`*.ps1`) — PowerShell 7 layer, executed on Windows via `ps_runner.rs` (Tier 2 of
+  architect rule W0).
+- Root — `package.json`, Vite config, governance files (`AGENTS.md`, `agents/`,
+  `SESSION_PROTOCOL.md`), memory files (`TODO.md`, `MEMORY.md`, `FEATURES.json`,
+  `DECISIONS.md`).
 
-### 2. Forbidden Navigation & File-Viewing Commands
-Do not attempt to use Unix-like utilities for file navigation, viewing, or stream manipulation, as they do not exist natively in the standard Windows `cmd` environment.
-* **NEVER USE:** `head`, `tail`, `cat`, `grep`, `sed`, `awk`, `ls`, or `clear`.
+## Common commands — Ring 1 `[CONTAINER — bash]`
 
-### 3. Command Distinctions (CMD vs. PWSH)
-Always verify the active shell type before executing commands. Follow these strict translations depending on the environment:
+```bash
+cd src-tauri && cargo fmt --check
+cargo check  --target x86_64-pc-windows-msvc
+cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings
+cd ..
+npm run typecheck && npm run lint
+npm run test -- --run          # vitest
+npm run build                  # tsc + vite — OS-neutral, valid on Linux
+pwsh -NoProfile -c "Invoke-ScriptAnalyzer -Path <script.ps1> -Severity Warning"
+pwsh -NoProfile -c "Invoke-Pester -CI"   # Windows-only cmdlets stubbed (SESSION_PROTOCOL §3)
+```
 
-| Action | Windows Command Prompt (`cmd`) | PowerShell (`pwsh`) | Forbidden Unix Command |
-| :--- | :--- | :--- | :--- |
-| **View start of file** | `more +0 <filename>` (or use internal read tools) | `Get-Content <file> -First 10` | `head` |
-| **View end of file** | Use native VS Code / Cline file reading | `Get-Content <file> -Tail 10` | `tail` |
-| **View entire file** | `type <filename>` | `Get-Content <file>` | `cat` |
-| **Search text** | `findstr "pattern" <filename>` | `Select-String -Pattern "pattern"` | `grep` |
-| **List directory** | `dir` | `Get-ChildItem` (or `dir`) | `ls` |
+## Common commands — Ring 2 `[HOST — Windows PowerShell / CI]`
 
-### 4. Instruction for Cline Execution
-* Prioritize using your native internal VS Code extension tools (like `view_file` or `search_grep`) to inspect files rather than shell commands whenever possible. 
-* If you must use the terminal, ensure syntax matches the active Windows shell exactly. Do not mix Unix syntax into Windows environments.
+```powershell
+cd src-tauri; cargo test        # authoritative unit/integration run
+npm run tauri build             # full bundle / MSI
+# plus E2E smoke and manual app checks per the sprint's handoff list
+```
+
+## Layer map (charter C3 — touch one, read all three)
+
+```
+React component ──▶ tauri-commands.ts ──▶ #[tauri::command] (Rust) ──▶ native windows-rs (Tier 1)
+                     (typed wrapper)         Result<T, String> (W8)  └▶ ps_runner.rs → *.ps1 (Tier 2)
+```
+
+Doctrine for choosing a tier: architect rule **W0** (native-first Chain of Trust) in
+`agents/windows-systems-architect.md`. Session mechanics: `SESSION_PROTOCOL.md`.

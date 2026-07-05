@@ -3089,10 +3089,10 @@ async fn session_export_html(
     let summary = state.session_recorder.get_session_summary()?;
     let html = session_recorder::generate_html_report(&events, &summary)?;
 
-    let app_data = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
-    let export_dir = app_data.join("reports");
+    let export_dir = std::path::PathBuf::from("C:\\ShiroScout_Logs\\report");
     std::fs::create_dir_all(&export_dir)
-        .map_err(|e| format!("Failed to create reports directory: {e}"))?;
+        .map_err(|e| format!("Failed to create report directory: {e}"))?;
+
 
     let now = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
     let file_path = export_dir.join(format!("ShiroScout_Report_{}.html", now));
@@ -3102,21 +3102,21 @@ async fn session_export_html(
     Ok(file_path.to_string_lossy().to_string())
 }
 
-/// Export the current session as a JSON report and save to app data dir.
+/// Export the current session as a JSON report and save to C:\ShiroScout_Logs\report.
 /// Returns the file path of the saved report.
 #[tauri::command]
 async fn session_export_json(
-    app_handle: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<String, String> {
     let events = state.session_recorder.query_session_events()?;
     let summary = state.session_recorder.get_session_summary()?;
     let json = session_recorder::generate_json_report(&events, &summary)?;
 
-    let app_data = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
-    let export_dir = app_data.join("reports");
+
+    let export_dir = std::path::PathBuf::from("C:\\ShiroScout_Logs\\report");
     std::fs::create_dir_all(&export_dir)
-        .map_err(|e| format!("Failed to create reports directory: {e}"))?;
+        .map_err(|e| format!("Failed to create report directory: {e}"))?;
+
 
     let now = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
     let file_path = export_dir.join(format!("ShiroScout_Report_{}.json", now));
