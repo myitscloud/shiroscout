@@ -86,7 +86,9 @@ code is wrong for Windows — fix it for Windows.
   PowerShell-for-terminal / Windows-for-code; right layer per C3.
 - **EL2 — Per-item verification.** Rust items: `cargo check` minimum. Frontend items:
   `npm run typecheck`. Script items: ScriptAnalyzer. Full verification suite runs at sprint end.
-  Mark `[x]` only after the item's verification passes.
+  Mark `[x]` only after the item's verification passes. After marking `[x]`, run
+  `git status --short` to confirm only the intended files changed, then commit-and-push:
+  `git commit -m "item X.Y.Z: <summary>"` and `git push origin main`.
 - **EL3 — Three-attempt rule (per item).** Three auto-fix attempts. Still failing → revert the
   item's changes, mark it 🟡 in `TODO.md` with the error verbatim and your hypothesis, and move
   on. The **same problem failing across two sessions** → model escalation per charter §8.5 and
@@ -100,20 +102,25 @@ code is wrong for Windows — fix it for Windows.
 ## 6. Handoff Ritual (after item 8, or at early termination)
 
 1. Run full verification suite; paste the output summary into the report.
-2. Commit: `session NNN: <one-line summary>` (git identity per config).
-3. `TODO.md`: check off completed items, update the CURRENT STATE metrics, append a Session Log
-   row — Verification column reads the gate outputs.
-4. `FEATURES.json`: flip `"passes": true` on any finding this sprint fixed.
-5. `MEMORY.md`: append newly learned hard-won lessons to §2 (evidence required — a lesson is
+2. **Git check & push** — run `git status --short` to confirm the working tree is clean. If any
+   unstaged/untracked files remain, check if they should be committed or ignored. Then run
+   `git push origin main` (or the active branch) to ensure all changes are on GitHub.
+3. Commit: `session NNN: <one-line summary>` (git identity per config).
+4. `TODO.md`: check off completed items, update the CURRENT STATE metrics, append a Session Log
+   row — Verification column reads the gate outputs. Then run `git status --short` to verify the
+   working tree is clean, commit with `git commit -m "session NNN: <summary>"`, and push with
+   `git push origin main`.
+5. `FEATURES.json`: flip `"passes": true` on any finding this sprint fixed.
+6. `MEMORY.md`: append newly learned hard-won lessons to §2 (evidence required — a lesson is
    something that *failed*, not a preference). If `TODO.md` exceeds 800 lines, move its oldest
    Session Log rows into `MEMORY.md` §3.
-6. `AAA_Status_TASKS.html` — **anchored insertion only, never string concatenation** (blind
+7. `AAA_Status_TASKS.html` — **anchored insertion only, never string concatenation** (blind
    prepending puts markup before `<!DOCTYPE html>` and corrupts the file): insert one new `<tr>`
    as the first data row of the Session Log table, and update the "Last Updated" subtitle line
    and summary numbers in place.
-7. `DECISIONS.md`: entry only if an escalation, C12 approval, override, or notable skip occurred.
-8. List any verification commands that need human confirmation (e.g., `npm run tauri build` requiring a signing cert).
-9. End with exactly: **"HANDOFF COMPLETE: <N> items finished, all gates passing. Start a new chat and paste the Kickoff Prompt to continue."**
+8. `DECISIONS.md`: entry only if an escalation, C12 approval, override, or notable skip occurred.
+9. List any verification commands that need human confirmation (e.g., `npm run tauri build` requiring a signing cert).
+10. End with exactly: **"HANDOFF COMPLETE: <N> items finished, all gates passing, all files committed and pushed to GitHub. Start a new chat and paste the Kickoff Prompt to continue."**
 
 ## 7. Failure traps
 
