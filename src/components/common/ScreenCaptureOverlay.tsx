@@ -108,7 +108,7 @@ export function ScreenCaptureOverlay() {
 
   // ── Refs ──
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const bgRef = useRef<HTMLImageElement>(null);
+  const bgRef = useRef<HTMLImageElement | null>(null);
   const drawingRef = useRef(false);
   const currentRef = useRef<Shape | null>(null);
   const shapesRef = useRef<Shape[]>([]);
@@ -199,8 +199,11 @@ export function ScreenCaptureOverlay() {
 
     const p = coords(e);
     const cur = currentRef.current;
-    if (cur.type === "pen") cur.points.push(p);
-    else cur.end = p;
+    if (cur.type === "pen") {
+      cur.points.push(p);
+    } else if (cur.type === "arrow" || cur.type === "rect") {
+      cur.end = p;
+    }
 
     // Live preview: background + committed shapes + in-progress shape
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
