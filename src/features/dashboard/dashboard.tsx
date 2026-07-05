@@ -198,9 +198,11 @@ export default function Dashboard() {
     setAttest(null);
     setCmdbError(null);
     resetTarget();
-    setPcName("");
+
+    setPcName("localhost");
     healthCtx.clearFindings();
-    addLog("log-info", "Started new session. Enter a new local or remote hostname to find.");
+
+    addLog("log-info", "Started new session. Scanning localhost for issues.");
   }
 
   const ramPct = dashData
