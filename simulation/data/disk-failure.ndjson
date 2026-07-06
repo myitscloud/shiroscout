@@ -1,0 +1,12 @@
+{"timestamp":"2026-07-01T08:15:00Z","source":"disk","type":"performance","device":"C:","metric":"avg_disk_queue_length","value":12.4,"severity":"error"}
+{"timestamp":"2026-07-01T08:15:05Z","source":"disk","type":"smart","device":"\\\\.\\PhysicalDrive0","metric":"reallocated_sectors","value":47,"threshold":10,"severity":"error"}
+{"timestamp":"2026-07-01T08:15:10Z","source":"disk","type":"smart","device":"\\\\.\\PhysicalDrive0","metric":"current_pending_sector","value":12,"threshold":5,"severity":"warning"}
+{"timestamp":"2026-07-01T08:15:15Z","source":"disk","type":"volume","device":"C:","metric":"free_percent","value":12.5,"threshold":15,"severity":"warning"}
+{"timestamp":"2026-07-01T08:15:20Z","source":"disk","type":"performance","device":"\\\\.\\PhysicalDrive0","metric":"avg_read_latency_ms","value":45.2,"threshold":10,"severity":"error"}
+{"timestamp":"2026-07-01T08:15:25Z","source":"disk","type":"smart","device":"\\\\.\\PhysicalDrive0","metric":"uncorrectable_sectors","value":3,"threshold":0,"severity":"error"}
+{"timestamp":"2026-07-01T08:15:30Z","source":"system","type":"eventlog","provider":"Microsoft-Windows-Storage-Storport","eventId":504,"message":"The disk \\Device\\Harddisk0\\DR0 has been detected as failing. The disk is about to fail.","severity":"critical"}
+{"timestamp":"2026-07-01T08:15:35Z","source":"system","type":"eventlog","provider":"Microsoft-Windows-Storage-Storport","eventId":505,"message":"A disk has been surprise removed. Disk is now in failed state.","severity":"critical"}
+{"timestamp":"2026-07-01T08:15:40Z","source":"disk","type":"performance","device":"\\\\.\\PhysicalDrive0","metric":"avg_write_latency_ms","value":32.8,"threshold":10,"severity":"error"}
+{"timestamp":"2026-07-01T08:15:45Z","source":"disk","type":"io","device":"C:","metric":"io_operations_per_second","value":1800,"threshold":500,"severity":"warning"}
+{"timestamp":"2026-07-01T08:15:50Z","source":"disk","type":"volume","device":"C:","metric":"total_gb","value":476}
+{"timestamp":"2026-07-01T08:15:55Z","source":"disk","type":"volume","device":"C:","metric":"free_gb","value":59}

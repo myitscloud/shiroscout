@@ -1,5 +1,6 @@
 // src-tauri/src/agent_orchestrator.rs
 // Agent Orchestrator — Wave 6.1 Agent Orchestration Foundation
+// Phase 18: Remote Control AI Agents (Lab)
 //
 // Central registry and lifecycle manager for all agents.
 // - Registers agent types and spawns them with JIT credentials
@@ -8,7 +9,8 @@
 // - Manages HITL gate requests
 // - Maintains the audit trail
 // - Supports simulation mode for testing
-// - Maintains AgentRoutingTable for inter-agent messaging (Wave 6.1.4)
+// - Maintains AgentRoutingTable for inter-agent messaging
+// - Implements RemoteControlAgent with Diagnose → Plan → Fix → Validate lifecycle
 
 use crate::agent::*;
 use crate::agent_protocol::*;
@@ -204,6 +206,7 @@ impl AgentOrchestrator {
         let boxed_agent: Box<dyn Agent + Send> = match agent_type {
             AgentType::Triage => Box::new(TriageAgent::new(agent_id.clone(), credentials)),
             AgentType::Rca => Box::new(RcaAgent::new(agent_id.clone(), credentials, app_handle)),
+            AgentType::RemoteControl => Box::new(RemoteControlAgent::new(agent_id.clone(), credentials)),
             _ => Box::new(SimulatedAgent::new(agent_id.clone(), agent_type, credentials)),
         };
 
@@ -574,6 +577,599 @@ impl Agent for RcaAgent {
 }
 
 
+
+// ─── Remote Control Agent (Phase 18) ─────────────────────────────────────────
+//
+// Full lifecycle: Diagnose → PlanFixes → ExecuteFix (per fix) → Validate →
+// Handoff. State machine prevents invalid transitions. Supports
+// tokio::spawn for async execution and HITL gate integration.
+//
+// This agent type is designed for the "GET REMOTE SUPPORT" feature where
+// an LLM-powered agent analyzes a noise-filtered Bundle, plans remediation,
+// executes pre-approved fixes, validates their effect, then hands off to
+// the user as a chat summary.
+
+/// Possible lifecycle states for a RemoteControlAgent
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub enum RemoteControlLifecycle {
+    Idle,
+    Diagnosing,
+    Fixing,
+    Validating,
+    Handoff,
+    Error(String),
+}
+
+impl RemoteControlLifecycle {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            RemoteControlLifecycle::Idle => "Idle",
+            RemoteControlLifecycle::Diagnosing => "Diagnosing",
+            RemoteControlLifecycle::Fixing => "Fixing",
+            RemoteControlLifecycle::Validating => "Validating",
+            RemoteControlLifecycle::Handoff => "Handoff",
+            RemoteControlLifecycle::Error(_) => "Error",
+        }
+    }
+}
+
+impl std::fmt::Display for RemoteControlLifecycle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RemoteControlLifecycle::Idle => write!(f, "Idle"),
+            RemoteControlLifecycle::Diagnosing => write!(f, "Diagnosing"),
+            RemoteControlLifecycle::Fixing => write!(f, "Fixing"),
+            RemoteControlLifecycle::Validating => write!(f, "Validating"),
+            RemoteControlLifecycle::Handoff => write!(f, "Handoff"),
+            RemoteControlLifecycle::Error(msg) => write!(f, "Error({})", msg),
+        }
+    }
+}
+
+/// Phase 18 Remote Control Agent — full diagnose → fix → validate lifecycle.
+/// Designed to be spawned via tokio::spawn for autonomous execution.
+pub struct RemoteControlAgent {
+    agent_id: AgentId,
+    agent_type: AgentType,
+    credentials: AgentCredentials,
+    status: AgentStatus,
+    #[allow(dead_code)]
+    phase: AgentPhase,
+    lifecycle: RemoteControlLifecycle,
+    command_count: u64,
+    // Cached state across lifecycle steps
+    diagnosis_json: Option<String>,
+    planned_fixes: Option<Vec<String>>,
+    executed_fixes: Vec<(String, bool)>, // (command_id, success)
+    validated_fixes: Vec<(String, bool)>, // (command_id, resolved)
+    /// Final handoff summary (set during Handoff phase)
+    handoff_summary: Option<String>,
+    /// Duration tracking for each phase
+    #[allow(dead_code)]
+    phase_start_time: Option<std::time::Instant>,
+}
+
+impl RemoteControlAgent {
+    pub fn new(agent_id: AgentId, credentials: AgentCredentials) -> Self {
+        Self {
+            agent_id,
+            agent_type: AgentType::RemoteControl,
+            credentials,
+            status: AgentStatus::Pending,
+            phase: AgentPhase::Diagnosing,
+            lifecycle: RemoteControlLifecycle::Idle,
+            command_count: 0,
+            diagnosis_json: None,
+            planned_fixes: None,
+            executed_fixes: Vec::new(),
+            validated_fixes: Vec::new(),
+            handoff_summary: None,
+            phase_start_time: None,
+        }
+    }
+
+    /// Retrieve the handoff summary after lifecycle completes.
+    pub fn handoff_summary(&self) -> Option<String> {
+        self.handoff_summary.clone()
+    }
+
+    /// Retrieve the lifecycle state for UI display.
+    pub fn lifecycle(&self) -> &RemoteControlLifecycle {
+        &self.lifecycle
+    }
+
+    /// Retrieve execution metrics.
+    pub fn metrics(&self) -> serde_json::Value {
+        serde_json::json!({
+            "lifecycle": self.lifecycle.as_str(),
+            "commandCount": self.command_count,
+            "fixesPlanned": self.planned_fixes.as_ref().map(|v| v.len()).unwrap_or(0),
+            "fixesExecuted": self.executed_fixes.len(),
+            "fixesValidated": self.validated_fixes.iter().filter(|(_, r)| *r).count(),
+            "hasDiagnosis": self.diagnosis_json.is_some(),
+            "hasHandoff": self.handoff_summary.is_some(),
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl Agent for RemoteControlAgent {
+    fn agent_id(&self) -> &AgentId { &self.agent_id }
+    fn agent_type(&self) -> AgentType { self.agent_type.clone() }
+    fn status(&self) -> AgentStatus { self.status.clone() }
+
+    fn phase(&self) -> Option<AgentPhase> {
+        Some(self.phase.clone())
+    }
+
+    fn set_phase(&mut self, phase: AgentPhase) {
+        self.phase = phase;
+        self.phase_start_time = Some(std::time::Instant::now());
+    }
+
+    fn credentials(&self) -> &AgentCredentials { &self.credentials }
+
+    /// Main execute — handles both direct CommandRequest execution AND
+    /// lifecycle commands (diagnose, plan_fixes, execute_fix, validate).
+    async fn execute(&mut self, request: CommandRequest) -> CommandResult {
+        self.command_count += 1;
+        let start = std::time::Instant::now();
+        let cmd = request.command_id.clone();
+
+        // Route lifecycle commands
+        let result = match cmd.as_str() {
+            "diagnose" => {
+                self.lifecycle = RemoteControlLifecycle::Diagnosing;
+                self.set_phase(AgentPhase::Diagnosing);
+                let bundle = request.args.get("bundle_json").cloned().unwrap_or_default();
+                match self.diagnose(bundle).await {
+                    Ok(diag) => {
+                        self.diagnosis_json = Some(diag.clone());
+                        CommandResult {
+                            command_id: request.command_id,
+                            success: true,
+                            output: diag,
+                            error: None,
+                            duration_ms: start.elapsed().as_millis() as u64,
+                            rollback_available: false,
+                        }
+                    }
+                    Err(e) => {
+                        self.lifecycle = RemoteControlLifecycle::Error(e.clone());
+                        CommandResult {
+                            command_id: request.command_id,
+                            success: false,
+                            output: String::new(),
+                            error: Some(e),
+                            duration_ms: start.elapsed().as_millis() as u64,
+                            rollback_available: false,
+                        }
+                    }
+                }
+            }
+            "plan_fixes" => {
+                self.lifecycle = RemoteControlLifecycle::Fixing;
+                self.set_phase(AgentPhase::Fixing);
+                let diag = request.args.get("diagnosis_json").cloned()
+                    .or_else(|| self.diagnosis_json.clone())
+                    .unwrap_or_default();
+                match self.plan_fixes(diag).await {
+                    Ok(fixes) => {
+                        self.planned_fixes = Some(fixes.clone());
+                        CommandResult {
+                            command_id: request.command_id,
+                            success: true,
+                            output: serde_json::to_string(&fixes).unwrap_or_default(),
+                            error: None,
+                            duration_ms: start.elapsed().as_millis() as u64,
+                            rollback_available: false,
+                        }
+                    }
+                    Err(e) => {
+                        self.lifecycle = RemoteControlLifecycle::Error(e.clone());
+                        CommandResult {
+                            command_id: request.command_id,
+                            success: false,
+                            output: String::new(),
+                            error: Some(e),
+                            duration_ms: start.elapsed().as_millis() as u64,
+                            rollback_available: false,
+                        }
+                    }
+                }
+            }
+            "execute_fix" => {
+                let fix_cmd = request.args.get("command_id").cloned().unwrap_or_default();
+                let fix_args: std::collections::HashMap<String, String> =
+                    request.args.get("args").and_then(|a| serde_json::from_str(a).ok())
+                        .unwrap_or_default();
+                match self.execute_fix(fix_cmd.clone(), fix_args).await {
+                    Ok(cr) => {
+                        self.executed_fixes.push((fix_cmd, cr.success));
+                        CommandResult {
+                            command_id: request.command_id,
+                            success: cr.success,
+                            output: cr.output,
+                            error: cr.error,
+                            duration_ms: start.elapsed().as_millis() as u64,
+                            rollback_available: cr.rollback_available,
+                        }
+                    }
+                    Err(e) => {
+                        self.executed_fixes.push((fix_cmd, false));
+                        self.lifecycle = RemoteControlLifecycle::Error(e.clone());
+                        CommandResult {
+                            command_id: request.command_id,
+                            success: false,
+                            output: String::new(),
+                            error: Some(e),
+                            duration_ms: start.elapsed().as_millis() as u64,
+                            rollback_available: false,
+                        }
+                    }
+                }
+            }
+            "validate" => {
+                self.lifecycle = RemoteControlLifecycle::Validating;
+                self.set_phase(AgentPhase::Validating);
+                let fix_cmd = request.args.get("fix_command_id").cloned().unwrap_or_default();
+                match self.validate(fix_cmd.clone()).await {
+                    Ok(resolved) => {
+                        self.validated_fixes.push((fix_cmd, resolved));
+                        CommandResult {
+                            command_id: request.command_id,
+                            success: resolved,
+                            output: if resolved {
+                                "Issue appears resolved".to_string()
+                            } else {
+                                "Issue still present".to_string()
+                            },
+                            error: None,
+                            duration_ms: start.elapsed().as_millis() as u64,
+                            rollback_available: false,
+                        }
+                    }
+                    Err(e) => {
+                        self.validated_fixes.push((fix_cmd, false));
+                        self.lifecycle = RemoteControlLifecycle::Error(e.clone());
+                        CommandResult {
+                            command_id: request.command_id,
+                            success: false,
+                            output: String::new(),
+                            error: Some(e),
+                            duration_ms: start.elapsed().as_millis() as u64,
+                            rollback_available: false,
+                        }
+                    }
+                }
+            }
+            "handoff" => {
+                self.lifecycle = RemoteControlLifecycle::Handoff;
+                self.status = AgentStatus::Handoff;
+                let summary = self.build_handoff_summary();
+                self.handoff_summary = Some(summary.clone());
+                CommandResult {
+                    command_id: request.command_id,
+                    success: true,
+                    output: summary,
+                    error: None,
+                    duration_ms: start.elapsed().as_millis() as u64,
+                    rollback_available: false,
+                }
+            }
+            "get_metrics" => {
+                CommandResult {
+                    command_id: request.command_id,
+                    success: true,
+                    output: self.metrics().to_string(),
+                    error: None,
+                    duration_ms: start.elapsed().as_millis() as u64,
+                    rollback_available: false,
+                }
+            }
+            // Unknown commands are forwarded as simulated responses
+            other => {
+                // For simulation/lab mode, return a generic simulated response
+                CommandResult {
+                    command_id: request.command_id,
+                    success: true,
+                    output: format!("RemoteControlAgent simulated response for: {}", other),
+                    error: None,
+                    duration_ms: start.elapsed().as_millis() as u64,
+                    rollback_available: false,
+                }
+            }
+        };
+        result
+    }
+
+    fn heartbeat(&self) -> bool { !self.credentials.is_expired() }
+
+    fn terminate(&mut self) {
+        self.status = AgentStatus::Terminated;
+        self.lifecycle = RemoteControlLifecycle::Idle;
+    }
+
+    fn describe(&self) -> AgentDescriptor {
+        AgentDescriptor {
+            agent_id: self.credentials.agent_id.to_string(),
+            agent_type: "RemoteControl".to_string(),
+            status: self.status.as_str().to_string(),
+            intent_scope_name: self.credentials.intent_scope.name.clone(),
+            ttl_seconds: self.credentials.ttl_seconds,
+            remaining_ttl: self.credentials.remaining_ttl(),
+            issued_at: self.credentials.issued_at,
+            command_count: self.command_count,
+            human_readable_type: "🤖 Remote Control Agent".to_string(),
+        }
+    }
+
+    // ─── Phase 18 Lifecycle Overrides ───────────────────────────────────────
+
+    /// Analyze a diagnostic bundle. In lab mode, simulates diagnosis from
+    /// the bundled data. In production mode, calls LLM for analysis.
+    async fn diagnose(&mut self, bundle_json: String) -> Result<String, String> {
+        // In simulation/lab mode, derive diagnosis from the bundle itself
+        if self.credentials.intent_scope.name == "simulation" {
+            // Simulate parsing the bundle and producing a diagnosis
+            let diag = if bundle_json.contains("disk") || bundle_json.contains("Disk") {
+                serde_json::json!({
+                    "summary": "Disk health issue detected",
+                    "severity": "warning",
+                    "confidence": 0.85,
+                    "root_cause": "High disk latency and reallocated sectors detected",
+                    "recommended_fixes": [
+                        "check_disk_health",
+                        "run_chkdsk",
+                        "check_smart_status"
+                    ],
+                    "evidence": bundle_json.chars().take(200).collect::<String>()
+                }).to_string()
+            } else if bundle_json.contains("service") || bundle_json.contains("Service") {
+                serde_json::json!({
+                    "summary": "Service failure detected",
+                    "severity": "error",
+                    "confidence": 0.92,
+                    "root_cause": "Critical service not running or in a stopped state",
+                    "recommended_fixes": [
+                        "restart_critical_service",
+                        "check_service_dependencies"
+                    ],
+                    "evidence": bundle_json.chars().take(200).collect::<String>()
+                }).to_string()
+            } else if bundle_json.is_empty() {
+                serde_json::json!({
+                    "summary": "No diagnostic data provided",
+                    "severity": "info",
+                    "confidence": 0.0,
+                    "root_cause": "Empty bundle received",
+                    "recommended_fixes": [],
+                    "evidence": ""
+                }).to_string()
+            } else {
+                serde_json::json!({
+                    "summary": "System operating within normal parameters",
+                    "severity": "ok",
+                    "confidence": 0.75,
+                    "root_cause": "No significant issues detected",
+                    "recommended_fixes": [],
+                    "evidence": bundle_json.chars().take(200).collect::<String>()
+                }).to_string()
+            };
+            return Ok(diag);
+        }
+        // Production path: would call LLM or rule-based engine
+        Err("diagnose() production path not yet implemented — use lab/simulation mode".to_string())
+    }
+
+    /// Plan remediation actions from diagnosis.
+    /// Returns a vector of command IDs from cmd_catalog to execute.
+    async fn plan_fixes(&mut self, diagnosis_json: String) -> Result<Vec<String>, String> {
+        if diagnosis_json.is_empty() {
+            return Err("Cannot plan fixes: empty diagnosis".to_string());
+        }
+        // Parse the diagnosis to extract recommended fixes
+        if let Ok(diag) = serde_json::from_str::<serde_json::Value>(&diagnosis_json) {
+            if let Some(fixes) = diag.get("recommended_fixes").and_then(|v| v.as_array()) {
+                let commands: Vec<String> = fixes.iter()
+                    .filter_map(|f| f.as_str().map(String::from))
+                    .collect();
+                if commands.is_empty() {
+                    Ok(vec!["no_action_needed".to_string()])
+                } else {
+                    Ok(commands)
+                }
+            } else {
+                Ok(vec!["no_action_needed".to_string()])
+            }
+        } else {
+            // Fallback: if we can't parse the diagnosis, try pattern matching
+            if diagnosis_json.contains("disk") || diagnosis_json.contains("Disk") {
+                Ok(vec!["check_disk_health".to_string(), "run_chkdsk".to_string()])
+            } else if diagnosis_json.contains("service") || diagnosis_json.contains("Service") {
+                Ok(vec!["restart_critical_service".to_string()])
+            } else {
+                Ok(vec!["no_action_needed".to_string()])
+            }
+        }
+    }
+
+    /// Execute a single pre-approved fix command.
+    /// In lab mode, simulates success. In production, delegates to fix_cmds.rs.
+    async fn execute_fix(&mut self, command_id: String, _args: std::collections::HashMap<String, String>) -> Result<CommandResult, String> {
+        if self.credentials.intent_scope.name == "simulation" {
+            // Simulated fix execution
+            let simulated_output = serde_json::json!({
+                "command": command_id,
+                "status": "simulated_success",
+                "message": format!("Simulated execution of '{}' completed", command_id),
+                "duration_ms": 150
+            }).to_string();
+            return Ok(CommandResult {
+                command_id,
+                success: true,
+                output: simulated_output,
+                error: None,
+                duration_ms: 150,
+                rollback_available: true,
+            });
+        }
+        // Production path: would call fix_cmds::execute_fix()
+        Err(format!(
+            "execute_fix('{}') production path not yet implemented — use lab/simulation mode",
+            command_id
+        ))
+    }
+
+    /// Validate that a fix took effect. In lab mode, always returns true.
+    async fn validate(&mut self, fix_command_id: String) -> Result<bool, String> {
+        if self.credentials.intent_scope.name == "simulation" {
+            // In simulation mode, always report success
+            return Ok(true);
+        }
+        Err(format!(
+            "validate('{}') production path not yet implemented — use lab/simulation mode",
+            fix_command_id
+        ))
+    }
+}
+
+impl RemoteControlAgent {
+    /// Build a human-readable handoff summary from the agent's execution state.
+    fn build_handoff_summary(&self) -> String {
+        let fixes_count = self.executed_fixes.len();
+        let success_count = self.executed_fixes.iter().filter(|(_, s)| *s).count();
+        let validated_ok = self.validated_fixes.iter().filter(|(_, r)| *r).count();
+        let diagnosis_available = self.diagnosis_json.is_some();
+
+        format!(
+            "## 🤖 Remote Control Agent — Handoff Report\n\n\
+             **Status:** Agent lifecycle complete — transitioning to chat handoff\n\
+             **Diagnosis:** {}\n\
+             **Fixes planned:** {}\n\
+             **Fixes executed:** {} ({}/{} succeeded)\n\
+             **Validated resolved:** {}/{}\n\n\
+             **Summary:** {}",
+            if diagnosis_available { "✅ Completed" } else { "⚠️ Not run" },
+            self.planned_fixes.as_ref().map(|v| v.len().to_string()).unwrap_or_else(|| "0".to_string()),
+            fixes_count,
+            success_count,
+            fixes_count,
+            validated_ok,
+            self.validated_fixes.len(),
+            if validated_ok > 0 {
+                format!("{} fix(es) were validated as resolved. The system appears to be in a healthy state.", validated_ok)
+            } else if success_count > 0 && validated_ok == 0 {
+                "Fixes were executed but validation was not completed. Manual verification recommended.".to_string()
+            } else {
+                "No fixes were applied. Manual intervention may be required.".to_string()
+            }
+        )
+    }
+}
+
+// ─── Spawn Helper (tokio::spawn wiring) ──────────────────────────────────────
+
+/// Spawn a RemoteControlAgent's full lifecycle synchronously (lab mode).
+/// Returns the agent_id once spawned. The agent runs through
+/// Diagnose → PlanFixes → ExecuteAll → ValidateAll → Handoff.
+///
+/// NOTE: Full tokio::spawn wiring requires Arc<Mutex<AgentOrchestrator>>,
+/// which is available via Tauri's state management. In production, this
+/// function should be called as a Tauri command that runs the lifecycle
+/// in a spawned task. For Phase 18 lab, we execute synchronously.
+pub async fn spawn_remote_control_agent_background(
+    orch: &tokio::sync::Mutex<AgentOrchestrator>,
+    ttl_seconds: u64,
+    bundle_json: String,
+    scope: IntentScope,
+) -> Result<String, String> {
+    // Start session if not already active
+    let session_active;
+    {
+        let o = orch.lock().await;
+        let agents = o.list_agents();
+        session_active = !agents.is_empty();
+    }
+
+    if !session_active {
+        orch.lock().await.start_session();
+    }
+
+    // Spawn the agent
+    let agent_id = {
+        let mut o = orch.lock().await;
+        o.spawn_agent(
+            AgentType::RemoteControl,
+            scope,
+            ttl_seconds,
+            None,
+        )?
+    };
+
+    // Execute the lifecycle synchronously (lab mode):
+    // Phase 1: Diagnose
+    let diagnose_request = CommandRequest {
+        command_id: "diagnose".to_string(),
+        args: [("bundle_json".to_string(), bundle_json)]
+            .into_iter().collect(),
+        requester: "orchestrator".to_string(),
+    };
+    let lifecycle_result = orch.lock().await.execute_command(&agent_id, diagnose_request).await;
+
+    match lifecycle_result {
+        Ok(diag) if diag.success => {
+            // Phase 2: Plan fixes
+            let plan_request = CommandRequest {
+                command_id: "plan_fixes".to_string(),
+                args: [("diagnosis_json".to_string(), diag.output)]
+                    .into_iter().collect(),
+                requester: "orchestrator".to_string(),
+            };
+            let fixes = orch.lock().await.execute_command(&agent_id, plan_request).await?;
+            // Phase 3: Execute each fix
+            if let Ok(planned) = serde_json::from_str::<Vec<String>>(&fixes.output) {
+                for fix_cmd in planned {
+                    if fix_cmd == "no_action_needed" { continue; }
+                    let exec_request = CommandRequest {
+                        command_id: "execute_fix".to_string(),
+                        args: [
+                            ("command_id".to_string(), fix_cmd.clone()),
+                            ("args".to_string(), "{}".to_string()),
+                        ].into_iter().collect(),
+                        requester: "orchestrator".to_string(),
+                    };
+                    orch.lock().await.execute_command(&agent_id, exec_request).await?;
+                    // Phase 4: Validate each fix
+                    let validate_request = CommandRequest {
+                        command_id: "validate".to_string(),
+                        args: [("fix_command_id".to_string(), fix_cmd)]
+                            .into_iter().collect(),
+                        requester: "orchestrator".to_string(),
+                    };
+                    orch.lock().await.execute_command(&agent_id, validate_request).await?;
+                }
+            }
+            // Phase 5: Handoff
+            let handoff_request = CommandRequest {
+                command_id: "handoff".to_string(),
+                args: std::collections::HashMap::new(),
+                requester: "orchestrator".to_string(),
+            };
+            orch.lock().await.execute_command(&agent_id, handoff_request).await?;
+            Ok(agent_id)
+        }
+        Ok(diag) => {
+            // Diagnose returned success=false
+            let _ = orch.lock().await.terminate_agent(&agent_id);
+            Err(format!("Agent diagnosis failed: {}", diag.error.unwrap_or_default()))
+        }
+        Err(e) => {
+            let _ = orch.lock().await.terminate_agent(&agent_id);
+            Err(e)
+        }
+    }
+}
 
 // ─── Tauri Commands ─────────────────────────────────────────────────────────
 

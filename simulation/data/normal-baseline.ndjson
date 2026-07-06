@@ -1,0 +1,25 @@
+{"timestamp":"2026-07-01T10:00:00Z","source":"system","type":"os","metric":"uptime_days","value":14.3,"severity":"ok"}
+{"timestamp":"2026-07-01T10:00:05Z","source":"system","type":"os","metric":"os_version","value":"Windows 11 Pro 10.0.22631","severity":"ok"}
+{"timestamp":"2026-07-01T10:00:10Z","source":"cpu","type":"performance","metric":"avg_utilization","value":23.5,"severity":"ok"}
+{"timestamp":"2026-07-01T10:00:15Z","source":"cpu","type":"performance","metric":"max_utilization","value":67.2,"severity":"ok"}
+{"timestamp":"2026-07-01T10:00:20Z","source":"memory","type":"performance","metric":"used_percent","value":45.8,"severity":"ok"}
+{"timestamp":"2026-07-01T10:00:25Z","source":"memory","type":"performance","metric":"available_gb","value":16.2,"severity":"ok"}
+{"timestamp":"2026-07-01T10:00:30Z","source":"memory","type":"performance","metric":"total_gb","value":32.0,"severity":"ok"}
+{"timestamp":"2026-07-01T10:00:35Z","source":"disk","type":"performance","device":"C:","metric":"avg_disk_queue_length","value":0.3,"severity":"ok"}
+{"timestamp":"2026-07-01T10:00:40Z","source":"disk","type":"performance","device":"C:","metric":"avg_read_latency_ms","value":1.2,"severity":"ok"}
+{"timestamp":"2026-07-01T10:00:45Z","source":"disk","type":"performance","device":"C:","metric":"avg_write_latency_ms","value":2.8,"severity":"ok"}
+{"timestamp":"2026-07-01T10:00:50Z","source":"disk","type":"volume","device":"C:","metric":"free_percent","value":48.2,"severity":"ok"}
+{"timestamp":"2026-07-01T10:00:55Z","source":"disk","type":"volume","device":"D:","metric":"free_percent","value":64.1,"severity":"ok"}
+{"timestamp":"2026-07-01T10:01:00Z","source":"network","type":"performance","adapter":"Ethernet0","metric":"bytes_sent_sec","value":124000,"severity":"ok"}
+{"timestamp":"2026-07-01T10:01:05Z","source":"network","type":"performance","adapter":"Ethernet0","metric":"bytes_recv_sec","value":350000,"severity":"ok"}
+{"timestamp":"2026-07-01T10:01:10Z","source":"network","type":"connectivity","test":"ping","target":"8.8.8.8","latency_ms":14,"packet_loss_pct":0.0,"severity":"ok"}
+{"timestamp":"2026-07-01T10:01:15Z","source":"network","type":"connectivity","test":"dns","target":"dc01.shiroscout.com","latency_ms":3,"severity":"ok"}
+{"timestamp":"2026-07-01T10:01:20Z","source":"service","type":"state","service":"Spooler","display":"Print Spooler","status":"Running","severity":"ok"}
+{"timestamp":"2026-07-01T10:01:25Z","source":"service","type":"state","service":"Dnscache","display":"DNS Client","status":"Running","severity":"ok"}
+{"timestamp":"2026-07-01T10:01:30Z","source":"service","type":"state","service":"Dhcp","display":"DHCP Client","status":"Running","severity":"ok"}
+{"timestamp":"2026-07-01T10:01:35Z","source":"service","type":"state","service":"EventLog","display":"Windows Event Log","status":"Running","severity":"ok"}
+{"timestamp":"2026-07-01T10:01:40Z","source":"system","type":"eventlog","provider":"Microsoft-Windows-Kernel-Boot","eventId":12,"message":"System boot completed successfully. Boot time: 12.4 seconds.","severity":"ok"}
+{"timestamp":"2026-07-01T10:01:45Z","source":"system","type":"eventlog","provider":"Microsoft-Windows-Winlogon","eventId":7001,"message":"User logon: domain\\jdoe, session: 2, type: Interactive","severity":"ok"}
+{"timestamp":"2026-07-01T10:01:50Z","source":"security","type":"defender","metric":"real_time_protection","value":"enabled","severity":"ok"}
+{"timestamp":"2026-07-01T10:01:55Z","source":"security","type":"defender","metric":"signature_age_days","value":0.5,"severity":"ok"}
+{"timestamp":"2026-07-01T10:02:00Z","source":"security","type":"defender","metric":"last_scan_days","value":1.2,"severity":"ok"}

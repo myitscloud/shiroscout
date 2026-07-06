@@ -160,9 +160,11 @@ impl AgentCredentials {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum AgentStatus {
+    Pending,
     Spawning,
     Active,
     Expiring,
+    Handoff,
     Terminated,
     Error,
 }
@@ -170,13 +172,47 @@ pub enum AgentStatus {
 impl AgentStatus {
     pub fn as_str(&self) -> &'static str {
         match self {
+            AgentStatus::Pending => "Pending",
             AgentStatus::Spawning => "Spawning",
             AgentStatus::Active => "Active",
             AgentStatus::Expiring => "Expiring",
+            AgentStatus::Handoff => "Handoff",
             AgentStatus::Terminated => "Terminated",
             AgentStatus::Error => "Error",
         }
     }
+}
+
+// ─── Agent Phase (active sub-states) ─────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum AgentPhase {
+    Diagnosing,
+    Fixing,
+    Validating,
+}
+
+impl AgentPhase {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AgentPhase::Diagnosing => "Diagnosing",
+            AgentPhase::Fixing => "Fixing",
+            AgentPhase::Validating => "Validating",
+        }
+    }
+}
+
+// ─── AgentSpec (configuration struct) ─────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentSpec {
+    pub id: String,
+    pub role: AgentType,
+    pub intent_scope_names: Vec<String>,
+    pub ttl_seconds: u32,
+    pub issued_at: u64,
+    pub status: AgentStatus,
+    pub phase: Option<AgentPhase>,
 }
 
 // ─── Agent Messages ─────────────────────────────────────────────────────────
@@ -253,9 +289,19 @@ pub trait Agent: Send + Sync {
     fn agent_type(&self) -> AgentType;
     fn status(&self) -> AgentStatus;
     fn credentials(&self) -> &AgentCredentials;
+
+    /// Returns the current phase (Diagnosing/Fixing/Validating) if the agent
+    /// supports multi-phase lifecycle. Returns None for simple agents.
+    fn phase(&self) -> Option<AgentPhase> { None }
+
+    /// Sets the current phase. Does nothing by default; override in agents
+    /// that support multi-phase lifecycle.
+    fn set_phase(&mut self, _phase: AgentPhase) {}
+
     async fn execute(&mut self, request: CommandRequest) -> CommandResult;
     fn heartbeat(&self) -> bool;
     fn terminate(&mut self);
+
     fn describe(&self) -> AgentDescriptor {
         let creds = self.credentials();
         AgentDescriptor {
@@ -269,6 +315,32 @@ pub trait Agent: Send + Sync {
             command_count: 0,
             human_readable_type: format!("{} Agent", self.agent_type().as_str()),
         }
+    }
+
+    // ─── Phase 18: Remote Control Agent Lifecycle Methods ───────────────────────
+
+    /// Analyze a diagnostic bundle and produce a structured diagnosis.
+    /// Receives noise-filtered Bundle as input; returns diagnosis JSON.
+    async fn diagnose(&mut self, _bundle_json: String) -> Result<String, String> {
+        Err("diagnose() not implemented by this agent type".to_string())
+    }
+
+    /// Plan remediation actions based on the diagnosis.
+    /// Returns a vector of command IDs from cmd_catalog that should be executed.
+    async fn plan_fixes(&mut self, _diagnosis_json: String) -> Result<Vec<String>, String> {
+        Err("plan_fixes() not implemented by this agent type".to_string())
+    }
+
+    /// Execute a single pre-approved fix command.
+    /// Returns the command result.
+    async fn execute_fix(&mut self, _command_id: String, _args: std::collections::HashMap<String, String>) -> Result<CommandResult, String> {
+        Err("execute_fix() not implemented by this agent type".to_string())
+    }
+
+    /// Validate that a fix took effect by re-running relevant diagnostics.
+    /// Returns true if the issue appears resolved.
+    async fn validate(&mut self, _fix_command_id: String) -> Result<bool, String> {
+        Err("validate() not implemented by this agent type".to_string())
     }
 }
 
