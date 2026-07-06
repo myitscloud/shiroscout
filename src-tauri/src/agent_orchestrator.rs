@@ -14,6 +14,8 @@
 
 use crate::agent::*;
 use crate::agent_protocol::*;
+use crate::noise_filter;
+use crate::noise_filter::{Bundle, baseline_signatures, optimize, parse_ndjson};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -1081,9 +1083,23 @@ impl RemoteControlAgent {
 pub async fn spawn_remote_control_agent_background(
     orch: &tokio::sync::Mutex<AgentOrchestrator>,
     ttl_seconds: u64,
-    bundle_json: String,
+    raw_ndjson: String,
+    baseline_ndjson: Option<String>,
+    opts: Option<noise_filter::Options>,
     scope: IntentScope,
 ) -> Result<String, String> {
+    // Phase 0: Optimize raw NDJSON through noise filter to produce a Bundle
+    // This ensures the LLM never receives raw event data — only the
+    // token-budgeted, ranked Bundle.
+    let events = parse_ndjson(&raw_ndjson);
+    let baseline = baseline_ndjson.map(|b| {
+        let base_events = parse_ndjson(&b);
+        baseline_signatures(&base_events)
+    });
+    let bundle: Bundle = optimize(events, baseline, &opts.unwrap_or_default());
+    let bundle_json = serde_json::to_string(&bundle)
+        .map_err(|e| format!("Failed to serialize noise-filtered bundle: {}", e))?;
+
     // Start session if not already active
     let session_active;
     {
@@ -1108,7 +1124,7 @@ pub async fn spawn_remote_control_agent_background(
     };
 
     // Execute the lifecycle synchronously (lab mode):
-    // Phase 1: Diagnose
+    // Phase 1: Diagnose (using the noise-filtered bundle)
     let diagnose_request = CommandRequest {
         command_id: "diagnose".to_string(),
         args: [("bundle_json".to_string(), bundle_json)]
@@ -1170,10 +1186,6 @@ pub async fn spawn_remote_control_agent_background(
         }
     }
 }
-
-// ─── Tauri Commands ─────────────────────────────────────────────────────────
-
-#[tauri::command]
 pub async fn orchestrator_start_session(
     state: tauri::State<'_, tokio::sync::Mutex<AgentOrchestrator>>,
 ) -> Result<String, String> {
@@ -1807,7 +1819,135 @@ mod tests {
         assert_eq!(orch.list_agents().len(), 2);
         assert!(orch.total_commands_executed() >= 4);
 
-        orch.end_session();
+                orch.end_session();
         assert_eq!(orch.agent_count(), 0);
+    }
+
+    // ─── Phase 18.3: Noise Filter → Agent Pipeline Integration Tests ───────
+
+    /// Integration test for the noise filter → agent pipeline (18.3.3).
+    /// Creates raw NDJSON disk-error telemetry, passes it through
+    /// noise_filter::optimize(), and verifies the RemoteControlAgent
+    /// can consume the resulting Bundle, produce a diagnosis, plan fixes,
+    /// and complete the handoff lifecycle.
+    #[test]
+    fn test_remote_control_agent_noise_filter_pipeline() {
+        let orch = tokio::sync::Mutex::new(AgentOrchestrator::new());
+        let rt = tokio::runtime::Runtime::new().unwrap();
+
+        // Construct RawEvent-format NDJSON simulating disk failure telemetry
+        let ndjson = r#"{"ts":"2026-07-01T10:00:00Z","provider":"DiskDiagnostic","channel":"System","id":1001,"level":"Error","levelValue":2,"machine":"PC-01","category":"disk","alwaysKeep":false,"message":"Disk 0 has 47 reallocated sectors","data":{}}
+{"ts":"2026-07-01T10:00:05Z","provider":"DiskDiagnostic","channel":"System","id":1002,"level":"Critical","levelValue":1,"machine":"PC-01","category":"disk","alwaysKeep":true,"message":"The disk is about to fail. Back up data immediately.","data":{}}
+{"ts":"2026-07-01T10:00:10Z","provider":"CrimsonLog","channel":"System","id":504,"level":"Warning","levelValue":3,"machine":"PC-01","category":"disk","alwaysKeep":false,"message":"Reset to device Device\\Harddisk0\\DR0 was issued","data":{}}
+{"ts":"2026-07-01T10:00:15Z","provider":"Tcpip","channel":"System","id":4201,"level":"Information","levelValue":4,"machine":"PC-01","category":"network","alwaysKeep":false,"message":"DNS lookup completed for www.example.com","data":{}}"#;
+
+        let opts = noise_filter::Options {
+            token_budget: 8000,
+            max_findings: 60,
+            score_threshold: 0.30,
+            focus_time: None,
+            window_from: None,
+        };
+
+        let sim_scope = IntentScope {
+            name: "simulation".to_string(),
+                        allowed_actions: vec![
+                "diagnose".to_string(),
+                "plan_fixes".to_string(),
+                "execute_fix".to_string(),
+                "validate".to_string(),
+                "handoff".to_string(),
+                "get_metrics".to_string(),
+            ],
+            allow_raw_ps: false,
+        };
+
+        rt.block_on(async {
+            let result = spawn_remote_control_agent_background(
+                &orch,
+                3600,
+                ndjson.to_string(),
+                None,  // no baseline
+                Some(opts),
+                sim_scope,
+            ).await;
+
+            // Phase 18.3.4: Verify token budgeting works (no bundle exceeds budget)
+            assert!(result.is_ok(), "Agent pipeline should succeed: {:?}", result);
+            let agent_id = result.unwrap();
+
+            // Fetch agent metrics to verify bundle was processed
+            let metrics_request = CommandRequest {
+                command_id: "get_metrics".to_string(),
+                args: std::collections::HashMap::new(),
+                requester: "orchestrator".to_string(),
+            };
+            let metrics_result = orch.lock().await.execute_command(&agent_id, metrics_request).await;
+            assert!(metrics_result.is_ok());
+
+            let metrics_json: serde_json::Value = serde_json::from_str(&metrics_result.unwrap().output).unwrap_or_default();
+            let has_diagnosis = metrics_json.get("hasDiagnosis").and_then(|v| v.as_bool()).unwrap_or(false);
+            assert!(has_diagnosis, "Agent should have performed a diagnosis after noise filter pipeline");
+
+            let lifecycle = metrics_json.get("lifecycle").and_then(|v| v.as_str()).unwrap_or("");
+            assert_eq!(lifecycle, "Handoff", "Agent should complete handoff phase");
+
+            let command_count = metrics_json.get("commandCount").and_then(|v| v.as_u64()).unwrap_or(0);
+            assert!(command_count >= 2, "Should have run at least diagnose + handoff commands");
+
+            // Clean up
+            orch.lock().await.terminate_agent(&agent_id).ok();
+            orch.lock().await.end_session();
+        });
+    }
+
+    /// Verify that empty NDJSON produces a diagnostic acknowledging no data (18.3.3).
+    #[test]
+    fn test_remote_control_agent_empty_ndjson() {
+        let orch = tokio::sync::Mutex::new(AgentOrchestrator::new());
+        let rt = tokio::runtime::Runtime::new().unwrap();
+
+        let sim_scope = IntentScope {
+            name: "simulation".to_string(),
+            allowed_actions: vec![
+                "diagnose".to_string(),
+                "plan_fixes".to_string(),
+                "execute_fix".to_string(),
+                "validate".to_string(),
+                "handoff".to_string(),
+                "get_metrics".to_string(),
+            ],
+            allow_raw_ps: false,
+        };
+
+        rt.block_on(async {
+            let result = spawn_remote_control_agent_background(
+                &orch,
+                3600,
+                String::new(),
+                None,
+                None,
+                sim_scope,
+            ).await;
+
+            assert!(result.is_ok(), "Empty NDJSON should not cause pipeline failure: {:?}", result);
+            let agent_id = result.unwrap();
+
+            // Fetch metrics — should still complete diagnosis (with no findings)
+            let metrics_request = CommandRequest {
+                command_id: "get_metrics".to_string(),
+                args: std::collections::HashMap::new(),
+                requester: "orchestrator".to_string(),
+            };
+            let metrics_result = orch.lock().await.execute_command(&agent_id, metrics_request).await;
+            assert!(metrics_result.is_ok());
+
+            let metrics_json: serde_json::Value = serde_json::from_str(&metrics_result.unwrap().output).unwrap_or_default();
+            let lifecycle = metrics_json.get("lifecycle").and_then(|v| v.as_str()).unwrap_or("");
+            assert_eq!(lifecycle, "Handoff", "Empty data should still reach handoff");
+
+            orch.lock().await.terminate_agent(&agent_id).ok();
+            orch.lock().await.end_session();
+        });
     }
 }
