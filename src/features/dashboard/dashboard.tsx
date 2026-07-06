@@ -62,10 +62,25 @@ export default function Dashboard() {
     return merged;
   })();
 
-  useEffect(() => {
+    useEffect(() => {
     setDashData(null);
     setLoading(true);
   }, [pcName]);
+
+  // ── Listen for ss:clear-dashboard from Quick Actions ────
+  useEffect(() => {
+    const handler = () => {
+      setDashData(null);
+      setAttest(null);
+      setCmdbError(null);
+      resetTarget();
+      setPcName("localhost");
+      healthCtx.clearFindings();
+      addLog("log-info", "Dashboard cleared. Scanning localhost.");
+    };
+    document.addEventListener("ss:clear-dashboard", handler);
+    return () => document.removeEventListener("ss:clear-dashboard", handler);
+  }, [resetTarget, setPcName, healthCtx.clearFindings, addLog]);
 
   useEffect(() => {
     if (!pcName && !target.hostname) {

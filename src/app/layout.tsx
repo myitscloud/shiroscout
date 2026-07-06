@@ -107,10 +107,6 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
     const closeOverlayHandler = () => {
       setPaletteOpen(false);
     };
-    const clearDashboardHandler = () => {
-      navigate("/");
-    };
-
     document.addEventListener("ss:toggle-palette", togglePaletteHandler);
     document.addEventListener("ss:navigate", navigateHandler);
     document.addEventListener("ss:screenshot", screenshotHandler);
@@ -118,7 +114,6 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
     document.addEventListener("ss:scroll-top", scrollTopHandler);
     document.addEventListener("ss:clear-log", clearLogHandler);
     document.addEventListener("ss:close-overlay", closeOverlayHandler);
-    document.addEventListener("ss:clear-dashboard", clearDashboardHandler);
 
     return () => {
       document.removeEventListener("ss:toggle-palette", togglePaletteHandler);
@@ -128,7 +123,6 @@ export default function ShiroLayout({ children }: ShiroLayoutProps) {
       document.removeEventListener("ss:scroll-top", scrollTopHandler);
       document.removeEventListener("ss:clear-log", clearLogHandler);
       document.removeEventListener("ss:close-overlay", closeOverlayHandler);
-      document.removeEventListener("ss:clear-dashboard", clearDashboardHandler);
     };
   }, [togglePalette, navigate]);
 
