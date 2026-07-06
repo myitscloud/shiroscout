@@ -1,8 +1,6 @@
-# SESSION_PROTOCOL.md — Sprint Loop & Memory System (Agent Zero edition)
+# SESSION_PROTOCOL.md — Sprint Loop & Memory System
 
-This file operationalizes charter §9. `.clinerules` is retired (Cline-only); under Agent Zero the
-always-on rules live in the custom prompts folder (see `AGENT_ZERO_SETUP.md`), and this file is
-read at every session bootstrap. The charter and role files remain in force at all times.
+This file operationalizes charter §9. It is read at every session bootstrap. The charter and role files remain in force at all times.
 
 ## 1. Why sessions are capped
 
@@ -23,13 +21,13 @@ questions, or drifting from the item's stated scope.
 | `AAA_Status_TASKS.html`| Human dashboard (write-only for agents)    | Never (don't load it)        | Handoff, via anchored insertion (§6.6) |
 | `THREAT_MODEL.md`      | Security Engineer's living threat model    | Security reviews             | Security reviews                 |
 
-Agent Zero's own vector memory may surface recalled "lessons." Treat recalls as hints;
+The Continue extension's vector memory may surface recalled "lessons." Treat recalls as hints;
 `MEMORY.md` and the charter are the authority whenever they disagree.
 
-## 3. Verification (unified on Windows)
+## 3. Verification (native Windows)
 
 Both editing and verification happen on Windows 11. There is no container/target split.
-Verification runs local with these commands (per charter §7):
+Verification runs directly on the machine with these commands (per charter §7):
 
 ```powershell
 # Rust
@@ -57,8 +55,8 @@ Invoke-ScriptAnalyzer -Path <script.ps1> -Severity Warning
 ```
 
 All checks run directly on the Windows machine. `cargo test` and `npm run build` are
-authoritative — no Ring 1 / Ring 2 provisional status. CI (`windows-latest`) uses the same
-commands. The only exception: `npm run tauri build` requires a code signing certificate, so
+authoritative — no provisional status. CI (`windows-latest`) uses the same commands.
+The only exception: `npm run tauri build` requires a code signing certificate, so
 it should be confirmed rather than assumed available.
 
 **Hard rule:** never fix a failing check by making code compile on Linux (no `#[cfg(unix)]`
@@ -70,8 +68,8 @@ code is wrong for Windows — fix it for Windows.
 1. **Bootstrap (read in order):** `AGENTS.md` → your role file → this file → `MEMORY.md` (§1–2
    binding) → `TODO.md` (CURRENT STATE table + active phase section only — not the whole file) →
    `src-tauri/Cargo.toml` for the pinned `windows` crate version (read it, never recall it).
-2. **Confirm bootstrap in one block:** repo path in container, active phase/wave, pinned
-   `windows` version, the next 8 unchecked items, and the Ring-1 command set.
+2. **Confirm bootstrap in one block:** repo path, active phase/wave, pinned
+   `windows` version, and the next 8 unchecked items.
 3. **Status render:** active phase items as 🟢 done / 🟡 partial / ⚪ not started.
 4. **Sprint selection:** default **8** items, in file order, from the active phase only.
    Halve to 4 when items span 2+ layers (C3 items). Items that hit charter §8.4 stop-and-ask
@@ -83,7 +81,7 @@ code is wrong for Windows — fix it for Windows.
 ## 5. Execution laws (during the sprint)
 
 - **EL1 — Inter-item recheck.** Between every item, verify aloud in one line: current directory;
-  PowerShell-for-terminal / Windows-for-code; right layer per C3.
+  right layer per C3.
 - **EL2 — Per-item verification.** Rust items: `cargo check` minimum. Frontend items:
   `npm run typecheck`. Script items: ScriptAnalyzer. Full verification suite runs at sprint end.
   Mark `[x]` only after the item's verification passes. After marking `[x]`, run
@@ -92,8 +90,8 @@ code is wrong for Windows — fix it for Windows.
 - **EL3 — Three-attempt rule (per item).** Three auto-fix attempts. Still failing → revert the
   item's changes, mark it 🟡 in `TODO.md` with the error verbatim and your hypothesis, and move
   on. The **same problem failing across two sessions** → model escalation per charter §8.5 and
-  `agents/orchestrator.md`; record it in `DECISIONS.md`.
-- **EL4 — Approval matrix.** Autonomous for ordinary edits and Ring-1 commands. Requires the
+  `.continue/agents/orchestrator.md`; record it in `DECISIONS.md`.
+- **EL4 — Approval matrix.** Autonomous for ordinary edits. Requires the
   human: dependency add/remove (C12), file/directory deletion, system configuration, and all
   charter §8.4 triggers.
 - **EL5 — Scope.** The item's text defines the scope (C14). Adjacent mess gets a note in the
@@ -128,6 +126,6 @@ code is wrong for Windows — fix it for Windows.
 - ❌ A fourth fix attempt on the same item (EL3)
 - ❌ Marking `[x]` before verification passes
 - ❌ Concatenating HTML instead of anchored insertion (§6.6)
-- ❌ Editing `MEMORY.md` §1–2 truths without evidence, or letting Agent Zero recalls override them
+- ❌ Editing `MEMORY.md` §1–2 truths without evidence, or letting Continue's vector recalls override them
 - ❌ Batching a §8.4-trigger item into an autonomous sprint
 - ❌ Carrying prior chat transcripts into a new session instead of relying on the memory files

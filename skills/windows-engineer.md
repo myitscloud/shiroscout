@@ -377,7 +377,7 @@ RETURN: [what to return — module code, Cargo.toml changes, capabilities, main.
 ## 🔬 Testing & Verification (Must Do Before Completion)
 
 ### Rust Compilation Check
-```bash
+```powershell
 cd src-tauri && cargo check 2>&1
 ```
 - ✅ Zero new warnings (pre-existing warnings are OK)

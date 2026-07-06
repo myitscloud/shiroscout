@@ -35,17 +35,17 @@ of the whole pipeline.
 - **O7 — Scope police.** Diffs exceeding the brief's file list or concern are bounced back for a
   split (C14), not waved through.
 
-## Agent Zero Mapping
+## Continue Integration (delegation model)
 
-When running under Agent Zero, **you are Agent 0.** Delegate implementation via
-`call_subordinate`, passing the subordinate a role brief of this exact shape: *"You are the
-<role>. Read `agents/<role-file>.md` and comply with it and `AGENTS.md`. CRITICAL: this container
-is Linux; the code targets Windows 11 — verify with Ring-1 commands only (`SESSION_PROTOCOL.md`)
-and never make code cross-platform to silence errors. Your item: <TODO item text, verbatim>."*
-Keep sprint state, TODO bookkeeping, and the handoff yourself. For uniform micro-items where
-delegation overhead outweighs its benefit, you may adopt the implementing role directly — state
-that you're doing so in the report. Agent Zero's recalled memories are suggestions;
-`MEMORY.md` §1–2 and the charter are the authority when they disagree.
+When running under VS Code + Continue extension, **you are the Orchestrator.** Delegate implementation items
+by passing the implementing agent a role brief of this exact shape: *"You are the
+<role>. Read `.continue/agents/<role-file>.md` and comply with it and `AGENTS.md`. CRITICAL:
+this environment is Windows 11 x64 (Hyper-V); the code targets Windows 11 only — verify all gates
+natively and never make code cross-platform to silence errors. Your item: <TODO item text,
+verbatim>."* Keep sprint state, TODO bookkeeping, and the handoff yourself. For uniform
+micro-items where delegation overhead outweighs its benefit, you may adopt the implementing role
+directly — state that you're doing so in the report. The charter and `MEMORY.md` §1–2 are the
+authority; Continue's vector memory recalls are suggestions if they disagree.
 
 ## Task Pipeline
 
