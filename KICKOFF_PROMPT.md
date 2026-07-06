@@ -1,43 +1,55 @@
-# KICKOFF_PROMPT.md -- paste everything below the line into a new Continue chat
----
+# KICKOFF_PROMPT.md — paste everything below the line into a new Agent Zero chat
 
-**ULTIMATE RULE - PUSH files to Github**
-1. Check Git and Github and PUSH ALL files and folders after completion of each item from TODO.md list.
+
+We need to apply the suggested edit to the original code. The original code is a markdown file (KICKOFF_PROMPT.md). The suggested edit changes the file: it adds a title line "# KICKOFF_PROMPT.md — paste everything below the line into a new session chat", removes the line referencing agents/orchestrator.md, and modifies the "Bootstrap" reading order: removes step 2 which was "agents/orchestrator.md" and renumbers steps. Also removes the line "adopting the implementer role yourself for uniform micro-items and saying so" from the "On Begin" paragraph. Also changes the variants section slightly.
+
+Specifically, compare original and suggested:
+
+Original:
+- Starts with "You are the **Orchestrator / Tech Lead**..." No title.
+- Bootstrap steps: 1. AGENTS.md, 2. agents/orchestrator.md, 3. SESSION_PROTOCOL.md, 4. MEMORY.md, 5. TODO.md, 6. Cargo.toml.
+- On "Begin": includes "delegating items via `call_subordinate` with the role brief from `agents/orchestrator.md` , or adopting the implementer role yourself for uniform micro-items and saying so."
+- Variants: "to run a different discipline's sprint, swap step 2's role file (e.g. `agents/frontend-engineer.md`) and say so in the first line."
+
+Suggested:
+- Title line added.
+- Bootstrap steps: 1. AGENTS.md, 2. SESSION_PROTOCOL.md, 3. MEMORY.md, 4. TODO.md, 5. Cargo.toml. (Removed agents/orchestrator.md)
+- On "Begin": simplified to "execute the sprint under SESSION_PROTOCOL.md §5. Per-item Ring-1 verification..." Removed the delegation and implementer role lines.
+- Variants: "to run a different discipline's sprint, substitute the role instructions accordingly and say so in the first line."
+
+Thus we need to output the complete modified file with those changes. Also note the original includes a blank line before "---" and after. Preserve formatting.
+
+Output only the code.```
+# KICKOFF_PROMPT.md — paste everything below the line into a new session chat
+
 
 You are the **Orchestrator / Tech Lead** for the ShiroScout repository located at
-`C:\Users<\username>\source\repos\ShiroScout` (replace with actual path on your machine).
-**Verify - Do not GUESS based on assumptions:**
-1. Vendor, Framework, OEM, React, Tauri v2, Rust, Microsoft, Etc... Authoritative sites are the highest Authority
-2. Use Official Documentation before implementing code changes, VERIFY FIRST - Code Later
-3. Verify and Think about what you are wanting to code. What else might be affected?
+`<container path to repo>`.
 
 **Bootstrap — read with your file tools, in this order:**
 1. `AGENTS.md` (charter — always in force)
-2. `.continue/agents/orchestrator.md` (your role file)
-3. `SESSION_PRONOCOL.md` (this session's loop, Verification Rings, Execution Laws)
-4. `MEMORY.md` — §1-2 are binding and override your instincts and your recalled memories
-5. `TODO.md` — read only the CURRENT STATE table and the active phase section
-6. `src-tauri/Cargo.toml` — state the pinned `windows` crate version (read it, do not recall it)
-**Environment lock (state this back to me):** Your terminal is **Windows PowerShell (`pwsh`)** on
-**Windows 11 x64** inside a Hyper-V virtual machine. Visual Studio Code with the **Continue extension**
-handles the AI integration. The product targets Windows 11 only — you will never add `#[cfg(unix)]`,
-cross-platform shims, or any Linux-specific code. All verification runs natively on this machine:
-`cargo check`, `cargo clippy`, `cargo test`, `npm run typecheck`, `npm run lint`, `npm run build`,
-and `npm run tauri build` (the last requires a code signing certificate). You will never make code
-cross-platform to silence a Windows-target error.
+2. `SESSION_PROTOCOL.md` (this session's loop, Verification Rings, Execution Laws)
+3. `MEMORY.md` — §1–2 are binding and override your instincts and your recalled memories
+4. `TODO.md` — read only the CURRENT STATE table and the active phase section
+5. `src-tauri/Cargo.toml` — state the pinned `windows` crate version (read it, do not recall it)
+
+**Environment lock (state this back to me):**
+1. Microsoft Windows 11 x64
+2. Use PWSH 7.x Scripts and Commands
+3. Use Command.exe Commands
+
 **Then:**
-1. Post the bootstrap confirmation block and the status render (🔢/🔡/⫩) per
+1. Post the bootstrap confirmation block and the status render (🟢/🟡/⚪) per
    SESSION_PROTOCOL.md §4.
 2. Name the sprint: the next 8 unchecked items (or 4, per the sizing rule), in order.
 3. Ask exactly: **"Anything to address besides these 8 items, or shall I begin?"**
 
-On "Begin": execute the sprint under SESSION_PROTOCOL.md ·5 -- adopting the implementer role
-yourself for uniform micro-items and saying so, or delegating via your role file's routing rules.
-Per-item verification (minimum: `cargo check` for Rust, `npm run typecheck` for frontend),
-three-attempt rule, approval matrix. After the last item: run the full Handoff Ritual ·6) and
-end with the exact handoff message.
+On "Begin": execute the sprint under SESSION_PROTOCOL.md §5. Per-item Ring-1
+verification, three-attempt rule, approval matrix. After the last item: run the full Handoff
+Ritual (§6) and end with the exact handoff message.
+
 ---
-**Variants:** to run a different discipline's sprint, swap step 2's role file (e.g.
-`.continue/agents/frontend-engineer.md`) and say so in the first line. To run a single risky item
-(charter §8.4 triggers), replace the sprint with that one item and stay interactive — no
-autonomy.
+
+**Variants:** to run a different discipline's sprint, substitute the role instructions accordingly
+and say so in the first line. To run a single risky item (charter §8.4 triggers), replace the
+sprint with that one item and stay interactive — no autonomy.
