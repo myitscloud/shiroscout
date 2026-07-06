@@ -1090,7 +1090,7 @@ mod tests {
 
     #[test]
     fn test_run_health_snapshot() {
-        let findings = futures::executor::block_on(run_health_snapshot_native());
+        let findings = tokio::runtime::Runtime::new().unwrap().block_on(run_health_snapshot_native());
         // Should always return something
         assert!(!findings.is_empty());
         // All findings should serialize

@@ -1186,6 +1186,7 @@ pub async fn spawn_remote_control_agent_background(
         }
     }
 }
+#[tauri::command]
 pub async fn orchestrator_start_session(
     state: tauri::State<'_, tokio::sync::Mutex<AgentOrchestrator>>,
 ) -> Result<String, String> {
@@ -1851,13 +1852,13 @@ mod tests {
 
         let sim_scope = IntentScope {
             name: "simulation".to_string(),
-                        allowed_actions: vec![
-                "diagnose".to_string(),
-                "plan_fixes".to_string(),
-                "execute_fix".to_string(),
-                "validate".to_string(),
-                "handoff".to_string(),
-                "get_metrics".to_string(),
+            allowed_actions: vec![
+                AllowedAction { command_id: "diagnose".to_string(), description: "Run diagnosis".to_string(), requires_gate: false, min_permission: "ReadOnly".to_string() },
+                AllowedAction { command_id: "plan_fixes".to_string(), description: "Plan fixes".to_string(), requires_gate: false, min_permission: "ReadOnly".to_string() },
+                AllowedAction { command_id: "execute_fix".to_string(), description: "Execute a fix".to_string(), requires_gate: false, min_permission: "Maintenance".to_string() },
+                AllowedAction { command_id: "validate".to_string(), description: "Validate a fix".to_string(), requires_gate: false, min_permission: "ReadOnly".to_string() },
+                AllowedAction { command_id: "handoff".to_string(), description: "Handoff agent".to_string(), requires_gate: false, min_permission: "ReadOnly".to_string() },
+                AllowedAction { command_id: "get_metrics".to_string(), description: "Get agent metrics".to_string(), requires_gate: false, min_permission: "ReadOnly".to_string() },
             ],
             allow_raw_ps: false,
         };
@@ -1910,12 +1911,12 @@ mod tests {
         let sim_scope = IntentScope {
             name: "simulation".to_string(),
             allowed_actions: vec![
-                "diagnose".to_string(),
-                "plan_fixes".to_string(),
-                "execute_fix".to_string(),
-                "validate".to_string(),
-                "handoff".to_string(),
-                "get_metrics".to_string(),
+                AllowedAction { command_id: "diagnose".to_string(), description: "Run diagnosis".to_string(), requires_gate: false, min_permission: "ReadOnly".to_string() },
+                AllowedAction { command_id: "plan_fixes".to_string(), description: "Plan fixes".to_string(), requires_gate: false, min_permission: "ReadOnly".to_string() },
+                AllowedAction { command_id: "execute_fix".to_string(), description: "Execute a fix".to_string(), requires_gate: false, min_permission: "Maintenance".to_string() },
+                AllowedAction { command_id: "validate".to_string(), description: "Validate a fix".to_string(), requires_gate: false, min_permission: "ReadOnly".to_string() },
+                AllowedAction { command_id: "handoff".to_string(), description: "Handoff agent".to_string(), requires_gate: false, min_permission: "ReadOnly".to_string() },
+                AllowedAction { command_id: "get_metrics".to_string(), description: "Get agent metrics".to_string(), requires_gate: false, min_permission: "ReadOnly".to_string() },
             ],
             allow_raw_ps: false,
         };

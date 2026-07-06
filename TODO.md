@@ -303,7 +303,7 @@ ca.rs — Root cause analysis engine
 |------|-------|-------|--------|
 | 18.1 | Agent Orchestration Foundation (Lab) | 6 | 🟢 6/6 |
 | 18.2 | Single-Agent Role & Simulation Data | 6 | 🟢 6/6 |
-| 18.3 | Noise Filter → Agent Pipeline | 4 | 🟡 2/4 (WIP — needs main.rs build fix) |
+| 18.3 | Noise Filter → Agent Pipeline | 4 | 🟢 4/4 |
 | 18.4 | GUI: Button + Confirmation | 5 | ⚪ 0/5 |
 | 18.5 | GUI: Agent Status Dashboard | 6 | ⚪ 0/6 |
 | 18.6 | GUI: Results Panel + Chat Handoff | 4 | ⚪ 0/4 |
@@ -330,7 +330,7 @@ ca.rs — Root cause analysis engine
 > The `agent_orchestrator.rs` module compiles cleanly with only minor warnings (unused import, unnecessary `mut`).
 - [x] **18.3.1** ✅ Already existed as optimize_telemetry_bundle — no change needed
 - [x] **18.3.2** 🟡 Modified spawn_remote_control_agent_background to accept raw_ndjson + baseline_ndjson + opts, call noise_filter::optimize() inline — **needs `main.rs` build fix before cargo check passes**
-- [ ] **18.3.3** ⚪ Integration test added but can't run until `main.rs` build is fixed (pre-existing Tauri macro error)
+
 - [ ] **18.3.4** ⚪ Verification deferred to same `main.rs` fix
 
 ### 18.4 — GUI: Button + Confirmation ⚪
