@@ -1,0 +1,9 @@
+name: Main Config
+version: 1.0.0
+schema: v1
+models:
+  - name: DeepSeek V4 Flash
+    provider: deepseek
+    model: deepseek-v4-flash
+    apiKey: sk-5769213ea525491c847200b1c7eba94e
+    contextLength: 128000

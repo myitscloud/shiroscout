@@ -10,7 +10,7 @@
 
 | Metric | Count | Status |
 |--------|-------|--------|
-| **Total phases** | 17 (+ DCOM Architecture) | — |
+| **Total phases** | 17 (+ DCOM Architecture, + Phase 18 Planning) | — |
 | **Phases 1–9** | 9/9 | 🟢 Complete |
 | **Phase 10 (Testing Infrastructure)** | 35/35 items | 🟢 Complete |
 | **Phase 11 (PS→Rust Migration)** | 74/74 items + 130+ extras | 🟢 Complete |
@@ -20,9 +20,11 @@
 | **Phase 15 (Post-Migration Repair)** | — | ⚪ Planned |
 | **Phase 16 (WMIC→Native WMI)** | 24/24 items | 🟢 Complete |
 | **Phase 17 (Unified Connection Layer)** | 2/2 items | 🟢 Complete |
+| **Phase 18 (Remote Control AI Agents — Lab)** | 31 items | ⚪ 0% |
+| **Phase 19 (Remote Control AI Agents — Production)** | 32 items (planned) | ⏭️ Pending |
 | **DCOM Remote WMI Architecture** | Scaffolded | 🟡 Tier 2 active, Tier 1 blocked |
 | **Rust tests passing** | 555+ | 🟢 |
-| **Sessions completed** | 117 | 🟢 |
+| **Sessions completed** | 118 | 🟢 |
 
 ---
 
@@ -36,7 +38,8 @@
 
 ### 2.0.0 — Log Triage + RCA Agent Pipeline 🟢
 - [x] **2.0.1** 	riage.rs — Event log inspection and issue classification
-- [x] **2.0.2** ca.rs — Root cause analysis engine
+- [x] **2.0.2** 
+ca.rs — Root cause analysis engine
 - [x] **2.0.3** Multi-provider LLM integration (Anthropic, OpenAI, Ollama, etc.)
 - [x] **2.0.4** Fix History database (rusqlite-backed)
 
@@ -289,6 +292,131 @@
 
 ---
 
+## ⚪ Phase 18: Remote Control AI LLM Agents (In Planning)
+
+> **Goal:** Autonomous AI agent(s) that diagnose and fix Windows machines. Users choose the model and pay their own API costs.
+> **See full design:** `docs/remote-control-agents.md`
+
+### 📊 Phase 18 Summary
+
+| Wave | Title | Items | Status |
+|------|-------|-------|--------|
+| 18.1 | Agent Orchestration Foundation (Lab) | 6 | ⚪ 0/6 |
+| 18.2 | Single-Agent Role & Simulation Data | 6 | ⚪ 0/6 |
+| 18.3 | Noise Filter → Agent Pipeline | 4 | ⚪ 0/4 |
+| 18.4 | GUI: Button + Confirmation | 5 | ⚪ 0/5 |
+| 18.5 | GUI: Agent Status Dashboard | 6 | ⚪ 0/6 |
+| 18.6 | GUI: Results Panel + Chat Handoff | 4 | ⚪ 0/4 |
+| **Total Phase 18** | **6 waves** | **31** | **⚪ 0%** |
+
+### 18.1 — Agent Orchestration Foundation (Lab) ⚪
+- [ ] **18.1.1** Extend agent_orchestrator.rs with AgentSpec, AgentStatus, AgentPhase types
+- [ ] **18.1.2** Implement in-process agent lifecycle (spawn → active → handoff → terminate)
+- [ ] **18.1.3** Create Agent trait with methods: diagnose(), plan_fixes(), execute_fixes(), validate()
+- [ ] **18.1.4** Wire tokio::spawn for async agent execution
+- [ ] **18.1.5** Create simulation/ directory with data and mock executor scaffolding
+- [ ] **18.1.6** cargo check + cargo test — agent lifecycle flows
+
+### 18.2 — Single-Agent Role & Simulation Data ⚪
+- [ ] **18.2.1** Create remote-ctrl-agent.agent.yaml role file
+- [ ] **18.2.2** Create 3 pre-recorded NDJSON datasets (disk-failure, service-crash, normal-baseline)
+- [ ] **18.2.3** Create MockFixExecutor that logs and returns success based on scenario
+- [ ] **18.2.4** Create RealFixExecutor wrapper around existing fix_cmds.rs
+- [ ] **18.2.5** Wire role file → AgentSpec deserialization
+- [ ] **18.2.6** Create 3 scenario YAML files (basic-diagnostic, disk-failure, service-crash)
+
+### 18.3 — Noise Filter → Agent Pipeline ⚪
+- [ ] **18.3.1** Create Tauri command optimize_bundle(ndjson, baseline, opts) → Bundle
+- [ ] **18.3.2** Wire: agent spawn → load NDJSON → optimize() → Bundle → LLM
+- [ ] **18.3.3** Test with simulation data end-to-end
+- [ ] **18.3.4** Verify token budgeting works (no bundle exceeds budget)
+
+### 18.4 — GUI: Button + Confirmation ⚪
+- [ ] **18.4.1** Add "GET REMOTE SUPPORT" button to AI Diagnostics page
+- [ ] **18.4.2** Create HITLGateDialog.tsx with scope summary, checkbox, confirm/cancel
+- [ ] **18.4.3** Add WCAG compliance: role="alertdialog", aria labels, focus trap, ESC
+- [ ] **18.4.4** Wire confirm → Tauri command spawn_agent()
+- [ ] **18.4.5** Wire cancel → close dialog, no action
+
+### 18.5 — GUI: Agent Status Dashboard ⚪
+- [ ] **18.5.1** Create AgentDashboard.tsx component
+- [ ] **18.5.2** Implement all status states (Spawning, Diagnosing, Fixing, Validating, Handoff, Error)
+- [ ] **18.5.3** Live audit trail display (scrollable, newest first)
+- [ ] **18.5.4** Phase indicator, elapsed time, TTL countdown
+- [ ] **18.5.5** Cancel button during active phases
+- [ ] **18.5.6** Loading skeletons for each state
+
+### 18.6 — GUI: Results Panel + Chat Handoff ⚪
+- [ ] **18.6.1** Create Results Panel component (summary bar, finding cards, rollback button)
+- [ ] **18.6.2** Format agent output as chat handoff message in chat context
+- [ ] **18.6.3** Implement "Undo all changes" → restore point rollback
+- [ ] **18.6.4** Chat continues after handoff with agent context as system message
+
+---
+
+## ⏩ Phase 19: Full Multi-Agent Remote Control (Planned)
+
+> **Goal:** Production-ready multi-agent system with 5–6 specialized agents, full observability, cost tracking, policy-as-code, and enterprise security.
+> **See full design:** `docs/remote-control-agents.md`
+
+### 📊 Phase 19 Summary
+
+| Wave | Title | Items | Status |
+|------|-------|-------|--------|
+| 19.1 | Multi-Agent Registry & Routing | 6 | ⚪ 0/6 |
+| 19.2 | GUI: Agent Configurator | 5 | ⚪ 0/5 |
+| 19.3 | GUI: API Key Manager | 5 | ⚪ 0/5 |
+| 19.4 | GUI: Logs & Analytics Dashboard | 6 | ⚪ 0/6 |
+| 19.5 | Policy-as-Code & HITL | 5 | ⚪ 0/5 |
+| 19.6 | Cost Tracking & Budget Alerts | 5 | ⚪ 0/5 |
+| **Total Phase 19** | **6 waves** | **32** | **⚪ 0%** |
+
+### 19.1 — Multi-Agent Registry & Routing ⚪
+- [ ] **19.1.1** Create production agent.rs with Agent Registry (spawn, terminate, list, heartbeat)
+- [ ] **19.1.2** Implement orchestrator routing: decompose → delegate → aggregate
+- [ ] **19.1.3** Create all 6 agent role files (orchestrator, diagnostics, remediation, validation, security, reporting)
+- [ ] **19.1.4** Implement agent-to-agent communication (tokio::mpsc or gRPC)
+- [ ] **19.1.5** Agent identity: UUID per session + per agent
+- [ ] **19.1.6** TTL enforcement: heartbeat, expiry, forced kill
+
+### 19.2 — GUI: Agent Configurator ⚪
+- [ ] **19.2.1** Create /settings/remote-agents route and AgentConfigurator component
+- [ ] **19.2.2** Per-agent settings: enable/disable, model override, TTL, intent scope
+- [ ] **19.2.3** Global defaults panel
+- [ ] **19.2.4** Intelligence level presets (Conservative / Standard / Expert)
+- [ ] **19.2.5** Reset to defaults button
+
+### 19.3 — GUI: API Key Manager ⚪
+- [ ] **19.3.1** Create API Key Manager component in Settings
+- [ ] **19.3.2** Add key form: provider, alias, key (masked), base URL override
+- [ ] **19.3.3** Key assignment to agent roles
+- [ ] **19.3.4** Verify button (test key with lightweight API call)
+- [ ] **19.3.5** Store/retrieve keys via vault.rs DPAPI encryption
+
+### 19.4 — GUI: Logs & Analytics Dashboard ⚪
+- [ ] **19.4.1** Create /analytics/remote-agents route
+- [ ] **19.4.2** Session list with filters (date, status, machine)
+- [ ] **19.4.3** Session detail view: per-agent breakdown
+- [ ] **19.4.4** Cost analytics charts (tokens/day, cost per agent, cost per user)
+- [ ] **19.4.5** Health dashboard (failure rate, common diagnoses, error rate)
+- [ ] **19.4.6** Export to CSV / JSON
+
+### 19.5 — Policy-as-Code & HITL ⚪
+- [ ] **19.5.1** Create config/agent-policy.yaml schema and parser
+- [ ] **19.5.2** Implement policy evaluation engine in Rust
+- [ ] **19.5.3** Wire Security Agent to evaluate every remediation action before execution
+- [ ] **19.5.4** Implement HITL gate: pause → UI dialog → resume/deny/modify
+- [ ] **19.5.5** HITL timeout: if no response in 60s, deny and log
+
+### 19.6 — Cost Tracking & Budget Alerts ⚪
+- [ ] **19.6.1** Token counter wrapper around all LLM API calls
+- [ ] **19.6.2** Cost estimator (tokens × model pricing)
+- [ ] **19.6.3** Budget tracking: per-key, per-month
+- [ ] **19.6.4** Budget alert: webhook/email when threshold exceeded
+- [ ] **19.6.5** Display cost in session detail and analytics dashboard
+
+---
+
 ## 📋 Session Log
 
 | Date | # | Summary | Verification |
@@ -321,3 +449,4 @@
 | 2026-07-03 | 116 | DCOM REMOTE WMI ARCHITECTURE: Two-tier scaffold | ✅ cargo check 0 errors |
 | 2026-07-03 | 117 | BUG FIX: Network page IP config — merged Win32_NetworkAdapter + Config | ✅ cargo check 0 errors ✅ npm run build |
 | 2026-07-05 | **118** | Charter updates: AGENTS.md §2, SESSION_PROTOCOL.md §3 for Windows-native | Pending |
+| 2026-07-05 | **119** | Phase 18 design doc + TODO tracking for Remote Control AI LLM Agents | ✅ docs/remote-control-agents.md, TODO.md updated |
