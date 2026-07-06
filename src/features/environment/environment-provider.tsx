@@ -297,6 +297,15 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // ── Listen for ss:trigger-recheck from Quick Actions ──────
+  useEffect(() => {
+    const handler = () => {
+      recheck();
+    };
+    document.addEventListener("ss:trigger-recheck", handler);
+    return () => document.removeEventListener("ss:trigger-recheck", handler);
+  }, [recheck]);
+
   // ── Heartbeat ping every 30 seconds ─────────────────────────
   // biome-ignore lint/correctness/useExhaustiveDependencies: networkInfo.is_localhost is read inside the interval callback; adding it as dep would restart the timer on every ping
   useEffect(() => {

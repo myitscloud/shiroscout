@@ -167,12 +167,11 @@ export function QuickActionsToolbar() {
       },
     },
     {
-      key: "kill",
-      label: "Kill Switch (Emergency Stop)",
+      key: "fixLibrary",
+      label: "Fix Library",
       icon: ICONS.kill,
-      variant: "danger",
       onClick: () => {
-        document.dispatchEvent(new CustomEvent("ss:kill-switch"));
+        navigate("/fix/quick-fixes");
         close();
       },
     },

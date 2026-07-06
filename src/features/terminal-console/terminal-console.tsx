@@ -575,6 +575,7 @@ export default function TerminalConsole() {
           borderRadius: 8,
           padding: "6px 10px",
           flexShrink: 0,
+          paddingRight: 60,
         }}
       >
         <span
