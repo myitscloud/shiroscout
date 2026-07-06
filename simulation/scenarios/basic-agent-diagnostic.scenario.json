@@ -1,0 +1,62 @@
+{
+  "name": "Basic Agent Diagnostic Flow",
+  "description": "Tests the RemoteControlAgent lifecycle: diagnose → plan → fix → validate → handoff with normal-baseline data",
+  "agents": [
+    {
+      "agentType": "RemoteControl",
+      "ttlSeconds": 600,
+      "roleFile": "agents/remote-ctrl-agent.agent.json"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Start orchestrator session",
+      "action": "start_session",
+      "expectedResult": "success"
+    },
+    {
+      "step": 2,
+      "description": "Spawn RemoteControlAgent in simulation mode",
+      "action": "spawn_agent",
+      "agentType": "RemoteControl",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 3,
+      "description": "Agent loads normal-baseline NDJSON and runs diagnose()",
+      "action": "execute_command",
+      "agentId": "RemoteControl",
+      "command": "diagnose",
+      "params": {
+        "bundleJson": "{\"source\":\"simulation/data/normal-baseline.ndjson\"}"
+      },
+      "expectedResult": "success"
+    },
+    {
+      "step": 4,
+      "description": "Agent plans fixes (should produce no_action_needed for normal baseline)",
+      "action": "execute_command",
+      "agentId": "RemoteControl",
+      "command": "plan_fixes",
+      "params": {
+        "diagnosisJson": "{\"summary\":\"System operating normally\",\"recommended_fixes\":[]}"
+      },
+      "expectedResult": "success"
+    },
+    {
+      "step": 5,
+      "description": "Agent transitions to handoff phase",
+      "action": "execute_command",
+      "agentId": "RemoteControl",
+      "command": "handoff",
+      "expectedResult": "success"
+    },
+    {
+      "step": 6,
+      "description": "End session and verify agent termination",
+      "action": "end_session",
+      "expectedResult": "all_agents_terminated"
+    }
+  ]
+}

@@ -389,3 +389,99 @@ impl std::fmt::Display for SimulationMode {
         }
     }
 }
+
+
+
+// ─── Role File Deserialization (Phase 18.2.5) ────────────────────────────────
+
+/// Deserialize a role file JSON into an AgentSpec configuration.
+/// This is the standalone entry point for loading agent role definitions
+/// outside the SimulationRunner context (e.g., from the orchestrator at spawn time).
+///
+/// The role file format matches AgentRoleDefinition with:
+/// - name → AgentSpec.id
+/// - agentType → AgentSpec.role (AgentType)
+/// - ttl_seconds → AgentSpec.ttl_seconds
+/// - intent_scope → defines the set of allowed command IDs (stored as names)
+/// - simulation_responses → used by MockFixExecutor, not part of AgentSpec
+pub fn deserialize_role_file(path: &str) -> Result<AgentSpec, String> {
+    let content = std::fs::read_to_string(path)
+        .map_err(|e| format!("Failed to read role file '{}': {}", path, e))?;
+    let role_def: AgentRoleDefinition = serde_json::from_str(&content)
+        .map_err(|e| format!("Failed to parse role file '{}': {}", path, e))?;
+
+    // Build intent_scope_names from the role definition allowed_actions
+    let intent_scope_names: Vec<String> = role_def.intent_scope.allowed_actions
+        .iter()
+        .map(|a| a.command_id.clone())
+        .collect();
+
+    Ok(AgentSpec {
+        id: role_def.name,
+        role: role_def.agent_type,
+        intent_scope_names,
+        ttl_seconds: role_def.ttl_seconds as u32,
+        issued_at: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs(),
+        status: AgentStatus::Pending,
+        phase: None,
+    })
+}
+
+#[cfg(test)]
+mod deserialize_tests {
+    use super::*;
+
+    #[test]
+    fn test_deserialize_role_file_remote_ctrl() {
+        let manifest_dir = env!("CARGO_MANIFEST_DIR");
+        let role_path = std::path::Path::new(manifest_dir)
+            .parent()
+            .unwrap()
+            .join("simulation/agents/remote-ctrl-agent.agent.json");
+        let path_str = role_path.to_string_lossy().to_string();
+
+        let spec = deserialize_role_file(&path_str).unwrap();
+        assert_eq!(spec.id, "RemoteControlAgent");
+        assert_eq!(spec.role, AgentType::RemoteControl);
+        assert_eq!(spec.ttl_seconds, 600);
+        assert!(!spec.intent_scope_names.is_empty());
+        assert!(spec.intent_scope_names.contains(&"diagnose".to_string()));
+        assert!(spec.intent_scope_names.contains(&"flush_dns".to_string()));
+        assert_eq!(spec.status, AgentStatus::Pending);
+        assert!(spec.phase.is_none());
+    }
+
+    #[test]
+    fn test_deserialize_role_file_diagnostic() {
+        let manifest_dir = env!("CARGO_MANIFEST_DIR");
+        let role_path = std::path::Path::new(manifest_dir)
+            .parent()
+            .unwrap()
+            .join("simulation/agents/diagnostic-agent.agent.json");
+        let path_str = role_path.to_string_lossy().to_string();
+
+        let spec = deserialize_role_file(&path_str).unwrap();
+        assert_eq!(spec.id, "DiagnosticAgent");
+        assert_eq!(spec.role, AgentType::Diagnostic);
+        assert!(spec.intent_scope_names.contains(&"get_system_info".to_string()));
+    }
+
+    #[test]
+    fn test_deserialize_role_file_not_found() {
+        let result = deserialize_role_file("nonexistent-file.json");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("nonexistent-file"));
+    }
+
+    #[test]
+    fn test_deserialize_role_file_invalid_json() {
+        let temp_path = std::env::temp_dir().join("test_invalid_role.json");
+        std::fs::write(&temp_path, "not valid json").unwrap();
+        let result = deserialize_role_file(temp_path.to_str().unwrap());
+        assert!(result.is_err());
+        std::fs::remove_file(&temp_path).ok();
+    }
+}

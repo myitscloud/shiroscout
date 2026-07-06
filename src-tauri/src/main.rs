@@ -1,4 +1,4 @@
-﻿// src-tauri/src/main.rs
+// src-tauri/src/main.rs
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![allow(dependency_on_unit_never_type_fallback)]
 #![allow(dead_code)]
@@ -72,6 +72,7 @@ mod ttl_watcher;
 mod crash_analysis;
 mod sysinternals;
 mod fix_cmds;
+mod fix_executor;
 mod noise_filter;
 mod wmi_native;
 mod target_host;

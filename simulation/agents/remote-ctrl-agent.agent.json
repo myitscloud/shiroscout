@@ -1,0 +1,123 @@
+{
+  "name": "RemoteControlAgent",
+  "agentType": "RemoteControl",
+  "ttl_seconds": 600,
+  "intent_scope": {
+    "name": "remote-control-simulation",
+    "allow_raw_ps": false,
+    "allowed_actions": [
+      {
+        "commandId": "diagnose",
+        "description": "Analyze a noise-filtered diagnostic bundle",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "plan_fixes",
+        "description": "Plan remediation steps from diagnosis",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "execute_fix",
+        "description": "Execute a single pre-approved fix command",
+        "requiresGate": true,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "validate",
+        "description": "Validate that a fix resolved the issue",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "handoff",
+        "description": "Generate handoff summary and transition to chat",
+        "requiresGate": false,
+        "minPermission": "ReadOnly"
+      },
+      {
+        "commandId": "flush_dns",
+        "description": "Flush DNS resolver cache",
+        "requiresGate": false,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "clear_temp",
+        "description": "Clear temporary files",
+        "requiresGate": false,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "restart_spooler",
+        "description": "Restart the Print Spooler service",
+        "requiresGate": true,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "chkdsk",
+        "description": "Run CHKDSK on C: drive",
+        "requiresGate": true,
+        "minPermission": "Maintenance"
+      },
+      {
+        "commandId": "create_restore_point",
+        "description": "Create a system restore point before changes",
+        "requiresGate": false,
+        "minPermission": "Maintenance"
+      }
+    ]
+  },
+  "simulation_responses": {
+    "diagnose": {
+      "success": true,
+      "output": "{\"summary\":\"Simulated diagnosis\",\"severity\":\"warning\",\"confidence\":0.85}",
+      "delay_ms": 50
+    },
+    "plan_fixes": {
+      "success": true,
+      "output": "[\"create_restore_point\",\"restart_spooler\"]",
+      "delay_ms": 30
+    },
+    "execute_fix": {
+      "success": true,
+      "output": "{\"command\":\"mock\",\"status\":\"simulated_success\"}",
+      "delay_ms": 100
+    },
+    "validate": {
+      "success": true,
+      "output": "{\"resolved\":true,\"message\":\"Issue appears resolved\"}",
+      "delay_ms": 50
+    },
+    "handoff": {
+      "success": true,
+      "output": "{\"summary\":\"Agent lifecycle complete\",\"fixesExecuted\":1,\"fixesValidated\":1}",
+      "delay_ms": 20
+    },
+    "flush_dns": {
+      "success": true,
+      "output": "DNS cache flushed via simulation",
+      "delay_ms": 50
+    },
+    "clear_temp": {
+      "success": true,
+      "output": "Temporary files cleanup: 15 items removed, 0 errors",
+      "delay_ms": 80
+    },
+    "restart_spooler": {
+      "success": true,
+      "output": "Print Spooler restarted successfully",
+      "delay_ms": 150
+    },
+    "chkdsk": {
+      "success": true,
+      "output": "CHKDSK scheduled to run on next system restart",
+      "delay_ms": 50
+    },
+    "create_restore_point": {
+      "success": true,
+      "output": "System restore point created: 'ShiroScout-Pre-Fix-2026'",
+      "delay_ms": 200
+    }
+  }
+}

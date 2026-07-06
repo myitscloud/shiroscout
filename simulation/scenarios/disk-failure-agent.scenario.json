@@ -1,0 +1,97 @@
+{
+  "name": "Disk Failure Agent Remediation Flow",
+  "description": "Tests the RemoteControlAgent with disk-failure NDJSON data. Agent should diagnose disk issue, plan fixes (chkdsk, backup), execute, validate, and handoff.",
+  "agents": [
+    {
+      "agentType": "RemoteControl",
+      "ttlSeconds": 600,
+      "roleFile": "agents/remote-ctrl-agent.agent.json"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Start orchestrator session with simulation mode",
+      "action": "start_session",
+      "expectedResult": "success"
+    },
+    {
+      "step": 2,
+      "description": "Spawn RemoteControlAgent",
+      "action": "spawn_agent",
+      "agentType": "RemoteControl",
+      "expectedStatus": "Active"
+    },
+    {
+      "step": 3,
+      "description": "Load disk-failure NDJSON and execute diagnose() — should detect SMART errors",
+      "action": "execute_command",
+      "agentId": "RemoteControl",
+      "command": "diagnose",
+      "params": {
+        "bundleJson": "{\"source\":\"simulation/data/disk-failure.ndjson\"}"
+      },
+      "expectedResult": "success"
+    },
+    {
+      "step": 4,
+      "description": "Agent plans fixes: create restore point, run CHKDSK, check disk health",
+      "action": "execute_command",
+      "agentId": "RemoteControl",
+      "command": "plan_fixes",
+      "params": {
+        "diagnosisJson": "{\"summary\":\"Disk failure predicted\",\"severity\":\"critical\",\"recommended_fixes\":[\"create_restore_point\",\"chkdsk\",\"check_disk_health\"]}"
+      },
+      "expectedResult": "success"
+    },
+    {
+      "step": 5,
+      "description": "Execute create_restore_point before fixing",
+      "action": "execute_command",
+      "agentId": "RemoteControl",
+      "command": "execute_fix",
+      "params": {
+        "commandId": "create_restore_point",
+        "args": "{}"
+      },
+      "expectedResult": "success"
+    },
+    {
+      "step": 6,
+      "description": "Execute chkdsk fix command",
+      "action": "execute_command",
+      "agentId": "RemoteControl",
+      "command": "execute_fix",
+      "params": {
+        "commandId": "chkdsk",
+        "args": "{}"
+      },
+      "expectedResult": "success"
+    },
+    {
+      "step": 7,
+      "description": "Validate chkdsk result",
+      "action": "execute_command",
+      "agentId": "RemoteControl",
+      "command": "validate",
+      "params": {
+        "fixCommandId": "chkdsk"
+      },
+      "expectedResult": "success"
+    },
+    {
+      "step": 8,
+      "description": "Generate handoff summary",
+      "action": "execute_command",
+      "agentId": "RemoteControl",
+      "command": "handoff",
+      "expectedResult": "success"
+    },
+    {
+      "step": 9,
+      "description": "End session and clean up",
+      "action": "end_session",
+      "expectedResult": "all_agents_terminated"
+    }
+  ]
+}
