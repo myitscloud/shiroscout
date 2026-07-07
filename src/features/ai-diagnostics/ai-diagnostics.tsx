@@ -1,5 +1,5 @@
 /**
- * AiDiagnostics — Phase 3 AI Diagnostics page
+ * AiDiagnostics � Phase 3 AI Diagnostics page
  *
  * Complete redesign with:
  * 1. Chat-bot interface (input at bottom, message bubbles, avatars, typing indicator)
@@ -23,6 +23,8 @@ import { ChatBubble } from "@/features/ai-diagnostics/components/ChatBubble";
 import { ConfidenceBar } from "@/features/ai-diagnostics/components/ConfidenceBar";
 import { PsPreview } from "@/features/ai-diagnostics/components/PsPreview";
 import { TypingIndicator } from "@/features/ai-diagnostics/components/TypingIndicator";
+import HITLGateDialog from "@/features/ai-diagnostics/components/HITLGateDialog";
+import type { HITLGateScope } from "@/features/ai-diagnostics/components/HITLGateDialog";
 
 import type {
   AiFinding,
@@ -48,7 +50,7 @@ import {
   searchCmdlets,
 } from "@/lib/tauri-commands";
 
-// ─── Level definitions ────────────────────────────────────────
+// --- Level definitions ----------------------------------------
 const LEVEL_META: Record<
   FixLevel,
   {
@@ -64,7 +66,7 @@ const LEVEL_META: Record<
     color: ss.badgeOk,
     bg: ss.badgeOkBg,
     border: "rgba(63,185,80,.3)",
-    label: "L1 — Safe Auto-Fix",
+    label: "L1 � Safe Auto-Fix",
     desc: "Low-risk, well-known fix. Can be auto-run without approval.",
     autoRun: true,
   },
@@ -72,7 +74,7 @@ const LEVEL_META: Record<
     color: ss.badgeWarn,
     bg: ss.badgeWarnBg,
     border: "rgba(210,153,34,.3)",
-    label: "L2 — Needs Review",
+    label: "L2 � Needs Review",
     desc: "Moderate impact. Technician must review and approve before running.",
     autoRun: false,
   },
@@ -80,7 +82,7 @@ const LEVEL_META: Record<
     color: ss.badgeErr,
     bg: ss.badgeErrBg,
     border: "rgba(248,81,73,.3)",
-    label: "L3 — High Impact",
+    label: "L3 � High Impact",
     desc: "Significant system change. Senior tech approval required.",
     autoRun: false,
   },
@@ -88,23 +90,23 @@ const LEVEL_META: Record<
     color: "#ff6b6b",
     bg: "#3d0f0f",
     border: "rgba(255,107,107,.3)",
-    label: "L4 — Critical / Destructive",
+    label: "L4 � Critical / Destructive",
     desc: "Potentially destructive. Requires explicit documented approval.",
     autoRun: false,
   },
 };
 
-// ─── Suggested prompts ────────────────────────────────────────
+// --- Suggested prompts ----------------------------------------
 const SUGGESTED_PROMPTS = [
-  { icon: "🔍", label: "Explain findings", action: "explain" },
-  { icon: "📋", label: "Similar issues", action: "similar" },
-  { icon: "📜", label: "Generate script", action: "script" },
-  { icon: "🛡️", label: "Preventive measures", action: "prevent" },
-  { icon: "⚡", label: "Performance tips", action: "perf" },
-  { icon: "🔐", label: "Security check", action: "security" },
+  { icon: "??", label: "Explain findings", action: "explain" },
+  { icon: "??", label: "Similar issues", action: "similar" },
+  { icon: "??", label: "Generate script", action: "script" },
+  { icon: "???", label: "Preventive measures", action: "prevent" },
+  { icon: "?", label: "Performance tips", action: "perf" },
+  { icon: "??", label: "Security check", action: "security" },
 ];
 
-// ─── Finding card ─────────────────────────────────────────────
+// --- Finding card ---------------------------------------------
 function FindingCard({
   finding,
   onApprove,
@@ -187,7 +189,7 @@ function FindingCard({
               flexShrink: 0,
             }}
           >
-            ✓ DONE
+            ? DONE
           </span>
         )}
         {state === "error" && (
@@ -235,7 +237,7 @@ function FindingCard({
               flexShrink: 0,
             }}
           >
-            RUNNING…
+            RUNNING�
           </span>
         )}
       </div>
@@ -358,7 +360,7 @@ function FindingCard({
               >
                 <polygon points="5 3 19 12 5 21 5 3" />
               </svg>
-              Run Fix (L1 — Auto-Safe)
+              Run Fix (L1 � Auto-Safe)
             </button>
           ) : (
             <>
@@ -387,7 +389,7 @@ function FindingCard({
                   <rect height="11" rx="2" width="18" x="3" y="11" />
                   <path d="M7 11V7a5 5 0 0110 0v4" />
                 </svg>
-                {finding.level} — Technician approval required
+                {finding.level} � Technician approval required
               </div>
               <button
                 onClick={() => onApprove(finding.id)}
@@ -403,7 +405,7 @@ function FindingCard({
                   fontWeight: 600,
                 }}
               >
-                ✓ Approve
+                ? Approve
               </button>
               <button
                 onClick={() => onDeny(finding.id)}
@@ -452,7 +454,7 @@ function FindingCard({
               <line x1="12" x2="12" y1="8" y2="12" />
               <line x1="12" x2="12.01" y1="16" y2="16" />
             </svg>
-            No executable command available — review manually
+            No executable command available � review manually
           </div>
         </div>
       )}
@@ -520,7 +522,7 @@ function FindingCard({
               fontFamily: ss.fontUI,
             }}
           >
-            ✓ Effective
+            ? Effective
           </button>
           <button
             onClick={() => onFeedback(finding.id, false)}
@@ -539,7 +541,7 @@ function FindingCard({
               fontFamily: ss.fontUI,
             }}
           >
-            ✗ Ineffective
+            ? Ineffective
           </button>
         </div>
       )}
@@ -547,7 +549,7 @@ function FindingCard({
   );
 }
 
-// ─── System prompt ────────────────────────────────────────────
+// --- System prompt --------------------------------------------
 const CHAT_SYSTEM_PROMPT =
   "You are ShiroAI, an expert Windows IT support assistant embedded in ShiroScout. " +
   "You help technicians diagnose Windows PC issues by analyzing event logs and " +
@@ -556,7 +558,7 @@ const CHAT_SYSTEM_PROMPT =
   "make sure it is a single copy-paste-ready line. Use markdown formatting with " +
   "```powershell code blocks for commands.";
 
-// ─── Main AI Diagnostics page ─────────────────────────────────
+// --- Main AI Diagnostics page ---------------------------------
 export default function AiDiagnostics() {
   const { pcName, addLog } = useEnvironment();
   const navigate = useNavigate();
@@ -582,6 +584,26 @@ export default function AiDiagnostics() {
   } = useAiDiagnostics();
 
   const [isTyping, setIsTyping] = useState(false);
+
+  // --- Remote Support / HITL Gate -----------------------
+  const [hitlDialogOpen, setHitlDialogOpen] = useState(false);
+  const [remoteAgentRunning, setRemoteAgentRunning] = useState(false);
+
+  const defaultHITLScope: HITLGateScope = {
+    name: "Remote Diagnostics & Fixes",
+    description:
+      "A remote AI assistant will diagnose this machine's issues by analyzing event logs, " +
+      "health snapshots, and system state. If safe fixes are identified (L1), it may apply " +
+      "them automatically. All actions are audited and can be rolled back.",
+    diagnosticCount: 12,
+    fixCount: 4,
+    riskLevel: "medium",
+    requiresNetwork: true,
+    modifiesSystem: true,
+    ttlSeconds: 1800,
+    permissionMode: "Maintenance",
+  };
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -620,10 +642,10 @@ export default function AiDiagnostics() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
 
-  // NO auto-scan on page load — state persists via context.
+  // NO auto-scan on page load � state persists via context.
   // User must explicitly click "Analyze" to run a new scan.
-  // (Previously: useEffect(() => { handleCollectAndAnalyze(); }, []); — #fix: removed)
-  // ─── Watch mode timer ────────────────────────────────────────
+  // (Previously: useEffect(() => { handleCollectAndAnalyze(); }, []); � #fix: removed)
+  // --- Watch mode timer ----------------------------------------
   useEffect(() => {
     if (watchConfig.enabled && analyzed) {
       watchTimerRef.current = setInterval(
@@ -715,7 +737,7 @@ export default function AiDiagnostics() {
     return result;
   }
 
-  // ─── RAG: Build retrieval context from cmdlet reference + fix history ──
+  // --- RAG: Build retrieval context from cmdlet reference + fix history --
   const buildRagContext = useCallback(
     async (query: string): Promise<string> => {
       let context = "";
@@ -826,12 +848,12 @@ export default function AiDiagnostics() {
       : "no symptom specified";
     addLog(
       "log-info",
-      `[AI] Starting two-agent pipeline on ${pcName} ${scanLabel}…`
+      `[AI] Starting two-agent pipeline on ${pcName} ${scanLabel}�`
     );
     setMessages([
       {
         role: "system",
-        content: `Starting AI diagnostic scan on ${pcName} ${scanLabel}…`,
+        content: `Starting AI diagnostic scan on ${pcName} ${scanLabel}�`,
         ts: ts(),
       },
     ]);
@@ -843,11 +865,11 @@ export default function AiDiagnostics() {
         ...p,
         {
           role: "assistant",
-          content: `Running two-agent pipeline: Log Triage → RCA Analysis on ${pcName}…`,
+          content: `Running two-agent pipeline: Log Triage ? RCA Analysis on ${pcName}�`,
           ts: ts(),
         },
       ]);
-      // ── Step 0: Run health snapshot and inject ❌/⚠️ findings ──
+      // -- Step 0: Run health snapshot and inject ?/?? findings --
       let healthFindings: HealthFinding[] = [];
       try {
         healthFindings = await runHealthSnapshot();
@@ -910,16 +932,16 @@ export default function AiDiagnostics() {
 
       addLog(
         "log-ai",
-        `[AI] RCA complete — ${parsedFindings.length} findings (${l1} L1, ${l2} L2+) in ${rcaResult.rcaDurationMs}ms using ${rcaResult.modelUsed}`
+        `[AI] RCA complete � ${parsedFindings.length} findings (${l1} L1, ${l2} L2+) in ${rcaResult.rcaDurationMs}ms using ${rcaResult.modelUsed}`
       );
 
-      const triageInfo = `Scanned ${rcaResult.triageSummary.logsScanned.join(", ")} over ${rcaResult.triageSummary.timeRangeHours}h — ${rcaResult.triageSummary.totalRelevantEvents} relevant events (filtered ${rcaResult.triageSummary.totalFilteredNoise} noise events)`;
+      const triageInfo = `Scanned ${rcaResult.triageSummary.logsScanned.join(", ")} over ${rcaResult.triageSummary.timeRangeHours}h � ${rcaResult.triageSummary.totalRelevantEvents} relevant events (filtered ${rcaResult.triageSummary.totalFilteredNoise} noise events)`;
 
       setMessages((p) => [
         ...p,
         {
           role: "assistant",
-          content: `Analysis complete for **${pcName}** using **${rcaResult.modelUsed}**.\n\n📊 **Triage**: ${triageInfo}\n\n🔍 **Findings**: I found **${parsedFindings.length} issues** — ${l1} safe L1 auto-fixes and ${l2} items requiring your review (L2+).\n\n${rcaResult.similarPastFixes.length > 0 ? `📋 **Similar past fixes**: ${rcaResult.similarPastFixes.length} found in history.\n` : ""}See the findings panel for details and exact PowerShell commands. Ask me anything about this machine.`,
+          content: `Analysis complete for **${pcName}** using **${rcaResult.modelUsed}**.\n\n?? **Triage**: ${triageInfo}\n\n?? **Findings**: I found **${parsedFindings.length} issues** � ${l1} safe L1 auto-fixes and ${l2} items requiring your review (L2+).\n\n${rcaResult.similarPastFixes.length > 0 ? `?? **Similar past fixes**: ${rcaResult.similarPastFixes.length} found in history.\n` : ""}See the findings panel for details and exact PowerShell commands. Ask me anything about this machine.`,
           ts: ts(),
         },
       ]);
@@ -940,7 +962,7 @@ export default function AiDiagnostics() {
     }
   }
 
-  // ─── Chat send with RAG context injection ────────────────────
+  // --- Chat send with RAG context injection --------------------
   async function handleSend() {
     const text = inputText.trim();
     if (!text) {
@@ -974,7 +996,7 @@ export default function AiDiagnostics() {
     }
   }
 
-  // ─── Quick action handler ────────────────────────────────────
+  // --- Quick action handler ------------------------------------
   async function handleQuickAction(action: string) {
     const prompts: Record<string, string> = {
       explain:
@@ -1020,7 +1042,7 @@ export default function AiDiagnostics() {
     }, 100);
   }
 
-  // ─── Approve / deny ──────────────────────────────────────────
+  // --- Approve / deny ------------------------------------------
   function handleApprove(id: string) {
     setFindings((p) =>
       p.map((f) =>
@@ -1048,7 +1070,7 @@ export default function AiDiagnostics() {
     }
   }
 
-  // ─── Feedback handler ────────────────────────────────────────
+  // --- Feedback handler ----------------------------------------
   async function handleFeedback(id: string, effective: boolean) {
     setFindings((p) =>
       p.map((f) =>
@@ -1081,7 +1103,7 @@ export default function AiDiagnostics() {
     }
   }
 
-  // ─── Run single fix ──────────────────────────────────────────
+  // --- Run single fix ------------------------------------------
   async function handleRun(id: string) {
     const finding = findings.find((f) => f.id === id);
     if (!(finding && finding.command)) {
@@ -1093,7 +1115,7 @@ export default function AiDiagnostics() {
       )
     );
     addLog("log-info", `[AI] Running fix: ${finding.title}`);
-    addLog("log-info", `[AI] PS> ${finding.command.substring(0, 60)}…`);
+    addLog("log-info", `[AI] PS> ${finding.command.substring(0, 60)}�`);
     try {
       const result = await runPs(finding.command, undefined, 3600);
       if (result.success) {
@@ -1116,7 +1138,7 @@ export default function AiDiagnostics() {
           ...prev,
           {
             role: "assistant",
-            content: `✓ Fix applied: **${finding.title}**. Command ran successfully (${result.duration_ms}ms).`,
+            content: `? Fix applied: **${finding.title}**. Command ran successfully (${result.duration_ms}ms).`,
             ts: ts(),
           },
         ]);
@@ -1134,13 +1156,13 @@ export default function AiDiagnostics() {
         );
         addLog(
           "log-err",
-          `[AI] Fix failed: ${finding.title} — ${result.stderr}`
+          `[AI] Fix failed: ${finding.title} � ${result.stderr}`
         );
         setMessages((prev) => [
           ...prev,
           {
             role: "system",
-            content: `✗ Fix failed: **${finding.title}**. Error: ${result.stderr || "Unknown error"}`,
+            content: `? Fix failed: **${finding.title}**. Error: ${result.stderr || "Unknown error"}`,
             ts: ts(),
           },
         ]);
@@ -1154,11 +1176,11 @@ export default function AiDiagnostics() {
             : f
         )
       );
-      addLog("log-err", `[AI] Fix error: ${finding.title} — ${msg}`);
+      addLog("log-err", `[AI] Fix error: ${finding.title} � ${msg}`);
     }
   }
 
-  // ─── Batch run all L1 fixes ──────────────────────────────────
+  // --- Batch run all L1 fixes ----------------------------------
   async function handleRunAll() {
     const toRun = findings.filter(
       (f) =>
@@ -1170,12 +1192,12 @@ export default function AiDiagnostics() {
       addLog("log-info", "[AI] No L1 fixes to auto-run.");
       return;
     }
-    addLog("log-info", `[AI] Batch running ${toRun.length} L1 fixes…`);
+    addLog("log-info", `[AI] Batch running ${toRun.length} L1 fixes�`);
     setMessages((prev) => [
       ...prev,
       {
         role: "system",
-        content: `Starting batch execution of ${toRun.length} L1 fixes…`,
+        content: `Starting batch execution of ${toRun.length} L1 fixes�`,
         ts: ts(),
       },
     ]);
@@ -1221,7 +1243,7 @@ export default function AiDiagnostics() {
           failCount++;
           addLog(
             "log-err",
-            `[AI] Batch fix FAILED: ${finding.title} — ${result.stderr}`
+            `[AI] Batch fix FAILED: ${finding.title} � ${result.stderr}`
           );
         }
       } catch (err) {
@@ -1237,12 +1259,12 @@ export default function AiDiagnostics() {
           )
         );
         failCount++;
-        addLog("log-err", `[AI] Batch fix error: ${finding.title} — ${err}`);
+        addLog("log-err", `[AI] Batch fix error: ${finding.title} � ${err}`);
       }
     }
     addLog(
       "log-ai",
-      `[AI] Batch complete — ${successCount} succeeded, ${failCount} failed`
+      `[AI] Batch complete � ${successCount} succeeded, ${failCount} failed`
     );
     setMessages((prev) => [
       ...prev,
@@ -1254,7 +1276,7 @@ export default function AiDiagnostics() {
     ]);
   }
 
-  // ─── File upload handler ─────────────────────────────────────
+  // --- File upload handler -------------------------------------
   function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
     if (!files) {
@@ -1323,7 +1345,7 @@ export default function AiDiagnostics() {
     }
   }
 
-  // ─── Export report ───────────────────────────────────────────
+  // --- Export report -------------------------------------------
   function handleExport() {
     const report = [
       "# ShiroScout AI Diagnostic Report",
@@ -1359,7 +1381,7 @@ export default function AiDiagnostics() {
     addLog("log-info", `[AI] Report exported: ${a.download}`);
   }
 
-  // ─── New conversation ────────────────────────────────────────
+  // --- New conversation ----------------------------------------
   function handleNewConversation() {
     if (messages.length > 1) {
       const label = messages[1]?.content.substring(0, 60) || "Conversation";
@@ -1383,14 +1405,14 @@ export default function AiDiagnostics() {
     setUploadedFiles([]);
   }
 
-  // ─── Load conversation ───────────────────────────────────────
+  // --- Load conversation ---------------------------------------
   function handleLoadConversation(conv: Conversation) {
     addLog("log-info", `[AI] Loaded conversation: ${conv.label}`);
-    // For now just reset — full persistence would need a backend
+    // For now just reset � full persistence would need a backend
     handleNewConversation();
   }
 
-  // ─── Render ──────────────────────────────────────────────────
+  // --- Render --------------------------------------------------
   const l1Count = findings.filter(
     (f) =>
       f.level === "L1" &&
@@ -1406,7 +1428,7 @@ export default function AiDiagnostics() {
         f.approveState === "done")
   ).length;
 
-  // ─── Create Ticket from AI findings ──────────────────────────
+  // --- Create Ticket from AI findings --------------------------
   function handleCreateTicket() {
     // Write resolved AI findings into the activity log
     // so the Tickets page picks them up in the ticket body
@@ -1415,7 +1437,7 @@ export default function AiDiagnostics() {
       .forEach((f) => {
         addLog(
           "log-ok",
-          `[OK] ${f.title} — ${f.command?.substring(0, 60) ?? ""}`
+          `[OK] ${f.title} � ${f.command?.substring(0, 60) ?? ""}`
         );
       });
     findings
@@ -1439,7 +1461,7 @@ export default function AiDiagnostics() {
     };
     addLog(
       "log-info",
-      "[TICKET] Navigating to Tickets page with findings payload…"
+      "[TICKET] Navigating to Tickets page with findings payload�"
     );
     navigate("/integrations/tickets", { state: ticketPayload });
   }
@@ -1455,7 +1477,7 @@ export default function AiDiagnostics() {
         overflow: "hidden",
       }}
     >
-      {/* ─── Conversation Sidebar ─────────────────────────────── */}
+      {/* --- Conversation Sidebar ------------------------------- */}
       <div
         style={{
           width: sidebarOpen ? 240 : 0,
@@ -1530,14 +1552,14 @@ export default function AiDiagnostics() {
                 {conv.label}
               </div>
               <div style={{ fontSize: 8, color: ss.textMuted }}>
-                {conv.messageCount} msgs · {conv.ts}
+                {conv.messageCount} msgs � {conv.ts}
               </div>
             </button>
           ))}
         </div>
       </div>
 
-      {/* ─── Left Panel: Findings + Log Viewer + Usage ──────── */}
+      {/* --- Left Panel: Findings + Log Viewer + Usage -------- */}
       <div
         style={{
           flex: 1,
@@ -1549,7 +1571,7 @@ export default function AiDiagnostics() {
           overflow: "hidden",
         }}
       >
-        {/* ─── Findings Panel ─────────────────────────────────── */}
+        {/* --- Findings Panel ----------------------------------- */}
         <div style={{ flex: 1, overflowY: "auto", padding: 12 }}>
           <div
             style={{
@@ -1614,7 +1636,7 @@ export default function AiDiagnostics() {
                   }}
                   title="Run all L1 fixes"
                 >
-                  ▶ Fix All L1 ({l1Count})
+                  ? Fix All L1 ({l1Count})
                 </button>
               )}
               {/* Watch mode toggle */}
@@ -1636,7 +1658,7 @@ export default function AiDiagnostics() {
                 }}
                 title="Watch mode"
               >
-                {watchConfig.enabled ? "⏺ Watching" : "⏸ Watch"}
+                {watchConfig.enabled ? "? Watching" : "? Watch"}
               </button>
             </div>
           </div>
@@ -1664,8 +1686,8 @@ export default function AiDiagnostics() {
               }}
             >
               {collecting
-                ? "Collecting event logs…"
-                : "Running two-agent pipeline…"}
+                ? "Collecting event logs�"
+                : "Running two-agent pipeline�"}
             </div>
           )}
 
@@ -1709,7 +1731,7 @@ export default function AiDiagnostics() {
             </div>
           )}
 
-          {/* ─── Create Ticket from AI findings ────────────────── */}
+          {/* --- Create Ticket from AI findings ------------------ */}
           {actionableCount > 0 && (
             <div
               style={{
@@ -1725,7 +1747,7 @@ export default function AiDiagnostics() {
               }}
             >
               <div style={{ fontSize: 11, color: ss.badgeOk }}>
-                ✓ {doneCount} fix{doneCount > 1 ? "es" : ""} applied — ready to
+                ? {doneCount} fix{doneCount > 1 ? "es" : ""} applied � ready to
                 create ticket
               </div>
               <button
@@ -1742,13 +1764,13 @@ export default function AiDiagnostics() {
                   flexShrink: 0,
                 }}
               >
-                Create Ticket →
+                Create Ticket ?
               </button>
             </div>
           )}
         </div>
 
-        {/* ─── Usage Dashboard ────────────────────────────────── */}
+        {/* --- Usage Dashboard ---------------------------------- */}
         {usageDashboardOpen && (
           <div
             style={{
@@ -1831,7 +1853,7 @@ export default function AiDiagnostics() {
           </div>
         )}
 
-        {/* ─── Log Viewer ─────────────────────────────────────── */}
+        {/* --- Log Viewer --------------------------------------- */}
         <div
           style={{
             borderTop: `1px solid ${ss.border}`,
@@ -1906,7 +1928,7 @@ export default function AiDiagnostics() {
             <div style={{ padding: "0 12px 12px" }}>
               <input
                 onChange={(e) => setLogFilter(e.target.value)}
-                placeholder="Filter logs…"
+                placeholder="Filter logs�"
                 style={{
                   width: "100%",
                   padding: "5px 8px",
@@ -1978,7 +2000,7 @@ export default function AiDiagnostics() {
           )}
         </div>
 
-        {/* ─── Watch Mode Config ──────────────────────────────── */}
+        {/* --- Watch Mode Config -------------------------------- */}
         {watchConfig.enabled && (
           <div
             style={{
@@ -2025,7 +2047,7 @@ export default function AiDiagnostics() {
           </div>
         )}
       </div>
-      {/* ─── Main Chat Area ──────────────────────────────────── */}
+      {/* --- Main Chat Area ------------------------------------ */}
       <div
         style={{
           width: 480,
@@ -2158,11 +2180,59 @@ export default function AiDiagnostics() {
               Upload Log
             </button>
 
+"            {/* GET REMOTE SUPPORT button */}
+            <button
+              onClick={() => setHitlDialogOpen(true)}
+              disabled={remoteAgentRunning}
+              style={{
+                padding: '6px 10px',
+                borderRadius: 6,
+                background: remoteAgentRunning
+                  ? ss.bgRaised
+                  : 'linear-gradient(135deg, #a371f7, #7c3aed)',
+                border: remoteAgentRunning
+                  ? `1px solid ${ss.border}`
+                  : '1px solid rgba(163,113,247,.35)',
+                color: remoteAgentRunning ? ss.textMuted : '#fff',
+                fontSize: 10,
+                cursor: remoteAgentRunning ? 'default' : 'pointer',
+                fontFamily: ss.fontUI,
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+                transition: 'all .15s',
+                textShadow: remoteAgentRunning
+                  ? 'none'
+                  : '0 1px 2px rgba(0,0,0,.2)',
+              }}
+              title='Launch remote AI support agent'
+              aria-label={
+                remoteAgentRunning
+                  ? 'Remote agent is currently running'
+                  : 'Get remote AI support � launch diagnostics agent'
+              }
+            >
+              <svg
+                fill='none'
+                height='12'
+                stroke='currentColor'
+                strokeWidth='2.5'
+                viewBox='0 0 24 24'
+                width='12'
+              >
+                <rect height='14' rx='2' width='20' x='2' y='3' />
+                <path d='M8 21h8M12 17v4' />
+                <path d='M9 8l2 2-2 2M13 10h3' />
+              </svg>
+              {remoteAgentRunning ? 'AGENT RUNNING�' : 'GET REMOTE SUPPORT'}
+            </button>
+
             {/* New conversation */}
             <button
               onClick={handleNewConversation}
               style={{
-                padding: "6px 10px",
+                padding: '6px 10px',
                 borderRadius: 6,
                 background: ss.bgRaised,
                 border: `1px solid ${ss.border}`,
@@ -2260,7 +2330,7 @@ export default function AiDiagnostics() {
           </div>
         </div>
 
-        {/* ─── Chat Messages ──────────────────────────────────── */}
+        {/* --- Chat Messages ------------------------------------ */}
         <div
           ref={chatContainerRef}
           style={{
@@ -2311,7 +2381,7 @@ export default function AiDiagnostics() {
               >
                 Enter a symptom description below and click{" "}
                 <strong style={{ color: ss.accentBlue }}>Analyze</strong> to run
-                the two-agent pipeline (Log Triage → RCA Analysis).
+                the two-agent pipeline (Log Triage ? RCA Analysis).
                 <br />
                 Or just ask a question directly.
               </div>
@@ -2327,7 +2397,7 @@ export default function AiDiagnostics() {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* ─── Suggested Prompts ──────────────────────────────── */}
+        {/* --- Suggested Prompts -------------------------------- */}
         {analyzed && messages.length > 0 && !isTyping && (
           <div
             style={{
@@ -2373,7 +2443,7 @@ export default function AiDiagnostics() {
           </div>
         )}
 
-        {/* ─── Input Area ─────────────────────────────────────── */}
+        {/* --- Input Area --------------------------------------- */}
         <div
           style={{
             padding: "12px 16px",
@@ -2392,7 +2462,7 @@ export default function AiDiagnostics() {
                     handleCollectAndAnalyze();
                   }
                 }}
-                placeholder="Describe the issue (e.g., 'PC is slow, event ID 1001 errors')…"
+                placeholder="Describe the issue (e.g., 'PC is slow, event ID 1001 errors')�"
                 style={{
                   width: "100%",
                   padding: "8px 12px",
@@ -2426,8 +2496,8 @@ export default function AiDiagnostics() {
                 }}
                 placeholder={
                   analyzed
-                    ? "Ask about findings, request a script, or ask a follow-up…"
-                    : "Type a message or describe the issue…"
+                    ? "Ask about findings, request a script, or ask a follow-up�"
+                    : "Type a message or describe the issue�"
                 }
                 style={{
                   width: "100%",
@@ -2513,7 +2583,7 @@ export default function AiDiagnostics() {
                     >
                       <path d="M21 12a9 9 0 11-6.219-8.56" />
                     </svg>
-                    {collecting ? "Collecting…" : "Analyzing…"}
+                    {collecting ? "Collecting�" : "Analyzing�"}
                   </>
                 ) : (
                   <>
@@ -2579,8 +2649,24 @@ export default function AiDiagnostics() {
               ))}
             </div>
           )}
+        {/* --- HITL Gate Dialog ---------------------- */}
+        <HITLGateDialog
+          scope={defaultHITLScope}
+          open={hitlDialogOpen}
+          onConfirm={() => {
+            setHitlDialogOpen(false);
+            setRemoteAgentRunning(true);
+            addLog("log-info", "[REMOTE AGENT] User approved remote support session");
+          }}
+          onCancel={() => {
+            setHitlDialogOpen(false);
+            addLog("log-info", "[REMOTE AGENT] User cancelled remote support session");
+          }}
+        />
         </div>
       </div>
     </div>
   );
 }
+
+

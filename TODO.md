@@ -2,7 +2,7 @@
 
 > **Purpose:** Single source of truth. Hierarchical Phase / Wave / Item numbering (X.Y.Z format).
 > **Status indicators:** 🟢 Complete | 🟡 In Progress / Partial | ⚪ Not Started | ❌ Blocked | ⏭️ Skipped
-> **Last updated:** July 5, 2026 — Session 118
+> **Last updated:** July 5, 2026 — Session 122
 
 ---
 
@@ -20,7 +20,7 @@
 | **Phase 15 (Post-Migration Repair)** | — | ⚪ Planned |
 | **Phase 16 (WMIC→Native WMI)** | 24/24 items | 🟢 Complete |
 | **Phase 17 (Unified Connection Layer)** | 2/2 items | 🟢 Complete |
-| **Phase 18 (Remote Control AI Agents — Lab)** | 31 items | 🟡 14/31 (45%) |
+| **Phase 18 (Remote Control AI Agents — Lab)** | 31 items | 🟡 17/31 (55%) |
 | **Phase 19 (Remote Control AI Agents — Production)** | 32 items (planned) | ⏭️ Pending |
 | **DCOM Remote WMI Architecture** | Scaffolded | 🟡 Tier 2 active, Tier 1 blocked |
 | **Rust tests passing** | 555+ | 🟢 |
@@ -304,10 +304,10 @@ ca.rs — Root cause analysis engine
 | 18.1 | Agent Orchestration Foundation (Lab) | 6 | 🟢 6/6 |
 | 18.2 | Single-Agent Role & Simulation Data | 6 | 🟢 6/6 |
 | 18.3 | Noise Filter → Agent Pipeline | 4 | 🟢 4/4 |
-| 18.4 | GUI: Button + Confirmation | 5 | ⚪ 0/5 |
+| 18.4 | GUI: Button + Confirmation | 5 | 🟡 3/5 |
 | 18.5 | GUI: Agent Status Dashboard | 6 | ⚪ 0/6 |
 | 18.6 | GUI: Results Panel + Chat Handoff | 4 | ⚪ 0/4 |
-| **Total Phase 18** | **6 waves** | **31** | **⚪ 0%** |
+| **Total Phase 18** | **6 waves** | **31** | **🟡 17/31 (55%)** |
 
 ### 18.1 — Agent Orchestration Foundation (Lab) 🟢
 - [x] **18.1.1** Extend agent_orchestrator.rs with AgentSpec, AgentStatus, AgentPhase types
@@ -325,20 +325,17 @@ ca.rs — Root cause analysis engine
 - [x] **18.2.5** Wire role file → AgentSpec deserialization
 - [x] **18.2.6** Create 3 scenario YAML files (basic-diagnostic, disk-failure, service-crash)
 
-### 18.3 — Noise Filter → Agent Pipeline 🟡 3/4
-> **NOTE:** `cargo check` fails with pre-existing `generate_handler!` macro error in `main.rs` (unrelated to this module).
-> The `agent_orchestrator.rs` module compiles cleanly with only minor warnings (unused import, unnecessary `mut`).
+### 18.3 — Noise Filter → Agent Pipeline 🟢 4/4
 - [x] **18.3.1** ✅ Already existed as optimize_telemetry_bundle — no change needed
-- [x] **18.3.2** 🟡 Modified spawn_remote_control_agent_background to accept raw_ndjson + baseline_ndjson + opts, call noise_filter::optimize() inline — **needs `main.rs` build fix before cargo check passes**
+- [x] **18.3.2** ✅ Modified spawn_remote_control_agent_background to accept raw_ndjson + baseline_ndjson + opts, call noise_filter::optimize() inline — `cargo check` passes
+- [x] **18.3.4** ✅ Verification passed — `cargo check` (0 errors), `cargo test test_remote_control_agent_noise_filter_pipeline` ✅
 
-- [ ] **18.3.4** ⚪ Verification deferred to same `main.rs` fix
-
-### 18.4 — GUI: Button + Confirmation ⚪
-- [ ] **18.4.1** Add "GET REMOTE SUPPORT" button to AI Diagnostics page
-- [ ] **18.4.2** Create HITLGateDialog.tsx with scope summary, checkbox, confirm/cancel
-- [ ] **18.4.3** Add WCAG compliance: role="alertdialog", aria labels, focus trap, ESC
-- [ ] **18.4.4** Wire confirm → Tauri command spawn_agent()
-- [ ] **18.4.5** Wire cancel → close dialog, no action
+### 18.4 — GUI: Button + Confirmation 🟡 3/5
+- [x] **18.4.1** ✅ Add "GET REMOTE SUPPORT" button to AI Diagnostics page
+- [x] **18.4.2** ✅ Create HITLGateDialog.tsx with scope summary, checkbox, confirm/cancel
+- [x] **18.4.3** ✅ Add WCAG compliance: role="alertdialog", aria labels, focus trap, ESC
+- [ ] **18.4.4** ⚪ Wire confirm → Tauri command spawn_agent() (deferred — requires 2-layer IPC)
+- [x] **18.4.5** ✅ Wire cancel → close dialog, no action
 
 ### 18.5 — GUI: Agent Status Dashboard ⚪
 - [ ] **18.5.1** Create AgentDashboard.tsx component
@@ -451,5 +448,6 @@ ca.rs — Root cause analysis engine
 | 2026-07-03 | 116 | DCOM REMOTE WMI ARCHITECTURE: Two-tier scaffold | ✅ cargo check 0 errors |
 | 2026-07-03 | 117 | BUG FIX: Network page IP config — merged Win32_NetworkAdapter + Config | ✅ cargo check 0 errors ✅ npm run build |
 | 2026-07-05 | **118** | Charter updates: AGENTS.md §2, SESSION_PROTOCOL.md §3 for Windows-native | Pending |
-"| 2026-07-05 | **120** | Phase 18.1-18.2: RemoteControlAgent struct, lifecycle, tokio::spawn wiring, role YAML, 3 NDJSON datasets | ✅ cargo check 0 errors, committed & pushed |
-| 2026-07-05 | **121** | Phase 18.3: Noise Filter → Agent Pipeline — wired spawn fn, imports, integration tests; BLOCKED by pre-existing main.rs generate_handler! macro error | 🟡 cargo check blocked by pre-existing main.rs error; agent_orchestrator.rs compiles clean (minor warnings); needs main.rs build repair |"
+| 2026-07-05 | **120** | Phase 18.1-18.2: RemoteControlAgent struct, lifecycle, tokio::spawn wiring, role YAML, 3 NDJSON datasets | ✅ cargo check 0 errors, committed & pushed |
+| 2026-07-05 | **121** | Phase 18.3: Noise Filter → Agent Pipeline — wired spawn fn, imports, integration tests; BLOCKED by pre-existing main.rs generate_handler! macro error | 🟡 cargo check blocked by pre-existing main.rs error; agent_orchestrator.rs compiles clean (minor warnings); needs main.rs build repair |
+| 2026-07-05 | **122** | Phase 18.3.4 + 18.4.1-18.4.3: HITLGateDialog w/ WCAG, GET REMOTE SUPPORT button, pipeline verification | ✅ cargo check 0 errors, cargo test ✅, npm run typecheck ✅, npm run build ✅ |
