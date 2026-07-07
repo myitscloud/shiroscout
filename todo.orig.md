@@ -1,0 +1,294 @@
+﻿# ShiroScout — Unified TODO & Progress Dashboard
+
+> **Purpose:** Single source of truth. Hierarchical Phase / Wave / Item numbering (X.Y.Z format).
+> **Status indicators:** 🟢 Complete | 🟡 In Progress / Partial | ⚪ Not Started | ❌ Blocked | ⏭️ Skipped
+> **Last updated:** July 5, 2026 — Session 122
+
+---
+
+## 📊 Summary
+
+| Metric | Count | Status |
+|--------|-------|--------|
+| **Total phases** | 17 (+ DCOM Architecture, + Phase 18 Planning) | — |
+| **Phases 1–9** | 9/9 | 🟢 Complete |
+| **Phase 10 (Testing Infrastructure)** | 35/35 items | 🟢 Complete |
+| **Phase 11 (PS→Rust Migration)** | 74/74 items + 130+ extras | 🟢 Complete |
+| **Phase 12 (Warning Cleanup)** | 8/32 warnings fixed | 🟡 Partial |
+| **Phase 13 (Inline Conversions)** | 6/6 items | 🟢 Complete |
+| **Phase 14 (Dead Code Removal)** | 5/5 items | 🟢 Complete |
+| **Phase 15 (Post-Migration Repair)** | — | ⚪ Planned |
+| **Phase 16 (WMIC→Native WMI)** | 24/24 items | 🟢 Complete |
+| **Phase 17 (Unified Connection Layer)** | 2/2 items | 🟢 Complete |
+| **Phase 18 (Remote Control AI Agents — Lab)** | 31 items | 🟡 17/31 (55%) |
+| **Phase 19 (Remote Control AI Agents — Production)** | 32 items (planned) | ⏭️ Pending |
+| **DCOM Remote WMI Architecture** | Scaffolded | 🟡 Tier 2 active, Tier 1 blocked |
+| **Rust tests passing** | 555+ | 🟢 |
+| **Sessions completed** | 118 | 🟢 |
+
+---
+
+## ✅ Phases 1–9: Complete
+
+### 1.0.0 — Workgroup / Standalone 🟢
+- [x] **1.0.1** Dashboard layout, Sidenav, TargetBar, System Info panel
+- [x] **1.0.2** Service Manager panel (start/stop/restart services)
+- [x] **1.0.3** Process Manager panel (list/kill processes)
+- [x] **1.0.4** Disk Management panel (drives, usage, volumes)
+
+### 2.0.0 — Log Triage + RCA Agent Pipeline 🟢
+- [x] **2.0.1** 	riage.rs — Event log inspection and issue classification
+- [x] **2.0.2** 
+ca.rs — Root cause analysis engine
+- [x] **2.0.3** Multi-provider LLM integration (Anthropic, OpenAI, Ollama, etc.)
+- [x] **2.0.4** Fix History database (rusqlite-backed)
+
+### 3.0.0 — AI Assist Enhanced 🟢
+- [x] **3.0.1** Chat-bot interface for AI-assisted troubleshooting
+- [x] **3.0.2** Ticketing system (ServiceNow / Jira webhooks)
+- [x] **3.0.3** Credential Vault (DPAPI-backed secure storage)
+
+### 4.0.0 — Enterprise 🟢
+- [x] **4.0.1** Active Directory queries (Get-ADUser, Get-ADComputer)
+- [x] **4.0.2** Azure AD / Intune diagnostics (dsregcmd, DeviceEnroller)
+- [x] **4.0.3** SCCM client queries (SMS_CLIENT, CCM_* WMI classes)
+- [x] **4.0.4** Group Policy results (gpresult, RSoP)
+
+### 5.0.0 — Native Rust Transition 🟢
+- [x] **5.0.1** Service Control Manager native (windows-rs)
+- [x] **5.0.2** Network Adapter native (sysinfo)
+- [x] **5.0.3** Wake-on-LAN native
+- [x] **5.0.4** Performance Ports native
+
+### 6.0.0 — Multi-Agent Orchestration 🟢
+- [x] **6.1.0** Agent Orchestration Foundation (Registry, Identity, Intent Scope, Comms)
+- [x] **6.2.0** Two-Agent Pipeline (Triage → RCA, HITL gate)
+- [x] **6.3.0** Ephemeral Remote-Control Plane (Broker, mTLS, Session Recording, TTL)
+- [x] **6.4.0** Diagnostics Expansion (ETW, WMI Deep, Crash Analysis, Sysinternals)
+- [x] **6.5.0** Transactional Safety & Rollback (KTM, Restore Points, Atomic Commands)
+- [ ] **6.6.0** Wasmtime Sandbox ⏭️ SKIPPED (post-production)
+- [x] **6.7.0** Telemetry Noise Filtering Pipeline (full: collector → filter → analyze → export)
+- [x] **6.8.0** Shiro Horizon Theme (all 7 sub-items complete)
+
+### 7.0.0 — Simulation & Testing 🟢
+- [x] **7.1.0** Simulation Framework (Agent definitions, Runner, Ollama bridge, Mocks)
+- [x] **7.2.0** Simulation Scenarios (Diagnostics, Transactions, Noise Filter, Orchestration)
+
+### 8.0.0 — Fleet Management 🟢
+- [x] **8.1.0** Fleet Scope Definition
+- [x] **8.2.0** Fleet Scanning & Auto-Discovery (CRUD, Groups, Scheduling, Network sweep)
+- [x] **8.3.0** Fleet Health Dashboard (Aggregator, Alerts, Export, Timeline)
+- [x] **8.4.0** Fleet Remote Actions (Batch commands, Playbooks, Workflow builder)
+
+### 9.0.0 — Hardening & Cleanup 🟢
+- [x] **9.0.1** P-3: Output hard limit (10 MB hard reject)
+- [x] **9.0.2** P-4: shell_escape_single path traversal fix
+- [x] **9.0.3** F-3: Retry on failed Tauri invocations
+- [x] **9.0.4** F-4: ErrorBoundary on all routes
+- [x] **9.0.5** C-1: run_ps allowlist enforcement
+- [x] **9.0.6** P-12: Unused import cleanup
+
+---
+
+## 🔄 Phase 10: Testing Infrastructure 🟢 (35/35 items)
+
+### 10.0.0 — E2E & Component Testing
+- [x] **10.0.1** Install Playwright + Playwright Test for React
+- [x] **10.0.2** Playwright config with Tauri WebView2 browser launcher
+- [x] **10.0.3** E2E test: Dashboard page loads
+- [x] **10.0.4** E2E test: Navigate all sidebar routes
+- [x] **10.0.5** E2E test: Tauri IPC mock verification
+- [x] **10.0.6** E2E test: Settings → Security → Vault Unlock flow
+- [x] **10.0.7** E2E test: Fleet CRUD operations
+- [x] **10.0.8** E2E test: Triage → RCA pipeline simulation
+- [x] **10.0.9** Playwright trace report for all tests
+
+### 10.1.0 — Rust Vulnerability Scanning
+- [x] **10.1.1** Run cargo audit initial scan
+- [x] **10.1.2** Add cargo audit as npm script
+- [x] **10.1.3** Add audit step to CI pipeline
+
+### 10.2.0 — Rust Code Coverage
+- [x] **10.2.1** Install cargo-tarpaulin
+- [x] **10.2.2** Run initial coverage report
+- [x] **10.2.3** Add coverage script to package.json
+
+### 10.3.0 — JS/TS Dependency Scanning
+- [x] **10.3.1** Install OWASP Dependency-Check / npm audit / snyk
+- [x] **10.3.2** Run initial scan
+- [x] **10.3.3** Add scan as npm script
+
+### 10.4.0 — Frontend Component Testing (Vitest)
+- [x] **10.4.1** Create src/__tests__/ with test setup
+- [x] **10.4.2** Component test: App renders without crashing
+- [x] **10.4.3** Component test: Sidebar navigation renders all links
+- [x] **10.4.4** Component test: ErrorBoundary displays fallback
+- [x] **10.4.5** Component test: FleetPanel CRUD mock interactions
+
+### 10.5.0 — Performance / Load Testing (k6)
+- [x] **10.5.1** Install k6
+- [x] **10.5.2** Load test: Fleet scan with 100 simulated endpoints
+- [x] **10.5.3** Load test: Triage event processing throughput
+
+### 10.6.0 — Security Hardening Tests
+- [x] **10.6.1** Run cargo audit fix for vulnerable deps
+- [x] **10.6.2** Run OWASP dependency-check for npm packages
+- [x] **10.6.3** Run Trivy filesystem scan
+
+### 10.7.0 — Lighthouse CI
+- [x] **10.7.1** Configure Lighthouse CI with performance budgets
+- [x] **10.7.2** Run a11y audit → fix WCAG violations
+- [x] **10.7.3** Run performance audit → fix bottlenecks
+
+### 10.8.0 — Bundle Analysis & CSS Quality
+- [x] **10.8.1** Run ite-bundle-visualizer to analyze JS bundle
+- [x] **10.8.2** Fix Tailwind CSS minification warning
+- [x] **10.8.3** Add bundle analysis script to package.json
+
+---
+
+## 🔄 Phase 11: PowerShell → Rust Native Migration 🟢 (74/74 items + 130+ extras)
+
+> Complete across Sessions 86–107. Remaining PS-only items kept intentionally:
+> playbook_definitions.rs (~80 PS diagnostic steps), cmd_catalog.rs (12 inline PS scripts), run_ai_ps.
+
+### 11.0.0 — Wave 1: AD & Core Native
+- [x] **11.0.1** to **11.0.8** — AD LDAP native (6 items) + ICMP Ping + Test-NetConnection port scan
+
+### 11.1.0 — Wave 2: System & Hardware
+- [x] **11.1.1** to **11.1.7** — remote processes, computer info, hardware, OS, BIOS, services, disks
+
+### 11.2.0 — Wave 3: Network & Connectivity
+- [x] **11.2.1** to **11.2.5** — adapters, IP config, DNS, test-connection, WiFi profiles
+
+### 11.3.0 — Wave 4: SCCM Native WMI
+- [x] **11.3.1** to **11.3.8** — TriggerSchedule, CCM_UpdateStatus, CCM_Application, SMS_Client, SCCM actions
+
+### 11.4.0 — Wave 5: Compliance & Environment
+- [x] **11.4.1** to **11.4.8** — compliance, attestation, Entra ID, Intune, network monitor, tray, BitLocker, WU
+
+### 11.5.0 — Wave 6: System Files & Registry
+- [x] **11.5.1** to **11.5.6** — gpresult, system.rs wmic, registry, event log, file version, install date
+
+### 11.6.0 — Extra Conversions (130+ items beyond original scope)
+- [x] **11.6.1** compliance.rs native
+- [x] **11.6.2** fix_cmds.rs native
+- [x] **11.6.3** fleet.rs remote native
+- [x] **11.6.4** discovery.rs native
+- [x] **11.6.5** health_snapshot_native 100%
+- [x] **11.6.6** broker.rs native relay
+- [x] **11.6.7** batchops.rs native
+- [x] **11.6.8** wmi_consumer.rs native
+- [x] **11.6.9** ktm.rs native
+- [x] **11.6.10** transaction.rs native
+- [x] **11.6.11** environment.rs native
+- [x] **11.6.12** scan.rs native
+- [x] **11.6.13** ad.rs PS string removal
+- [x] **11.6.14** system.rs fallback removal
+- [x] **11.6.15** sccm.rs fallback removal
+
+---
+
+## 🟡 Phase 12: Warning Cleanup (8/32 fixed)
+
+- [x] **12.0.1** ad.rs: Remove unused PsOptions/self/shell_escape_single imports
+- [x] **12.0.2** gp.rs: Remove unused PsOptions import
+- [x] **12.0.3** system.rs: Remove unused PsOptions import, prefix unused vars
+- [x] **12.0.4** sccm.rs: Remove unused crate::ps import
+- [x] **12.0.5** main.rs: Remove mut from lines variable
+- [x] **12.0.6** main.rs: Fix unused variable warnings
+- [x] **12.0.7** ad_ldap.rs: Remove dead code imports
+- [x] **12.0.8** network.rs: Fix unused variable warnings
+- [ ] **12.0.9** Remaining ~24 warnings ⚪ (deferred to higher priority work)
+
+---
+
+## ✅ Phase 13: PS→Rust Inline Conversions 🟢
+
+- [x] **13.0.1** rca.rs: resolve_fix_id() — replaced 28 PS command descriptions with native refs
+- [x] **13.0.2** main.rs: check_ps7() — replaced PS $PSVersionTable with pwsh --version
+- [x] **13.0.3** main.rs: collect_diagnostic_events() — replaced 200+ line PS with native
+- [x] **13.0.4** scan.rs: Removed SCAN_SCRIPT, BOOTSTRAP_SCRIPT constants
+- [x] **13.0.5** scan.rs: Removed encode_ps_script(), run_ps_with_creds() functions
+- [x] **13.0.6** cargo check ✅ — 0 errors
+
+---
+
+## ✅ Phase 14: Dead Code Removal 🟢
+
+- [x] **14.0.1** scan.rs: Removed SCAN_SCRIPT constant
+- [x] **14.0.2** scan.rs: Removed BOOTSTRAP_SCRIPT constant
+- [x] **14.0.3** scan.rs: Removed encode_ps_script() function
+- [x] **14.0.4** scan.rs: Removed run_ps_with_creds() function
+- [x] **14.0.5** Deleted src-tauri/assets/scan.ps1
+- [x] **14.0.6** Removed orphaned test_encode_ps_script_roundtrip test
+- [x] **14.0.7** cargo check ✅ — 0 errors
+
+---
+
+## ⚪ Phase 15: Post-Migration Repair (Planned)
+
+> Fix broken features caused by PS→Rust conversions. Scope TBD.
+
+- [ ] **15.0.1** Identify regressions from PS→Rust migration (TBD)
+- [ ] **15.0.2** Repair broken feature paths (TBD)
+
+---
+
+## ✅ Phase 16: WMIC→Native WMI Migration 🟢
+
+> wmic.exe deprecated (disabled Win11 24H2, removed 2026+). WMI COM API is NOT deprecated.
+> All ~50 wmic.exe calls replaced with native WMI via wmi_native.rs.
+
+### 16.0.0 — Native WMI Query Engine (Foundation)
+- [x] **16.0.1** Create wmi_native.rs with COM init + IWbemLocator/IWbemServices wrappers
+- [x] **16.0.2** Implement wmi_query(wql) for arbitrary WQL
+- [x] **16.0.3** Implement wmi_query_class(namespace, class, properties) helper
+- [x] **16.0.4** Implement create_restore_point() via SRSetRestorePointW
+- [x] **16.0.5** Register mod wmi_native in main.rs
+- [x] **16.0.6** 11 unit tests for the engine
+
+### 16.1.0 — Local Health Checks (~12 calls across 6 files)
+- [x] **16.1.1** health_snapshot_native: Defender/SMART/TPM → native
+- [x] **16.1.2** fix_cmds: restore point → SRSetRestorePointW
+- [x] **16.1.3** attestation: motherboard UUID → native
+- [x] **16.1.4** compliance: OS last boot → native
+- [x] **16.1.5** ktm + transaction: sysrestore → native
+
+### 16.2.0 — System Info & SCCM (~14 calls across 3 files)
+- [x] **16.2.1** system.rs: 8+ wmic calls → native (process, computersystem, bios, disk/GPU, QFE, ntevent, product, NIC/startup/restore)
+- [x] **16.2.2** sccm.rs: 5 calls → native
+- [x] **16.2.3** sccm_native.rs: SCCM triggers → native
+
+### 16.3.0 — Remote Execution Strategy (~9 calls across 5 files)
+- [x] **16.3.1** fleet.rs: remote batch command → query_wmi_cim_remote()
+- [x] **16.3.2** broker.rs: remote agent relay → Invoke-CimMethod
+- [x] **16.3.3** batchops.rs: remote batch → Invoke-CimMethod
+- [x] **16.3.4** environment.rs: remote domain detection → Get-CimInstance -ComputerName
+- [x] **16.3.5** wmi_consumer.rs: local+remote helpers
+
+### 16.4.0 — Scan Module (~8 calls in 1 file)
+- [x] **16.4.1** scan.rs: query_wmic() → query_wmi_native() (OS, CPU, RAM, Disk, NIC, processes, software, updates)
+
+---
+
+## ✅ Phase 17: Unified Connection Layer 🟢
+
+- [x] **17.0.1** TypeScript wrappers (resolveTargetInput, storeTargetCreds, executeRemoteTarget, clearTargetCreds, getTargetStatus) in tauri-commands.ts
+- [x] **17.0.2** ConnectionInput.tsx with single input + workgroup/domain credential modal
+
+---
+
+## 🏗️ DCOM Remote WMI Architecture
+
+> Two-tier remote WMI strategy. Tier 1 preferred but blocked by windows-rs 0.61.
+
+### Status: 🟡 Tier 2 Active, Tier 1 Scaffolded
+
+- [x] **DCOM.0** Architecture designed: query_wmi_remote_tiered() with fallback
+- [x] **DCOM.1** Tier 1 (Native DCOM via windows-rs): Scaffolded but blocked 🟡 — IWbemLocator/Services/ClassObject not exposed in windows-rs 0.61. Requires crate upgrade or raw FFI.
+- [x] **DCOM.2** Tier 2 (PowerShell Get-CimInstance -ComputerName): Active 🟢 — WinRM port 5985, works on domain
+- [ ] **DCOM.3** Enable Tier 1: Upgrade windows-rs or use raw COM FFI ⚪
+
+---
+
