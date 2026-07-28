@@ -12,6 +12,22 @@ src-tauri/target/
 # Cline AI agent workspace data
 .cline/
 
+# Aider AI agent cache
+.aider.chat.history.md
+.aider.input.history
+.aider.tags.cache.v4/
+
+# MCP server config (local)
+.continue/mcpServers/
+
+# Temp scripts
+_tmp_bootstrap.ps1
+
+# Corruption recovery scripts (never to be re-run)
+src-tauri/fix.py
+src-tauri/fix2.py
+src-tauri/fix3.py
+
 # Graphify output (developer knowledge graph, not app)
 graphify-out/
 
