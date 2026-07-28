@@ -1,0 +1,22 @@
+@echo off
+:: Pre-commit hook for ShiroScout
+:: Runs formatting checks on staged Rust files.
+:: Install: git config core.hooksPath .githooks
+
+setlocal enabledelayedexpansion
+set EXIT_CODE=0
+
+:: Find staged .rs files
+for /f "tokens=*" %%f in ('git diff --cached --name-only --diff-filter=ACM "*.rs"') do (
+    set HAS_RUST=1
+)
+
+if not defined HAS_RUST goto :end
+
+:: Run cargo fmt --check on the whole crate (simpler than per-file)
+echo [pre-commit] Checking Rust formatting...
+pwsh -NoProfile -Command "& { cd src-tauri; cargo fmt --check; if ($LASTEXITCODE -ne 0) { Write-Host '[FAIL] Rust formatting check failed. Run: cd src-tauri && cargo fmt'; exit 1 } }"
+if %ERRORLEVEL% neq 0 set EXIT_CODE=1
+
+:end
+exit /b %EXIT_CODE%

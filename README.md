@@ -5,6 +5,12 @@
 
 ![ShiroScout](ShiroScout.png)
 
+![Rust](https://img.shields.io/badge/edition-2021-orange?logo=rust)
+![Tauri](https://img.shields.io/badge/Tauri-2-purple?logo=tauri)
+![TypeScript](https://img.shields.io/badge/strict-true-blue?logo=typescript)
+![License](https://img.shields.io/badge/license-MIT-green)
+[![Build](https://github.com/myitscloud-org/shiroscout/actions/workflows/build.yml/badge.svg)](https://github.com/myitscloud-org/shiroscout/actions/workflows/build.yml)
+
 ---
 
 ## Purpose

@@ -12,8 +12,8 @@ Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ### Prerequisites
 
-- Node.js 20+
-- Rust (latest stable via rustup)
+- Node.js 20+ (see `.nvmrc` for pinned version)
+- Rust stable (see `rust-toolchain.toml` for pinned channel and target)
 - Windows 10/11 (required for Tauri development)
 
 ### Setup
@@ -22,6 +22,9 @@ Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 # Clone the repository
 git clone https://github.com/myitscloud/shiroscout.git
 cd shiroscout
+
+# Install pre-commit hooks
+git config core.hooksPath .githooks
 
 # Install frontend dependencies
 npm install
