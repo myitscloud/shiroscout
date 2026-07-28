@@ -109,7 +109,7 @@ secrecy       = "0.10"
 ring          = "0.17"
 
 # Direct LDAP/LDAPS Active Directory integration (no RSAT needed)
-ldap3         = "0.11"
+ldap3         = "0.12"
 
 # AES-256-GCM vault encryption for Application Master Password
 aes-gcm       = "0.10"
