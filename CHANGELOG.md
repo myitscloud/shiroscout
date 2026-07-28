@@ -5,6 +5,54 @@ All notable changes to ShiroScout are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] — 2026-07-27
+
+### Added
+- Phase 16 — Native WMI: all wmic.exe calls replaced with native Rust WMI via wmi_native.rs
+- Phase 17 — Unified Connection Layer: target_host.rs with hostname resolution, credential store, remote execution
+- Phase 18 — Remote Control AI Agents (Lab): agent_orchestrator.rs, agent.rs, HITLGateDialog, AgentDashboard
+- Telemetry Noise Filter pipeline: noise_filter.rs, baseline comparison, scoring, bundle optimization
+- ETW Event Tracing: etw_consumer.rs for real-time Windows event monitoring
+- Network Monitor: continuous ping/latency tracking with history
+- Session Playback: session_recorder.rs with full audit log, HTML/JSON export
+- Compliance Engine: compliance.rs with configurable checks and category-based runs
+- KPI Dashboard: key performance indicators view
+- System Monitor: tabbed service/process/startup/performance view
+- Log Viewer: unified event log viewer
+- Triage Board / Escalation: escalation.rs with ticket create/assign/update workflow
+- Batch Ops: batchops.rs for multi-target command execution
+- Agent Orchestrator dashboard: status dashboard, TTL countdown, audit trail, cancel
+- Knowledge Base search: kb.rs for PowerShell cmdlet reference queries
+- Device Identity: Ed25519 keypair via DPAPI for agent signing
+- mTLS certificate management: mtls.rs for device cert export
+- Transaction Manager: transaction.rs with restore points, dry-run, atomic execution
+- Kernel Transaction Manager (KTM): ktm.rs for transactional registry operations
+- Idle Lock: idle_lock.rs with PIN and Windows Hello unlock
+- RBAC module: rbac.rs (only pub mod in crate)
+- Rate limiter: rate_limiter.rs for per-command rate limiting
+- Feature flags: feature_flags.rs
+- Telemetry recording: telemetry.rs
+- Startup validation: startup.rs with config checks
+- Auth guard: auth.rs + auth_commands.rs for login/logout/permission check
+- DPAPI vault: all API keys and SMTP passwords stored via vault.rs
+- Quick Actions FAB with auto-hide and Shift+Q shortcut
+- Screen Capture with annotation canvas (xcap)
+- System tray with right-click menu
+- Splash screen (no white flash)
+- Auto-detect local LLMs (Ollama, LM Studio)
+
+### Fixed
+- Dashboard hostname bug: 'Start New Session' no longer clears hostname to empty string
+- ScreenCaptureOverlay drawing freeze: useCallback + shapesRef to avoid stale closures
+- Annotation canvas shapes disappearing on mouseup
+- Export Report path changed to C:\ShiroScout_Logs\report with auto-create
+- Session log archive: old sessions compressed on app startup
+
+### Changed
+- Project architecture consolidated: AGENTS.md team charter, SESSION_PROTOCOL.md sprint loop, MEMORY.md binding truths
+- All PowerShell-to-Rust migrations complete (74 planned + 130+ extras)
+- README rewritten for IT support audience with full navbar menu overview
+
 ## [1.0.0] — 2026-06-11
 
 ### Added

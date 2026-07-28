@@ -52,6 +52,17 @@ windows, technicians get one unified dashboard.
 | **Fleet Manager** | Multi-computer view: health status, scheduled scans, batch commands, playbooks |
 | **Security Vault** | DPAPI-encrypted credential storage — unlock once, use across sessions |
 | **AI Chat** | Conversational interface for ad-hoc troubleshooting questions |
+| **Triage Board** | Escalation ticketing: create, assign, update, track L1–L4 issues |
+| **Network Monitor** | Continuous ping monitoring, latency history, connectivity alerts |
+| **Batch Ops** | Run PowerShell commands across multiple targets simultaneously |
+| **Knowledge Base** | Search built-in PowerShell cmdlet reference for commands and syntax |
+| **Session Playback** | Audit trail viewer: replay every action taken during a support session |
+| **System Monitor** | Tabbed single-pane view of services, processes, startup, and performance |
+| **Log Viewer** | Unified event log viewer with filtering across System/Application/Security |
+| **Agent Orchestrator** | Remote Control AI agents: spawn, monitor, terminate autonomous diagnostic agents |
+| **ETW Monitor** | Event Tracing for Windows — real-time event provider monitoring |
+| **KPI Dashboard** | Key performance indicators: uptime, disk, memory, event log trends |
+| **Compliance Engine** | Run compliance checks against configurable baselines |
 | **Settings** | Application config, theme (Shiro Horizon), LLM provider setup, vault management |
 | **Telemetry Noise Filter** | Pipeline tool: collect NDJSON events, filter by signature baseline, analyze bundles |
 
