@@ -227,7 +227,7 @@ fn check_intune_registry(state: &mut IntuneState, logs: &mut Vec<String>) {
         let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
         let enroll_path = r"SOFTWARE\Microsoft\Enrollments";
         if let Ok(key) = hklm.open_subkey_with_flags(enroll_path, KEY_READ) {
-            if let Ok(entries) = key.get_value::<String, _>("") {
+            if let Ok(_entries) = key.get_value::<String, _>("") {
                 // Just checking if key exists is enough
             }
             // Check subkeys
@@ -243,7 +243,7 @@ fn check_intune_registry(state: &mut IntuneState, logs: &mut Vec<String>) {
                                 state.mdm_authority = "Microsoft Intune".to_string();
                                 state.compliance_state = "Compliant".to_string();
 
-                                if let Ok(upn) = subkey.get_value::<String, _>("UPN") {
+                                if let Ok(_upn) = subkey.get_value::<String, _>("UPN") {
                                     // Store UPN context
                                 }
                                 found = true;
@@ -268,7 +268,7 @@ fn check_endpoint_tcp(host: &str, port: u16, timeout_secs: u64) -> Result<String
     let addr = format!("{}:{}", host, port);
     let timeout = Duration::from_secs(timeout_secs);
     match TcpStream::connect_timeout(&addr.parse().map_err(|e| format!("Invalid addr: {e}"))?, timeout) {
-        Ok(mut stream) => {
+        Ok(stream) => {
             // Set read timeout
             let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
             Ok(format!("✓ {host}:{port} (Accessible)"))

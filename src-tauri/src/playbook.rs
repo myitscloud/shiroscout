@@ -147,7 +147,7 @@ pub struct PlaybookInput {
 async fn execute_step(
     step: &PlaybookStep,
     _variables: &HashMap<String, String>,
-    timeout_secs: u64,
+    _timeout_secs: u64,
     app_handle: &tauri::AppHandle,
 ) -> StepResult {
     let start = Instant::now();

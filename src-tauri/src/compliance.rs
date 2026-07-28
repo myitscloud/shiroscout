@@ -60,7 +60,7 @@ pub struct ComplianceReport {
 /// Get disk usage info using sysinfo (already a dependency).
 fn get_disk_free_pct(mount_point: &str) -> Result<f64, String> {
     use sysinfo::{Disks, System};
-    let s = System::new_all();
+    let _s = System::new_all();
     let disks = Disks::new_with_refreshed_list();
     for disk in &disks {
         if disk.mount_point().to_string_lossy().eq_ignore_ascii_case(mount_point)
@@ -75,7 +75,7 @@ fn get_disk_free_pct(mount_point: &str) -> Result<f64, String> {
     }
     // Fallback: try common mount points
     let target = if mount_point.starts_with("C") { "C:" } else { mount_point };
-    let s = System::new_all();
+    let _s = System::new_all();
     let disks = Disks::new_with_refreshed_list();
     for disk in &disks {
         let mp = disk.mount_point().to_string_lossy().to_string();

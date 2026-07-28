@@ -181,12 +181,12 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
                     // Use sysinfo to gather PC info natively
-                    let mut sys = System::new_all();
+                    let sys = System::new_all();
 
                     let computer_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Unknown".to_string());
 
                     // OS info
-                    let os_name = std::env::consts::OS;
+                    let _os_name = std::env::consts::OS;
                     let os_version = sysinfo::System::os_version().unwrap_or_else(|| "Unknown".to_string());
                     let kernel_version = sysinfo::System::kernel_version().unwrap_or_else(|| "Unknown".to_string());
 

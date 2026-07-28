@@ -122,6 +122,44 @@
 
 ---
 
+## 🧪 Phase 20: Microsoft 365 Lab Kit — Validation Environment
+
+> **Goal:** Provision the [Windows 11 + Microsoft 365 Deployment Lab Kit](https://www.microsoft.com/en-us/evalcenter/evaluate-windows-11-microsoft-365-lab-kit) and validate ShiroScout against domain-joined, Entra-joined, and Autopilot/Intune-managed clients.
+> **Lab contents:** Windows 11 Enterprise 25H2, Windows Server 2025, Configuration Manager 2509, Microsoft 365 E5 trials, step-by-step lab guides.
+> **Host requirements:** Hyper-V role, 150 GB free disk, 16 GB RAM (32 GB recommended), 64-bit Windows 10/11.
+
+### 📊 Phase 20 Summary
+
+| # | Wave | Items | Status |
+|---|------|-------|--------|
+| 20.1 | Lab Environment Setup | 1 | ⚪ 0/1 |
+| 20.2 | Domain / Hybrid / Azure AD Configuration | 1 | ⚪ 0/1 |
+| 20.3 | Local Domain-Joined Clients | 1 | ⚪ 0/1 |
+| 20.4 | Entra ID-Joined Clients | 1 | ⚪ 0/1 |
+| 20.5 | Autopilot / Intune-Managed Clients | 1 | ⚪ 0/1 |
+| 20.6 | ShiroScout Validation on Domain Clients | 1 | ⚪ 0/1 |
+| **Total** | **6 waves** | **6** | **⚪ 0%** |
+
+### 20.1 — Lab Environment Setup ⚪
+- [ ] **20.1.0** Download and provision the Windows 11 + M365 Lab Kit (Hyper-V VMs: DC, CMG, management workstation, client PCs)
+
+### 20.2 — Domain / Hybrid / Azure AD Configuration ⚪
+- [ ] **20.2.0** Configure domain controller, hybrid Azure AD Connect, and M365 E5 tenant integration per lab guides
+
+### 20.3 — Local Domain-Joined Clients ⚪
+- [ ] **20.3.0** Provision client PCs domain-joined to the on-premises AD; verify GPO application, user logon, and network discovery
+
+### 20.4 — Entra ID-Joined Clients ⚪
+- [ ] **20.4.0** Configure client PCs as Entra ID–joined (Azure AD join); verify SSO, Conditional Access, and remote diagnostics reachability
+
+### 20.5 — Autopilot / Intune-Managed Clients ⚪
+- [ ] **20.5.0** Enroll client PCs via Windows Autopilot and manage through Intune; verify policy push, compliance, and app deployment
+
+### 20.6 — ShiroScout Validation on Domain Clients ⚪
+- [ ] **20.6.0** Run ShiroScout against all three client types (domain-joined, Entra-joined, Intune-managed); verify diagnostics, AD queries, GP results, fleet scanning, SCCM client checks, and remote execution
+
+---
+
 ## 📋 Session Log
 
 | Date | # | Summary | Verification |

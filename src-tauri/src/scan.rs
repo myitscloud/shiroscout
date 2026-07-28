@@ -108,7 +108,7 @@ pub fn scan_hardware_native(target: &str) -> Result<ScanResult, String> {
 
 /// Run a hardware scan against a target using native WMI (no wmic).
 #[tauri::command]
-pub async fn run_scan(target: String, credential_store: State<'_, CredentialStore>) -> Result<ScanResult, String> {
+pub async fn run_scan(target: String, _credential_store: State<'_, CredentialStore>) -> Result<ScanResult, String> {
     // Use native hardware scan (no wmic, no PS)
     match scan_hardware_native(&target) {
         Ok(result) if result.success => {
@@ -132,7 +132,7 @@ pub async fn run_scan(target: String, credential_store: State<'_, CredentialStor
 
 /// Run bootstrap operations against a target using native WMI (no wmic, no PS).
 #[tauri::command]
-pub async fn bootstrap_target(target: String, credential_store: State<'_, CredentialStore>) -> Result<ScanResult, String> {
+pub async fn bootstrap_target(target: String, _credential_store: State<'_, CredentialStore>) -> Result<ScanResult, String> {
     // Native service check + WMI operations
     let sc_check = query_sc(&target, "WinRM", "query").unwrap_or_default();
     let mut output = String::new();

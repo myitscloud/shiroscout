@@ -1114,7 +1114,7 @@ pub async fn spawn_remote_control_agent_background(
 
     // Spawn the agent
     let agent_id = {
-        let mut o = orch.lock().await;
+        let o = orch.lock().await;
         o.spawn_agent(
             AgentType::RemoteControl,
             scope,

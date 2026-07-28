@@ -626,7 +626,7 @@ pub async fn fleet_scan_subnet(subnet_base: String) -> Result<Vec<DiscoveredHost
                             let num_str: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
                             return num_str.parse::<u32>().ok();
                         }
-                        if let Some(pos) = line.find("time<") {
+                        if let Some(_pos) = line.find("time<") {
                             return Some(1u32); // <1ms
                         }
                     }

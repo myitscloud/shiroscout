@@ -700,7 +700,7 @@ pub fn get_target_status(session: State<'_, TargetSession>) -> Result<serde_json
             let (target_type, hostname, auth_user) = match target {
                 TargetHost::Local { hostname } => ("local", hostname.as_str(), None),
                 TargetHost::Workgroup { host, creds } => ("workgroup", host.as_str(), Some(creds.username.as_str())),
-                TargetHost::Domain { host, domain, creds } => ("domain", host.as_str(), Some(creds.username.as_str())),
+                TargetHost::Domain { host, domain: _, creds } => ("domain", host.as_str(), Some(creds.username.as_str())),
             };
             Ok(serde_json::json!({
                 "status": "connected",

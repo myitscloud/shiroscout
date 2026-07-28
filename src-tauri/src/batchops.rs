@@ -117,7 +117,7 @@ async fn execute_catalog_on_target(
             command: catalog_cmd.script.to_string(),
         }),
     };
-    let elapsed = start.elapsed().as_millis() as u64;
+    let _elapsed = start.elapsed().as_millis() as u64;
 
     // 4. Determine success/failure
     let (success, output, error) = match &result {

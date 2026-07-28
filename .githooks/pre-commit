@@ -1,6 +1,6 @@
 @echo off
 :: Pre-commit hook for ShiroScout
-:: Runs formatting checks on staged Rust files.
+:: Runs formatting + lint checks on staged Rust files before commit.
 :: Install: git config core.hooksPath .githooks
 
 setlocal enabledelayedexpansion
@@ -13,10 +13,16 @@ for /f "tokens=*" %%f in ('git diff --cached --name-only --diff-filter=ACM "*.rs
 
 if not defined HAS_RUST goto :end
 
-:: Run cargo fmt --check on the whole crate (simpler than per-file)
+:: Run cargo fmt --check on the whole crate
 echo [pre-commit] Checking Rust formatting...
-pwsh -NoProfile -Command "& { cd src-tauri; cargo fmt --check; if ($LASTEXITCODE -ne 0) { Write-Host '[FAIL] Rust formatting check failed. Run: cd src-tauri && cargo fmt'; exit 1 } }"
+pwsh -NoProfile -Command "& { cd src-tauri; cargo fmt --check; if ($LASTEXITCODE -ne 0) { Write-Host '[FAIL] Formatting — run: cd src-tauri && cargo fmt'; exit 1 } }"
+if %ERRORLEVEL% neq 0 set EXIT_CODE=1
+
+:: Run cargo clippy on the whole crate (deny warnings)
+echo [pre-commit] Checking Rust lints (clippy)...
+pwsh -NoProfile -Command "& { cd src-tauri; cargo clippy --all-targets -- -D warnings; if ($LASTEXITCODE -ne 0) { Write-Host '[FAIL] Clippy — fix warnings before committing'; exit 1 } }"
 if %ERRORLEVEL% neq 0 set EXIT_CODE=1
 
 :end
+if %EXIT_CODE% neq 0 echo [pre-commit] FAILED — fix issues above before committing.
 exit /b %EXIT_CODE%

@@ -3,6 +3,9 @@ name    = "shiroscout"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+ad_ldap_live = []
+
 # ── Tauri build config ───────────────────────────────────────
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

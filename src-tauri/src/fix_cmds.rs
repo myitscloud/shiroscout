@@ -197,7 +197,7 @@ pub fn restart_spooler() -> Result<String, String> {
     #[cfg(windows)]
     {
         // Stop spooler
-        let stop = std::process::Command::new("cmd")
+        let _stop = std::process::Command::new("cmd")
             .args(["/c", "net stop spooler /y 2>nul"])
             .output()
             .map_err(|e| format!("Failed to stop spooler: {e}"))?;
@@ -371,7 +371,7 @@ pub fn enable_firewall() -> Result<String, String> {
 pub fn enable_rdp() -> Result<String, String> {
     #[cfg(windows)]
     {
-        use std::path::Path;
+        
         // Set fDenyTSConnections to 0
         let key_path = r"HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server";
         let output = std::process::Command::new("cmd")
@@ -825,7 +825,7 @@ pub fn restart_service(service_name: &str) -> Result<String, String> {
     #[cfg(windows)]
     {
         // Stop service
-        let stop = std::process::Command::new("cmd")
+        let _stop = std::process::Command::new("cmd")
             .args(["/c", &format!("sc stop {} 2>nul", service_name)])
             .output()
             .map_err(|e| format!("Failed to stop service: {e}"))?;

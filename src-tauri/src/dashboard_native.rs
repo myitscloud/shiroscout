@@ -387,7 +387,7 @@ pub async fn fetch_remote_dashboard(target: &str) -> Result<DashboardData, Strin
                 && !desc.contains("multiplexor")
                 && !mac.is_empty()
         });
-        if let Some(nic) = primary {
+        if let Some(_nic) = primary {
             data.ip_address = mac_to_ip_fallback(target);
         }
     }

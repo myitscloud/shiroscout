@@ -4,7 +4,6 @@
 // All PowerShell script strings live here — never in the React/TSX layer.
 // Implements #116: Remove PowerShell commands from frontend pages.
 
-use std::collections::HashMap;
 use sysinfo::System;
 use windows::Win32::System::Services::{
     OpenSCManagerW, OpenServiceW, StartServiceW, ControlService, CloseServiceHandle,
@@ -2181,7 +2180,7 @@ pub async fn collect_targeted_diagnostic_events() -> Result<Vec<serde_json::Valu
     {
         let stdout = String::from_utf8_lossy(&output.stdout);
         if output.status.success() && !stdout.trim().is_empty() {
-            let mut current_id = 0i32;
+            let mut _current_id = 0i32;
             let mut current_msg = String::new();
             
             for line in stdout.lines() {
@@ -2198,7 +2197,7 @@ pub async fn collect_targeted_diagnostic_events() -> Result<Vec<serde_json::Valu
                                 "m": format!("Event ID {} detected in System log", id)
                             }));
                         }
-                        current_id = id;
+                        _current_id = id;
                         current_msg.clear();
                     }
                 }

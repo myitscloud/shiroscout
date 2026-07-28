@@ -1619,7 +1619,7 @@ async fn collect_diagnostic_events() -> Result<Vec<String>, String> {
 
                     let event_id: u32 = extract_wevtutil_field(&event_text, "EventID:")
                         .parse().unwrap_or(0);
-                    let provider = extract_wevtutil_field(&event_text, "Provider:");
+                    let _provider = extract_wevtutil_field(&event_text, "Provider:");
                     let timestamp_raw = extract_wevtutil_field(&event_text, "TimeCreated:");
                     // Truncate timestamp to date if ISO format
                     let ts = if timestamp_raw.len() > 19 { timestamp_raw[..19].to_string() } else { timestamp_raw.clone() };
@@ -3083,7 +3083,7 @@ async fn session_query_events(
 /// Returns the file path of the saved report.
 #[tauri::command]
 async fn session_export_html(
-    app_handle: tauri::AppHandle,
+    _app_handle: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<String, String> {
     let events = state.session_recorder.query_session_events()?;

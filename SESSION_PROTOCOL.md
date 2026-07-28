@@ -55,8 +55,10 @@ Invoke-ScriptAnalyzer -Path <script.ps1> -Severity Warning
 # npx playwright test
 ```
 
-All checks run directly on the Windows machine. `cargo test` and `npm run build` are
-authoritative — no provisional status. CI (`windows-latest`) uses the same commands.
+**Hard rule: `cargo check` must produce zero warnings.** A warning is a defect — it will be
+flagged by pre-commit hooks (`.githooks/pre-commit`) and must be fixed before commit, never
+left to accumulate. `cargo test` and `npm run build` are the authoritative build gates.
+CI (`windows-latest`) uses the same commands.
 The only exception: `npm run tauri build` requires a code signing certificate, so
 it should be confirmed rather than assumed available.
 

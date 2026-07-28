@@ -25,7 +25,7 @@ pub async fn trigger_schedule(schedule_id: &str) -> Result<String, String> {
         .output()
         .map_err(|e| format!("Failed to execute SCCM trigger via wmic: {e}"))?;
 
-    let stdout = String::from_utf8_lossy(&result.stdout).trim().to_string();
+    let _stdout = String::from_utf8_lossy(&result.stdout).trim().to_string();
     let stderr = String::from_utf8_lossy(&result.stderr).trim().to_string();
 
     if result.status.success() {
@@ -204,7 +204,7 @@ pub async fn install_application(app_name: &str) -> Result<String, String> {
         .map_err(|e| format!("Failed to install SCCM application: {e}"))?;
 
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    let _stderr = String::from_utf8_lossy(&output.stderr).to_string();
 
     if output.status.success() {
         if stdout.contains("ReturnValue") && !stdout.contains("ReturnValue = 0") {
@@ -247,7 +247,7 @@ pub async fn restart_ccmexec() -> Result<String, String> {
         .output()
         .map_err(|e| format!("Failed to start CcmExec: {e}"))?;
     
-    let stdout = String::from_utf8_lossy(&start.stdout).trim().to_string();
+    let _stdout = String::from_utf8_lossy(&start.stdout).trim().to_string();
     if start.status.success() {
         Ok("CcmExec service restarted successfully".to_string())
     } else {
