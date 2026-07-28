@@ -155,9 +155,11 @@ CREATE INDEX IF NOT EXISTS idx_session_log_ts ON session_log(timestamp DESC);
 | `ps_command` | `PsCommandPayload` | command, args, duration_ms, exit_code, success |
 | `fix_applied` | `FixAppliedPayload` | issue, command, result, level |
 
-### `shiroscout.db` — Cmdlet Reference
+### `history.db` — Cmdlet Reference (merged table)
 
-**Module:** `cmdlet_reference.rs` | **Structs:** `CmdletReference`, `CmdletField`
+**Module:** `cmdlet_reference.rs` (query), `history.rs` (init) | **Structs:** `CmdletReference`, `CmdletField`
+
+The `cmdlet_reference` table lives in `history.db` alongside `fix_history`. Accessed via the same managed connection.
 
 ```sql
 CREATE TABLE IF NOT EXISTS cmdlet_reference (
@@ -170,15 +172,20 @@ CREATE TABLE IF NOT EXISTS cmdlet_reference (
 );
 ```
 
-**Seeded data:**
+**Seeded data (10 cmdlets):**
 
-| cmdlet_name | Source |
+| cmdlet_name | Module |
 |-------------|--------|
-| `Get-Service` | Hardcoded |
-| `Get-Process` | Hardcoded |
-| `Get-WmiObject` | Hardcoded (noted as deprecated) |
-| `Get-NetFirewallProfile` | Hardcoded |
-| `Get-Volume` | Hardcoded |
+| `Get-Service` | `cmdlet_reference.rs` |
+| `Get-Process` | `cmdlet_reference.rs` |
+| `Get-WinEvent` | `cmdlet_reference.rs` |
+| `Get-CimInstance` | `cmdlet_reference.rs` |
+| `Get-NetAdapter` | `cmdlet_reference.rs` |
+| `Get-WindowsUpdate` | `cmdlet_reference.rs` |
+| `Get-PhysicalDisk` | `cmdlet_reference.rs` |
+| `Test-NetConnection` | `cmdlet_reference.rs` |
+| `Get-NetFirewallProfile` | `cmdlet_reference.rs` |
+| `Get-Volume` | `cmdlet_reference.rs` |
 
 ## 3. NDJSON Telemetry Event Format
 

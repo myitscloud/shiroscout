@@ -254,7 +254,7 @@ src-tauri/src/
 
 ## 4. Database Schema
 
-**3 separate SQLite databases**, each managed by its own module. All use WAL journal mode. No foreign keys, no triggers, no migration framework.
+**2 SQLite databases** (merged from 3 — `shiroscout.db` eliminated 2026-07-27). All use WAL journal mode. No foreign keys, no triggers, no migration framework. `history.db` is backed up daily (7-day retention) at app startup.
 
 ### `fix_history` (in `C:\ShiroScout_Logs\db\history.db`)
 
@@ -291,7 +291,7 @@ src-tauri/src/
 
 **Indexes:** `idx_session_log_session`, `idx_session_log_type`, `idx_session_log_ts DESC`
 
-### `cmdlet_reference` (in `C:\ShiroScout_Logs\db\shiroscout.db`)
+### `cmdlet_reference` (in `C:\ShiroScout_Logs\db\history.db` — merged into history.db)
 
 **Module:** `cmdlet_reference.rs` | **Rust structs:** `CmdletReference`, `CmdletField`, `CmdletQueryResult`
 
@@ -394,7 +394,7 @@ object-src 'none'; font-src 'self' data:; media-src 'none'; worker-src 'self'
 | React routes | 37 (+ 404 catch-all) |
 | Route categories | 7 |
 | Sidenav sections | 5 |
-| SQLite databases | 3 (history.db, sessions.db, shiroscout.db) |
+| SQLite databases | 2 (history.db, sessions.db) |
 | Database tables | 3 |
 | PowerShell scripts (runtime) | 8 |
 | PowerShell scripts (noise filter) | 3 |

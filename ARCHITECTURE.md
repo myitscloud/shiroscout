@@ -149,13 +149,12 @@ safeInvoke("command_name", args)     src/lib/tauri-commands.ts
 
 ## Database Architecture
 
-Three separate SQLite databases, each managed by independent modules. All use WAL journal mode. No foreign keys, no migration framework — schema created via `CREATE TABLE IF NOT EXISTS` at startup.
+Two SQLite databases. All use WAL journal mode. No foreign keys, no migration framework — schema created via `CREATE TABLE IF NOT EXISTS` at startup. The `history.db` file is backed up daily (7-day retention) at app startup.
 
 | Database | Location | Tables | Managed by |
 |----------|----------|--------|-----------|
-| `history.db` | `C:\ShiroScout_Logs\db\` | `fix_history` | `history.rs` |
+| `history.db` | `C:\ShiroScout_Logs\db\` | `fix_history`, `cmdlet_reference` | `history.rs` (init), `cmdlet_reference.rs` (queries) |
 | `sessions.db` | `%APPDATA%/ShiroScout/sessions/` | `session_log` | `session_recorder.rs` |
-| `shiroscout.db` | `C:\ShiroScout_Logs\db\` | `cmdlet_reference` | `cmdlet_reference.rs` |
 
 ### `fix_history` — Records every fix applied
 

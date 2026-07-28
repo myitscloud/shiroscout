@@ -3,6 +3,7 @@ use chrono::Local;
 use rusqlite::{params, Connection, Result as SqlResult};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::fs;
 use tokio::task;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -80,6 +81,68 @@ pub fn init_db() -> SqlResult<Connection> {
     "#)?;
 
     Ok(conn)
+}
+
+/// Create both fix_history and cmdlet_reference tables in the given connection.
+/// Used by main.rs to initialize a single managed connection to history.db.
+pub fn initialize(conn: &Connection) -> SqlResult<()> {
+    conn.execute_batch("PRAGMA journal_mode=WAL;")?;
+    conn.execute_batch(r#"
+        CREATE TABLE IF NOT EXISTS fix_history (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            machine     TEXT    NOT NULL,
+            issue       TEXT    NOT NULL,
+            event_ids   TEXT    DEFAULT '',
+            command     TEXT    NOT NULL,
+            result      TEXT    NOT NULL,
+            level       TEXT    DEFAULT 'L1',
+            confidence  REAL    DEFAULT 0.0,
+            source      TEXT    DEFAULT 'manual',
+            technician  TEXT    DEFAULT '',
+            created_at  TEXT    NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_machine    ON fix_history(machine);
+        CREATE INDEX IF NOT EXISTS idx_issue      ON fix_history(issue);
+        CREATE INDEX IF NOT EXISTS idx_created_at ON fix_history(created_at DESC);
+    "#)?;
+    // Initialize cmdlet_reference in the same database
+    if let Err(e) = crate::cmdlet_reference::initialize_cmdlet_reference(conn) {
+        eprintln!("Warning: Could not initialize cmdlet_reference: {}", e);
+    }
+    Ok(())
+}
+
+/// Backup history.db to C:\ShiroScout_Logs\backups\history-YYYY-MM-DD.db.
+/// Keeps last 7 backups; older ones are removed.
+pub fn backup_db(path: &Path) -> SqlResult<()> {
+    let backup_dir = path.parent().unwrap_or(Path::new("C:\\ShiroScout_Logs\\db")).join("backups");
+    fs::create_dir_all(&backup_dir).ok();
+    let date = Local::now().format("%Y-%m-%d").to_string();
+    let backup_path = backup_dir.join(format!("history-{}.db", date));
+    if backup_path.exists() {
+        return Ok(()); // already backed up today
+    }
+    // Only backup if source exists (fresh installs have none yet)
+    if path.exists() {
+        fs::copy(path, &backup_path).ok();
+    }
+    // Remove backups older than 7 days
+    let cutoff = Local::now() - chrono::Duration::days(7);
+    if let Ok(entries) = fs::read_dir(&backup_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name_str = name.to_string_lossy();
+            if name_str.starts_with("history-") && name_str.ends_with(".db") {
+                if let Ok(modified) = entry.metadata().and_then(|m| m.modified()) {
+                    let datetime: chrono::DateTime<chrono::Local> = modified.into();
+                    if datetime < cutoff {
+                        fs::remove_file(entry.path()).ok();
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn record_fix(record: &FixRecord) -> SqlResult<i64> {

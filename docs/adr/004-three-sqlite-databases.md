@@ -1,34 +1,35 @@
-# 004: Three Separate SQLite Databases
+# 004: Two SQLite Databases (history + sessions)
 
-**Status:** Accepted  
+**Status:** Accepted (updated 2026-07-27)  
 **Date:** 2026-07-27
 
 ## Context
 
-ShiroScout persists fix history, session audit logs, and a PowerShell cmdlet reference. These have different access patterns, lifetimes, and security considerations. Options considered: single shared SQLite database, separate databases, or a full DBMS like PostgreSQL.
+ShiroScout persists fix history, session audit logs, and a PowerShell cmdlet reference. These have different access patterns, lifetimes, and security considerations. Originally three databases, but `shiroscout.db` held only 10 seeded rows of static reference data in a single table — not enough to justify a separate file and connection.
 
 ## Decision
 
-Use three separate SQLite database files, each managed by its own Rust module. No shared schema, no foreign keys between databases. All use WAL journal mode for concurrency.
+Use two SQLite database files. The `cmdlet_reference` table was merged into `history.db` since they share the same directory (`C:\ShiroScout_Logs\db\`), same lifetime, and no security boundary separates them.
 
 | Database | Location | Tables | Owner |
 |----------|----------|--------|-------|
-| `history.db` | `C:\ShiroScout_Logs\db\` | `fix_history` | `history.rs` |
+| `history.db` | `C:\ShiroScout_Logs\db\` | `fix_history`, `cmdlet_reference` | `history.rs` (init), `cmdlet_reference.rs` (queries) |
 | `sessions.db` | `%APPDATA%/ShiroScout/sessions/` | `session_log` | `session_recorder.rs` |
-| `shiroscout.db` | `C:\ShiroScout_Logs\db\` | `cmdlet_reference` | `cmdlet_reference.rs` |
+
+Startup backup: `history.db` is backed up daily to `C:\ShiroScout_Logs\db\backups\history-YYYY-MM-DD.db` (7-day retention). Sessions.db is append-only audit data with its own archival logic.
 
 ## Consequences
 
-- **Positive:** Independent backup/clear operations — clearing fix history doesn't touch session logs.
-- **Positive:** Independent write contention — no single-database bottleneck.
-- **Positive:** Schema migration can be done per-database without affecting others.
-- **Negative:** No cross-database queries — application must join in Rust code.
-- **Negative:** Three separate connection initializations at startup.
-- **Negative:** No migration framework — schema is `CREATE TABLE IF NOT EXISTS`, making migrations manual.
+- **Positive:** One less connection at startup. Simpler initialization.
+- **Positive:** Backup covers both fix history and cmdlet reference in one file.
+- **Positive:** The separation of sessions from operational data is preserved.
+- **Negative:** Clearing fix history also resets the cmdlet reference table (which is re-seeded on next startup, so no data loss).
+- **Negative:** No migration framework remains — schema is still `CREATE TABLE IF NOT EXISTS`.
 
 ## Compliance
 
 Verify:
-- No cross-database foreign keys or JOINs
-- Each database has exactly one owning Rust module
+- No `shiroscout.db` path in `main.rs` or any Rust file (grep for `shiroscout.db`)
+- `history.db` contains both `fix_history` and `cmdlet_reference` tables
+- `backup_db()` runs at every app startup
 - No new database created without an ADR

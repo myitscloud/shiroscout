@@ -90,7 +90,7 @@ use cmd_catalog::{CommandCategory, find_command};
 use environment::{EnvironmentResult};
 use history::{FixRecord, record_fix, get_all_history, get_machine_history, get_similar_fixes, clear_history};
 use attestation::AttestResult;
-use cmdlet_reference::{CmdletQueryResult, initialize_cmdlet_reference, query_cmdlet_by_name as query_cmdlet_by_name_impl, list_all_cmdlets as list_all_cmdlets_impl};
+use cmdlet_reference::{CmdletQueryResult, query_cmdlet_by_name as query_cmdlet_by_name_impl, list_all_cmdlets as list_all_cmdlets_impl};
 use crate::ad::{ad_search_users, ad_unlock_user, ad_enable_user, ad_disable_user, ad_reset_password, ad_get_user_properties};
 use crate::gp::{
     gp_run_update, gp_get_result, gp_get_html_report, gp_test_secure_channel,
@@ -3804,12 +3804,14 @@ fn main() {
                 // and initialize from scratch (Uninitialized is the default state)
             }
 
-            let db_path = std::path::PathBuf::from("C:\\ShiroScout_Logs\\db\\shiroscout.db");
-            std::fs::create_dir_all(db_path.parent().unwrap()).ok();
-            let conn = rusqlite::Connection::open(&db_path)
-                .map_err(|e| format!("Failed to open SQLite for cmdlet_reference: {}", e))?;
-            if let Err(e) = initialize_cmdlet_reference(&conn) {
-                eprintln!("Warning: Could not initialize cmdlet_reference: {}", e);
+            let history_db_path = std::path::PathBuf::from("C:\\ShiroScout_Logs\\db\\history.db");
+            std::fs::create_dir_all(history_db_path.parent().unwrap()).ok();
+            // Backup before opening
+            history::backup_db(&history_db_path).ok();
+            let conn = rusqlite::Connection::open(&history_db_path)
+                .map_err(|e| format!("Failed to open SQLite: {}", e))?;
+            if let Err(e) = history::initialize(&conn) {
+                eprintln!("Warning: Could not initialize database tables: {}", e);
             }
             app.manage(Mutex::new(conn));
 
