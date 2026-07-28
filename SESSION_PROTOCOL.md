@@ -20,6 +20,7 @@ questions, or drifting from the item's stated scope.
 | `DECISIONS.md`         | Governance log only: model escalations, C12 dependency records, human overrides, releases | On demand | Only when one of those events occurs |
 | `AAA_Status_TASKS.html`| Human dashboard (write-only for agents)    | Never (don't load it)        | Handoff, via anchored insertion (§6.6) |
 | `THREAT_MODEL.md`      | Security Engineer's living threat model    | Security reviews             | Security reviews                 |
+| `docs/adr/`            | Architecture Decision Records              | Bootstrap: ADRs relevant to current sprint | Handoff: new ADRs for §8.4 triggers (DE1) |
 
 The Continue extension's vector memory may surface recalled "lessons." Treat recalls as hints;
 `MEMORY.md` and the charter are the authority whenever they disagree.
@@ -67,6 +68,7 @@ code is wrong for Windows — fix it for Windows.
 
 1. **Bootstrap (read in order):** `AGENTS.md` → your role file → this file → `MEMORY.md` (§1–2
    binding) → `TODO.md` (CURRENT STATE table + active phase section only — not the whole file) →
+   `docs/adr/` (ADRs relevant to the sprint's touchpoints) →
    `src-tauri/Cargo.toml` for the pinned `windows` crate version (read it, never recall it).
 2. **Confirm bootstrap in one block:** repo path, active phase/wave, pinned
    `windows` version, and the next 8 unchecked items.
@@ -96,6 +98,8 @@ code is wrong for Windows — fix it for Windows.
   charter §8.4 triggers.
 - **EL5 — Scope.** The item's text defines the scope (C14). Adjacent mess gets a note in the
   handoff report, not a drive-by fix.
+- **EL6 — ADR check between items.** Between every item that touches a §8.4 trigger (C15), confirm
+  aloud: "ADR written before coding? Yes/No." If no, stop and write the ADR before proceeding.
 
 ## 6. Handoff Ritual (after item 8, or at early termination)
 
@@ -117,8 +121,13 @@ code is wrong for Windows — fix it for Windows.
    as the first data row of the Session Log table, and update the "Last Updated" subtitle line
    and summary numbers in place.
 8. `DECISIONS.md`: entry only if an escalation, C12 approval, override, or notable skip occurred.
-9. List any verification commands that need human confirmation (e.g., `npm run tauri build` requiring a signing cert).
-10. End with exactly: **"HANDOFF COMPLETE: <N> items finished, all gates passing, all files committed and pushed to GitHub. Start a new chat and paste the Kickoff Prompt to continue."**
+9. **Doc Engineer verification (DE1–DE4):** Run the 4 checks from `agents/documentation-engineer.md`:
+   - [ ] All §8.4 triggers this sprint have ADRs
+   - [ ] Current-state summary written to handoff report
+   - [ ] TODO.md ↔ FEATURES.json ↔ MEMORY.md ↔ DECISIONS.md cross-reference clean
+   - [ ] Every `[x]` item has a traceable record (commit, session log, ADR, or DECISIONS entry)
+10. List any verification commands that need human confirmation (e.g., `npm run tauri build` requiring a signing cert).
+11. End with exactly: **"HANDOFF COMPLETE: <N> items finished, all gates passing, all files committed and pushed to GitHub. Start a new chat and paste the Kickoff Prompt to continue."**
 
 ## 7. Failure traps
 
@@ -129,3 +138,5 @@ code is wrong for Windows — fix it for Windows.
 - ❌ Editing `MEMORY.md` §1–2 truths without evidence, or letting Continue's vector recalls override them
 - ❌ Batching a §8.4-trigger item into an autonomous sprint
 - ❌ Carrying prior chat transcripts into a new session instead of relying on the memory files
+- ❌ Touching a §8.4 trigger without writing an ADR first (C15)
+- ❌ Handing off without running Doc Engineer verification (DE1–DE4)

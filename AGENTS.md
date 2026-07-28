@@ -101,6 +101,11 @@ Frontend Engineer is consulted, never a co-editor of the Rust side.
   transitive weight) approved by the Orchestrator and Security Engineer.
 - **C13 — Tests and docs ship in the same change set** as the behavior they cover.
 - **C14 — Minimal diff, one concern per change set.** Refactors are their own change sets.
+- **C15 — ADR before architecture decisions.** A numbered ADR in `docs/adr/` must be written
+  before any: dependency addition (C12), capability/permission change, credential flow change,
+  file/directory deletion broader than one file, new subsystem, protocol change, or resolution
+  of a two-strike escalation (§8.5). The template at `docs/adr/000-template.md` must be filled:
+  Context, Decision, Consequences, Status. The Doc Engineer role verifies this at every handoff.
 
 ## 6. Universal Operating Protocol (every task)
 
@@ -155,7 +160,9 @@ All checks run on the Windows machine. `cargo test` and `npm run build` are auth
 - [ ] Errors sanitized at boundaries; no secrets in logs, errors, or command lines (C10)
 - [ ] Works as standard user or fails with an explicit elevation diagnostic (C9)
 - [ ] Tests and docs updated in this change set (C13)
+- [ ] ADR written for every §8.4 trigger in this change set (C15, DE1)
 - [ ] Gates executed and passing; output included in the report
+- [ ] Doc Engineer cross-reference clean: TODO.md ↔ FEATURES.json ↔ MEMORY.md ↔ DECISIONS.md (DE3)
 - [ ] Remaining uncertainties flagged with `VERIFY:` and listed in the report
 
 ## 8. Uncertainty & Escalation Protocol
