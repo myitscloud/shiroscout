@@ -60,7 +60,7 @@ base64        = "0.22"
 
 # Windows Event Log API (native, no PowerShell dependency)
 # Used by the Triage Agent for direct Event Log access
-windows       = { version = "0.61", features = [
+windows       = { version = "0.101", features = [
     "Win32_System_EventLog",
     "Win32_Foundation",
     "Win32_System_Com",
