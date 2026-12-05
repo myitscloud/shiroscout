@@ -57,7 +57,7 @@
     "react-chartjs-2": "5.2.0",
     "react-dom": "18.3.1",
     "react-error-boundary": "^6.0.0",
-    "react-hook-form": "^7.68.0",
+    "react-hook-form": "^7.92.0",
     "react-router": "^7.10.1",
     "react-window": "^2.2.7",
     "stylis": "4.3.4",
