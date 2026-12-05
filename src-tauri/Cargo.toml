@@ -97,7 +97,7 @@ winreg        = "0.52"
 regex-lite    = "0.1"
 
 # Native system metrics (replaces Get-CimInstance Win32_*)
-sysinfo       = "0.33"
+sysinfo       = "0.40"
 
 # Network interface listing (replaces Get-NetIPAddress)
 network-interface = "1.1"
